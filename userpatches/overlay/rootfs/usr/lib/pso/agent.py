@@ -1,0 +1,732 @@
+#!/usr/bin/env python3
+"""piStompOrange agent.
+
+* HTTP API on port 8090 for the Android app (status, presets, models, settings).
+* Bluetooth LE: the pedal advertises itself, its Wi-Fi name and live status, and takes
+  preset changes and Wi-Fi on/off with Wi-Fi switched off ("stage mode").
+* Dropout guard: watches JACK for xruns and feeds the self-tuning buffer (tune.py).
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+sys.path.insert(0, "/usr/lib/pso")
+import tune  # noqa: E402
+
+API_PORT = 8090
+MODUI = "http://127.0.0.1"
+HOME = "/home/pistomp"
+DATA = HOME + "/data"
+USER_FILES = DATA + "/user-files"
+T3K_DIR = USER_FILES + "/NAM Models/Tone3000"
+CONF = "/etc/pso/pso.conf"
+EDITABLE = {"PSO_WIFI_MODE", "PSO_AP_SSID", "PSO_AP_PSK", "PSO_AP_BAND", "PSO_AP_CHANNEL",
+            "PSO_CLIENT_SSID", "PSO_CLIENT_PSK", "PSO_BUFFER", "PSO_AUDIO_DEVICE"}
+
+SERVICE_UUID = "7a3b0001-5d1e-4c8e-9b3a-2f0c1d5e7a10"
+STATUS_UUID = "7a3b0002-5d1e-4c8e-9b3a-2f0c1d5e7a10"
+PRESETS_UUID = "7a3b0003-5d1e-4c8e-9b3a-2f0c1d5e7a10"
+COMMAND_UUID = "7a3b0004-5d1e-4c8e-9b3a-2f0c1d5e7a10"
+
+XRUN_RE = re.compile(r"xrun|was not finished|Process error", re.I)
+GRACE_AFTER_START = 90       # s: start-up and board-load dropouts are expected
+GRACE_AFTER_LOAD = 20
+FAIL_WINDOW = 15 * 60        # s
+FAIL_COUNT = 3               # dropouts in the window -> step to a safer buffer
+
+LOCK = threading.Lock()
+STATE = {"xruns_total": 0, "xruns_window": [], "cpu": 0.0, "temp": 0.0, "board": "",
+         "board_path": "", "last_load": 0.0, "presets": [], "ble": False}
+
+
+def log(*a):
+    print("pso-agent:", *a, flush=True)
+
+
+def identity():
+    try:
+        for line in open("/etc/pso/identity"):
+            if line.startswith("PSO_NAME="):
+                return line.split("=", 1)[1].strip()
+    except OSError:
+        pass
+    return "piStomp"
+
+
+def sh(cmd, timeout=10):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout.strip()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+# ------------------------------------------------------------------ mod-ui
+def modui_get(path, timeout=5):
+    with urllib.request.urlopen(MODUI + path, timeout=timeout) as r:
+        return json.loads(r.read().decode() or "null")
+
+
+def modui_post(path, fields, timeout=30):
+    data = urllib.parse.urlencode(fields).encode()
+    with urllib.request.urlopen(urllib.request.Request(MODUI + path, data=data), timeout=timeout) as r:
+        return json.loads(r.read().decode() or "null")
+
+
+def refresh_presets():
+    """Preset order = our bank (NAM first), then any boards the user made."""
+    order = []
+    try:
+        for bank in json.load(open(DATA + "/banks.json")):
+            order += [p["bundle"] for p in bank.get("pedalboards", [])]
+    except (OSError, ValueError):
+        pass
+    try:
+        boards = modui_get("/pedalboard/list")
+    except Exception:  # noqa: BLE001
+        return
+    boards = [b for b in boards if b.get("bundle") and not b.get("broken")]
+    rank = {b: i for i, b in enumerate(order)}
+    boards.sort(key=lambda b: (rank.get(b["bundle"], 10_000), b.get("title", "").lower()))
+    with LOCK:
+        STATE["presets"] = [{"i": i, "title": b.get("title") or os.path.basename(b["bundle"]),
+                             "bundle": b["bundle"]} for i, b in enumerate(boards)]
+
+
+def current_board():
+    try:
+        path = modui_get("/pedalboard/current")
+    except Exception:  # noqa: BLE001
+        return
+    with LOCK:
+        if path and path != STATE["board_path"]:
+            STATE["board_path"] = path
+            STATE["last_load"] = time.time()
+        title = next((p["title"] for p in STATE["presets"] if p["bundle"] == path), None)
+        STATE["board"] = title or (os.path.basename(path or "").replace(".pedalboard", ""))
+
+
+def load_preset(i):
+    with LOCK:
+        presets = list(STATE["presets"])
+    if not 0 <= i < len(presets):
+        return False
+    STATE["last_load"] = time.time()
+    res = modui_post("/pedalboard/load_bundle/", {"bundlepath": presets[i]["bundle"], "isDefault": "0"})
+    current_board()
+    return bool(res and res.get("ok"))
+
+
+def step_preset(delta):
+    with LOCK:
+        presets = list(STATE["presets"])
+        path = STATE["board_path"]
+    if not presets:
+        return False
+    idx = next((p["i"] for p in presets if p["bundle"] == path), -1)
+    return load_preset((idx + delta) % len(presets))
+
+
+# ------------------------------------------------------------------ status
+def read_temp():
+    best = 0.0
+    for z in os.listdir("/sys/class/thermal") if os.path.isdir("/sys/class/thermal") else []:
+        try:
+            best = max(best, int(open("/sys/class/thermal/%s/temp" % z).read()) / 1000.0)
+        except (OSError, ValueError):
+            pass
+    return round(best, 1)
+
+
+def wifi_info():
+    mode, ssid, ip = "off", "", ""
+    out = sh(["nmcli", "-t", "-f", "NAME,DEVICE", "connection", "show", "--active"])
+    for line in out.splitlines():
+        name, _, dev = line.partition(":")
+        if dev == "wlan0":
+            mode = "hotspot" if name == "pso-ap" else "client"
+            ssid = sh(["nmcli", "-g", "802-11-wireless.ssid", "connection", "show", name])
+    for dev in ("wlan0", "eth0"):
+        m = re.search(r"inet (\d+\.\d+\.\d+\.\d+)", sh(["ip", "-4", "addr", "show", dev]))
+        if m:
+            ip = ip or m.group(1)
+    return mode, ssid, ip
+
+
+def audio_backend():
+    info = {}
+    try:
+        for line in open("/run/pistomp/jack-backend"):
+            k, _, v = line.strip().partition("=")
+            info[k] = v
+    except OSError:
+        pass
+    return info
+
+
+def status():
+    st = tune.load()
+    p, n = tune.LADDER[st["rung"]]
+    fixed = tune.fixed_buffer(tune.read_conf())
+    if fixed:
+        p, n = fixed
+    mode, ssid, ip = wifi_info()
+    ab = audio_backend()
+    now = time.time()
+    with LOCK:
+        recent = len([t for t in STATE["xruns_window"] if now - t < FAIL_WINDOW])
+        s = {
+            "name": identity(), "version": open("/etc/pso/version").read().strip()
+            if os.path.exists("/etc/pso/version") else "dev",
+            "variant": tune.variant(), "kernel": os.uname().release,
+            "wifi": mode, "ssid": ssid, "ip": ip,
+            "period": p, "nperiods": n, "latency_ms": tune.latency_ms(p, n),
+            "auto": fixed is None, "pending": st.get("pending"),
+            "pending_latency_ms": tune.latency_ms(*tune.LADDER[st["pending"]]) if st.get("pending") is not None else None,
+            "xruns": STATE["xruns_total"], "xruns_15m": recent,
+            "cpu": STATE["cpu"], "temp": STATE["temp"],
+            "board": STATE["board"], "presets": len(STATE["presets"]),
+            "interface": ab.get("CARD_NAME") or ab.get("CARD_ID", ""),
+            "interface_ok": ab.get("BACKEND", "alsa") == "alsa" and bool(ab.get("CARD_ID")),
+            "ble": STATE["ble"],
+        }
+    return s
+
+
+def compact_status():
+    s = status()
+    return {"n": s["name"], "v": s["variant"], "w": s["wifi"], "s": s["ssid"], "ip": s["ip"],
+            "l": s["latency_ms"], "b": "%dx%d" % (s["period"], s["nperiods"]), "x": s["xruns_15m"],
+            "c": s["cpu"], "t": s["temp"], "pb": s["board"][:24], "i": 1 if s["interface_ok"] else 0,
+            "p": s["pending"] is not None}
+
+
+# ------------------------------------------------------------------ guard
+def cpu_sampler():
+    prev = None
+    while True:
+        try:
+            lines = [l.split() for l in open("/proc/stat") if re.match(r"cpu\d", l)]
+            cur = {l[0]: (sum(map(int, l[1:8])), int(l[4]) + int(l[5])) for l in lines}
+            if prev:
+                loads = []
+                for c in ("cpu1", "cpu2", "cpu3"):
+                    if c in cur and c in prev:
+                        tot = cur[c][0] - prev[c][0]
+                        idle = cur[c][1] - prev[c][1]
+                        loads.append(100.0 * (tot - idle) / tot if tot else 0.0)
+                with LOCK:
+                    STATE["cpu"] = round(max(loads) if loads else 0.0, 1)
+                    STATE["temp"] = read_temp()
+            prev = cur
+        except OSError:
+            pass
+        time.sleep(2)
+
+
+def jack_started_at():
+    try:
+        return float(open("/run/pso-jack-start").read().strip())
+    except (OSError, ValueError):
+        return time.time()
+
+
+def guard():
+    """Follows the jack journal, counts dropouts, decides buffer changes for the next start."""
+    proc = subprocess.Popen(["journalctl", "-u", "jack.service", "-f", "-n", "0", "-o", "short-unix"],
+                            stdout=subprocess.PIPE, text=True)
+    last_event = 0.0
+    last_tick = time.time()
+    tripped = False
+
+    def tick():
+        nonlocal last_tick, tripped
+        now = time.time()
+        dt, last_tick = now - last_tick, now
+        backend = audio_backend()
+        if backend.get("BACKEND", "alsa") != "alsa":
+            return
+        with LOCK:
+            STATE["xruns_window"] = [t for t in STATE["xruns_window"] if now - t < FAIL_WINDOW]
+            recent = len(STATE["xruns_window"])
+        st = tune.load()
+        if tune.fixed_buffer(tune.read_conf()):
+            return
+        if recent >= FAIL_COUNT and not tripped:
+            tripped = True
+            st = tune.on_dropouts(st)
+            tune.save(st)
+            log("dropouts at rung %d -> next start uses %s" % (st["rung"], st["pending"]))
+        elif recent == 0 and now - jack_started_at() > GRACE_AFTER_START:
+            tripped = False
+            had_pending = st.get("pending") is not None
+            st = tune.on_clean(st, dt)
+            if st.get("pending") is not None and not had_pending:
+                log("2 h clean: will try lower latency %s at next start" % (tune.LADDER[st["pending"]],))
+            tune.save(st)
+
+    import select
+    while True:
+        r, _, _ = select.select([proc.stdout], [], [], 30)
+        if r:
+            line = proc.stdout.readline()
+            if not line:
+                time.sleep(1)
+                continue
+            if XRUN_RE.search(line):
+                try:
+                    ts = float(line.split()[0])
+                except (ValueError, IndexError):
+                    ts = time.time()
+                if ts - last_event < 1.0:
+                    continue  # one dropout prints several lines
+                last_event = ts
+                with LOCK:
+                    STATE["xruns_total"] += 1
+                    in_grace = (ts - jack_started_at() < GRACE_AFTER_START or
+                                ts - STATE["last_load"] < GRACE_AFTER_LOAD)
+                    if not in_grace:
+                        STATE["xruns_window"].append(ts)
+        if time.time() - last_tick >= 30:
+            tick()
+
+
+def board_poller():
+    n = 0
+    while True:
+        if n % 6 == 0:
+            refresh_presets()
+        current_board()
+        n += 1
+        time.sleep(5)
+
+
+# ------------------------------------------------------------------ actions
+def apply_buffer_now():
+    """User-initiated: restart audio so a pending buffer change takes effect (~5 s gap)."""
+    subprocess.Popen(["/usr/local/sbin/pso-audio-restart"])
+    return True
+
+
+def set_wifi(mode):
+    if mode == "off":
+        subprocess.Popen(["nmcli", "radio", "wifi", "off"])
+    else:
+        subprocess.Popen(["systemctl", "restart", "pso-network.service"])
+    return True
+
+
+def read_conf_lines():
+    try:
+        return open(CONF).read().splitlines()
+    except OSError:
+        return []
+
+
+def write_conf(updates):
+    lines = read_conf_lines()
+    seen = set()
+    for i, line in enumerate(lines):
+        m = re.match(r"\s*([A-Z_]+)=", line)
+        if m and m.group(1) in updates:
+            k = m.group(1)
+            comment = ""
+            if "#" in line.split("=", 1)[1]:
+                comment = "  #" + line.split("#", 1)[1]
+            lines[i] = '%s="%s"%s' % (k, updates[k].replace('"', ""), comment)
+            seen.add(k)
+    for k, v in updates.items():
+        if k not in seen:
+            lines.append('%s="%s"' % (k, v.replace('"', "")))
+    tmp = CONF + ".tmp"
+    with open(tmp, "w") as f:
+        f.write("\n".join(lines) + "\n")
+    os.replace(tmp, CONF)
+
+
+def safe_name(name):
+    name = os.path.basename(name or "model.nam")
+    name = re.sub(r"[^A-Za-z0-9 ._()+-]", "_", name).strip() or "model.nam"
+    return name if name.lower().endswith(".nam") else name + ".nam"
+
+
+def set_current_model(path):
+    cur = os.path.join(T3K_DIR, "_current.nam")
+    tmp = cur + ".new"
+    if os.path.lexists(tmp):
+        os.remove(tmp)
+    os.symlink(os.path.relpath(path, T3K_DIR), tmp)
+    os.replace(tmp, cur)
+    # Reload the board if it uses the default amp, so the new amp is heard now.
+    with LOCK:
+        path_now = STATE["board_path"]
+    if path_now and os.path.isdir(path_now):
+        for root, _, files in os.walk(path_now):
+            if "default.nam" in files:
+                modui_post("/pedalboard/load_bundle/", {"bundlepath": path_now, "isDefault": "0"})
+                break
+
+
+def command(cmd):
+    """Shared by HTTP and Bluetooth."""
+    cmd = (cmd or "").strip()
+    log("command", cmd)
+    if cmd.startswith("load:"):
+        return load_preset(int(cmd[5:]))
+    if cmd == "next":
+        return step_preset(1)
+    if cmd == "prev":
+        return step_preset(-1)
+    if cmd.startswith("snap:"):
+        return bool(modui_get("/snapshot/load?id=%d" % int(cmd[5:]), timeout=15))
+    if cmd == "wifi:off":
+        return set_wifi("off")
+    if cmd in ("wifi:on", "wifi:restart"):
+        return set_wifi("on")
+    if cmd == "apply":
+        return apply_buffer_now()
+    if cmd == "tune:reset":
+        tune.save({**tune.load(), "rung": tune.default_rung(), "pending": None, "floor": 0, "clean_s": 0.0})
+        return apply_buffer_now()
+    return False
+
+
+# ------------------------------------------------------------------ HTTP API
+class Api(BaseHTTPRequestHandler):
+    server_version = "pso-agent"
+
+    def log_message(self, fmt, *args):
+        pass
+
+    def _send(self, code, obj):
+        body = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _query(self):
+        return dict(urllib.parse.parse_qsl(urllib.parse.urlparse(self.path).query))
+
+    def do_GET(self):
+        path = urllib.parse.urlparse(self.path).path
+        try:
+            if path == "/api/status":
+                return self._send(200, status())
+            if path == "/api/presets":
+                with LOCK:
+                    return self._send(200, {"current": STATE["board_path"], "presets": STATE["presets"]})
+            if path == "/api/snapshots":
+                return self._send(200, modui_get("/snapshot/list"))
+            if path == "/api/tune":
+                return self._send(200, tune.load())
+            if path == "/api/config":
+                c = tune.read_conf()
+                return self._send(200, {k: v for k, v in c.items() if k in EDITABLE})
+            if path == "/api/models":
+                items = []
+                for root, _, files in os.walk(USER_FILES + "/NAM Models"):
+                    for fn in files:
+                        if fn.lower().endswith(".nam") and fn != "_current.nam":
+                            items.append(os.path.relpath(os.path.join(root, fn), USER_FILES + "/NAM Models"))
+                cur = os.path.realpath(os.path.join(T3K_DIR, "_current.nam"))
+                return self._send(200, {"current": os.path.relpath(cur, USER_FILES + "/NAM Models"),
+                                        "models": sorted(items)})
+            return self._send(404, {"error": "not found"})
+        except Exception as e:  # noqa: BLE001
+            return self._send(500, {"error": str(e)})
+
+    def do_POST(self):
+        path = urllib.parse.urlparse(self.path).path
+        q = self._query()
+        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            if path == "/api/command":
+                body = self.rfile.read(length).decode() if length else q.get("cmd", "")
+                return self._send(200, {"ok": command(body or q.get("cmd", ""))})
+            if path == "/api/models":
+                # Raw .nam upload from the app (TONE3000 download). ?name=...&default=1
+                if length <= 0 or length > 50 * 1024 * 1024:
+                    return self._send(400, {"error": "bad size"})
+                os.makedirs(T3K_DIR, exist_ok=True)
+                dest = os.path.join(T3K_DIR, safe_name(q.get("name")))
+                tmp = dest + ".part"
+                remaining = length
+                with open(tmp, "wb") as f:
+                    while remaining > 0:
+                        chunk = self.rfile.read(min(65536, remaining))
+                        if not chunk:
+                            break
+                        f.write(chunk)
+                        remaining -= len(chunk)
+                if remaining:
+                    os.remove(tmp)
+                    return self._send(400, {"error": "upload cut short"})
+                os.replace(tmp, dest)
+                shutil.chown(dest, "pistomp", "pistomp")
+                if q.get("default") == "1":
+                    set_current_model(dest)
+                return self._send(200, {"ok": True, "path": dest})
+            if path == "/api/models/default":
+                p = os.path.realpath(os.path.join(USER_FILES, "NAM Models", q.get("path", "")))
+                if not p.startswith(USER_FILES + "/") or not os.path.isfile(p):
+                    return self._send(400, {"error": "no such model"})
+                set_current_model(p)
+                return self._send(200, {"ok": True})
+            if path == "/api/config":
+                updates = json.loads(self.rfile.read(length).decode() or "{}")
+                updates = {k: str(v) for k, v in updates.items() if k in EDITABLE}
+                if "PSO_AP_PSK" in updates and len(updates["PSO_AP_PSK"]) < 8:
+                    return self._send(400, {"error": "hotspot password needs 8+ characters"})
+                write_conf(updates)
+                if any(k.startswith("PSO_AP") or k.startswith("PSO_CLIENT") or k == "PSO_WIFI_MODE" for k in updates):
+                    threading.Timer(1.5, set_wifi, args=("on",)).start()
+                return self._send(200, {"ok": True})
+            if path == "/api/power":
+                action = q.get("action")
+                if action in ("reboot", "poweroff"):
+                    threading.Timer(1.0, subprocess.call, args=(["systemctl", action],)).start()
+                    return self._send(200, {"ok": True})
+                return self._send(400, {"error": "action"})
+            return self._send(404, {"error": "not found"})
+        except Exception as e:  # noqa: BLE001
+            return self._send(500, {"error": str(e)})
+
+
+def http_server():
+    srv = ThreadingHTTPServer(("0.0.0.0", API_PORT), Api)
+    srv.daemon_threads = True
+    srv.serve_forever()
+
+
+# ------------------------------------------------------------------ Bluetooth LE
+def run_ble():
+    import dbus
+    import dbus.exceptions
+    import dbus.mainloop.glib
+    import dbus.service
+    from gi.repository import GLib
+
+    dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
+    bus = dbus.SystemBus()
+    BLUEZ = "org.bluez"
+    GATT_MGR = "org.bluez.GattManager1"
+    ADV_MGR = "org.bluez.LEAdvertisingManager1"
+    PROPS = "org.freedesktop.DBus.Properties"
+    OM = "org.freedesktop.DBus.ObjectManager"
+
+    class InvalidArgs(dbus.exceptions.DBusException):
+        _dbus_error_name = "org.freedesktop.DBus.Error.InvalidArgs"
+
+    class Failed(dbus.exceptions.DBusException):
+        _dbus_error_name = "org.bluez.Error.Failed"
+
+    def find_adapter():
+        objs = dbus.Interface(bus.get_object(BLUEZ, "/"), OM).GetManagedObjects()
+        for path, ifaces in objs.items():
+            if GATT_MGR in ifaces and ADV_MGR in ifaces:
+                return path
+        return None
+
+    class Application(dbus.service.Object):
+        def __init__(self):
+            self.path = "/org/pso"
+            self.services = []
+            dbus.service.Object.__init__(self, bus, self.path)
+
+        @dbus.service.method(OM, out_signature="a{oa{sa{sv}}}")
+        def GetManagedObjects(self):
+            resp = {}
+            for s in self.services:
+                resp[s.get_path()] = s.get_properties()
+                for c in s.characteristics:
+                    resp[c.get_path()] = c.get_properties()
+            return resp
+
+    class Service(dbus.service.Object):
+        def __init__(self, index, uuid):
+            self.path = "/org/pso/service%d" % index
+            self.uuid = uuid
+            self.characteristics = []
+            dbus.service.Object.__init__(self, bus, self.path)
+
+        def get_path(self):
+            return dbus.ObjectPath(self.path)
+
+        def get_properties(self):
+            return {"org.bluez.GattService1": {
+                "UUID": self.uuid, "Primary": True,
+                "Characteristics": dbus.Array([c.get_path() for c in self.characteristics], signature="o")}}
+
+        @dbus.service.method(PROPS, in_signature="s", out_signature="a{sv}")
+        def GetAll(self, interface):
+            return self.get_properties()["org.bluez.GattService1"]
+
+    class Characteristic(dbus.service.Object):
+        def __init__(self, service, index, uuid, flags):
+            self.path = service.path + "/char%d" % index
+            self.uuid, self.flags, self.service = uuid, flags, service
+            self.notifying = False
+            dbus.service.Object.__init__(self, bus, self.path)
+
+        def get_path(self):
+            return dbus.ObjectPath(self.path)
+
+        def get_properties(self):
+            return {"org.bluez.GattCharacteristic1": {
+                "Service": self.service.get_path(), "UUID": self.uuid,
+                "Flags": dbus.Array(self.flags, signature="s")}}
+
+        @dbus.service.method(PROPS, in_signature="s", out_signature="a{sv}")
+        def GetAll(self, interface):
+            return self.get_properties()["org.bluez.GattCharacteristic1"]
+
+        @dbus.service.signal(PROPS, signature="sa{sv}as")
+        def PropertiesChanged(self, interface, changed, invalidated):
+            pass
+
+        def value(self):
+            return b""
+
+        @dbus.service.method("org.bluez.GattCharacteristic1", in_signature="a{sv}", out_signature="ay")
+        def ReadValue(self, options):
+            data = self.value()
+            off = int(options.get("offset", 0))
+            return dbus.Array(data[off:], signature="y")
+
+        @dbus.service.method("org.bluez.GattCharacteristic1", in_signature="aya{sv}")
+        def WriteValue(self, value, options):
+            raise Failed("not writable")
+
+        @dbus.service.method("org.bluez.GattCharacteristic1")
+        def StartNotify(self):
+            self.notifying = True
+
+        @dbus.service.method("org.bluez.GattCharacteristic1")
+        def StopNotify(self):
+            self.notifying = False
+
+        def notify(self):
+            if self.notifying:
+                self.PropertiesChanged("org.bluez.GattCharacteristic1",
+                                       {"Value": dbus.Array(self.value(), signature="y")}, [])
+
+    class StatusChar(Characteristic):
+        def value(self):
+            return json.dumps(compact_status(), separators=(",", ":")).encode()
+
+    class PresetsChar(Characteristic):
+        def value(self):
+            with LOCK:
+                items = [[p["i"], p["title"][:28]] for p in STATE["presets"]]
+                cur = next((p["i"] for p in STATE["presets"] if p["bundle"] == STATE["board_path"]), -1)
+            return json.dumps({"c": cur, "p": items}, separators=(",", ":")).encode()
+
+    class CommandChar(Characteristic):
+        def WriteValue(self, value, options):
+            cmd = bytes(value).decode(errors="ignore")
+            # Bluetooth gets preset and Wi-Fi control only; power and settings need Wi-Fi + the app.
+            if not re.fullmatch(r"load:\d+|next|prev|snap:\d+|wifi:(on|off|restart)|apply", cmd.strip()):
+                raise InvalidArgs("unknown command")
+            threading.Thread(target=command, args=(cmd,), daemon=True).start()
+
+    class Advertisement(dbus.service.Object):
+        def __init__(self):
+            self.path = "/org/pso/adv0"
+            dbus.service.Object.__init__(self, bus, self.path)
+
+        @dbus.service.method(PROPS, in_signature="s", out_signature="a{sv}")
+        def GetAll(self, interface):
+            return {"Type": "peripheral",
+                    "ServiceUUIDs": dbus.Array([SERVICE_UUID], signature="s"),
+                    "LocalName": dbus.String(identity()),
+                    "Includes": dbus.Array(["tx-power"], signature="s")}
+
+        @dbus.service.method("org.bluez.LEAdvertisement1")
+        def Release(self):
+            pass
+
+    loop = GLib.MainLoop()
+    adapter = None
+    for _ in range(60):  # the UWE5622 Bluetooth firmware can take a while
+        try:
+            adapter = find_adapter()
+        except dbus.exceptions.DBusException:
+            adapter = None
+        if adapter:
+            break
+        time.sleep(5)
+    if not adapter:
+        log("no Bluetooth adapter with LE advertising; continuing without Bluetooth")
+        return
+    props = dbus.Interface(bus.get_object(BLUEZ, adapter), PROPS)
+    try:
+        props.Set("org.bluez.Adapter1", "Powered", dbus.Boolean(True))
+        props.Set("org.bluez.Adapter1", "Alias", dbus.String(identity()))
+    except dbus.exceptions.DBusException as e:
+        log("adapter setup:", e)
+
+    app = Application()
+    svc = Service(0, SERVICE_UUID)
+    st_c = StatusChar(svc, 0, STATUS_UUID, ["read", "notify"])
+    pr_c = PresetsChar(svc, 1, PRESETS_UUID, ["read"])
+    cm_c = CommandChar(svc, 2, COMMAND_UUID, ["write", "write-without-response"])
+    svc.characteristics = [st_c, pr_c, cm_c]
+    app.services = [svc]
+    adv = Advertisement()
+
+    def ok(*_):
+        with LOCK:
+            STATE["ble"] = True
+        log("Bluetooth LE ready on", adapter)
+
+    def err(e):
+        log("Bluetooth registration failed:", e)
+        loop.quit()
+
+    gatt = dbus.Interface(bus.get_object(BLUEZ, adapter), GATT_MGR)
+    advm = dbus.Interface(bus.get_object(BLUEZ, adapter), ADV_MGR)
+    gatt.RegisterApplication(app.path, {}, reply_handler=ok, error_handler=err)
+    advm.RegisterAdvertisement(adv.path, {}, reply_handler=lambda: None, error_handler=err)
+
+    def tick():
+        try:
+            st_c.notify()
+        except Exception as e:  # noqa: BLE001
+            log("notify:", e)
+        return True
+
+    GLib.timeout_add_seconds(2, tick)
+    loop.run()
+
+
+def main():
+    for target in (http_server, cpu_sampler, guard, board_poller):
+        threading.Thread(target=target, daemon=True).start()
+    log("API on port %d" % API_PORT)
+    try:
+        run_ble()  # returns only if Bluetooth is unavailable or fails
+    except Exception as e:  # noqa: BLE001
+        log("Bluetooth error:", e)
+    with LOCK:
+        was_up = STATE["ble"]
+        STATE["ble"] = False
+    if was_up or os.path.exists("/sys/class/bluetooth/hci0"):
+        # Adapter exists but registration broke: restart cleanly in a minute (systemd restarts us).
+        time.sleep(60)
+        os._exit(1)
+    while True:  # no Bluetooth on this board/boot: keep serving the API
+        time.sleep(3600)
+
+
+if __name__ == "__main__":
+    main()

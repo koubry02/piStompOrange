@@ -1,0 +1,13 @@
+[Unit]
+Description=piStompOrange Wi-Fi (hotspot or known network)
+After=NetworkManager.service aw859a-wifi.service pso-firstboot.service
+Wants=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pso-network
+RemainAfterExit=yes
+TimeoutStartSec=180
+
+[Install]
+WantedBy=multi-user.target

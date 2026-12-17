@@ -1,0 +1,12 @@
+[Unit]
+Description=piStompOrange performance tuning
+After=systemd-modules-load.service
+Before=jack.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pso-tune
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

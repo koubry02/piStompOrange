@@ -1,0 +1,9 @@
+[Unit]
+Description=piStompOrange: keep CPUs out of deep idle (wake-up latency)
+
+[Service]
+ExecStart=/usr/bin/python3 -c "import os,signal,struct; f=os.open('/dev/cpu_dma_latency',os.O_WRONLY); os.write(f,struct.pack('i',0)); signal.pause()"
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

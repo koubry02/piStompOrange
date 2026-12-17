@@ -1,0 +1,155 @@
+#!/bin/bash
+# piStompOrange image customization. Armbian runs this inside the target rootfs (chroot).
+# Arguments from Armbian: RELEASE LINUXFAMILY BOARD BUILD_DESKTOP ARCH
+set -Eeuo pipefail
+trap 'echo "customize-image.sh failed at line $LINENO: $BASH_COMMAND" >&2' ERR
+
+OVERLAY=/tmp/overlay
+VARIANT="$(cat "$OVERLAY/pso-variant" 2>/dev/null || echo stable)"
+PSO_VERSION="$(cat "$OVERLAY/pso-version" 2>/dev/null || echo dev)"
+USER_NAME=pistomp
+HOME_DIR=/home/$USER_NAME
+DATA=$HOME_DIR/data
+export DEBIAN_FRONTEND=noninteractive
+APT=(apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold --no-install-recommends)
+
+echo "=== piStompOrange $PSO_VERSION ($VARIANT) on $3 / $1"
+
+# ---------------------------------------------------------------- packages
+# The MOD stack (jack2, mod-host, mod-ui) comes prebuilt for arm64 Debian 13 from the
+# pi-Stomp project. The repo is unsigned upstream, hence trusted=yes.
+echo "deb [arch=arm64 trusted=yes] https://treefallsound.github.io/pi-gen-pistomp trixie main" \
+	> /etc/apt/sources.list.d/pistomp.list
+apt-get update
+
+"${APT[@]}" install \
+	network-manager dnsmasq-base avahi-daemon libnss-mdns iptables \
+	bluez rfkill python3 python3-dbus python3-gi \
+	alsa-utils usbutils iw git curl ca-certificates sudo psmisc htop rsync unzip file \
+	jack-example-tools liblilv-0-0 rtirq-init
+
+# Runtime libraries the factory plugin set links against. Tolerant: one renamed package
+# must not sink the build; anything still missing is listed after the plugins unpack.
+for p in python3-lilv python3-liblo python3-rtmidi python3-mido libfftw3-single3 libsndfile1 \
+	libsamplerate0 libzita-convolver4 libzita-resampler1 libfluidsynth3 libgtk2.0-0t64 \
+	libcairo2 libpango-1.0-0 libglib2.0-0t64 libx11-6 libgl1 libboost-system1.83.0 \
+	libgomp1 libsamplerate0 libjpeg62-turbo libpng16-16t64 libcurl4t64 libssl3t64 libgsl28 \
+	libserd-0-0 libsord-0-0 libsratom-0-0 liblo7 libaubio5 libsoxr0 librubberband2; do
+	"${APT[@]}" install "$p" >/dev/null 2>&1 || echo "library package $p unavailable" >&2
+done
+
+"${APT[@]}" install jack2-pistomp hylia mod-host-pistomp mod-midi-merger mod-ui browsepy \
+	cabsim-lv2 veja-1960-cab-lv2 veja-bass-cab-lv2
+
+# Optional extras: do not fail the image if one disappears upstream.
+for p in sfizz-pistomp fluidsynth-headless jack-capture; do
+	"${APT[@]}" install "$p" || echo "optional package $p not installed" >&2
+done
+
+# ---------------------------------------------------------------- users
+if ! id "$USER_NAME" >/dev/null 2>&1; then
+	if getent passwd 1000 >/dev/null; then useradd -m -s /bin/bash "$USER_NAME"; else useradd -m -u 1000 -s /bin/bash "$USER_NAME"; fi
+fi
+echo "$USER_NAME:pistomp" | chpasswd
+echo "root:pistomp" | chpasswd
+for g in audio sudo netdev bluetooth plugdev dialout video; do getent group "$g" >/dev/null && usermod -aG "$g" "$USER_NAME"; done
+getent group jack >/dev/null || addgroup --system jack
+id jack >/dev/null 2>&1 || adduser --system --no-create-home --ingroup jack jack
+usermod -aG jack "$USER_NAME"; usermod -aG jack root; usermod -aG audio jack
+echo "$USER_NAME ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/010-pistomp && chmod 440 /etc/sudoers.d/010-pistomp
+# Headless: skip Armbian's interactive first-login wizard.
+rm -f /root/.not_logged_in_yet
+
+# ---------------------------------------------------------------- our files
+cp -a "$OVERLAY/rootfs/." /
+chmod 755 /usr/local/sbin/pso-* /usr/lib/pso/*.py
+echo "$VARIANT" > /etc/pso/variant
+echo "$PSO_VERSION" > /etc/pso/version
+
+# ---------------------------------------------------------------- data: plugins, boards, files
+mkdir -p "$DATA/config" "$DATA/keys" /usr/mod/scripts
+git clone --depth 1 https://github.com/TreeFallSound/pi-stomp-pedalboards "$DATA/.pedalboards"
+rm -rf "$DATA/.pedalboards/.git"
+ln -sfn "$DATA/.pedalboards" "$HOME_DIR/.pedalboards"
+git clone --depth 1 --recurse-submodules --shallow-submodules \
+	https://github.com/TreeFallSound/pi-stomp-user-files "$DATA/user-files"
+find "$DATA/user-files" -name .git -prune -exec rm -rf {} +
+mkdir -p "$DATA/user-files/NAM Models/Tone3000"
+
+# Factory LV2 plugin set used by pi-Stomp (aarch64, runs on Cortex-A53).
+curl -fL --retry 5 -o /tmp/lv2plugins.tar.gz https://www.treefallsound.com/downloads/lv2plugins.tar.gz
+excl=(--anchored)
+for bundle in /usr/lib/lv2/*/; do
+	so=$(find "$bundle" -name '*.so' -print -quit 2>/dev/null || true)
+	[[ -n $so ]] && dpkg -S "$so" >/dev/null 2>&1 && excl+=(--exclude=".lv2/$(basename "$bundle")" --exclude=".lv2/$(basename "$bundle")/*")
+done
+tar "${excl[@]}" -zxf /tmp/lv2plugins.tar.gz -C "$HOME_DIR"/
+rm -f /tmp/lv2plugins.tar.gz
+ln -sfn "$HOME_DIR/.lv2" "$DATA/.lv2"
+echo "LV2 bundles: $(ls "$HOME_DIR/.lv2" | wc -l)"
+missing=$(find "$HOME_DIR/.lv2" /usr/lib/lv2 -name '*.so' -exec ldd {} \; 2>/dev/null | awk '/not found/{print $1}' | sort -u)
+[[ -z $missing ]] && echo "All plugin libraries resolved" || { echo "PLUGIN LIBS NOT FOUND:"; echo "$missing"; }
+
+# Tune the factory content for this board (NAM forced to A2-Lite, light A1 models, banks).
+python3 /usr/lib/pso/prepare_content.py --home "$HOME_DIR"
+
+chown -R "$USER_NAME:$USER_NAME" "$HOME_DIR"
+chown -R "$USER_NAME:$USER_NAME" /opt/pistomp 2>/dev/null || true
+
+# ---------------------------------------------------------------- system tuning
+# Network: NetworkManager owns everything (Ethernet DHCP, hotspot, client Wi-Fi).
+rm -f /etc/netplan/*.yaml 2>/dev/null || true
+if [[ -d /etc/netplan ]]; then
+	printf 'network:\n  version: 2\n  renderer: NetworkManager\n' > /etc/netplan/01-pso.yaml
+	chmod 600 /etc/netplan/01-pso.yaml
+fi
+systemctl disable systemd-networkd.service systemd-networkd-wait-online.service 2>/dev/null || true
+systemctl enable NetworkManager.service
+
+# Kernel command line: threaded IRQs (no-op on RT, where they always are).
+if [[ -f /boot/armbianEnv.txt ]]; then
+	if grep -q '^extraargs=' /boot/armbianEnv.txt; then
+		sed -i 's/^extraargs=\(.*\)$/extraargs=\1 threadirqs usbcore.autosuspend=-1/' /boot/armbianEnv.txt
+	else
+		echo "extraargs=threadirqs usbcore.autosuspend=-1" >> /boot/armbianEnv.txt
+	fi
+	grep -q '^verbosity=' /boot/armbianEnv.txt && sed -i 's/^verbosity=.*/verbosity=1/' /boot/armbianEnv.txt
+fi
+
+# CPU: fixed at the top frequency, no ramp-up stalls.
+cat > /etc/default/cpufrequtils <<-EOF
+	ENABLE=true
+	GOVERNOR=performance
+	MIN_SPEED=0
+	MAX_SPEED=0
+EOF
+
+# Fewer SD card writes; journal lives in RAM.
+mkdir -p /etc/systemd/journald.conf.d
+printf '[Journal]\nStorage=volatile\nRuntimeMaxUse=24M\n' > /etc/systemd/journald.conf.d/pso.conf
+
+# Things a pedal does not need.
+for s in unattended-upgrades.service apt-daily.timer apt-daily-upgrade.timer man-db.timer \
+	e2scrub_all.timer fstrim.timer armbian-firstrun-config.service motd-news.timer \
+	ModemManager.service wpa_supplicant@wlan0.service; do
+	systemctl disable "$s" 2>/dev/null || true
+	systemctl mask "$s" 2>/dev/null || true
+done
+
+if [[ $VARIANT == rt ]]; then
+	sed -i 's/^#\?RTIRQ_NAME_LIST=.*/RTIRQ_NAME_LIST="snd usb ehci ohci musb"/' /etc/default/rtirq
+	sed -i 's/^#\?RTIRQ_PRIO_HIGH=.*/RTIRQ_PRIO_HIGH=90/' /etc/default/rtirq
+	systemctl enable rtirq.service 2>/dev/null || true
+else
+	systemctl disable rtirq.service 2>/dev/null || true
+fi
+
+systemctl enable jack.service mod-host.service mod-ui.service browsepy.service \
+	pso-firstboot.service pso-tune.service pso-network.service pso-agent.service \
+	pso-latency.service avahi-daemon.service
+systemctl enable aw859a-wifi.service aw859a-bluetooth.service bluetooth.service 2>/dev/null || true
+
+# ---------------------------------------------------------------- cleanup
+apt-get clean
+rm -rf /var/lib/apt/lists/* /var/cache/apt/*.bin /tmp/* /root/.cache
+echo "=== piStompOrange customization done"

@@ -1,0 +1,22 @@
+#!/bin/bash
+# Boot-time performance settings.
+set -u
+# CPU: performance governor on all cores (fixed top clock, no ramp-up stalls).
+for g in /sys/devices/system/cpu/cpufreq/policy*/scaling_governor; do echo performance > "$g" 2>/dev/null; done
+# USB interrupts on core 1 (audio side); everything else on core 0.
+while read -r irq rest; do
+	irq=${irq%:}
+	[[ $irq =~ ^[0-9]+$ ]] || continue
+	if [[ $rest =~ ehci|ohci|musb|usb ]]; then cpu=1; else cpu=0; fi
+	echo $cpu > /proc/irq/$irq/smp_affinity_list 2>/dev/null
+done < /proc/interrupts
+# Same for threaded IRQ handlers (always threaded on the RT kernel, threadirqs otherwise).
+for pid in $(pgrep '^irq/'); do
+	name=$(cat /proc/$pid/comm 2>/dev/null)
+	if [[ $name =~ ehci|ohci|musb|usb ]]; then taskset -pc 1 "$pid" >/dev/null 2>&1; chrt -f -p 90 "$pid" 2>/dev/null
+	else taskset -pc 0 "$pid" >/dev/null 2>&1; fi
+done
+# No USB power saving (dropouts), no Wi-Fi power saving (UI lag).
+for p in /sys/bus/usb/devices/*/power/control; do echo on > "$p" 2>/dev/null; done
+iw dev wlan0 set power_save off 2>/dev/null || true
+exit 0

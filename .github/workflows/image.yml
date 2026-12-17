@@ -1,0 +1,100 @@
+name: Images
+
+on:
+  push:
+    branches: [main]
+    paths: ["userpatches/**", ".github/workflows/image.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # Pinned Armbian build framework commit (reproducible builds). Bump deliberately.
+  ARMBIAN_REF: b0900cf077f6563d66331d230f33b3911c12e27b
+
+jobs:
+  build:
+    name: Image ${{ matrix.version }} (${{ matrix.variant }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: stable
+            version: "0.1"
+            extensions: ""
+          - variant: rt
+            version: "0.2"
+            extensions: "ENABLE_EXTENSIONS=pso-rt"
+    env:
+      PSO_VERSION: v${{ matrix.version }}.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift
+          sudo docker image prune -af >/dev/null 2>&1 || true
+          df -h /
+
+      - name: Get the Armbian build framework
+        run: |
+          git init -q armbian
+          git -C armbian remote add origin https://github.com/armbian/build
+          git -C armbian fetch -q --depth 1 origin "$ARMBIAN_REF"
+          git -C armbian checkout -q FETCH_HEAD
+          cp -r userpatches armbian/
+          echo "${{ matrix.variant }}" > armbian/userpatches/overlay/pso-variant
+          echo "$PSO_VERSION" > armbian/userpatches/overlay/pso-version
+
+      - name: Build image
+        working-directory: armbian
+        run: |
+          ./compile.sh build BOARD=orangepizero3 BRANCH=current RELEASE=trixie \
+            BUILD_MINIMAL=yes BUILD_DESKTOP=no KERNEL_CONFIGURE=no EXPERT=yes \
+            COMPRESS_OUTPUTIMAGE=sha,xz IMAGE_XZ_COMPRESSION_RATIO=6 \
+            SHARE_LOG=no ${{ matrix.extensions }}
+
+      - name: Collect image
+        run: |
+          mkdir -p out
+          img=$(ls armbian/output/images/*.img.xz | head -1)
+          name="piStompOrange-${PSO_VERSION}-${{ matrix.variant }}-orangepizero3.img.xz"
+          sudo mv "$img" "out/$name"
+          (cd out && sha256sum "$name" > "$name.sha256")
+          ls -lh out
+
+      - name: Build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ matrix.variant }}
+          path: armbian/output/logs/
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-${{ matrix.variant }}
+          path: out/
+          compression-level: 0
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: image-*
+          path: out
+          merge-multiple: true
+      - name: Publish to the "latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "Latest build" --notes "Rolling build from main." --prerelease
+          # Keep only the newest images on the release.
+          for a in $(gh release view latest --json assets -q '.assets[].name' | grep -E '\.img\.xz'); do gh release delete-asset latest "$a" -y; done
+          gh release upload latest out/* --clobber

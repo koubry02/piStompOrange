@@ -1,1 +1,112 @@
 # piStompOrange
+
+A ready-to-flash guitar multi-effects image for the **Orange Pi Zero 3**, built around the
+MOD pedalboard engine (the same mod-host + mod-ui that MODEP and pi-Stomp use), with
+**NAM A2** amp captures, a USB audio interface, and an **Android app** for control.
+
+Plug in power, your interface and your guitar. The pedal starts its own Wi-Fi hotspot
+and announces itself over Bluetooth; the app finds it and connects.
+
+| Image | Kernel | Default buffer | For |
+|---|---|---|---|
+| **v0.1 stable** | Armbian 6.18, low-latency preemption | 128 x 3 (about 13 ms round trip) | First test, maximum compatibility |
+| **v0.2 rt** | Armbian 6.18 rebuilt as PREEMPT_RT | 128 x 2 (about 10.5 ms), self-tunes down to 64 x 3 | Lowest latency |
+
+Both images self-tune the buffer (see [Audio](#audio-no-dropouts)).
+
+## Download
+
+Releases → [latest](../../releases/tag/latest):
+
+- `piStompOrange-v0.1.N-stable-orangepizero3.img.xz`
+- `piStompOrange-v0.2.N-rt-orangepizero3.img.xz`
+- `piStompOrange-app-N.apk` (Android 10 or later)
+
+## Flash
+
+1. Flash the `.img.xz` to a microSD card (16 GB or more, A1/A2 class) with
+   [balenaEtcher](https://etcher.balena.io/) or Raspberry Pi Imager ("Use custom").
+   No need to unpack it first.
+2. Put the card in the Orange Pi, plug in the Scarlett on the USB-A port and power the
+   board from a solid **5 V / 3 A** USB-C supply.
+3. First boot takes about 2 minutes (it expands the filesystem and names the board).
+
+## Connect
+
+1. Install the APK on your phone and open it.
+2. Your pedal appears as **piStomp-XXXX** (each board has its own name, so two pedals
+   never clash). Tap it.
+3. Android asks to join the pedal's Wi-Fi once; accept. The default password is
+   `pistompwifi` (change it in the app's settings). Your phone keeps mobile data.
+4. **Live** shows your presets as big buttons. **Edit** opens the MOD pedalboard editor.
+
+Without the app: join Wi-Fi `piStomp-XXXX` and open `http://10.42.0.1` in a browser.
+
+### Other ways to connect
+
+- **Phone hotspot or home Wi-Fi:** set it in the app (Settings → Pedal Wi-Fi). The pedal
+  tries that network first and falls back to its own hotspot if it isn't in range.
+- **Ethernet:** plug a cable in; the pedal takes an address by DHCP and answers on
+  `http://pistomp-xxxx.local`.
+- **SSH:** `ssh pistomp@10.42.0.1`, password `pistomp` (change it with `passwd`).
+
+## TONE3000 amps
+
+In the app: Settings → TONE3000 → Connect. The app shows a code; confirm it on
+tone3000.com (one time). Then **Amps** lets you browse trending tones, your favorites or
+search, and send an A2 capture to the pedal. "Send and use" makes it the amp in the
+factory NAM presets right away.
+
+A2 files hold a Full and a Lite network; the pedal runs **A2-Lite**, which this CPU handles
+comfortably. The key used is TONE3000's public community key unless you enter your own.
+
+## Audio: no dropouts
+
+- The audio engine has cores 1 to 3 to itself; Wi-Fi, Bluetooth and the editor run on core 0.
+- CPU locked at full clock, USB power saving off, USB interrupts on the audio side.
+- **Self-tuning buffer.** The pedal counts dropouts while you play. If they repeat, the next
+  start uses a safer buffer and never goes back to the one that failed. After 2 clean hours
+  it tries one step lower latency at the next start. It never changes while you play: a
+  change applies at the next power-on, or when you tap **Apply** in the app (about 5 s of
+  silence).
+- Fixed buffer instead: Settings → Audio buffer (64x3 … 256x3).
+
+Scarlett Solo 4th Gen: guitar into the front **Input 1** jack with **Inst** on. Keep
+**Direct** monitoring **off**, or you hear your dry guitar on top of the effects.
+
+## Two boards
+
+Each board names itself from its chip serial number, and the app lists every pedal in range.
+Flash v0.1 on one and v0.2 on the other to compare them side by side.
+
+## Build it yourself
+
+GitHub Actions builds both images and the APK on every push to `main`
+([Images](.github/workflows/image.yml), [App](.github/workflows/android.yml)).
+Locally, on Ubuntu 24.04 with Docker:
+
+```sh
+git clone https://github.com/armbian/build armbian && cd armbian
+git checkout <ARMBIAN_REF from .github/workflows/image.yml>
+cp -r ../userpatches . && echo rt > userpatches/overlay/pso-variant
+./compile.sh build BOARD=orangepizero3 BRANCH=current RELEASE=trixie BUILD_MINIMAL=yes \
+  BUILD_DESKTOP=no KERNEL_CONFIGURE=no EXPERT=yes ENABLE_EXTENSIONS=pso-rt
+```
+
+App signing: add the repository secrets `ANDROID_KEYSTORE_B64` (base64 of a `.jks`),
+`ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS`. Without them the APK is debug-signed,
+so each build must be uninstalled before installing the next.
+
+See [SPEC.md](SPEC.md) for how it works and [TODO.md](TODO.md) for what's next.
+
+## Credits
+
+- [pi-Stomp](https://github.com/TreeFallSound/pi-gen-pistomp) (TreeFallSound): arm64 packages
+  for jack2, mod-host, mod-ui, factory plugins, pedalboards and user files.
+- [MOD Audio](https://github.com/mod-audio) for mod-host and mod-ui.
+- [Armbian](https://github.com/armbian/build) for the Orange Pi Zero 3 OS and kernel.
+- [Neural Amp Modeler](https://github.com/sdatkinson/neural-amp-modeler) and
+  [neural-amp-modeler-lv2](https://github.com/mikeoliphant/neural-amp-modeler-lv2).
+- Bundled light captures from [pelennor2170/NAM_models](https://github.com/pelennor2170/NAM_models) (GPL-3.0).
+
+Licenses of the bundled components apply to the images (mod-ui is AGPL-3.0).

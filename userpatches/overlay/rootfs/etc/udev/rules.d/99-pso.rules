@@ -1,0 +1,3 @@
+KERNEL=="cpu_dma_latency", GROUP="audio", MODE="0660"
+# A USB audio interface plugged in after boot: move JACK onto it (no reboot needed).
+ACTION=="add", SUBSYSTEM=="sound", KERNEL=="controlC*", ENV{ID_BUS}=="usb", RUN+="/usr/bin/systemd-run --no-block --unit=pso-hotplug-%k /usr/local/sbin/pso-audio-restart hotplug"

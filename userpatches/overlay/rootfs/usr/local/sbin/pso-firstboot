@@ -1,0 +1,17 @@
+#!/bin/bash
+# Gives each board a stable, unique name (piStomp-XXXX) from the SoC serial number.
+set -u
+id=""
+for f in /sys/bus/nvmem/devices/sunxi-sid*/nvmem; do
+	[[ -r $f ]] && id=$(head -c 16 "$f" | sha1sum | cut -c1-4) && break
+done
+[[ -z $id ]] && id=$(sha1sum /etc/machine-id | cut -c1-4)
+id=${id^^}
+mkdir -p /etc/pso
+echo "PSO_NAME=piStomp-$id" > /etc/pso/identity
+host="pistomp-${id,,}"
+if [[ $(hostname) != "$host" ]]; then
+	hostnamectl set-hostname "$host" 2>/dev/null || echo "$host" > /etc/hostname
+	sed -i "/127.0.1.1/d" /etc/hosts; echo "127.0.1.1 $host" >> /etc/hosts
+fi
+mkdir -p /var/lib/pso && touch /var/lib/pso/firstboot.done

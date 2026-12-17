@@ -1,0 +1,42 @@
+#!/bin/bash
+# Runs as root right before jackd starts. Writes /etc/default/jack:
+#   device = the USB interface (auto-detected), buffer = self-tuned (tune.py).
+set -u
+. /etc/pso/pso.conf 2>/dev/null || true
+mkdir -p /var/lib/pso
+
+dev="${PSO_AUDIO_DEVICE:-auto}"
+if [[ $dev == auto ]]; then
+	dev=""
+	# Wait up to 8 s at power-on for the interface to enumerate.
+	for _ in $(seq 1 40); do
+		for c in /proc/asound/card[0-9]*; do
+			[[ -e $c/usbid && -r $c/id ]] || continue
+			grep -qs Capture "$c"/stream0 || continue
+			dev="$(cat "$c/id")"; break
+		done
+		[[ -n $dev ]] && break
+		sleep 0.2
+	done
+	if [[ -n $dev ]]; then
+		echo "$dev" > /var/lib/pso/last-card
+	else
+		# Not plugged in: keep the last interface's name; jack-prep then runs on a
+		# loopback card so the editor still works, and udev moves us over on plug-in.
+		dev="$(cat /var/lib/pso/last-card 2>/dev/null || echo USB)"
+	fi
+fi
+
+read -r period nperiods < <(python3 /usr/lib/pso/tune.py boot)
+cat > /etc/default/jack <<EOT
+JACK_SAMPLE_RATE="${PSO_SAMPLE_RATE:-48000}"
+JACK_PERIOD="${period:-128}"
+JACK_NPERIODS="${nperiods:-3}"
+JACK_DEVICE="hw:CARD=${dev}"
+JACK_RTPRIO="80"
+JACK_PORT_MAX="256"
+JACK_EXTRA_ARGS=""
+JACK_DRIVER_ARGS=""
+EOT
+echo "pso-audio-config: device=$dev period=$period nperiods=$nperiods"
+date +%s > /run/pso-jack-start

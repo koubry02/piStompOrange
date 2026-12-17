@@ -1,0 +1,11 @@
+#!/bin/bash
+# Restart the audio chain in order (jack -> mod-host -> mod-ui); mod-ui reloads the last board.
+# "hotplug": only when JACK is currently on the loopback fallback (interface was missing).
+set -u
+if [[ ${1:-} == hotplug ]]; then
+	sleep 2
+	grep -qs '^BACKEND=loopback' /run/pistomp/jack-backend || exit 0
+fi
+systemctl stop mod-ui.service mod-host.service
+systemctl restart jack.service
+systemctl start mod-host.service mod-ui.service

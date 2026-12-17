@@ -1,0 +1,13 @@
+[Unit]
+Description=piStompOrange agent (app API, Bluetooth, dropout guard)
+After=pso-firstboot.service bluetooth.service mod-ui.service
+Wants=bluetooth.service
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/lib/pso/agent.py
+Restart=always
+RestartSec=3
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,14 @@
+[Unit]
+Description=piStompOrange identity (board name)
+DefaultDependencies=no
+After=local-fs.target systemd-machine-id-commit.service
+Before=network-pre.target pso-network.service pso-agent.service avahi-daemon.service
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pso-firstboot
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
