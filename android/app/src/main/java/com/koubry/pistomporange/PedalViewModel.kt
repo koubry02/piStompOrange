@@ -13,7 +13,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-enum class Screen { Pedals, Live, Edit, Amps, Settings }
+enum class Screen { Pedals, Board, Gig, Presets, Amps, Settings, Classic }
 enum class Link { None, Connecting, Wifi, Bluetooth }
 
 data class Preset(val i: Int, val title: String, val bundle: String = "")
@@ -24,7 +24,7 @@ data class PedalStatus(
     val xruns: Int = 0, val cpu: Double = 0.0, val temp: Double = 0.0, val board: String = "",
     val interfaceOk: Boolean = false, val interfaceName: String = "", val pending: Boolean = false,
     val pendingLatency: Double? = null, val kernel: String = "", val version: String = "",
-    val auto: Boolean = true,
+    val auto: Boolean = true, val dsp: Double? = null,
 ) {
     companion object {
         fun fromApi(o: JSONObject) = PedalStatus(
@@ -36,6 +36,7 @@ data class PedalStatus(
             interfaceName = o.optString("interface"), pending = !o.isNull("pending") && o.has("pending"),
             pendingLatency = if (o.isNull("pending_latency_ms")) null else o.optDouble("pending_latency_ms"),
             kernel = o.optString("kernel"), version = o.optString("version"), auto = o.optBoolean("auto", true),
+            dsp = if (o.isNull("dsp") || !o.has("dsp")) null else o.optDouble("dsp"),
         )
 
         fun fromBle(o: JSONObject) = PedalStatus(
@@ -72,7 +73,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     val toneModels = mutableStateListOf<T3kModel>()
 
     private var poller: Job? = null
-    private var selected: FoundPedal? = null
+    private var selectedPedal: FoundPedal? = null
 
     init {
         ble.onStatus = { text ->
@@ -101,7 +102,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------- connecting
     /** Wi-Fi via the SSID read over Bluetooth (falls back to the advertised name). */
     fun connectWifi(p: FoundPedal?) {
-        selected = p
+        selectedPedal = p
         linkState = Link.Connecting
         busy = "Joining the pedal's Wi-Fi…"
         viewModelScope.launch {
@@ -148,7 +149,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Stage mode: Bluetooth only (Wi-Fi may be off on the pedal). */
     fun connectBluetooth(p: FoundPedal) {
-        selected = p
+        selectedPedal = p
         linkState = Link.Connecting
         busy = "Connecting over Bluetooth…"
         viewModelScope.launch {
@@ -157,7 +158,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             busy = null
             refreshBlePresets()
             ble.read(PedalBle.STATUS)?.let { t -> runCatching { status = PedalStatus.fromBle(JSONObject(t)) } }
-            screen = Screen.Live
+            screen = Screen.Gig
         }
     }
 
@@ -168,7 +169,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             if (ok) {
                 linkState = Link.Wifi
                 busy = null
-                screen = Screen.Live
+                screen = Screen.Board
                 startPolling()
                 return
             }
@@ -194,10 +195,11 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         poller = viewModelScope.launch {
             var n = 0
             while (isActive && linkState == Link.Wifi) {
-                runCatching { refreshStatus() }
-                if (n % 5 == 0) runCatching { refreshPresets() }
+                if (n % 2 == 0) runCatching { refreshStatus() }
+                if (screen == Screen.Board || screen == Screen.Gig) runCatching { refreshBoard() }
+                if (n % 6 == 0) runCatching { refreshPresets(); refreshScenes() }
                 n++
-                delay(2000)
+                delay(1000)
             }
         }
     }
@@ -244,7 +246,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun stageMode(on: Boolean) {
-        val p = selected
+        val p = selectedPedal
         if (on) {
             if (p == null) { message = "Stage mode needs Bluetooth (pedal not found over Bluetooth)"; return }
             viewModelScope.launch {
@@ -343,6 +345,146 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             busy = null
         }
     }
+
+
+    // ---------------------------------------------------------------- board editor
+    val blocks = mutableStateListOf<Block>()
+    var boardVersion by mutableStateOf(-1)
+    var boardLoading by mutableStateOf(false)
+    var selected by mutableStateOf<String?>(null)
+    var detail by mutableStateOf<BlockDetail?>(null)
+    val scenes = mutableStateListOf<Scene>()
+    var currentScene by mutableStateOf<String?>(null)
+    val plugins = mutableStateListOf<PluginEntry>()
+    val files = mutableStateListOf<UserFile>()
+    private val pendingParams = LinkedHashMap<String, Triple<String, String, Float>>()
+    private var flushJob: Job? = null
+
+    private suspend fun refreshBoard() {
+        val o = JSONObject(link.getJson("/api/board"))
+        boardLoading = o.optBoolean("loading")
+        val v = o.optInt("version")
+        val a = o.optJSONArray("blocks")
+        val list = (0 until (a?.length() ?: 0)).mapNotNull { i -> a?.optJSONObject(i)?.let(Block::from) }
+        if (v != boardVersion || list != blocks.toList()) {
+            boardVersion = v
+            blocks.clear(); blocks.addAll(list)
+            if (selected != null && list.none { it.id == selected }) { selected = null; detail = null }
+        }
+    }
+
+    private suspend fun refreshScenes() {
+        val o = JSONObject(link.getJson("/api/scenes"))
+        val a = o.optJSONArray("scenes")
+        val list = (0 until (a?.length() ?: 0)).mapNotNull { i -> a?.optJSONObject(i)?.let { Scene(it.optInt("i"), it.optString("name")) } }
+        if (list != scenes.toList()) { scenes.clear(); scenes.addAll(list) }
+        currentScene = if (o.isNull("current")) null else o.optString("current")
+    }
+
+    fun select(id: String?) {
+        selected = id
+        detail = null
+        if (id == null) return
+        viewModelScope.launch {
+            runCatching { detail = BlockDetail.from(JSONObject(link.getJson("/api/block?id=" + enc(id)))) }
+                .onFailure { message = "Couldn't read that block: ${it.message}" }
+        }
+    }
+
+    /** Knob moves: the UI updates at once, the pedal gets the latest value every 40 ms. */
+    fun setParam(id: String, symbol: String, value: Float) {
+        detail = detail?.let { d -> if (d.id == id) d.copy(controls = d.controls.map { if (it.symbol == symbol) it.copy(value = value) else it }) else d }
+        synchronized(pendingParams) { pendingParams["$id/$symbol"] = Triple(id, symbol, value) }
+        if (flushJob?.isActive == true) return
+        flushJob = viewModelScope.launch {
+            while (true) {
+                val batch = synchronized(pendingParams) { val b = pendingParams.values.toList(); pendingParams.clear(); b }
+                if (batch.isEmpty()) break
+                for ((bid, sym, v) in batch) runCatching {
+                    link.post("/api/board/param", JSONObject().put("id", bid).put("symbol", sym).put("value", v.toDouble()).toString().toByteArray(), "application/json")
+                }
+                delay(40)
+            }
+        }
+    }
+
+    fun setBypass(id: String, bypassed: Boolean) {
+        val i = blocks.indexOfFirst { it.id == id }
+        if (i >= 0) blocks[i] = blocks[i].copy(bypassed = bypassed)
+        detail = detail?.let { if (it.id == id) it.copy(bypassed = bypassed) else it }
+        if (linkState == Link.Bluetooth) { message = "Stomp switching needs Wi-Fi"; return }
+        boardCall("/api/board/bypass", JSONObject().put("id", id).put("on", if (bypassed) 1 else 0))
+    }
+
+    fun setFile(id: String, uri: String, path: String) {
+        detail = detail?.let { d -> if (d.id == id) d.copy(files = d.files.map { if (it.uri == uri) it.copy(value = path) else it }) else d }
+        boardCall("/api/board/file", JSONObject().put("id", id).put("uri", uri).put("path", path))
+    }
+
+    fun addBlock(uri: String, after: String?) {
+        busy = "Adding block…"
+        boardCall("/api/board/add", JSONObject().put("uri", uri).put("after", after ?: "input")) { r ->
+            r.optString("id").takeIf { it.isNotBlank() }?.let { select(it) }
+        }
+    }
+
+    fun removeBlock(id: String) {
+        selected = null; detail = null
+        boardCall("/api/board/remove", JSONObject().put("id", id), okMessage = "Block removed")
+    }
+
+    fun moveBlock(id: String, dir: Int) = boardCall("/api/board/move", JSONObject().put("id", id).put("dir", dir))
+
+    fun loadScene(s: Scene) {
+        currentScene = s.name
+        boardCall("/api/scene/load", JSONObject().put("i", s.i)) { viewModelScope.launch { delay(300); runCatching { refreshScenes(); select(selected) } } }
+    }
+
+    fun saveScene() = boardCall("/api/scene/save", JSONObject(), okMessage = "Scene saved")
+
+    fun saveSceneAs(name: String) = boardCall("/api/scene/saveas", JSONObject().put("title", name), okMessage = "Scene added") {
+        viewModelScope.launch { runCatching { refreshScenes() } }
+    }
+
+    fun savePreset(title: String, asNew: Boolean) = boardCall("/api/preset/save",
+        JSONObject().put("title", title).put("asNew", if (asNew) 1 else 0), okMessage = if (asNew) "Saved as $title" else "Preset saved")
+
+    fun loadPlugins() {
+        if (plugins.isNotEmpty()) return
+        viewModelScope.launch {
+            runCatching {
+                val a = org.json.JSONArray(link.getJson("/api/plugins"))
+                plugins.addAll((0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let(PluginEntry::from) })
+            }.onFailure { message = "Couldn't list effects: ${it.message}" }
+        }
+    }
+
+    fun loadFiles(types: List<String>) {
+        files.clear()
+        viewModelScope.launch {
+            runCatching {
+                val o = JSONObject(link.getJson("/api/files?types=" + enc(types.ifEmpty { listOf("nammodel", "cabsim") }.joinToString(","))))
+                val a = o.optJSONArray("files")
+                files.addAll((0 until (a?.length() ?: 0)).mapNotNull { i -> a?.optJSONObject(i)?.let {
+                    UserFile(it.optString("fullname"), it.optString("basename"), it.optString("dirname")) } })
+            }.onFailure { message = it.message }
+        }
+    }
+
+    private fun boardCall(path: String, body: JSONObject, okMessage: String? = null, then: ((JSONObject) -> Unit)? = null) {
+        viewModelScope.launch {
+            runCatching { link.post(path, body.toString().toByteArray(), "application/json", 45000) }
+                .onSuccess { r ->
+                    busy = null
+                    okMessage?.let { message = it }
+                    then?.invoke(r)
+                    runCatching { refreshBoard() }
+                }
+                .onFailure { busy = null; message = it.message ?: "The pedal refused that"; runCatching { refreshBoard() } }
+        }
+    }
+
+    private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 
     override fun onCleared() {
         ble.stopScan(); ble.disconnect(); link.leave()
