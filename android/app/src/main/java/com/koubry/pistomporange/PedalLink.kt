@@ -1,0 +1,140 @@
+package com.koubry.pistomporange
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.net.wifi.WifiNetworkSpecifier
+import android.os.PatternMatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+/**
+ * Wi-Fi link to a pedal. The pedal's hotspot is joined as an app-only network
+ * (WifiNetworkSpecifier), so the phone keeps its mobile data for everything else.
+ */
+class PedalLink(context: Context) {
+    private val cm = context.getSystemService(ConnectivityManager::class.java)
+    private var callback: ConnectivityManager.NetworkCallback? = null
+
+    @Volatile var network: Network? = null
+        private set
+    @Volatile var baseUrl: String = "http://10.42.0.1"
+        private set
+    @Volatile var bound = false
+        private set
+
+    val webUrl: String get() = baseUrl
+    val apiUrl: String get() = "$baseUrl:8090"
+
+    /** Joins the pedal hotspot. [ssid] null = any network named piStomp-*. */
+    fun join(ssid: String?, password: String, onState: (Network?, String?) -> Unit) {
+        leave()
+        val spec = WifiNetworkSpecifier.Builder().apply {
+            if (ssid.isNullOrBlank()) setSsidPattern(PatternMatcher("piStomp-", PatternMatcher.PATTERN_PREFIX))
+            else setSsid(ssid)
+            setWpa2Passphrase(password)
+        }.build()
+        val req = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .setNetworkSpecifier(spec)
+            .build()
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(n: Network) {
+                network = n
+                baseUrl = "http://10.42.0.1"
+                onState(n, null)
+            }
+            override fun onLost(n: Network) {
+                if (network == n) network = null
+                onState(null, "Pedal Wi-Fi lost")
+            }
+            override fun onUnavailable() {
+                onState(null, "Could not join the pedal's Wi-Fi (wrong password, or out of range)")
+            }
+        }
+        callback = cb
+        cm.requestNetwork(req, cb, 60_000)
+    }
+
+    /** A pedal on the phone's own network (home Wi-Fi, phone hotspot). */
+    fun useAddress(address: String) {
+        leave()
+        network = null
+        baseUrl = if (address.startsWith("http")) address.trimEnd('/') else "http://${address.trim()}"
+    }
+
+    fun leave() {
+        unbind()
+        callback?.let { runCatching { cm.unregisterNetworkCallback(it) } }
+        callback = null
+        network = null
+    }
+
+    /** The WebView only follows the process network, so bind while the editor is open. */
+    fun bindForWebView() {
+        network?.let { bound = cm.bindProcessToNetwork(it) }
+    }
+
+    fun unbind() {
+        if (bound) cm.bindProcessToNetwork(null)
+        bound = false
+    }
+
+    /** The phone's internet connection (mobile data or home Wi-Fi), never the pedal hotspot. */
+    @Suppress("DEPRECATION")
+    fun internet(): Network? {
+        val pedal = network
+        return cm.allNetworks.firstOrNull { n ->
+            n != pedal && cm.getNetworkCapabilities(n)?.let {
+                it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    it.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            } == true
+        } ?: cm.activeNetwork?.takeIf { it != pedal }
+    }
+
+    fun open(url: String): HttpURLConnection {
+        val u = URL(url)
+        val c = (network?.openConnection(u) ?: u.openConnection()) as HttpURLConnection
+        c.connectTimeout = 4000
+        c.readTimeout = 20000
+        return c
+    }
+
+    suspend fun getJson(path: String): String = withContext(Dispatchers.IO) {
+        val c = open(apiUrl + path)
+        try {
+            if (c.responseCode !in 200..299) throw Exception("HTTP ${c.responseCode}")
+            c.inputStream.bufferedReader().readText()
+        } finally { c.disconnect() }
+    }
+
+    suspend fun post(path: String, body: ByteArray, contentType: String = "text/plain", timeoutMs: Int = 20000): JSONObject =
+        withContext(Dispatchers.IO) {
+            val c = open(apiUrl + path)
+            try {
+                c.requestMethod = "POST"
+                c.doOutput = true
+                c.readTimeout = timeoutMs
+                c.setRequestProperty("Content-Type", contentType)
+                c.setFixedLengthStreamingMode(body.size)
+                c.outputStream.use { it.write(body) }
+                val text = (if (c.responseCode in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: "{}"
+                val obj = runCatching { JSONObject(text) }.getOrDefault(JSONObject())
+                if (c.responseCode !in 200..299) throw Exception(obj.optString("error", "HTTP ${c.responseCode}"))
+                obj
+            } finally { c.disconnect() }
+        }
+
+    suspend fun command(cmd: String): Boolean = post("/api/command", cmd.toByteArray()).optBoolean("ok")
+
+    suspend fun uploadModel(name: String, bytes: ByteArray, makeDefault: Boolean): JSONObject =
+        post("/api/models?name=" + URLEncoder.encode(name, "UTF-8") + if (makeDefault) "&default=1" else "",
+            bytes, "application/octet-stream", 60000)
+}

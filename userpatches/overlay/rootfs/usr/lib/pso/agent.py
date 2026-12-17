@@ -649,7 +649,7 @@ def run_ble():
             return {"Type": "peripheral",
                     "ServiceUUIDs": dbus.Array([SERVICE_UUID], signature="s"),
                     "LocalName": dbus.String(identity()),
-                    "Includes": dbus.Array(["tx-power"], signature="s")}
+                    "Includes": dbus.Array([], signature="s")}
 
         @dbus.service.method("org.bluez.LEAdvertisement1")
         def Release(self):

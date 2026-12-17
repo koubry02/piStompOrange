@@ -1,0 +1,47 @@
+package com.koubry.pistomporange
+
+import android.content.Context
+
+/** Small settings store. TONE3000 tokens live here too (app-private storage). */
+class Prefs(context: Context) {
+    private val sp = context.getSharedPreferences("pso", Context.MODE_PRIVATE)
+
+    var hotspotPassword: String
+        get() = sp.getString("hotspot_psk", DEFAULT_PSK) ?: DEFAULT_PSK
+        set(v) = sp.edit().putString("hotspot_psk", v).apply()
+
+    /** Address of a pedal on the user's own network (home Wi-Fi / phone hotspot / Ethernet). */
+    var manualAddress: String
+        get() = sp.getString("manual_addr", "") ?: ""
+        set(v) = sp.edit().putString("manual_addr", v.trim()).apply()
+
+    var t3kEnabled: Boolean
+        get() = sp.getBoolean("t3k_enabled", true)
+        set(v) = sp.edit().putBoolean("t3k_enabled", v).apply()
+
+    var t3kKey: String
+        get() = (sp.getString("t3k_key", "") ?: "").ifBlank { T3K_COMMUNITY_KEY }
+        set(v) = sp.edit().putString("t3k_key", v.trim()).apply()
+
+    val t3kKeyIsCustom: Boolean get() = !(sp.getString("t3k_key", "") ?: "").isBlank()
+
+    var t3kAccess: String
+        get() = sp.getString("t3k_access", "") ?: ""
+        set(v) = sp.edit().putString("t3k_access", v).apply()
+
+    var t3kRefresh: String
+        get() = sp.getString("t3k_refresh", "") ?: ""
+        set(v) = sp.edit().putString("t3k_refresh", v).apply()
+
+    var t3kExpiry: Long
+        get() = sp.getLong("t3k_expiry", 0L)
+        set(v) = sp.edit().putLong("t3k_expiry", v).apply()
+
+    fun clearT3k() = sp.edit().remove("t3k_access").remove("t3k_refresh").remove("t3k_expiry").apply()
+
+    companion object {
+        const val DEFAULT_PSK = "pistompwifi"
+        /** TONE3000's public community key (an OAuth client id, not a secret). */
+        const val T3K_COMMUNITY_KEY = "t3k_pub_Ej7NYu-huVjA5TwLPTb_7xTblnD4ghQG"
+    }
+}
