@@ -116,7 +116,7 @@ private fun AppBody(vm: PedalViewModel, openUrl: (String) -> Unit, wide: Boolean
                         Screen.Gig -> GigScreen(vm)
                         Screen.Presets -> PresetsScreen(vm)
                         Screen.Amps -> AmpsScreen(vm)
-                        Screen.Settings -> SettingsScreen(vm, openUrl)
+                        Screen.Settings -> SettingsScreen(vm)
                         Screen.Classic -> ClassicEditor(vm)
                     }
                 }
@@ -139,22 +139,7 @@ private fun AppBody(vm: PedalViewModel, openUrl: (String) -> Unit, wide: Boolean
             )
         }
         vm.busy?.let { Busy(it) }
-        vm.deviceCode?.let { dc ->
-            AlertDialog(
-                onDismissRequest = {}, containerColor = C.raised, shape = R6,
-                confirmButton = { TextButton(onClick = { openUrl(dc.verifyUrlComplete) }) { Text("Open tone3000.com", style = T.button.copy(color = C.accent)) } },
-                title = { Text("Connect TONE3000", style = T.heading) },
-                text = {
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Enter this code on tone3000.com/activate", style = T.body2, textAlign = TextAlign.Center)
-                        Spacer(Modifier.height(16.dp))
-                        Text(dc.userCode, style = T.hero.copy(fontSize = 36.sp, color = C.accent, letterSpacing = 4.sp))
-                        Spacer(Modifier.height(16.dp))
-                        Text("This window closes when the site confirms.", style = T.small)
-                    }
-                },
-            )
-        }
+        vm.deviceCode?.let { dc -> Tone3000SignIn(vm, dc, openUrl) }
     }
 }
 
@@ -218,4 +203,36 @@ private fun Busy(text: String) {
             Text(text, style = T.body)
         }
     }
+}
+
+/**
+ * TONE3000 sign-in. Nothing leaves the app until you tap "Open tone3000.com"; the code is shown too,
+ * so you can approve on a computer instead. Cancel, Back or tapping outside stops waiting.
+ */
+@Composable
+private fun Tone3000SignIn(vm: PedalViewModel, dc: com.koubry.pistomporange.DeviceCode, openUrl: (String) -> Unit) {
+    AlertDialog(
+        onDismissRequest = { vm.t3kCancel() }, containerColor = C.raised, shape = R6,
+        title = { Text(if (vm.t3kWaiting) "Waiting for TONE3000" else "Connect TONE3000", style = T.heading) },
+        text = {
+            Column {
+                Text(if (vm.t3kWaiting) "Approve piStompOrange on tone3000.com, then come back here. This closes by itself."
+                    else "tone3000.com opens in your browser. Sign in and approve piStompOrange, then come back to the app.", style = T.body2)
+                Spacer(Modifier.height(16.dp))
+                Text("On another device? Go to tone3000.com/activate and enter", style = T.small)
+                Text(dc.userCode, style = T.title.copy(color = C.accent, letterSpacing = 3.sp))
+                if (vm.t3kWaiting) Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(16.dp), color = C.text3, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Waiting", style = T.small)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { vm.t3kOpen(openUrl) }) {
+                Text(if (vm.t3kWaiting) "Open again" else "Open tone3000.com", style = T.button.copy(color = C.accent))
+            }
+        },
+        dismissButton = { TextButton(onClick = { vm.t3kCancel() }) { Text("Cancel", style = T.button.copy(color = C.text2)) } },
+    )
 }

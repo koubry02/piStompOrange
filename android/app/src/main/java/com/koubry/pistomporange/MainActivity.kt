@@ -24,7 +24,8 @@ class MainActivity : ComponentActivity() {
         val demoLaunch = intent?.getBooleanExtra("demo", false) == true
         if (demoLaunch) {
             vm.startDemo(poll = false)
-            vm.openAfterDemo(intent.getStringExtra("screen"), intent.getStringExtra("select"), intent.getBooleanExtra("tuner", false))
+            vm.openAfterDemo(intent.getStringExtra("screen"), intent.getStringExtra("select"), intent.getBooleanExtra("tuner", false),
+                intent.getStringExtra("page"), intent.getBooleanExtra("tempo", false))
         }
         val needed = if (Build.VERSION.SDK_INT >= 31)
             arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)

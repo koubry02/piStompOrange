@@ -390,6 +390,43 @@ class Board:
             self._connect(a, b)
         return inst
 
+    def add_parallel(self, uri, beside):
+        """A new block on its own path next to `beside`: same source, same destination.
+        The paths split where `beside` is fed and mix back together (JACK sums them) where it goes."""
+        if beside not in self.plugins:
+            raise RuntimeError("pick a block to go in parallel with")
+        inst = self.new_instance(uri)
+        with self.lock:
+            bx = self.plugins[beside].get("x", 0.0)
+            by = self.plugins[beside].get("y", 200.0)
+        res = http_json("/effect/add%s?uri=%s&x=%f&y=%f" % (inst, urllib.parse.quote(uri, safe=""), bx, by + 220.0), timeout=30)
+        if res is False or res is None:
+            raise RuntimeError("the pedal could not load that effect")
+        self._wait_for(lambda: inst in self.plugins)
+        new_in, new_out = self.audio_ports(inst)
+        srcs = self._in_sources(beside) or [CAPTURES[0]]
+        dsts = self._out_targets(beside) or PLAYBACKS
+        for a, b in self._pairs(srcs, new_in):
+            self._connect(a, b)
+        for a, b in self._pairs(new_out, dsts):
+            self._connect(a, b)
+        return inst
+
+    def move_by(self, inst, steps):
+        """Drag and drop: swap with neighbours until the block has moved `steps` places."""
+        moved = 0
+        for _ in range(abs(int(steps))):
+            before = self.version
+            try:
+                self.move(inst, 1 if steps > 0 else -1)
+            except RuntimeError:
+                break
+            moved += 1
+            # wait for mod-ui to report the new cables before the next swap
+            self._wait_for(lambda: self.version != before, timeout=3.0)
+            time.sleep(0.15)
+        return moved
+
     def remove(self, inst):
         srcs = self._in_sources(inst)
         tgts = self._out_targets(inst)

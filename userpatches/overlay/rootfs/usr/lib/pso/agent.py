@@ -415,9 +415,23 @@ def btaudio_status():
     if pcms:
         m = re.search(r"Selected codec:\s*(\S+)", sh(["bluealsa-cli", "info", pcms[0]]))
         codec = m.group(1) if m else ""
+    connected = {l.split(" ", 2)[1] for l in sh(["bluetoothctl", "devices", "Connected"]).splitlines() if l.startswith("Device ")}
+    devices = []
+    for line in sh(["bluetoothctl", "devices", "Paired"]).splitlines():
+        parts = line.split(" ", 2)
+        if len(parts) == 3 and parts[0] == "Device":
+            devices.append({"address": parts[1], "name": parts[2], "connected": parts[1] in connected})
     return {"enabled": c.get("PSO_BT_AUDIO", "on") != "off", "mode": c.get("PSO_BT_MODE", "balanced"),
             "volume": int(float(c.get("PSO_BT_VOLUME", "70") or 70)), "pan": int(float(c.get("PSO_BT_PAN", "0") or 0)),
-            "device": dev, "codec": codec, "pairing": time.time() < PAIR_UNTIL}
+            "device": dev, "codec": codec, "pairing": time.time() < PAIR_UNTIL, "devices": devices}
+
+
+def btaudio_forget(address):
+    if not re.fullmatch(r"[0-9A-Fa-f:]{17}", address or ""):
+        raise ValueError("bad address")
+    sh(["bluetoothctl", "disconnect", address])
+    sh(["bluetoothctl", "remove", address])
+    return btaudio_status()
 
 
 def btaudio_set(p):
@@ -509,6 +523,82 @@ class Tuner:
 TUNER = Tuner()
 
 
+class Metronome:
+    """pso-click runs only while the metronome is on; it follows the board tempo (tap tempo included)."""
+    PATH = "/var/lib/pso/metronome.json"
+
+    def __init__(self):
+        self.proc = None
+        self.lock = threading.Lock()
+        self.cfg = {"on": False, "volume": 50, "beats": 4, "accent": True, "sound": "click"}
+        try:
+            with open(self.PATH) as f:
+                self.cfg.update({k: v for k, v in json.load(f).items() if k in self.cfg and k != "on"})
+        except (OSError, ValueError):
+            pass
+        self.sent_bpm = None
+        threading.Thread(target=self._follow, daemon=True).start()
+
+    def _say(self, line):
+        try:
+            self.proc.stdin.write(line + "\n")
+            self.proc.stdin.flush()
+        except (OSError, AttributeError, ValueError):
+            pass
+
+    def _push(self):
+        c = self.cfg
+        self._say("vol %.3f" % (max(0, min(100, int(c["volume"]))) / 100.0) ** 2)
+        self._say("beats %d" % int(c["beats"]))
+        self._say("accent %d" % (1 if c["accent"] else 0))
+        self._say("sound %s" % c["sound"])
+        self.sent_bpm = None
+
+    def _follow(self):
+        while True:
+            time.sleep(0.2)
+            with self.lock:
+                if self.proc and self.proc.poll() is None and BOARD is not None and BOARD.bpm != self.sent_bpm:
+                    self.sent_bpm = BOARD.bpm
+                    self._say("bpm %.2f" % BOARD.bpm)
+
+    def set(self, p):
+        with self.lock:
+            for k in ("volume", "beats"):
+                if k in p:
+                    self.cfg[k] = int(float(p[k]))
+            if "accent" in p:
+                self.cfg["accent"] = str(p["accent"]).lower() in ("1", "true", "on")
+            if p.get("sound") in ("click", "beep", "stick"):
+                self.cfg["sound"] = p["sound"]
+            if "on" in p:
+                self.cfg["on"] = str(p["on"]).lower() in ("1", "true", "on")
+            running = self.proc and self.proc.poll() is None
+            if self.cfg["on"] and not running:
+                env = dict(os.environ, JACK_PROMISCUOUS_SERVER="jack", JACK_NO_START_SERVER="1")
+                self.proc = subprocess.Popen(["taskset", "-c", "1-3", "/usr/local/bin/pso-click"],
+                                             stdin=subprocess.PIPE, text=True, env=env)
+            elif not self.cfg["on"] and running:
+                self.proc.stdin.close()
+                self.proc.terminate()
+                self.proc = None
+            if self.proc:
+                self._push()
+            try:
+                os.makedirs(os.path.dirname(self.PATH), exist_ok=True)
+                with open(self.PATH, "w") as f:
+                    json.dump({k: v for k, v in self.cfg.items() if k != "on"}, f)
+            except OSError:
+                pass
+        return self.read()
+
+    def read(self):
+        return {**self.cfg, "on": bool(self.proc and self.proc.poll() is None), "bpm": BOARD.bpm if BOARD else 120.0}
+
+
+METRONOME = Metronome()
+
+
 def board_action(path, body, q):
     p = {**q, **body}
     if path == "/api/board/tempo":
@@ -525,6 +615,10 @@ def board_action(path, body, q):
         return {"ok": True}
     if path == "/api/board/add":
         return {"ok": True, "id": BOARD.add_after(p["uri"], p.get("after") or "input")}
+    if path == "/api/board/addparallel":
+        return {"ok": True, "id": BOARD.add_parallel(p["uri"], p["beside"])}
+    if path == "/api/board/moveby":
+        return {"ok": True, "moved": BOARD.move_by(p["id"], int(p.get("steps", 0)))}
     if path == "/api/board/remove":
         BOARD.remove(p["id"])
         return {"ok": True}
@@ -586,6 +680,8 @@ class Api(BaseHTTPRequestHandler):
                 return self._send(200, btaudio_status())
             if path == "/api/tuner":
                 return self._send(200, TUNER.read())
+            if path == "/api/metronome":
+                return self._send(200, METRONOME.read())
             if path == "/api/board":
                 snap = BOARD.snapshot()
                 with LOCK:
@@ -635,6 +731,12 @@ class Api(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True})
             if path == "/api/btaudio/pair":
                 return self._send(200, btaudio_pair())
+            if path == "/api/btaudio/forget":
+                body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
+                return self._send(200, btaudio_forget({**q, **body}.get("address", "")))
+            if path == "/api/metronome":
+                body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
+                return self._send(200, METRONOME.set({**q, **body}))
             if path.startswith("/api/board/") or path.startswith("/api/scene/") or path == "/api/preset/save":
                 body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
                 return self._send(200, board_action(path, body, q))

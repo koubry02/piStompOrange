@@ -181,7 +181,7 @@ fun AmpsScreen(vm: PedalViewModel) {
                 Text("Browse thousands of NAM captures of real amps and send them straight to the pedal. It needs a free TONE3000 account.",
                     style = T.body2)
                 Spacer(Modifier.height(16.dp))
-                Btn("Connect TONE3000", { vm.go(Screen.Settings) }, kind = Kind.Primary)
+                Btn("Connect TONE3000", { vm.openPage("tone3000") }, kind = Kind.Primary)
             }
         }
         return
@@ -235,105 +235,82 @@ fun AmpsScreen(vm: PedalViewModel) {
 }
 
 // ------------------------------------------------------------------ Settings
+/**
+ * Settings, ordered by what a player looks for: the pedal, the sound, the connection, amp captures,
+ * then the rarely used things. Each group opens its own page with a back arrow; nothing sprawls.
+ */
 @Composable
-fun SettingsScreen(vm: PedalViewModel, openUrl: (String) -> Unit) {
+fun SettingsScreen(vm: PedalViewModel) {
     val onPedal = vm.linkState == Link.Wifi
-    val connected = vm.linkState != Link.None && vm.linkState != Link.Connecting
-    LaunchedEffect(onPedal) { if (onPedal) { vm.loadConfig(); vm.loadBtAudio() } }
-    val c = vm.config
-    var confirmPower by remember { mutableStateOf<String?>(null) }
+    val connected = vm.linkState == Link.Wifi || vm.linkState == Link.Bluetooth
+    LaunchedEffect(onPedal) { if (onPedal) { vm.loadConfig(); vm.loadBtAudio(); vm.loadMetronome() } }
+    val back = { vm.back(); Unit }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
-            Header("Settings", onBack = if (!connected) ({ vm.go(Screen.Pedals) }) else null)
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-                if (connected) {
-                    Text("Pedal", style = T.heading, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
-                    ListRow(vm.status.name.ifBlank { "piStomp" }, detail = if (vm.demo) "Demo pedal" else
-                        "${if (vm.linkState == Link.Bluetooth) "Bluetooth" else "Wi-Fi"}${vm.status.version.takeIf { it.isNotBlank() }?.let { ", $it" } ?: ""}",
-                        value = "Status", chevron = true, onClick = { vm.systemOpen = true })
-                    Hairline()
-                    if (onPedal) { ListRow("Classic editor", detail = "MOD's full web editor: cables, every setting, MIDI.", chevron = true,
-                        onClick = { vm.go(Screen.Classic) }); Hairline() }
-                    ListRow("Disconnect", titleColor = C.bad, onClick = { vm.disconnect() })
-                }
-
-                if (onPedal && c.isNotEmpty()) {
-                    SectionHeader("Pedal Wi-Fi")
-                    var mode by remember(c) { mutableStateOf(c["PSO_WIFI_MODE"] ?: "auto") }
-                    var apSsid by remember(c) { mutableStateOf(c["PSO_AP_SSID"] ?: "") }
-                    var apPsk by remember(c) { mutableStateOf(c["PSO_AP_PSK"] ?: "") }
-                    var band by remember(c) { mutableStateOf(c["PSO_AP_BAND"] ?: "bg") }
-                    var cSsid by remember(c) { mutableStateOf(c["PSO_CLIENT_SSID"] ?: "") }
-                    var cPsk by remember(c) { mutableStateOf(c["PSO_CLIENT_PSK"] ?: "") }
-                    val modes = listOf("auto", "ap", "client")
-                    Segmented(listOf("Auto", "Own hotspot", "Join a network"), modes.indexOf(mode).coerceAtLeast(0), { mode = modes[it] })
-                    Text(when (mode) {
-                        "ap" -> "The pedal always makes its own hotspot."
-                        "client" -> "The pedal only joins the network below."
-                        else -> "Joins the network below when it's in range (your phone's hotspot or home Wi-Fi), otherwise makes its own hotspot."
-                    }, style = T.body2, modifier = Modifier.padding(vertical = 8.dp))
-                    if (mode != "client") {
-                        Field("Hotspot name (empty uses ${vm.status.name})", apSsid, { apSsid = it })
-                        Field("Hotspot password", apPsk, { apPsk = it }, secret = true)
-                        Segmented(listOf("2.4 GHz", "5 GHz"), if (band == "a") 1 else 0, { band = if (it == 1) "a" else "bg" },
-                            Modifier.padding(vertical = 6.dp))
-                    }
-                    if (mode != "ap") {
-                        Field("Network to join", cSsid, { cSsid = it })
-                        Field("Its password", cPsk, { cPsk = it }, secret = true)
-                    }
-                    Btn("Save Wi-Fi", {
-                        if (mode != "client" && apPsk.length < 8) vm.message = "The hotspot password needs 8 or more characters"
-                        else vm.saveConfig(mapOf("PSO_WIFI_MODE" to mode, "PSO_AP_SSID" to apSsid, "PSO_AP_PSK" to apPsk, "PSO_AP_BAND" to band,
-                            "PSO_AP_CHANNEL" to (if (band == "a") "36" else "6"), "PSO_CLIENT_SSID" to cSsid, "PSO_CLIENT_PSK" to cPsk))
-                    }, Modifier.fillMaxWidth().padding(top = 8.dp), kind = Kind.Primary)
-
-                    SectionHeader("Audio buffer")
-                    val bufs = listOf("auto", "64x3", "128x2", "128x3", "256x3")
-                    Segmented(listOf("Auto", "64x3", "128x2", "128x3", "256x3"), bufs.indexOf(c["PSO_BUFFER"] ?: "auto").coerceAtLeast(0),
-                        { vm.saveConfig(mapOf("PSO_BUFFER" to bufs[it])) })
-                    Text("Now %s, %.1f ms. Auto finds the lowest latency that plays clean. A change applies the next time audio starts."
-                        .format(vm.status.buffer, vm.status.latency), style = T.body2, modifier = Modifier.padding(vertical = 8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Btn("Restart audio now", { vm.command("apply") }, Modifier.weight(1f))
-                        Btn("Forget learned buffer", { vm.command("tune:reset") }, Modifier.weight(1f))
-                    }
-                }
-
-                if (onPedal) {
-                    SectionHeader("Bluetooth audio in")
-                    BtAudioSection(vm)
-                }
-
-                SectionHeader("TONE3000")
-                var enabled by remember { mutableStateOf(vm.prefs.t3kEnabled) }
-                ListRow("Amp captures from TONE3000", detail = if (vm.t3kSignedIn) "Connected" else "Not connected",
-                    trailing = { Toggle(enabled, { enabled = it; vm.prefs.t3kEnabled = it }) })
-                if (enabled) {
-                    var key by remember { mutableStateOf(if (vm.prefs.t3kKeyIsCustom) vm.prefs.t3kKey else "") }
-                    Field("Your own publishable key (optional)", key, { key = it })
-                    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (vm.t3kSignedIn) Btn("Sign out", { vm.t3kSignOut() }, Modifier.weight(1f), kind = Kind.Danger)
-                        else Btn("Connect", { vm.prefs.t3kKey = key; vm.t3kConnect(openUrl) }, Modifier.weight(1f), kind = Kind.Primary)
-                        Btn("Save key", { vm.prefs.t3kKey = key; vm.message = "Key saved" }, Modifier.weight(1f))
-                    }
-                }
-
-                SectionHeader("This phone")
-                var psk by remember { mutableStateOf(vm.prefs.hotspotPassword) }
-                Field("Pedal hotspot password", psk, { psk = it }, secret = true)
-                Btn("Save", { if (psk.length >= 8) { vm.prefs.hotspotPassword = psk; vm.message = "Saved" } else vm.message = "Use 8 or more characters" },
-                    Modifier.padding(top = 6.dp))
-
-                if (onPedal) {
-                    SectionHeader("Power")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Btn("Restart pedal", { confirmPower = "reboot" }, Modifier.weight(1f))
-                        Btn("Shut down", { confirmPower = "poweroff" }, Modifier.weight(1f), kind = Kind.Danger)
-                    }
-                }
-                Spacer(Modifier.height(40.dp))
+        Box(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
+            when (vm.settingsPage) {
+                "wifi" -> WifiPage(vm, back)
+                "latency" -> LatencyPage(vm, back)
+                "playalong" -> PlayAlongPage(vm, back)
+                "tone3000" -> Tone3000Page(vm, back)
+                "phone" -> PhonePage(vm, back)
+                else -> SettingsMain(vm, onPedal, connected)
             }
+        }
+    }
+}
+
+@Composable
+private fun Group(title: String) = Text(title, style = T.label.copy(color = C.text3), modifier = Modifier.padding(top = 24.dp, bottom = 2.dp))
+
+@Composable
+private fun SettingsMain(vm: PedalViewModel, onPedal: Boolean, connected: Boolean) {
+    var confirmPower by remember { mutableStateOf<String?>(null) }
+    val s = vm.status
+    Column(Modifier.fillMaxSize()) {
+        Header("Settings", onBack = if (!connected) ({ vm.go(Screen.Pedals) }) else null)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            if (connected) {
+                Group("Pedal")
+                ListRow(s.name.ifBlank { "piStomp" }, detail = when {
+                    vm.demo -> "Demo pedal"
+                    vm.linkState == Link.Bluetooth -> "Stage mode, Bluetooth"
+                    else -> "Connected over Wi-Fi"
+                }, value = "Status", chevron = true, onClick = { vm.systemOpen = true })
+            }
+            if (onPedal) {
+                Group("Sound")
+                val b = vm.btAudio
+                ListRow("Play along", detail = "Music from your phone or tablet through the pedal",
+                    value = when { b == null -> null; !b.enabled -> "Off"; b.device.isNotBlank() -> b.device; else -> "On" },
+                    chevron = true, onClick = { vm.settingsPage = "playalong" })
+                Hairline()
+                ListRow("Tempo and metronome", value = "%.0f BPM%s".format(vm.bpm, if (vm.metronome.on) ", click on" else ""),
+                    chevron = true, onClick = { vm.tempoOpen = true })
+                Hairline()
+                ListRow("Latency", detail = "How fast the pedal responds, and how it avoids dropouts",
+                    value = "%.1f ms".format(s.latency), chevron = true, onClick = { vm.settingsPage = "latency" })
+            }
+            Group("Connection")
+            if (onPedal) {
+                ListRow("Pedal Wi-Fi", detail = "Hotspot or your network", value = when (vm.config["PSO_WIFI_MODE"]) {
+                    "ap" -> "Own hotspot"; "client" -> "Joins a network"; else -> "Automatic" }, chevron = true, onClick = { vm.settingsPage = "wifi" })
+                Hairline()
+            }
+            ListRow("This phone", detail = "The pedal hotspot password this app uses", chevron = true, onClick = { vm.settingsPage = "phone" })
+            Group("Amp captures")
+            ListRow("TONE3000", detail = "Browse NAM captures and send them to the pedal",
+                value = if (vm.t3kSignedIn) "Connected" else if (vm.prefs.t3kEnabled) "Not connected" else "Off",
+                chevron = true, onClick = { vm.settingsPage = "tone3000" })
+            if (connected) {
+                Group("More")
+                if (onPedal) { ListRow("Classic editor", detail = "MOD's full web editor: cables, every setting, MIDI", chevron = true,
+                    onClick = { vm.go(Screen.Classic) }); Hairline() }
+                if (onPedal) { ListRow("Restart pedal", onClick = { confirmPower = "reboot" }); Hairline()
+                    ListRow("Shut down pedal", titleColor = C.bad, onClick = { confirmPower = "poweroff" }); Hairline() }
+                ListRow("Disconnect", titleColor = C.bad, onClick = { vm.disconnect() })
+            }
+            Text("piStompOrange app ${com.koubry.pistomporange.BuildConfig.VERSION_NAME}${s.version.takeIf { it.isNotBlank() }?.let { ", pedal $it" } ?: ""}",
+                style = T.small, modifier = Modifier.padding(top = 28.dp, bottom = 32.dp))
         }
     }
     confirmPower?.let { a ->
@@ -341,6 +318,108 @@ fun SettingsScreen(vm: PedalViewModel, openUrl: (String) -> Unit) {
             if (a == "reboot") "Sound stops for about 40 seconds." else "Sound stops. Unplug the power when the light stops blinking.",
             if (a == "reboot") "Restart" else "Shut down", { vm.power(a) }, { confirmPower = null }, danger = a != "reboot")
     }
+}
+
+@Composable
+private fun Page(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        Header(title, onBack = onBack)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            content()
+            Spacer(Modifier.height(40.dp))
+        }
+    }
+}
+
+@Composable
+private fun WifiPage(vm: PedalViewModel, onBack: () -> Unit) = Page("Pedal Wi-Fi", onBack) {
+    val c = vm.config
+    if (c.isEmpty()) { Text("Reading the pedal's settings", style = T.body2); return@Page }
+    var mode by remember(c) { mutableStateOf(c["PSO_WIFI_MODE"] ?: "auto") }
+    var apSsid by remember(c) { mutableStateOf(c["PSO_AP_SSID"] ?: "") }
+    var apPsk by remember(c) { mutableStateOf(c["PSO_AP_PSK"] ?: "") }
+    var band by remember(c) { mutableStateOf(c["PSO_AP_BAND"] ?: "bg") }
+    var cSsid by remember(c) { mutableStateOf(c["PSO_CLIENT_SSID"] ?: "") }
+    var cPsk by remember(c) { mutableStateOf(c["PSO_CLIENT_PSK"] ?: "") }
+    val modes = listOf("auto", "ap", "client")
+    Text("How the pedal gets on Wi-Fi", style = T.label, modifier = Modifier.padding(bottom = 8.dp))
+    Segmented(listOf("Automatic", "Own hotspot", "Join a network"), modes.indexOf(mode).coerceAtLeast(0), { mode = modes[it] })
+    Text(when (mode) {
+        "ap" -> "The pedal always makes its own hotspot. Your phone joins it."
+        "client" -> "The pedal only joins the network below, for example your phone's hotspot or home Wi-Fi."
+        else -> "The pedal joins the network below when it's in range, otherwise it makes its own hotspot. Best for most people."
+    }, style = T.body2, modifier = Modifier.padding(top = 8.dp))
+    if (mode != "client") {
+        SectionHeader("Pedal hotspot")
+        Field("Name (leave empty for ${vm.status.name})", apSsid, { apSsid = it })
+        Field("Password, 8 characters or more", apPsk, { apPsk = it }, secret = true)
+        Text("Band", style = T.label, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
+        Segmented(listOf("2.4 GHz", "5 GHz"), if (band == "a") 1 else 0, { band = if (it == 1) "a" else "bg" })
+        Text("5 GHz keeps Wi-Fi out of Bluetooth's way when you play along.", style = T.body2, modifier = Modifier.padding(top = 8.dp))
+    }
+    if (mode != "ap") {
+        SectionHeader("Network to join")
+        Field("Network name", cSsid, { cSsid = it })
+        Field("Password", cPsk, { cPsk = it }, secret = true)
+    }
+    Btn("Save and restart Wi-Fi", {
+        if (mode != "client" && apPsk.length < 8) vm.message = "The hotspot password needs 8 or more characters"
+        else vm.saveConfig(mapOf("PSO_WIFI_MODE" to mode, "PSO_AP_SSID" to apSsid, "PSO_AP_PSK" to apPsk, "PSO_AP_BAND" to band,
+            "PSO_AP_CHANNEL" to (if (band == "a") "36" else "6"), "PSO_CLIENT_SSID" to cSsid, "PSO_CLIENT_PSK" to cPsk))
+    }, Modifier.fillMaxWidth().padding(top = 20.dp), kind = Kind.Primary)
+    Text("The app reconnects by itself after a few seconds.", style = T.small, modifier = Modifier.padding(top = 8.dp))
+}
+
+@Composable
+private fun LatencyPage(vm: PedalViewModel, onBack: () -> Unit) = Page("Latency", onBack) {
+    val s = vm.status
+    Text("%.1f ms".format(s.latency), style = T.hero)
+    Text("From the guitar input to the outputs, buffer ${s.buffer}. Under 12 ms feels like an amp.", style = T.body2)
+    if (s.pending) Notice("The pedal found a safer setting (%.1f ms).".format(s.pendingLatency ?: 0.0), C.warn, "Use now") { vm.command("apply") }
+    SectionHeader("Buffer")
+    val bufs = listOf("auto", "64x3", "128x2", "128x3", "256x3")
+    Segmented(listOf("Auto", "64x3", "128x2", "128x3", "256x3"), bufs.indexOf(vm.config["PSO_BUFFER"] ?: "auto").coerceAtLeast(0),
+        { vm.saveConfig(mapOf("PSO_BUFFER" to bufs[it])) })
+    Text("Auto starts low and backs off by itself if it hears dropouts, then tries lower again after two clean hours. " +
+        "A fixed buffer never changes. Changes apply the next time the audio starts, never while you play.",
+        style = T.body2, modifier = Modifier.padding(top = 8.dp))
+    SectionHeader("Dropouts")
+    ListRow("Last 15 minutes", value = "${s.xruns15}", valueColor = if (s.xruns15 > 0) C.warn else C.text2)
+    Hairline()
+    ListRow("Since the audio started", value = "${s.xruns}")
+    Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Btn("Restart audio now", { vm.command("apply") }, Modifier.weight(1f))
+        Btn("Start learning again", { vm.command("tune:reset") }, Modifier.weight(1f))
+    }
+    Text("Restarting the audio silences the pedal for about two seconds.", style = T.small, modifier = Modifier.padding(top = 8.dp))
+}
+
+@Composable
+private fun PhonePage(vm: PedalViewModel, onBack: () -> Unit) = Page("This phone", onBack) {
+    var psk by remember { mutableStateOf(vm.prefs.hotspotPassword) }
+    Text("When the pedal makes its own hotspot, the app joins it with this password. Change it here if you changed it on the pedal.",
+        style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
+    Field("Pedal hotspot password", psk, { psk = it }, secret = true)
+    Btn("Save", { if (psk.length >= 8) { vm.prefs.hotspotPassword = psk; vm.message = "Saved" } else vm.message = "Use 8 or more characters" },
+        Modifier.fillMaxWidth().padding(top = 8.dp), kind = Kind.Primary)
+}
+
+@Composable
+private fun Tone3000Page(vm: PedalViewModel, onBack: () -> Unit) = Page("TONE3000", onBack) {
+    var enabled by remember { mutableStateOf(vm.prefs.t3kEnabled) }
+    Text("TONE3000 is a free library of NAM amp and pedal captures. Connect your account to browse it in Amps and send captures to the pedal.",
+        style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
+    ListRow("Use TONE3000", trailing = { Toggle(enabled, { enabled = it; vm.prefs.t3kEnabled = it }) })
+    Hairline()
+    if (!enabled) return@Page
+    ListRow("Account", value = if (vm.t3kSignedIn) "Connected" else "Not connected", valueColor = if (vm.t3kSignedIn) C.text else C.text3)
+    if (vm.t3kSignedIn) Btn("Sign out", { vm.t3kSignOut() }, Modifier.fillMaxWidth().padding(top = 8.dp), kind = Kind.Danger)
+    else Btn("Connect account", { vm.t3kConnect() }, Modifier.fillMaxWidth().padding(top = 8.dp), kind = Kind.Primary)
+    SectionHeader("Developer key")
+    var key by remember { mutableStateOf(if (vm.prefs.t3kKeyIsCustom) vm.prefs.t3kKey else "") }
+    Text("Optional. Leave empty to use the app's own key.", style = T.body2)
+    Field("Publishable key", key, { key = it })
+    Btn("Save key", { vm.prefs.t3kKey = key; vm.message = "Key saved" }, Modifier.padding(top = 6.dp))
 }
 
 // ------------------------------------------------------------------ Pedal status

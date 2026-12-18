@@ -9,9 +9,15 @@ adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
 adb shell settings put system accelerometer_rotation 0
 pkg=com.koubry.pistomporange
-shot() {  # name screen [block|tuner]
+shot() {  # name screen [block | tuner | tempo | page:<name>]
 	local extra=()
-	if [[ ${3:-} == tuner ]]; then extra=(--ez tuner true); elif [[ -n ${3:-} ]]; then extra=(--es select "$3"); fi
+	case ${3:-} in
+		"") ;;
+		tuner) extra=(--ez tuner true) ;;
+		tempo) extra=(--ez tempo true) ;;
+		page:*) extra=(--es page "${3#page:}") ;;
+		*) extra=(--es select "$3") ;;
+	esac
 	adb shell wm user-rotation lock "${rot:-0}" >/dev/null 2>&1 || true
 	adb shell am start -S -W -n $pkg/.MainActivity --ez demo true --es screen "$2" "${extra[@]}" >/dev/null
 	sleep 5
@@ -30,6 +36,9 @@ for rot in 0 1; do
 	shot "$o-6-amps" Amps
 	shot "$o-7-settings" Settings
 	shot "$o-8-tuner" Gig tuner
+	shot "$o-9-tempo" Board tempo
+	shot "$o-10-playalong" Settings page:playalong
+	shot "$o-11-latency" Settings page:latency
 done
 adb shell wm user-rotation lock 0 >/dev/null 2>&1 || adb shell settings put system user_rotation 0
 adb shell am force-stop $pkg

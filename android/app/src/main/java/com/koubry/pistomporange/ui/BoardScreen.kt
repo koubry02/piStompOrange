@@ -1,5 +1,10 @@
 package com.koubry.pistomporange.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Search
@@ -73,27 +79,43 @@ import com.koubry.pistomporange.Screen
  */
 @Composable
 fun BoardScreen(vm: PedalViewModel) {
-    var adding by remember { mutableStateOf(false) }
     val short = LocalShort.current
-    val top: @Composable () -> Unit = {
-        PresetHeader(vm)
-        ScenesRow(vm)
-        ChainView(vm, onAdd = { vm.loadPlugins(); adding = true })
-    }
+    val open = vm.selected != null
     if (short) {
         Row(Modifier.fillMaxSize()) {
-            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) { top() }
-            Box(Modifier.width(1.dp).fillMaxHeight().background(C.line))
-            Box(Modifier.weight(1f).fillMaxHeight()) { Inspector(vm) }
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                PresetHeader(vm); ScenesRow(vm); ChainView(vm)
+            }
+            AnimatedVisibility(open, enter = slideInHorizontally { it }, exit = slideOutHorizontally { it }) {
+                Row(Modifier.fillMaxHeight().fillMaxWidth(0.5f)) {
+                    Box(Modifier.width(1.dp).fillMaxHeight().background(C.line))
+                    Inspector(vm)
+                }
+            }
         }
     } else {
         Column(Modifier.fillMaxSize()) {
-            top()
-            Hairline()
-            Box(Modifier.weight(1f).fillMaxWidth()) { Inspector(vm) }
+            PresetHeader(vm)
+            ScenesRow(vm)
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val panel = maxHeight * 0.64f
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = if (open) panel else 0.dp)) { ChainView(vm) }
+                // The editor slides up over the lower part; the chain stays in view above it.
+                AnimatedVisibility(open, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+                    Column(Modifier.fillMaxWidth().height(panel).background(C.bg)) {
+                        Hairline()
+                        Inspector(vm)
+                    }
+                }
+            }
         }
     }
-    if (adding) AddBlockSheet(vm, onDismiss = { adding = false })
+    if (vm.adding) AddBlockSheet(vm, onDismiss = { vm.adding = false })
+    if (vm.tempoOpen) TempoSheet(vm)
+    vm.confirmRemove?.let { b ->
+        Confirm("Remove ${b.name}?", "The cable reconnects around it. The saved preset keeps it until you press Save.",
+            "Remove", { vm.removeBlock(b.id) }, { vm.confirmRemove = null }, danger = true)
+    }
 }
 
 /** "04  Friedman Crunch": number in the accent, name in italic while it has unsaved edits. */
@@ -172,22 +194,12 @@ fun MenuItem(text: String, color: Color = C.text, onClick: () -> Unit) {
     DropdownMenuItem(text = { Text(text, style = T.body.copy(color = color)) }, onClick = onClick)
 }
 
-/** Tap = tap tempo, hold = type a BPM. */
+/** BPM button: opens the tempo sheet (tap tempo, exact BPM, metronome). Orange while the click is running. */
 @Composable
-fun TempoButton(vm: PedalViewModel, big: Boolean = false, modifier: Modifier = Modifier) {
-    var typing by remember { mutableStateOf(false) }
-    val haptics = LocalHapticFeedback.current
-    Box(modifier.height(if (big) 88.dp else 40.dp).clip(R4).background(C.raised)
-        .pointerInput(Unit) {
-            detectTapGestures(onTap = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); vm.tapTempo() }, onLongPress = { typing = true })
-        }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-        if (big) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("%.0f".format(vm.bpm), style = T.title)
-            Text("Tap tempo", style = T.small)
-        } else Text("%.0f BPM".format(vm.bpm), style = T.value)
-    }
-    if (typing) NameDialog("Tempo in BPM", "%.0f".format(vm.bpm), "Set", keyboard = KeyboardType.Number, onDismiss = { typing = false }) { t ->
-        t.trim().toDoubleOrNull()?.let { vm.setTempo(it) }
+fun TempoButton(vm: PedalViewModel) {
+    Box(Modifier.height(40.dp).clip(R4).background(C.raised).clickable { vm.tempoOpen = true }.padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center) {
+        Text("%.0f BPM".format(vm.bpm), style = T.value.copy(color = if (vm.metronome.on) C.accent else C.text))
     }
 }
 
@@ -224,67 +236,12 @@ fun ScenesRow(vm: PedalViewModel) {
     if (naming) NameDialog("New scene from current settings", "Scene ${vm.scenes.size + 1}", "Add", onDismiss = { naming = false }) { vm.saveSceneAs(it) }
 }
 
-@Composable
-fun ChainView(vm: PedalViewModel, onAdd: () -> Unit) {
-    val wide = LocalWide.current && !LocalShort.current
-    val size = if (wide) 72.dp else 56.dp
-    val cols = vm.blocks.groupBy { it.col }.toSortedMap()
-    var menuFor by remember { mutableStateOf<Block?>(null) }
-    val haptics = LocalHapticFeedback.current
-    Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 16.dp)) {
-        // The cable runs behind the blocks, through their centres.
-        Box(Modifier.padding(top = size / 2).fillMaxWidth().height(1.dp).background(C.text3))
-        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.Top) {
-            Endpoint("In", size)
-            cols.values.forEach { col ->
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    col.sortedBy { it.row }.forEach { b ->
-                        Box {
-                            BlockTile(b.name, b.category, b.bypassed, vm.selected == b.id, size,
-                                onClick = { vm.select(b.id) },
-                                onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuFor = b })
-                            DropdownMenu(menuFor == b, { menuFor = null }, containerColor = C.raised) {
-                                BlockMenu(vm, b) { menuFor = null }
-                            }
-                        }
-                    }
-                }
-            }
-            Column(Modifier.width(size + 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(size).clip(R6).background(C.bg).border(1.dp, C.line, R6).clickable(onClick = onAdd),
-                    contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Add, "Add a block", tint = C.text2) }
-                Spacer(Modifier.height(6.dp))
-                Text("Add", style = T.small)
-            }
-            Endpoint("Out", size)
-        }
-    }
-    if (vm.boardLoading) Text("Loading preset", style = T.small, modifier = Modifier.padding(start = 16.dp))
-}
-
-@Composable
-private fun Endpoint(label: String, size: androidx.compose.ui.unit.Dp) {
-    Box(Modifier.width(44.dp).height(size), contentAlignment = Alignment.Center) {
-        Text(label, style = T.small.copy(color = C.text2), modifier = Modifier.background(C.bg).padding(horizontal = 4.dp))
-    }
-}
-
-@Composable
-private fun BlockMenu(vm: PedalViewModel, b: Block, close: () -> Unit) {
-    MenuItem(if (b.bypassed) "Turn on" else "Turn off") { close(); vm.setBypass(b.id, !b.bypassed) }
-    MenuItem("Move left") { close(); vm.moveBlock(b.id, -1) }
-    MenuItem("Move right") { close(); vm.moveBlock(b.id, 1) }
-    MenuItem("Remove", C.bad) { close(); vm.confirmRemove = b }
-}
-
 /** The selected block's controls, laid out as a grid of cells. */
 @Composable
 fun Inspector(vm: PedalViewModel) {
     val d = vm.detail
     if (d == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(if (vm.selected != null) "Loading" else "Select a block to edit it", style = T.body2)
-        }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Loading", style = T.body2) }
         return
     }
     var entering by remember { mutableStateOf<Control?>(null) }
@@ -308,6 +265,7 @@ fun Inspector(vm: PedalViewModel) {
                 }
             }
             PowerButton(!d.bypassed, color) { vm.setBypass(d.id, !d.bypassed) }
+            IconBtn(Icons.Outlined.Close, "Close", { vm.select(null) }, tint = C.text)
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val cols = (maxWidth / 190.dp).toInt().coerceIn(2, 6)
@@ -355,10 +313,6 @@ fun Inspector(vm: PedalViewModel) {
         }
     }
     picking?.let { f -> FilePickerSheet(vm, f, onPick = { path -> vm.setFile(d.id, f.uri, path) }, onDismiss = { picking = null }) }
-    vm.confirmRemove?.let { b ->
-        Confirm("Remove ${b.name}?", "The cable reconnects around it. The saved preset keeps it until you press Save.",
-            "Remove", { vm.removeBlock(b.id) }, { vm.confirmRemove = null }, danger = true)
-    }
 }
 
 /** Big on/off for the block: lit in its colour when on. */
@@ -377,10 +331,13 @@ fun PowerButton(on: Boolean, color: Color, onClick: () -> Unit) {
 private fun AddBlockSheet(vm: PedalViewModel, onDismiss: () -> Unit) {
     var cat by remember { mutableStateOf<String?>(null) }
     var q by remember { mutableStateOf("") }
-    val after = vm.blocks.firstOrNull { it.id == vm.selected }?.name
+    val refId = vm.addRef
+    val ref = vm.blocks.firstOrNull { it.id == refId }?.name
+    val parallel = vm.addParallel && ref != null
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = C.cell, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().height(560.dp)) {
-            Text(if (after != null) "Add after $after" else "Add at the start", style = T.heading, modifier = Modifier.padding(horizontal = 16.dp))
+            Text(when { parallel -> "Add in parallel with $ref"; ref != null -> "Add after $ref"; else -> "Add at the start" },
+                style = T.heading, modifier = Modifier.padding(horizontal = 16.dp))
             SearchField(q, { q = it }, "Search effects", Modifier.padding(16.dp))
             Row(Modifier.fillMaxSize()) {
                 val present = C.categories.filter { c -> vm.plugins.any { it.category == c } }
@@ -393,7 +350,10 @@ private fun AddBlockSheet(vm: PedalViewModel, onDismiss: () -> Unit) {
                 LazyColumn(Modifier.weight(1f).fillMaxHeight()) {
                     if (vm.plugins.isEmpty()) item { Text("Loading effects", style = T.body2, modifier = Modifier.padding(16.dp)) }
                     items(list, key = { it.uri }) { p ->
-                        Column(Modifier.fillMaxWidth().clickable { onDismiss(); vm.addBlock(p.uri, vm.selected) }.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Column(Modifier.fillMaxWidth().clickable {
+                            onDismiss()
+                            if (parallel && refId != null) vm.addBlockParallel(p.uri, refId) else vm.addBlock(p.uri, refId)
+                        }.padding(horizontal = 16.dp, vertical = 12.dp)) {
                             Text(p.name, style = T.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (p.brand.isNotBlank()) Text(p.brand, style = T.small, maxLines = 1)
                         }

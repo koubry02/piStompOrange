@@ -96,9 +96,10 @@ echo "LV2 bundles: $(ls "$HOME_DIR/.lv2" | wc -l)"
 missing=$(find "$HOME_DIR/.lv2" /usr/lib/lv2 -name '*.so' -exec ldd {} \; 2>/dev/null | awk '/not found/{print $1}' | sort -u)
 [[ -z $missing ]] && echo "All plugin libraries resolved" || { echo "PLUGIN LIBS NOT FOUND:"; echo "$missing"; }
 
-# Tuner: tiny JACK client, compiled here (no compiler left in the image).
+# Tuner and metronome: tiny JACK clients, compiled here (no compiler left in the image).
 "${APT[@]}" install gcc libc6-dev
 gcc -O2 -o /usr/local/bin/pso-tuner /usr/lib/pso/pso-tuner.c -ljack -lm
+gcc -O2 -o /usr/local/bin/pso-click /usr/lib/pso/pso-click.c -ljack -lm
 apt-get -y purge gcc >/dev/null 2>&1 || true
 apt-get -y autoremove --purge >/dev/null 2>&1 || true
 

@@ -5,11 +5,13 @@ import org.json.JSONObject
 data class Block(
     val id: String, val uri: String, val name: String, val plugin: String, val brand: String,
     val category: String, val bypassed: Boolean, val col: Int, val row: Int, val detached: Boolean,
+    val next: List<String> = emptyList(),
 ) {
     companion object {
         fun from(o: JSONObject) = Block(
             o.optString("id"), o.optString("uri"), o.optString("name"), o.optString("plugin"), o.optString("brand"),
             o.optString("category", "utility"), o.optBoolean("bypassed"), o.optInt("col"), o.optInt("row"), o.optBoolean("detached"),
+            o.optJSONArray("next")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList(),
         )
     }
 }
@@ -93,10 +95,28 @@ data class PluginEntry(val uri: String, val name: String, val brand: String, val
 data class Scene(val i: Int, val name: String)
 data class UserFile(val path: String, val name: String, val folder: String)
 
-data class BtAudio(val enabled: Boolean, val mode: String, val volume: Int, val pan: Int, val device: String, val codec: String, val pairing: Boolean) {
+data class BtDevice(val address: String, val name: String, val connected: Boolean)
+
+data class BtAudio(
+    val enabled: Boolean, val mode: String, val volume: Int, val pan: Int, val device: String, val codec: String,
+    val pairing: Boolean, val devices: List<BtDevice> = emptyList(),
+) {
     companion object {
-        fun from(o: JSONObject) = BtAudio(o.optBoolean("enabled", true), o.optString("mode", "balanced"), o.optInt("volume", 70),
-            o.optInt("pan"), o.optString("device"), o.optString("codec"), o.optBoolean("pairing"))
+        fun from(o: JSONObject): BtAudio {
+            val d = o.optJSONArray("devices")
+            return BtAudio(o.optBoolean("enabled", true), o.optString("mode", "balanced"), o.optInt("volume", 70),
+                o.optInt("pan"), o.optString("device"), o.optString("codec"), o.optBoolean("pairing"),
+                (0 until (d?.length() ?: 0)).mapNotNull { i -> d?.optJSONObject(i)?.let {
+                    BtDevice(it.optString("address"), it.optString("name"), it.optBoolean("connected")) } })
+        }
+    }
+}
+
+/** Click track on the pedal's outputs; follows the preset tempo. */
+data class Metronome(val on: Boolean = false, val volume: Int = 50, val beats: Int = 4, val accent: Boolean = true, val sound: String = "click") {
+    companion object {
+        fun from(o: JSONObject) = Metronome(o.optBoolean("on"), o.optInt("volume", 50), o.optInt("beats", 4),
+            o.optBoolean("accent", true), o.optString("sound", "click"))
     }
 }
 

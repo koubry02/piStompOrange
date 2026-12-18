@@ -25,8 +25,10 @@ class DemoPedal {
     private var bpm = 120.0
     private var bt = JSONObject().put("enabled", true).put("mode", "balanced").put("volume", 72).put("pan", 0)
         .put("device", "Galaxy Tab S6 Lite").put("codec", "SBC-XQ").put("pairing", false)
+        .put("devices", JSONArray().put(JSONObject().put("address", "A4:30:7A:11:22:33").put("name", "Galaxy Tab S6 Lite").put("connected", true))
+            .put(JSONObject().put("address", "F0:5C:77:44:55:66").put("name", "Galaxy S25 Ultra").put("connected", false)))
 
-    private val chain = mutableListOf(
+    private val initial = listOf(
         B("/graph/gate", "demo:gate", "Gate", "Noise Gate", "x42", "dynamics", false, listOf(
             P("thresh", "Threshold", -80.0, 0.0, -50.0, -58.0, "dB"), P("release", "Release", 1.0, 500.0, 80.0, 120.0, "ms", log = true))),
         B("/graph/drive", "demo:ts", "Tube Drive", "TS-9 Screamer", "Guitarix", "drive", false, listOf(
@@ -51,6 +53,31 @@ class DemoPedal {
             P("predelay", "Pre-delay", 0.0, 100.0, 10.0, 14.0, "ms"), P("mix", "Mix", 0.0, 100.0, 20.0, 18.0, "%"))),
     )
 
+    /** The board as stages left to right; blocks in the same stage run in parallel. Delay and reverb start in parallel. */
+    private val stages: MutableList<MutableList<B>> = initial.dropLast(2).map { mutableListOf(it) }.toMutableList<MutableList<B>>()
+        .apply { add(mutableListOf(initial[5], initial[6])) }
+    private val chain get() = stages.flatten()
+    private var metro = JSONObject().put("on", false).put("volume", 50).put("beats", 4).put("accent", true).put("sound", "click")
+
+    private fun stageOf(id: String?) = stages.indexOfFirst { st -> st.any { it.id == id } }
+
+    private fun pull(id: String): Pair<B, Int>? {
+        val s = stageOf(id); if (s < 0) return null
+        val b = stages[s].first { it.id == id }
+        stages[s].remove(b)
+        if (stages[s].isEmpty()) { stages.removeAt(s); return b to s }
+        return b to s + 1
+    }
+
+    private fun move(id: String, dir: Int) {
+        val s = stageOf(id); if (s < 0) return
+        val alone = stages[s].size == 1
+        val (b, _) = pull(id) ?: return
+        // a block alone swaps with its neighbour; a block in a parallel stage steps out of it
+        val at = if (alone) (s + dir).coerceIn(0, stages.size) else (if (dir < 0) s else s + 1).coerceIn(0, stages.size)
+        stages.add(at, mutableListOf(b))
+    }
+
     private fun status() = JSONObject().put("name", "piStomp-4F2A").put("version", "v0.2.demo").put("variant", "rt")
         .put("kernel", "6.18.68-current-sunxi64").put("wifi", "hotspot").put("ssid", "piStomp-4F2A").put("ip", "10.42.0.1")
         .put("period", 128).put("nperiods", 2).put("latency_ms", 10.5).put("auto", true).put("pending", JSONObject.NULL)
@@ -71,24 +98,19 @@ class DemoPedal {
             }).toString()
             "/api/board" -> JSONObject().put("version", version).put("loading", false).put("connected", true)
                 .put("title", presets[current]).put("edited", edited).put("bpm", bpm).put("blocks", JSONArray().apply {
-                    chain.forEachIndexed { i, b ->
-                        put(JSONObject().put("id", b.id).put("uri", b.uri).put("name", b.name).put("plugin", b.plugin)
-                            .put("brand", b.brand).put("category", b.category).put("bypassed", b.bypassed)
-                            .put("col", i).put("row", 0).put("detached", false))
+                    stages.forEachIndexed { i, st ->
+                        val next = stages.getOrNull(i + 1)?.map { it.id } ?: listOf("output")
+                        st.forEachIndexed { r, b ->
+                            put(JSONObject().put("id", b.id).put("uri", b.uri).put("name", b.name).put("plugin", b.plugin)
+                                .put("brand", b.brand).put("category", b.category).put("bypassed", b.bypassed)
+                                .put("col", i).put("row", r).put("detached", false).put("next", JSONArray(next)))
+                        }
                     }
                 }).toString()
+            "/api/metronome" -> JSONObject(metro.toString()).put("bpm", bpm).toString()
             "/api/block" -> block(q["id"] ?: "").toString()
             "/api/plugins" -> JSONArray().apply {
-                listOf(
-                    Triple("Neural Amp Modeler", "NAM", "nam"), Triple("Cabinet IR Loader", "MOD", "cab"),
-                    Triple("TS-9 Screamer", "Guitarix", "drive"), Triple("Big Muff", "Guitarix", "drive"),
-                    Triple("Compressor", "Calf", "dynamics"), Triple("Noise Gate", "x42", "dynamics"),
-                    Triple("Parametric EQ", "Calf", "eq"), Triple("Auto Wah", "Guitarix", "eq"),
-                    Triple("Chorus", "Calf", "modulation"), Triple("Phaser", "MDA", "modulation"),
-                    Triple("Tape Delay", "TAP", "delay"), Triple("Ping Pong Delay", "Calf", "delay"),
-                    Triple("Dragonfly Hall", "Dragonfly", "reverb"), Triple("Plate Reverb", "MOD", "reverb"),
-                    Triple("Octaver", "Guitarix", "pitch"), Triple("Gain", "MOD", "utility"),
-                ).forEach { (n, b, c) -> put(JSONObject().put("uri", "demo:" + n).put("name", n).put("brand", b).put("category", c)) }
+                PLUGINS.forEach { (n, b, c) -> put(JSONObject().put("uri", "demo:" + n).put("name", n).put("brand", b).put("category", c)) }
             }.toString()
             "/api/files" -> JSONObject().put("ok", true).put("files", JSONArray().apply {
                 listOf("Tone3000/Friedman DSM EL84 MV10.nam", "Tone3000/Mesa Mark IIC+ Lead.nam", "Tone3000/Plexi 1959 Jumped.nam",
@@ -134,21 +156,36 @@ class DemoPedal {
             "/api/board/param" -> chain.firstOrNull { it.id == arg("id") }?.params?.firstOrNull { it.sym == arg("symbol") }
                 ?.let { it.value = arg("value")?.toDoubleOrNull() ?: it.value; edited = true }
             "/api/board/bypass" -> chain.firstOrNull { it.id == arg("id") }?.let { it.bypassed = arg("on") in listOf("1", "true"); version++ }
-            "/api/board/remove" -> { chain.removeAll { it.id == arg("id") }; version++ }
-            "/api/board/move" -> {
-                val i = chain.indexOfFirst { it.id == arg("id") }
-                val j = i + (arg("dir")?.toIntOrNull() ?: 1)
-                if (i >= 0 && j in chain.indices) { val t = chain[i]; chain[i] = chain[j]; chain[j] = t; version++ }
+            "/api/board/remove" -> { arg("id")?.let { pull(it) }; version++; edited = true }
+            "/api/board/move" -> { arg("id")?.let { move(it, arg("dir")?.toIntOrNull() ?: 1) }; version++; edited = true }
+            "/api/board/moveby" -> {
+                val n = arg("steps")?.toIntOrNull() ?: 0
+                arg("id")?.let { id -> repeat(kotlin.math.abs(n)) { move(id, if (n > 0) 1 else -1) } }
+                version++; edited = true
             }
-            "/api/board/add" -> {
+            "/api/board/add", "/api/board/addparallel" -> {
                 val uri = arg("uri") ?: "demo:Gain"
                 val name = uri.removePrefix("demo:")
                 val id = "/graph/" + name.lowercase().replace(Regex("[^a-z0-9]"), "_") + "_" + version
-                val after = chain.indexOfFirst { it.id == arg("after") }
-                chain.add(after + 1, B(id, uri, name, name, "Demo", "utility", false,
-                    listOf(P("level", "Level", -24.0, 12.0, 0.0, 0.0, "dB"))))
-                version++
+                val cat = PLUGINS.firstOrNull { it.first == name }?.third ?: "utility"
+                val b = B(id, uri, name, name, "Demo", cat, false, listOf(P("level", "Level", -24.0, 12.0, 0.0, 0.0, "dB")))
+                if (p == "/api/board/addparallel") {
+                    val s = stageOf(arg("beside")); if (s >= 0) stages[s].add(b) else stages.add(mutableListOf(b))
+                } else {
+                    stages.add(stageOf(arg("after")) + 1, mutableListOf(b))
+                }
+                version++; edited = true
                 return JSONObject().put("ok", true).put("id", id)
+            }
+            "/api/metronome" -> {
+                listOf("on", "volume", "beats", "accent", "sound").forEach { k -> if (o.has(k)) metro.put(k, o.get(k)) }
+                return JSONObject(metro.toString()).put("bpm", bpm)
+            }
+            "/api/btaudio/forget" -> {
+                val a = bt.optJSONArray("devices") ?: JSONArray()
+                bt.put("devices", JSONArray((0 until a.length()).map { a.getJSONObject(it) }.filter { it.optString("address") != arg("address") }))
+                if (bt.optJSONArray("devices")?.length() == 0) bt.put("device", "").put("codec", "")
+                return bt
             }
             "/api/board/file" -> Unit
             "/api/scene/load" -> scenes.getOrNull(arg("i")?.toIntOrNull() ?: -1)?.let { scene = it }
@@ -175,6 +212,19 @@ class DemoPedal {
             .put("files", JSONArray().apply {
                 b.file?.let { (n, v) -> put(JSONObject().put("uri", "demo#file").put("name", n).put("types", JSONArray()).put("value", v)) }
             })
+    }
+
+    private companion object {
+        val PLUGINS = listOf(
+            Triple("Neural Amp Modeler", "NAM", "nam"), Triple("Cabinet IR Loader", "MOD", "cab"),
+            Triple("TS-9 Screamer", "Guitarix", "drive"), Triple("Big Muff", "Guitarix", "drive"),
+            Triple("Compressor", "Calf", "dynamics"), Triple("Noise Gate", "x42", "dynamics"),
+            Triple("Parametric EQ", "Calf", "eq"), Triple("Auto Wah", "Guitarix", "eq"),
+            Triple("Chorus", "Calf", "modulation"), Triple("Phaser", "MDA", "modulation"),
+            Triple("Tape Delay", "TAP", "delay"), Triple("Ping Pong Delay", "Calf", "delay"),
+            Triple("Dragonfly Hall", "Dragonfly", "reverb"), Triple("Plate Reverb", "MOD", "reverb"),
+            Triple("Octaver", "Guitarix", "pitch"), Triple("Gain", "MOD", "utility"),
+        )
     }
 
     private fun query(path: String): Map<String, String> = path.substringAfter('?', "").split('&').filter { '=' in it }

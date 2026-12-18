@@ -47,6 +47,7 @@ fun GigScreen(vm: PedalViewModel) {
     val pad = if (wide) 24.dp else 12.dp
     Column(Modifier.fillMaxSize().padding(horizontal = pad).verticalScroll(rememberScrollState())) {
         PresetSwitcher(vm)
+        if (vm.tempoOpen) TempoSheet(vm)
         if (ble) {
             Text("Stage mode: the pedal's Wi-Fi is off. Presets switch over Bluetooth; stomps and scenes need Wi-Fi.",
                 style = T.body2, modifier = Modifier.padding(vertical = 8.dp))
@@ -71,7 +72,9 @@ fun GigScreen(vm: PedalViewModel) {
         }
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            TempoButton(vm, big = true, modifier = Modifier.weight(1f))
+            // Tap in time; hold for the tempo and metronome settings.
+            TapPad(vm, 88.dp, Modifier.weight(1f), onHold = { vm.tempoOpen = true })
+            BigSwitch("Click", "Metronome", vm.metronome.on, C.accent, Modifier.weight(1f), 88.dp) { vm.setMetronome(on = !vm.metronome.on) }
             Box(Modifier.weight(1f).height(88.dp).clip(R4).background(C.raised).clickable { vm.openTuner(true) }, contentAlignment = Alignment.Center) {
                 Text("Tuner", style = T.title)
             }
@@ -79,9 +82,12 @@ fun GigScreen(vm: PedalViewModel) {
         vm.btAudio?.let { b ->
             if (b.enabled) {
                 Spacer(Modifier.height(16.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Backing track", style = T.heading, modifier = Modifier.weight(1f))
-                    Text(b.device.ifBlank { "Nothing playing" }, style = T.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.fillMaxWidth().clickable { vm.openPage("playalong") }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Play along", style = T.heading)
+                        Text(b.device.ifBlank { "Nothing playing" }, style = T.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Icon(Icons.Outlined.ChevronRight, "Play along settings", tint = C.text3)
                 }
                 LevelSlider("Volume", b.volume.toFloat(), 0f..100f, "${b.volume}") { vm.setBtAudio(volume = it.toInt()) }
             }

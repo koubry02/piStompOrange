@@ -56,6 +56,19 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
 
     var screen by mutableStateOf(Screen.Pedals)
     var systemOpen by mutableStateOf(false)
+    var tempoOpen by mutableStateOf(false)
+    /** Settings sub-page ("wifi", "latency", "playalong", "tone3000", "phone"), and where Back returns to from it. */
+    var settingsPage by mutableStateOf<String?>(null)
+    private var pageFrom: Screen? = null
+    /** Block menu shown in the effect browser: add after [selected] or in parallel with it. */
+    var addParallel by mutableStateOf(false)
+    var adding by mutableStateOf(false)
+    var addRef by mutableStateOf<String?>(null)
+
+    /** Open the effect browser to add after [ref] (null = at the start) or in parallel with it. */
+    fun startAdd(ref: String?, parallel: Boolean) {
+        addRef = ref; addParallel = parallel; loadPlugins(); adding = true
+    }
     var confirmRemove by mutableStateOf<Block?>(null)
     var linkState by mutableStateOf(Link.None)
     var status by mutableStateOf(PedalStatus())
@@ -104,8 +117,18 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun go(s: Screen) {
+        if (s == Screen.Settings && screen != Screen.Settings) settingsPage = null
         screen = s
+        pageFrom = null
         if (s == Screen.Settings && linkState == Link.Wifi) loadConfig()
+    }
+
+    /** Open a settings page directly, e.g. Play along from the Gig screen; Back returns there. */
+    fun openPage(page: String) {
+        pageFrom = if (screen != Screen.Settings) screen else null
+        screen = Screen.Settings
+        settingsPage = page
+        if (linkState == Link.Wifi) { loadConfig(); loadBtAudio() }
     }
 
     /**
@@ -115,8 +138,15 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     fun back(): Boolean {
         if (tunerOpen) { openTuner(false); return true }
         if (systemOpen) { systemOpen = false; return true }
+        if (tempoOpen) { tempoOpen = false; return true }
         val s = visibleScreen()
         when {
+            s == Screen.Settings && settingsPage != null -> {
+                settingsPage = null
+                pageFrom?.let { screen = it; pageFrom = null }
+                return true
+            }
+            s == Screen.Board && selected != null -> { select(null); return true }
             s == Screen.Classic -> { screen = Screen.Settings; return true }
             s == Screen.Amps && openTone != null -> { openTone = null; return true }
             s == Screen.Settings && !connected -> { screen = Screen.Pedals; return true }
@@ -209,19 +239,21 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         link.demo = DemoPedal()
         demo = true
         viewModelScope.launch {
-            runCatching { refreshStatus(); refreshPresets(); refreshScenes(); refreshBoard(); loadBtAudio() }
+            runCatching { refreshStatus(); refreshPresets(); refreshScenes(); refreshBoard(); loadBtAudio(); loadMetronome() }
             linkState = Link.Wifi
             screen = Screen.Board
             if (poll) startPolling()
         }
     }
 
-    fun openAfterDemo(screenName: String?, block: String?, tunerOn: Boolean = false) {
+    fun openAfterDemo(screenName: String?, block: String?, tunerOn: Boolean = false, page: String? = null, tempo: Boolean = false) {
         viewModelScope.launch {
             while (linkState != Link.Wifi) delay(50)
             if (tunerOn) openTuner(true)
             screenName?.let { n -> Screen.entries.firstOrNull { it.name.equals(n, true) }?.let { screen = it } }
             if (screen == Screen.Settings) loadConfig()
+            page?.let { settingsPage = it }
+            if (tempo) tempoOpen = true
             block?.let { select(it) }
         }
     }
@@ -263,7 +295,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
                 if (n % 2 == 0) runCatching { refreshStatus() }
                 if (screen == Screen.Board || screen == Screen.Gig) runCatching { refreshBoard() }
                 if (n % 6 == 0) runCatching { refreshPresets(); refreshScenes() }
-                if (n % 6 == 3) loadBtAudio()
+                if (n % 6 == 3) { loadBtAudio(); loadMetronome() }
                 n++
                 delay(1000)
             }
@@ -361,18 +393,34 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------------------------------------------------------------- TONE3000
-    fun t3kConnect(openBrowser: (String) -> Unit) {
-        viewModelScope.launch {
+    /** Sign-in waits in the app; nothing opens until the user taps "Open tone3000.com", and Cancel stops it. */
+    var t3kWaiting by mutableStateOf(false)
+    private var t3kJob: Job? = null
+
+    fun t3kConnect() {
+        t3kJob?.cancel()
+        t3kWaiting = false
+        t3kJob = viewModelScope.launch {
+            busy = "Asking TONE3000 for a sign-in code…"
             runCatching {
                 val dc = t3k.startDeviceFlow()
+                busy = null
                 deviceCode = dc
-                openBrowser(dc.verifyUrlComplete)
                 val err = t3k.waitForApproval(dc)
-                deviceCode = null
+                deviceCode = null; t3kWaiting = false
                 if (err == null) { t3kSignedIn = true; message = "TONE3000 connected" } else message = err
-            }.onFailure { deviceCode = null; message = "TONE3000: ${it.message}" }
+            }.onFailure { e ->
+                busy = null; deviceCode = null; t3kWaiting = false
+                if (e !is kotlinx.coroutines.CancellationException) message = "TONE3000: ${e.message}"
+            }
         }
     }
+
+    fun t3kOpen(openBrowser: (String) -> Unit) {
+        deviceCode?.let { openBrowser(it.verifyUrlComplete); t3kWaiting = true }
+    }
+
+    fun t3kCancel() { t3kJob?.cancel(); deviceCode = null; t3kWaiting = false; busy = null }
 
     fun t3kSignOut() { t3k.signOut(); t3kSignedIn = false; tones.clear() }
 
@@ -448,10 +496,6 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             boardVersion = v
             blocks.clear(); blocks.addAll(list)
             if (selected != null && list.none { it.id == selected }) { selected = null; detail = null }
-            // Open on the amp: it's the block players touch most.
-            if (selected == null && !autoSelected) {
-                list.firstOrNull { it.category == "nam" || it.category == "amp" }?.let { autoSelected = true; select(it.id) }
-            }
         }
     }
 
@@ -535,6 +579,20 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun moveBlock(id: String, dir: Int) = boardCall("/api/board/move", JSONObject().put("id", id).put("dir", dir))
+
+    /** Drag and drop in the chain: move [steps] places left (negative) or right. */
+    fun moveBy(id: String, steps: Int) {
+        if (steps == 0) return
+        busy = "Moving block…"
+        boardCall("/api/board/moveby", JSONObject().put("id", id).put("steps", steps))
+    }
+
+    fun addBlockParallel(uri: String, beside: String) {
+        busy = "Adding block…"
+        boardCall("/api/board/addparallel", JSONObject().put("uri", uri).put("beside", beside)) { r ->
+            r.optString("id").takeIf { it.isNotBlank() }?.let { select(it) }
+        }
+    }
 
     fun loadScene(s: Scene) {
         currentScene = s.name
@@ -646,6 +704,35 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             runCatching {
                 link.post("/api/btaudio", JSONObject().put("enabled", b.enabled).put("mode", b.mode).put("volume", b.volume)
                     .put("pan", b.pan).toString().toByteArray(), "application/json")
+            }.onFailure { message = it.message }
+        }
+    }
+
+    fun forgetBt(address: String) {
+        viewModelScope.launch {
+            runCatching { btAudio = BtAudio.from(link.post("/api/btaudio/forget", JSONObject().put("address", address).toString().toByteArray(), "application/json")) }
+                .onFailure { message = it.message }
+        }
+    }
+
+    // ---------------------------------------------------------------- metronome
+    var metronome by mutableStateOf(Metronome())
+
+    fun loadMetronome() {
+        viewModelScope.launch { runCatching { metronome = Metronome.from(JSONObject(link.getJson("/api/metronome"))) } }
+    }
+
+    private var metroJob: Job? = null
+    fun setMetronome(on: Boolean? = null, volume: Int? = null, beats: Int? = null, accent: Boolean? = null, sound: String? = null) {
+        val m = metronome
+        metronome = m.copy(on = on ?: m.on, volume = volume ?: m.volume, beats = beats ?: m.beats, accent = accent ?: m.accent, sound = sound ?: m.sound)
+        metroJob?.cancel()
+        metroJob = viewModelScope.launch {
+            if (volume != null) delay(120)
+            val n = metronome
+            runCatching {
+                link.post("/api/metronome", JSONObject().put("on", n.on).put("volume", n.volume).put("beats", n.beats)
+                    .put("accent", n.accent).put("sound", n.sound).toString().toByteArray(), "application/json")
             }.onFailure { message = it.message }
         }
     }
