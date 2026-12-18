@@ -13,6 +13,7 @@
 - [ ] Drag to reorder blocks; parallel path editing
 - [ ] Amp-head visual for NAM blocks; motion pass; first-connection onboarding
 - [ ] Store-quality screenshots and a demo video
+- [ ] Phone landscape: knobs fall below the fold on the Board; consider a navigation rail instead of the bottom bar
 
 - [ ] Optimized NAM LV2 build for Cortex-A53 (gcc 14, `-mcpu=cortex-a53`, `WAVENET_FRAMES=128`, multiframe convolution); compare with ModelTest
 - [ ] Factory "Orange" boards built around A2-Lite + cab IR + light effects

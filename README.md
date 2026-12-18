@@ -64,6 +64,10 @@ track only; your guitar stays at full speed. Put the pedal hotspot on 5 GHz for 
 Tuner: the tuning-fork icon on the Board, or the Tuner tile in Gig view. Tap tempo: tap the BPM
 box (hold to type a value); tempo-synced delays follow it.
 
+## Design
+
+[App design PDF](docs/app-design.pdf) (real screens), [DESIGN.md](DESIGN.md), [REVIEW.md](REVIEW.md).
+
 ## Demo
 
 "Try the demo" on the first screen runs the whole app against a pretend pedal.
