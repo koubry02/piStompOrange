@@ -123,6 +123,10 @@ through mod-ui, so the classic editor, mod-host and the app stay in sync.
 | POST | `/api/board/file` | `{id, uri, path}` | websocket `patch_set` (NAM model, IR) |
 | POST | `/api/board/add` | `{uri, after}` | inserts and rewires (mono/stereo aware) |
 | POST | `/api/board/remove` / `move` | `{id}` / `{id, dir}` | reconnects around / swaps neighbours |
+| POST | `/api/board/moveby` | `{id, steps}` | drag and drop: repeated swaps |
+| POST | `/api/board/addparallel` | `{uri, beside}` | new block fed from `beside`'s sources into its destinations (JACK sums the paths) |
+| GET/POST | `/api/metronome` | `{on, volume, beats, accent, sound}` | click track, follows the board tempo |
+| POST | `/api/btaudio/forget` | `{address}` | unpair a phone or tablet |
 | POST | `/api/board/tempo` | `{bpm}` | websocket `transport-bpm` |
 | GET/POST | `/api/scenes`, `/api/scene/load|save|saveas|rename` | | mod-ui snapshots |
 | POST | `/api/preset/save` | `{title, asNew}` | |
@@ -136,7 +140,16 @@ only copies into a ring buffer, analysis (YIN on 2x-decimated audio, 85 ms windo
 runs in a normal thread at nice 10. Runs only while the app's tuner is open; stops 10 s after the
 last poll. Measured error on synthetic guitar tones: ≤ 0.4 cent from 41 Hz to 660 Hz.
 
-## Bluetooth audio in
+## Metronome
+
+`pso-click` (C, built in the image) is a JACK client playing a click into `system:playback_1/2`,
+started by the agent only while the metronome is on. The agent writes `bpm`, `vol`, `beats`,
+`accent` and `sound` lines to its stdin and follows the board tempo, so tap tempo changes the click
+without restarting the bar. Sounds: click (sine burst), beep, stick (noise); the bar's first beat
+is higher and louder. Settings other than on/off persist in `/var/lib/pso/metronome.json`.
+Timing checked offline: onsets every 24000 samples at 120 BPM / 48 kHz.
+
+## Bluetooth audio in ("Play along" in the app)
 
 Phone or tablet → A2DP → BlueALSA (`pso-bluealsa`, sink role) → `bluealsa-aplay` → ALSA
 `pso_bt` (softvol, stereo control on the interface = volume and constant-power pan) → JACK plugin
@@ -149,7 +162,7 @@ Phone or tablet → A2DP → BlueALSA (`pso-bluealsa`, sink role) → `bluealsa-
 | Quality | 200 ms | SBC-XQ+, aptX / aptX HD / AAC when the build supports them |
 
 A2DP itself adds about 150 to 250 ms; it is for backing tracks, not for monitoring.
-Pairing opens for 2 minutes from the app (Just Works, auto-trusted); outside that window the
+`/api/btaudio` also lists paired devices (`devices: [{address, name, connected}]`). Pairing opens for 2 minutes from the app (Just Works, auto-trusted); outside that window the
 agent rejects new devices. Device class: audio / loudspeaker.
 
 ## Bluetooth LE

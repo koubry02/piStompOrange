@@ -74,12 +74,14 @@ One handler decides, in this order:
 
 1. A dialog or bottom sheet is open: it closes (the platform does this).
 2. Tuner open: closes the tuner.
-3. Pedal status sheet open: closes it.
-4. Classic editor: goes back in the editor's own pages, then returns to Settings.
-5. A tone's captures in Amps: back to the tone list.
-6. Settings while not connected: back to Connect.
-7. Any screen other than home (Board over Wi-Fi, Gig in stage mode): goes home.
-8. At home: the first press shows "Press back again to disconnect and close"; a second press within 2.5 s disconnects and closes. A stray thumb mid-song can't drop the pedal.
+3. Pedal status or tempo sheet open: closes it.
+4. A block editor is open on the Board: closes it.
+5. A settings page is open: back to the Settings list (or to the Gig screen if you came from there).
+6. Classic editor: goes back in the editor's own pages, then returns to Settings.
+7. A tone's captures in Amps: back to the tone list.
+8. Settings while not connected: back to Connect.
+9. Any screen other than home (Board over Wi-Fi, Gig in stage mode): goes home.
+10. At home: the first press shows "Press back again to disconnect and close"; a second press within 2.5 s disconnects and closes. A stray thumb mid-song can't drop the pedal.
 
 Predictive back is on (`enableOnBackInvokedCallback`).
 
@@ -100,18 +102,20 @@ Predictive back is on (`enableOnBackInvokedCallback`).
 |---|---|
 | Preset number and name | opens Presets |
 | ⋮ (preset) | Save as new preset, Pedal status, Classic editor |
-| BPM | tap tempo; hold to type a value |
+| BPM | tempo sheet: −/+, type a BPM, big Tap pad, metronome (on/off, volume, beats per bar, accent, sound) |
 | Tuner | opens the tuner |
 | Undo | undoes the last knob move (greyed when there is nothing to undo) |
 | Latency / warning | opens Pedal status |
 | Save | saves the preset; orange when there are unsaved edits |
 | Scene | loads it; hold for Store current settings (active scene) or Save as new scene |
 | + after the scenes | new scene from the current settings |
-| Block | selects it and shows its controls below |
-| Hold a block | menu: Turn on/off, Move left, Move right, Remove |
-| + in the chain | effect browser; the new block goes after the selected one |
-| Inspector ⋮ | the same block menu, for people who don't long-press |
-| Power button | turns the block on or off |
+| Block | opens its editor (slides up; the chain stays visible) |
+| Hold a block and drag sideways | moves it; an orange line marks where it lands |
+| Hold a block and let go | menu: Turn on/off, Add effect after, Add effect in parallel, Move left, Move right, Remove |
+| Add at the end of the chain | effect browser, adds at the end |
+| Editor ⋮ | the same block menu, for people who don't long-press |
+| Editor power button | turns the block on or off |
+| Editor × (or Back) | closes the editor |
 | Parameter cell | drag up/down; move sideways while dragging for fine; double-tap resets; tap the value or hold to type |
 | File cell (model, IR) | file browser with search; the current file is highlighted |
 | Remove | always asks first |
@@ -123,9 +127,10 @@ Predictive back is on (`enableOnBackInvokedCallback`).
 | ‹ › | previous / next preset (with a buzz) |
 | Scene tiles | load the scene; filled = active |
 | Stomp tiles | on/off; filled in the effect's colour = on |
-| Tap tempo | tap; hold to type |
+| Tap | tap tempo; hold for the tempo sheet |
+| Click | metronome on/off |
 | Tuner | opens the tuner |
-| Volume | backing track level |
+| Play along | opens the Play along page; the slider sets the music level |
 
 Never asks about unsaved edits: on stage, switching wins.
 
@@ -133,8 +138,23 @@ Never asks about unsaved edits: on stage, switching wins.
 
 Presets: tap loads (asks about unsaved edits outside Gig); Save; ⋮ Save as. Amps: Trending /
 Favorites, search, a tone opens its captures with a back arrow; Play it now / Save to pedal.
-Settings: Pedal (status, classic editor, disconnect), Wi-Fi, audio buffer, Bluetooth audio in,
-TONE3000, this phone, power. Restart and Shut down now ask first.
+Settings is a short list in four groups, each row opening its own page with a back arrow:
+**Pedal** (status), **Sound** (Play along, Tempo and metronome, Latency), **Connection**
+(Pedal Wi-Fi, This phone), **Amp captures** (TONE3000), **More** (Classic editor, Restart,
+Shut down, Disconnect). Each row shows its current value on the right. Restart and Shut down ask first.
+
+### TONE3000 sign-in (was: a dialog you couldn't close, and the browser opened at the same time)
+
+Connect account shows a dialog first: what will happen, the code for another device, and two
+buttons. Nothing leaves the app until you tap Open tone3000.com. Cancel, Back or tapping outside
+stops waiting. When the site approves, the dialog closes by itself.
+
+### Parallel paths
+
+Like Helix and Quad Cortex, a block can sit on a second path next to another: "Add effect in
+parallel" feeds the new block from the same place and sends it to the same place, and the two
+mix back together. The chain draws the split and the join. Typical use: delay and reverb side by
+side, or a dry path next to a drive.
 
 ### Feedback
 

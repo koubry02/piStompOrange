@@ -10,10 +10,10 @@
 ## Next (from REVIEW.md)
 - [ ] Looper; setlists per gig; spillover between presets; per-preset output level
 - [ ] MIDI footswitch learn from the app; Bluetooth MIDI footswitches
-- [ ] Drag to reorder blocks; parallel path editing
+- [ ] Drag a block down onto another path; per-path level and pan; split types (A/B, crossover)
 - [ ] Amp-head visual for NAM blocks; motion pass; first-connection onboarding
 - [ ] Store-quality screenshots and a demo video
-- [ ] Phone landscape: knobs fall below the fold on the Board; consider a navigation rail instead of the bottom bar
+- [ ] Test on the board: pso-click timing under load, parallel insert with stereo plugins, drag moves of 3+ places
 
 - [ ] Optimized NAM LV2 build for Cortex-A53 (gcc 14, `-mcpu=cortex-a53`, `WAVENET_FRAMES=128`, multiframe convolution); compare with ModelTest
 - [ ] Factory "Orange" boards built around A2-Lite + cab IR + light effects
@@ -28,6 +28,8 @@
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
+- [x] Redesign after research (docs/UX-AUDIT.md): true black, Barlow, cell editor, footswitch gig view, AI tells removed
+- [x] One Back rule; closable block editor; drag and drop; parallel paths; tempo sheet and metronome; Play along page; settings as pages; cancellable TONE3000 sign-in
 - [x] Native board editor (chain, blocks, knobs, files, add/move/remove), scenes, gig view, presets
 - [x] Tuner (pso-tuner, YIN), tap tempo, undo, unsaved-changes guard, one-tap bypass
 - [x] Bluetooth audio in (A2DP sink) with volume, pan and latency modes

@@ -52,17 +52,24 @@ Without the app: join Wi-Fi `piStomp-XXXX` and open `http://10.42.0.1` in a brow
   `http://pistomp-xxxx.local`.
 - **SSH:** `ssh pistomp@10.42.0.1`, password `pistomp` (change it with `passwd`).
 
-## Play along with a backing track
+## Play along
 
-Settings → Bluetooth audio in → Pair a phone or tablet, then pick `piStomp-XXXX` in the
+Settings → Play along → Pair a new phone or tablet, then pick `piStomp-XXXX` in the
 device's Bluetooth settings. YouTube, Spotify or a lesson app now plays through the pedal's
 outputs with its own volume and pan (also in Gig view). Bluetooth adds 150 to 250 ms to the
 track only; your guitar stays at full speed. Put the pedal hotspot on 5 GHz for the cleanest stream.
 
-## Tuner and tempo
+## Tuner, tempo and metronome
 
-Tuner: the tuning-fork icon on the Board, or the Tuner tile in Gig view. Tap tempo: tap the BPM
-box (hold to type a value); tempo-synced delays follow it.
+Tuner: Tuner on the Board or in Gig view. Tempo: tap the BPM button for the tempo sheet (tap pad,
+exact BPM, metronome with volume, beats per bar, accent and sound). In Gig view, Tap taps the
+tempo (hold it for the sheet) and Click switches the metronome on and off. Tempo-synced delays
+follow the tempo.
+
+## Editing the chain
+
+Tap a block to open its editor; close it with × or Back. Hold a block and drag it sideways to move
+it; hold and let go for its menu, which also adds effects after it or in parallel with it.
 
 ## Design
 
