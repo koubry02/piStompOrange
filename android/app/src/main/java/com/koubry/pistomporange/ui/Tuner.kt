@@ -71,7 +71,7 @@ fun TunerOverlay(vm: PedalViewModel) {
             Spacer(Modifier.weight(1f))
             Text("Reference", style = T.label)
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(432, 440, 442, 444).forEach { r -> Pill("$r Hz", vm.tunerRef == r, { vm.setTunerRef(r) }) }
+                listOf(432, 440, 442, 444).forEach { r -> Pill("$r Hz", vm.tunerRef == r, { vm.changeTunerRef(r) }) }
             }
             Spacer(Modifier.height(8.dp))
         }

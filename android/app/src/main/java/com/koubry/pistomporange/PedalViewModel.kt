@@ -583,7 +583,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setTunerRef(hz: Int) {
+    fun changeTunerRef(hz: Int) {
         tunerRef = hz
         viewModelScope.launch { runCatching { link.post("/api/tuner/start?ref=$hz", ByteArray(0)) } }
     }
