@@ -124,7 +124,12 @@ through mod-ui, so the classic editor, mod-host and the app stay in sync.
 | POST | `/api/board/add` | `{uri, after}` | inserts and rewires (mono/stereo aware) |
 | POST | `/api/board/remove` / `move` | `{id}` / `{id, dir}` | reconnects around / swaps neighbours |
 | POST | `/api/board/moveby` | `{id, steps}` | drag and drop: repeated swaps |
-| POST | `/api/board/addparallel` | `{uri, beside}` | new block fed from `beside`'s sources into its destinations (JACK sums the paths) |
+| POST | `/api/board/add` | `{uri, after, lane?}` | after a block, an interface input, or on one lane of a Split |
+| POST | `/api/board/split` | `{id, lanes}` | Split before the block, Mixer after it; the block stays on lane A, other lanes start empty |
+| POST | `/api/board/addlane` / `removelane` | `{id}` / `{id, lane}` | lanes B to D (four at most) |
+| POST | `/api/board/tolane` | `{id, split, lane}` | move a block to the end of another lane |
+| POST | `/api/board/newlane` | `{uri, inputs[], outputs[]}` | a lane of its own from interface input(s) to output(s) |
+| POST | `/api/board/input` / `output` | `{id, inputs[]}` / `{id, outputs[]}` | which jacks a lane starts or ends at |
 | GET/POST | `/api/metronome` | `{on, volume, beats, accent, sound}` | click track, follows the board tempo |
 | POST | `/api/btaudio/forget` | `{address}` | unpair a phone or tablet |
 | POST | `/api/board/tempo` | `{bpm}` | websocket `transport-bpm` |
@@ -139,6 +144,34 @@ through mod-ui, so the classic editor, mod-host and the app stay in sync.
 only copies into a ring buffer, analysis (YIN on 2x-decimated audio, 85 ms window, 43 ms hop)
 runs in a normal thread at nice 10. Runs only while the app's tuner is open; stops 10 s after the
 last poll. Measured error on synthetic guitar tones: ≤ 0.4 cent from 41 Hz to 660 Hz.
+
+## Lanes (parallel paths)
+
+Like the rows on a Quad Cortex or the paths on a Helix. Two plugins of our own, built into the image
+as `pso-routing.lv2` (`userpatches/overlay/rootfs/usr/lib/pso/routing/`):
+
+- **Split**: stereo in, four stereo lanes out (A to D). Type Y sends the full signal to every lane;
+  A/B leans it towards lane A or B ("Route A/B", centre = both at full level); Crossover sends lows to
+  lane A and highs to lane B (Linkwitz-Riley 24 dB/octave at "Crossover"). Lanes C and D always get
+  the full signal.
+- **Mixer**: four stereo lanes in, stereo out; level (-60 to +12 dB), balance pan and polarity per
+  lane, and an output level. Gains are smoothed, so moving a control never clicks.
+
+Checked offline: the crossover sums back flat at 100 Hz, 800 Hz and 5 kHz; four lanes at 0 dB sum to
++12 dB; a lane's polarity flip cancels an identical lane.
+
+`board.py` edits work on ports, so stereo stays stereo: taking a block out hands each of its output's
+destinations the signal that fed the matching input channel; dual-mono Split lanes feed a mono block
+from the left channel only (no +6 dB from summing identical signals). Moving the Split left or the
+Mixer right takes the neighbouring block into lane A (a longer parallel section); the other way takes
+it out. A block can't step out of a section sideways; it moves between lanes with "Move to lane".
+Removing the Split or Mixer removes lanes B to D and their blocks, and keeps lane A.
+
+Layout: columns by longest path from the inputs. Rows: each interface input in use starts a lane, each
+extra lane of a Split (and any plain fan-out made in the classic editor) gets the next row. The
+snapshot gives every block its `col`, `row` and `next`; a Split adds `lanes [{lane, row, next, empty}]`
+and its `mixer`; `ins` and `outs` list every interface jack with the row it starts or ends and the
+blocks on it. Interface jacks come from mod-ui (`add_hw_port`), so a bigger interface shows more.
 
 ## Metronome
 

@@ -111,8 +111,12 @@ Predictive back is on (`enableOnBackInvokedCallback`).
 | + after the scenes | new scene from the current settings |
 | Block | opens its editor (slides up; the chain stays visible) |
 | Hold a block and drag sideways | moves it; an orange line marks where it lands |
-| Hold a block and let go | menu: Turn on/off, Add effect after, Add effect in parallel, Move left, Move right, Remove |
-| Add at the end of the chain | effect browser, adds at the end |
+| Hold a block and let go | menu: Turn on/off, Add effect after, Split into lanes here (or Move to lane B…), Move left, Move right, Remove |
+| Hold the Split | Add effect on lane A/B…, Add a lane, Remove lane…, Move split left/right, Remove lanes |
+| Hold the Mixer | Move mixer left/right, Add effect after, Remove lanes |
+| + on an empty lane, + at the end of a lane | effect browser for that spot |
+| In / Out at the ends of a lane | pick the interface jacks for that lane |
+| New lane from another input | pick an input and outputs, then the first effect |
 | Editor ⋮ | the same block menu, for people who don't long-press |
 | Editor power button | turns the block on or off |
 | Editor × (or Back) | closes the editor |
@@ -149,15 +153,17 @@ Connect account shows a dialog first: what will happen, the code for another dev
 buttons. Nothing leaves the app until you tap Open tone3000.com. Cancel, Back or tapping outside
 stops waiting. When the site approves, the dialog closes by itself.
 
-### Parallel paths
+### Lanes (parallel paths)
 
-Like Helix and Quad Cortex, a block can sit on a second path next to another: "Add effect in
-parallel" feeds the new block from the same place and sends it to the same place, and the two
-mix back together. The chain draws the split and the join. Typical use: delay and reverb side by
-side, or a dry path next to a drive.
+How the big guys do it: Helix splits a path into A and B with a Split block (Y, A/B or crossover)
+and joins them with a Merge block that has level, pan and polarity per path; Quad Cortex has four
+rows, each row can start at its own input and end at its own output, and splitter and mixer blocks
+join rows.
 
-### Feedback
-
-Haptics: knob crossing its default or hitting an end, double-tap reset, block long-press,
-scene and stomp switches, preset steps, tap tempo. Snackbars confirm saves and report errors in
-plain words; they sit above the navigation bar.
+We do both. "Split into lanes here" on any block puts a Split before it and a Mixer after it; the block
+stays on lane A and lane B starts empty with a "+" on it. A Split holds up to four lanes, each a whole
+line of effects. Tap the Split for its type (Y, A/B, crossover); tap the Mixer for level, pan and
+polarity per lane. Move the Split or Mixer left and right to take more blocks into the section; move a
+block to another lane from its menu. Each lane starts at the interface input shown on its left and
+ends at the outputs on its right: tap them to change them. "New lane from another input" makes a lane
+of its own, for a second instrument or a mic, to any outputs the interface has.

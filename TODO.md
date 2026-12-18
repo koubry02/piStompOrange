@@ -10,7 +10,8 @@
 ## Next (from REVIEW.md)
 - [ ] Looper; setlists per gig; spillover between presets; per-preset output level
 - [ ] MIDI footswitch learn from the app; Bluetooth MIDI footswitches
-- [ ] Drag a block down onto another path; per-path level and pan; split types (A/B, crossover)
+- [ ] Drag a block down onto another lane (now from its menu); lane tags (A to D) drawn on the chain
+- [ ] Test lanes on the board: Split/Mixer plugin load in mod-ui, CPU of four lanes with NAM on two
 - [ ] Amp-head visual for NAM blocks; motion pass; first-connection onboarding
 - [ ] Store-quality screenshots and a demo video
 - [ ] Test on the board: pso-click timing under load, parallel insert with stereo plugins, drag moves of 3+ places
@@ -29,6 +30,7 @@
 
 ## Done
 - [x] Redesign after research (docs/UX-AUDIT.md): true black, Barlow, cell editor, footswitch gig view, AI tells removed
+- [x] Lanes: four-lane Split (Y, A/B, crossover) and Mixer (level, pan, polarity per lane) plugins; lanes from any interface input to any output
 - [x] One Back rule; closable block editor; drag and drop; parallel paths; tempo sheet and metronome; Play along page; settings as pages; cancellable TONE3000 sign-in
 - [x] Native board editor (chain, blocks, knobs, files, add/move/remove), scenes, gig view, presets
 - [x] Tuner (pso-tuner, YIN), tap tempo, undo, unsaved-changes guard, one-tap bypass

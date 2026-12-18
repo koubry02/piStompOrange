@@ -69,7 +69,12 @@ follow the tempo.
 ## Editing the chain
 
 Tap a block to open its editor; close it with × or Back. Hold a block and drag it sideways to move
-it; hold and let go for its menu, which also adds effects after it or in parallel with it.
+it; hold and let go for its menu.
+
+Lanes: "Split into lanes here" puts a Split and a Mixer around a block. Up to four lanes, each a whole
+line of effects; the Split can be Y, A/B or a crossover, the Mixer has level, pan and polarity per lane.
+Each lane starts at an interface input and ends at outputs you can pick (tap In or Out), and "New lane
+from another input" adds a separate lane, for example for a second instrument on input 2.
 
 ## Design
 
