@@ -99,3 +99,11 @@ data class BtAudio(val enabled: Boolean, val mode: String, val volume: Int, val 
             o.optInt("pan"), o.optString("device"), o.optString("codec"), o.optBoolean("pairing"))
     }
 }
+
+data class TunerReading(val active: Boolean = false, val hz: Double = 0.0, val note: String = "", val octave: Int = 0,
+                        val cents: Double = 0.0, val db: Double = -120.0) {
+    companion object {
+        fun from(o: JSONObject) = TunerReading(o.optBoolean("active"), o.optDouble("hz", 0.0), o.optString("note"),
+            o.optInt("octave"), o.optDouble("cents", 0.0), o.optDouble("db", -120.0))
+    }
+}

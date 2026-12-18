@@ -26,7 +26,7 @@ private val sliderColors @Composable get() = SliderDefaults.colors(
     activeTickColor = C.accent, inactiveTickColor = C.surface3,
 )
 
-private fun panLabel(p: Int) = when { p == 0 -> "Center"; p < 0 -> "L ${-p}"; else -> "R $p" }
+private fun panLabel(p: Int) = when { p == 0 -> "C"; p < 0 -> "L${-p}"; else -> "R$p" }
 
 /** Settings: phone/tablet audio into the pedal (backing tracks, YouTube, lessons). */
 @Composable

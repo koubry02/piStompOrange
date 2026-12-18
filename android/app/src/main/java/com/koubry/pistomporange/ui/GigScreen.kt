@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +39,7 @@ import com.koubry.pistomporange.PedalViewModel
 /** Gig view: four things, huge, nothing that edits by accident. */
 @Composable
 fun GigScreen(vm: PedalViewModel) {
+    if (LocalWide.current && vm.linkState != Link.Bluetooth) { GigWide(vm); return }
     val ble = vm.linkState == Link.Bluetooth
     val wide = LocalWide.current
     Column(Modifier.fillMaxSize().padding(horizontal = if (wide) 24.dp else 16.dp)) {
@@ -83,6 +85,10 @@ fun GigScreen(vm: PedalViewModel) {
         }
         if (!ble) vm.btAudio?.let { b -> if (b.enabled) BtAudioMini(vm, b) }
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!ble) {
+                Box(Modifier.weight(1f)) { TempoButton(vm, big = true) }
+                NavTile(Icons.Outlined.Tune, "Tuner", Modifier.weight(1f)) { vm.openTuner(true) }
+            }
             NavTile(Icons.Outlined.ChevronLeft, "Previous preset", Modifier.weight(1f)) { vm.command("prev", quiet = true) }
             NavTile(Icons.Outlined.ChevronRight, "Next preset", Modifier.weight(1f)) { vm.command("next", quiet = true) }
         }
@@ -114,6 +120,54 @@ private fun NavTile(icon: androidx.compose.ui.graphics.vector.ImageVector, label
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, label, tint = C.text, modifier = Modifier.size(36.dp))
             Text(label, style = T.micro, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+/** Tablet / landscape gig view: performance on the left, utilities on the right. */
+@Composable
+private fun GigWide(vm: PedalViewModel) {
+    Row(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            Text(vm.status.board.ifBlank { "—" }, style = T.display, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(12.dp))
+            Text("Scenes", style = T.label)
+            Spacer(Modifier.height(8.dp))
+            val scenes = vm.scenes.take(8)
+            LazyVerticalGrid(GridCells.Fixed(4), Modifier.height(if (scenes.size > 4) 196.dp else 96.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), userScrollEnabled = false) {
+                items(scenes.size) { i ->
+                    val s = scenes[i]
+                    BigTile(('A' + i).toString(), s.name, vm.currentScene == s.name, C.accent, height = 96) { vm.loadScene(s) }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Text("Stomps", style = T.label)
+            Spacer(Modifier.height(8.dp))
+            val stomps = vm.blocks.filter { it.category !in setOf("amp", "nam", "cab", "utility") }.take(8)
+            LazyVerticalGrid(GridCells.Fixed(4), Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(stomps, key = { it.id }) { b ->
+                    BigTile(b.name, if (b.bypassed) "Off" else "On", !b.bypassed, C.category(b.category), height = 110) { vm.setBypass(b.id, !b.bypassed) }
+                }
+            }
+        }
+        Column(Modifier.width(340.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Stat("latency", "%.1f ms".format(vm.status.latency))
+                Stat("dropouts", "${vm.status.xruns15}", if (vm.status.xruns15 > 0) C.bad else C.ok)
+                Stat("temp", "%.0f°".format(vm.status.temp))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.weight(1f)) { TempoButton(vm, big = true) }
+                NavTile(Icons.Outlined.Tune, "Tuner", Modifier.weight(1f)) { vm.openTuner(true) }
+            }
+            vm.btAudio?.let { b -> if (b.enabled) BtAudioMini(vm, b) }
+            Spacer(Modifier.weight(1f))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                NavTile(Icons.Outlined.ChevronLeft, "Previous preset", Modifier.weight(1f)) { vm.command("prev", quiet = true) }
+                NavTile(Icons.Outlined.ChevronRight, "Next preset", Modifier.weight(1f)) { vm.command("next", quiet = true) }
+            }
         }
     }
 }

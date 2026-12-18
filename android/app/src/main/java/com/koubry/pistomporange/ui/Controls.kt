@@ -124,28 +124,31 @@ fun Knob(
 @Composable
 fun BlockTile(
     name: String, category: String, bypassed: Boolean, selected: Boolean,
-    onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier,
+    onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier, onPower: (() -> Unit)? = null,
+    size: Dp = 76.dp,
 ) {
     val color = C.category(category)
     val shape = RoundedCornerShape(10.dp)
     val click by rememberUpdatedState(onClick)
     val longClick by rememberUpdatedState(onLongClick)
     Box(
-        modifier.size(76.dp).clip(shape)
+        modifier.size(size).clip(shape)
             .background(if (selected) C.surface3 else C.surface2)
             .border(if (selected) 2.dp else 1.dp, if (selected) C.accent else C.line, shape)
             .pointerInput(Unit) { detectTapGestures(onTap = { click() }, onLongPress = { longClick() }) },
     ) {
         Box(Modifier.fillMaxWidth().height(3.dp).background(if (bypassed) C.line else color))
         Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 6.dp)) {
-            Icon(C.icon(category), null, tint = if (bypassed) C.text3 else color, modifier = Modifier.size(22.dp))
+            Icon(C.icon(category), null, tint = if (bypassed) C.text3 else color, modifier = Modifier.size(if (size > 80.dp) 28.dp else 22.dp))
             Spacer(Modifier.weight(1f))
             Text(name, style = T.label.copy(color = if (bypassed) C.text3 else C.text), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        Box(
-            Modifier.align(Alignment.TopEnd).padding(top = 9.dp, end = 8.dp).size(6.dp).clip(CircleShape)
-                .background(if (bypassed) C.line else C.ok)
-        )
+        // On/off: the top-right corner is its own 32 dp tap target.
+        Box(Modifier.align(Alignment.TopEnd).size(32.dp).clickable(enabled = onPower != null) { onPower?.invoke() },
+            contentAlignment = Alignment.Center) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(if (bypassed) C.surface3 else C.ok)
+                .border(1.dp, if (bypassed) C.text3 else C.ok, CircleShape))
+        }
     }
 }
 

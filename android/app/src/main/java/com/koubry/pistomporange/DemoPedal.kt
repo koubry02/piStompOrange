@@ -21,6 +21,8 @@ class DemoPedal {
     private val scenes = mutableListOf("Rhythm", "Crunch", "Lead", "Ambient")
     private var scene = "Crunch"
     private var version = 1
+    private var edited = false
+    private var bpm = 120.0
     private var bt = JSONObject().put("enabled", true).put("mode", "balanced").put("volume", 72).put("pan", 0)
         .put("device", "Galaxy Tab S6 Lite").put("codec", "SBC-XQ").put("pairing", false)
 
@@ -68,7 +70,7 @@ class DemoPedal {
                 scenes.forEachIndexed { i, s -> put(JSONObject().put("i", i).put("name", s)) }
             }).toString()
             "/api/board" -> JSONObject().put("version", version).put("loading", false).put("connected", true)
-                .put("title", presets[current]).put("blocks", JSONArray().apply {
+                .put("title", presets[current]).put("edited", edited).put("bpm", bpm).put("blocks", JSONArray().apply {
                     chain.forEachIndexed { i, b ->
                         put(JSONObject().put("id", b.id).put("uri", b.uri).put("name", b.name).put("plugin", b.plugin)
                             .put("brand", b.brand).put("category", b.category).put("bypassed", b.bypassed)
@@ -99,6 +101,12 @@ class DemoPedal {
                 .put("PSO_AP_BAND", "bg").put("PSO_AP_CHANNEL", "6").put("PSO_CLIENT_SSID", "").put("PSO_CLIENT_PSK", "")
                 .put("PSO_BUFFER", "auto").put("PSO_AUDIO_DEVICE", "auto").toString()
             "/api/btaudio" -> bt.toString()
+            "/api/tuner" -> {
+                val t = System.currentTimeMillis() / 1000.0
+                val cents = 8.0 * kotlin.math.sin(t * 0.9)
+                JSONObject().put("active", true).put("hz", 110.0 * Math.pow(2.0, cents / 1200)).put("note", "A").put("octave", 2)
+                    .put("cents", Math.round(cents * 10) / 10.0).put("db", -18.0).toString()
+            }
             else -> "{}"
         }
     }
@@ -112,14 +120,19 @@ class DemoPedal {
             "/api/command" -> {
                 val cmd = if (body.isNotBlank() && !body.startsWith("{")) body else q["cmd"] ?: ""
                 when {
+                    cmd.startsWith("load:") || cmd == "next" || cmd == "prev" -> edited = false
+                }
+                when {
                     cmd.startsWith("load:") -> current = cmd.substring(5).toIntOrNull()?.coerceIn(0, presets.size - 1) ?: current
                     cmd == "next" -> current = (current + 1) % presets.size
                     cmd == "prev" -> current = (current - 1 + presets.size) % presets.size
                 }
                 version++
             }
+            "/api/board/tempo" -> bpm = arg("bpm")?.toDoubleOrNull() ?: bpm
+            "/api/preset/save" -> edited = false
             "/api/board/param" -> chain.firstOrNull { it.id == arg("id") }?.params?.firstOrNull { it.sym == arg("symbol") }
-                ?.let { it.value = arg("value")?.toDoubleOrNull() ?: it.value }
+                ?.let { it.value = arg("value")?.toDoubleOrNull() ?: it.value; edited = true }
             "/api/board/bypass" -> chain.firstOrNull { it.id == arg("id") }?.let { it.bypassed = arg("on") in listOf("1", "true"); version++ }
             "/api/board/remove" -> { chain.removeAll { it.id == arg("id") }; version++ }
             "/api/board/move" -> {

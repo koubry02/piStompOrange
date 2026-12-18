@@ -27,6 +27,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -66,10 +70,12 @@ fun BoardScreen(vm: PedalViewModel) {
     val top: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).clickable { vm.screen = Screen.Presets }) {
-                Text("Preset", style = T.micro)
+                Text(if (vm.boardEdited) "Preset · edited" else "Preset", style = T.micro.copy(color = if (vm.boardEdited) C.warn else C.text3))
                 Text(vm.status.board.ifBlank { "No preset" }, style = T.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            IconAction(Icons.Outlined.Save, "Save preset", { vm.savePreset(vm.status.board, false) })
+            TempoButton(vm)
+            IconAction(Icons.Outlined.Tune, "Tuner", { vm.openTuner(true) })
+            IconAction(Icons.Outlined.Save, "Save preset", { vm.savePreset(vm.status.board, false) }, tint = if (vm.boardEdited) C.accent else C.text2)
             TextButton(onClick = { saveAs = true }) { Text("Save as", style = T.label.copy(color = C.accent)) }
         }
         StatusStrip(vm)
@@ -89,9 +95,23 @@ fun BoardScreen(vm: PedalViewModel) {
     }
     if (wide) {
         Row(Modifier.fillMaxSize()) {
-            Column(Modifier.weight(1f).fillMaxSize().verticalScroll(rememberScrollState())) { top() }
+            Column(Modifier.weight(1f).fillMaxSize().verticalScroll(rememberScrollState())) {
+                top()
+                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.weight(1f)) { TempoButton(vm, big = true) }
+                    Box(Modifier.weight(1f).height(88.dp).clip(RoundedCornerShape(10.dp)).background(C.surface2)
+                        .border(1.dp, C.line, RoundedCornerShape(10.dp)).clickable { vm.openTuner(true) }, contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(Icons.Outlined.Tune, null, tint = C.text, modifier = Modifier.size(28.dp))
+                            Text("Tuner", style = T.micro)
+                        }
+                    }
+                }
+                vm.btAudio?.let { b -> if (b.enabled) Box(Modifier.padding(horizontal = 16.dp)) { BtAudioMini(vm, b) } }
+                Spacer(Modifier.height(16.dp))
+            }
             Box(Modifier.width(1.dp).fillMaxSize().background(C.line))
-            Box(Modifier.width(420.dp).fillMaxSize().background(C.surface1)) { editor() }
+            Box(Modifier.width(460.dp).fillMaxSize().background(C.surface1)) { editor() }
         }
     } else {
         Column(Modifier.fillMaxSize()) {
@@ -102,6 +122,24 @@ fun BoardScreen(vm: PedalViewModel) {
     }
     if (adding) AddBlockSheet(vm, onDismiss = { adding = false })
     if (saveAs) NameDialog("Save preset as", vm.status.board, "Save", onDismiss = { saveAs = false }) { vm.savePreset(it, true) }
+}
+
+/** Tap = tap tempo, hold = type a BPM. */
+@Composable
+fun TempoButton(vm: PedalViewModel, big: Boolean = false) {
+    var typing by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(10.dp)
+    Box(Modifier.height(if (big) 88.dp else 40.dp).clip(shape).background(C.surface2).border(1.dp, C.line, shape)
+        .pointerInput(Unit) { detectTapGestures(onTap = { vm.tapTempo() }, onLongPress = { typing = true }) }
+        .padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("%.0f".format(vm.bpm), style = if (big) T.title else T.value)
+            Text(if (big) "Tap tempo · BPM" else "BPM", style = T.micro)
+        }
+    }
+    if (typing) NameDialog("Tempo (BPM)", "%.0f".format(vm.bpm), "Set", keyboard = KeyboardType.Number, onDismiss = { typing = false }) { t ->
+        t.trim().toDoubleOrNull()?.let { vm.setTempo(it) }
+    }
 }
 
 @Composable
@@ -161,7 +199,7 @@ fun ChainView(vm: PedalViewModel, onAdd: () -> Unit) {
             }
         }
         Wire()
-        Box(Modifier.size(76.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, C.line, RoundedCornerShape(10.dp))
+        Box(Modifier.size(if (LocalWide.current) 92.dp else 76.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, C.line, RoundedCornerShape(10.dp))
             .clickable(onClick = onAdd), contentAlignment = Alignment.Center) {
             Icon(Icons.Outlined.Add, "Add block", tint = C.text2, modifier = Modifier.size(28.dp))
         }
@@ -173,18 +211,23 @@ fun ChainView(vm: PedalViewModel, onAdd: () -> Unit) {
 
 @Composable
 private fun Tile(vm: PedalViewModel, b: Block) {
-    BlockTile(b.name, b.category, b.bypassed, vm.selected == b.id,
+    BlockTile(b.name, b.category, b.bypassed, vm.selected == b.id, size = if (LocalWide.current) 92.dp else 76.dp,
         onClick = { vm.select(if (vm.selected == b.id) null else b.id) },
-        onLongClick = { vm.setBypass(b.id, !b.bypassed) })
+        onLongClick = { vm.setBypass(b.id, !b.bypassed) }, onPower = { vm.setBypass(b.id, !b.bypassed) })
 }
 
 @Composable
 private fun Wire() = Box(Modifier.width(14.dp).height(2.dp).background(C.line))
 
+/** A 1/4" jack socket seen from the front. */
 @Composable
 private fun Jack(label: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(18.dp).clip(CircleShape).border(2.dp, C.text3, CircleShape))
+        Box(Modifier.size(22.dp).clip(CircleShape).background(C.surface3).border(2.dp, C.line, CircleShape),
+            contentAlignment = Alignment.Center) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(C.bg))
+        }
+        Spacer(Modifier.height(2.dp))
         Text(label, style = T.micro)
     }
 }
@@ -209,7 +252,10 @@ private fun BlockEditor(vm: PedalViewModel, d: BlockDetail) {
                 colors = SwitchDefaults.colors(checkedTrackColor = C.accent, checkedThumbColor = C.onAccent,
                     uncheckedTrackColor = C.surface3, uncheckedThumbColor = C.text3, uncheckedBorderColor = C.line))
         }
+        Text("Drag knobs up or down · slide sideways for fine · double-tap resets · hold to type", style = T.micro,
+            modifier = Modifier.padding(top = 4.dp))
         Row(Modifier.padding(top = 4.dp)) {
+            IconAction(Icons.AutoMirrored.Outlined.Undo, "Undo", { vm.undoLast() }, tint = if (vm.undo.isEmpty()) C.text3 else C.text)
             IconAction(Icons.AutoMirrored.Outlined.ArrowBack, "Move left", { vm.moveBlock(d.id, -1) })
             IconAction(Icons.AutoMirrored.Outlined.ArrowForward, "Move right", { vm.moveBlock(d.id, 1) })
             Spacer(Modifier.weight(1f))
@@ -230,13 +276,24 @@ private fun BlockEditor(vm: PedalViewModel, d: BlockDetail) {
         val knobs = d.controls.filter { !it.toggle && it.options.isEmpty() }
         val toggles = d.controls.filter { it.toggle }
         val enums = d.controls.filter { !it.toggle && it.options.isNotEmpty() }
-        if (knobs.isNotEmpty()) FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            knobs.forEach { c ->
-                Knob(c.name, c.toNorm(c.value), c.toNorm(c.default), c.display(), color,
-                    onChange = { n -> vm.setParam(d.id, c.symbol, c.fromNorm(n)) },
-                    onReset = { vm.setParam(d.id, c.symbol, c.default) },
-                    onEnter = { entering = c })
+        if (knobs.isNotEmpty()) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            val wide = LocalWide.current
+            val cell = if (wide) 104.dp else 92.dp
+            val cols = (maxWidth / cell).toInt().coerceIn(2, 4)
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                knobs.chunked(cols).forEach { row ->
+                    Row(Modifier.fillMaxWidth()) {
+                        row.forEach { c ->
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+                                Knob(c.name, c.toNorm(c.value), c.toNorm(c.default), c.display(), color,
+                                    onChange = { n -> vm.setParam(d.id, c.symbol, c.fromNorm(n)) },
+                                    onReset = { vm.setParam(d.id, c.symbol, c.default) },
+                                    onEnter = { entering = c }, size = if (wide) 76.dp else 64.dp)
+                            }
+                        }
+                        repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
             }
         }
         enums.forEach { c ->

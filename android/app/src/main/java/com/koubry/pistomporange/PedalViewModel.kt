@@ -177,9 +177,10 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun openAfterDemo(screenName: String?, block: String?) {
+    fun openAfterDemo(screenName: String?, block: String?, tunerOn: Boolean = false) {
         viewModelScope.launch {
             while (linkState != Link.Wifi) delay(50)
+            if (tunerOn) openTuner(true)
             screenName?.let { n -> Screen.entries.firstOrNull { it.name.equals(n, true) }?.let { screen = it } }
             if (screen == Screen.Settings) loadConfig()
             block?.let { select(it) }
@@ -266,8 +267,14 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun loadPreset(p: Preset) {
+    var pendingPreset by mutableStateOf<Preset?>(null)
+
+    /** Switching presets with unsaved edits asks first (Board/Presets); Gig switches straight away. */
+    fun loadPreset(p: Preset, force: Boolean = false) {
+        if (boardEdited && !force && screen != Screen.Gig) { pendingPreset = p; return }
+        pendingPreset = null
         currentIndex = p.i
+        selected = null; detail = null; autoSelected = false; undo.clear()
         command("load:${p.i}")
     }
 
@@ -383,12 +390,18 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     var currentScene by mutableStateOf<String?>(null)
     val plugins = mutableStateListOf<PluginEntry>()
     val files = mutableStateListOf<UserFile>()
+    private var autoSelected = false
     private val pendingParams = LinkedHashMap<String, Triple<String, String, Float>>()
     private var flushJob: Job? = null
+
+    var boardEdited by mutableStateOf(false)
+    var bpm by mutableStateOf(120.0)
 
     private suspend fun refreshBoard() {
         val o = JSONObject(link.getJson("/api/board"))
         boardLoading = o.optBoolean("loading")
+        boardEdited = o.optBoolean("edited")
+        if (!tapping()) bpm = o.optDouble("bpm", bpm)
         val v = o.optInt("version")
         val a = o.optJSONArray("blocks")
         val list = (0 until (a?.length() ?: 0)).mapNotNull { i -> a?.optJSONObject(i)?.let(Block::from) }
@@ -396,6 +409,10 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             boardVersion = v
             blocks.clear(); blocks.addAll(list)
             if (selected != null && list.none { it.id == selected }) { selected = null; detail = null }
+            // Open on the amp: it's the block players touch most.
+            if (selected == null && !autoSelected) {
+                list.firstOrNull { it.category == "nam" || it.category == "amp" }?.let { autoSelected = true; select(it.id) }
+            }
         }
     }
 
@@ -418,7 +435,18 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Knob moves: the UI updates at once, the pedal gets the latest value every 40 ms. */
-    fun setParam(id: String, symbol: String, value: Float) {
+    data class Edit(val id: String, val symbol: String, val before: Float, val at: Long)
+    val undo = mutableStateListOf<Edit>()
+
+    fun setParam(id: String, symbol: String, value: Float, recordUndo: Boolean = true) {
+        if (recordUndo) {
+            val prev = detail?.takeIf { it.id == id }?.controls?.firstOrNull { it.symbol == symbol }?.value
+            val last = undo.lastOrNull()
+            val now = System.currentTimeMillis()
+            if (prev != null && !(last != null && last.id == id && last.symbol == symbol && now - last.at < 1500)) {
+                undo.add(Edit(id, symbol, prev, now)); if (undo.size > 50) undo.removeAt(0)
+            } else if (last != null && last.id == id && last.symbol == symbol) undo[undo.size - 1] = last.copy(at = now)
+        }
         detail = detail?.let { d -> if (d.id == id) d.copy(controls = d.controls.map { if (it.symbol == symbol) it.copy(value = value) else it }) else d }
         synchronized(pendingParams) { pendingParams["$id/$symbol"] = Triple(id, symbol, value) }
         if (flushJob?.isActive == true) return
@@ -432,6 +460,13 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
                 delay(40)
             }
         }
+    }
+
+    fun undoLast() {
+        val e = undo.removeLastOrNull() ?: return
+        if (selected != e.id) select(e.id)
+        setParam(e.id, e.symbol, e.before, recordUndo = false)
+        message = "Undone"
     }
 
     fun setBypass(id: String, bypassed: Boolean) {
@@ -508,6 +543,49 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 .onFailure { busy = null; message = it.message ?: "The pedal refused that"; runCatching { refreshBoard() } }
         }
+    }
+
+    // ---------------------------------------------------------------- tempo
+    private val taps = ArrayList<Long>()
+    private fun tapping() = taps.isNotEmpty() && System.currentTimeMillis() - taps.last() < 2500
+
+    fun tapTempo() {
+        val now = System.currentTimeMillis()
+        if (taps.isNotEmpty() && now - taps.last() > 2000) taps.clear()
+        taps.add(now); if (taps.size > 5) taps.removeAt(0)
+        if (taps.size >= 2) {
+            val avg = (taps.last() - taps.first()).toDouble() / (taps.size - 1)
+            setTempo(60000.0 / avg)
+        }
+    }
+
+    fun setTempo(v: Double) {
+        bpm = v.coerceIn(20.0, 300.0)
+        boardCall("/api/board/tempo", JSONObject().put("bpm", bpm))
+    }
+
+    // ---------------------------------------------------------------- tuner
+    var tunerOpen by mutableStateOf(false)
+    var tuner by mutableStateOf(TunerReading())
+    var tunerRef by mutableStateOf(440)
+    private var tunerJob: Job? = null
+
+    fun openTuner(open: Boolean) {
+        tunerOpen = open
+        tunerJob?.cancel()
+        if (!open) { viewModelScope.launch { runCatching { link.post("/api/tuner/stop", ByteArray(0)) } }; return }
+        tunerJob = viewModelScope.launch {
+            runCatching { link.post("/api/tuner/start?ref=$tunerRef", ByteArray(0)) }.onFailure { message = it.message }
+            while (isActive && tunerOpen) {
+                runCatching { tuner = TunerReading.from(JSONObject(link.getJson("/api/tuner"))) }
+                delay(80)
+            }
+        }
+    }
+
+    fun setTunerRef(hz: Int) {
+        tunerRef = hz
+        viewModelScope.launch { runCatching { link.post("/api/tuner/start?ref=$hz", ByteArray(0)) } }
     }
 
     // ---------------------------------------------------------------- Bluetooth audio in

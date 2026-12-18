@@ -83,6 +83,16 @@ fun App(vm: PedalViewModel, openUrl: (String) -> Unit) {
             SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 72.dp)) { d ->
                 Snackbar(d, containerColor = C.surface3, contentColor = C.text, shape = RoundedCornerShape(10.dp))
             }
+            if (vm.tunerOpen) TunerOverlay(vm)
+            vm.pendingPreset?.let { p ->
+                AlertDialog(
+                    onDismissRequest = { vm.pendingPreset = null }, containerColor = C.surface1,
+                    title = { Text("Unsaved changes", style = T.heading) },
+                    text = { Text("\"${vm.status.board}\" has edits. Save them before loading \"${p.title}\"?", style = T.body2) },
+                    confirmButton = { TextButton(onClick = { vm.savePreset(vm.status.board, false); vm.loadPreset(p, force = true) }) { Text("Save and load", color = C.accent) } },
+                    dismissButton = { TextButton(onClick = { vm.loadPreset(p, force = true) }) { Text("Discard", color = C.bad) } },
+                )
+            }
             vm.busy?.let { Busy(it) }
             vm.deviceCode?.let { dc ->
                 AlertDialog(
