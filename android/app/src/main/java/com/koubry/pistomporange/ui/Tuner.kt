@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -22,7 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.style.TextAlign
@@ -31,63 +32,85 @@ import androidx.compose.ui.unit.sp
 import com.koubry.pistomporange.PedalViewModel
 import kotlin.math.abs
 
-/** Full-screen chromatic tuner: readable from standing height, in tune = green. */
+private val NOTES = listOf("C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B")
+
+private fun neighbours(note: String): Pair<String, String> {
+    val n = note.replace('#', '♯')
+    val i = NOTES.indexOf(n).takeIf { it >= 0 } ?: return "" to ""
+    return NOTES[(i + 11) % 12] to NOTES[(i + 1) % 12]
+}
+
+/**
+ * Full-screen tuner. Black, one big white note, the flat and sharp neighbours faded either side,
+ * a centred needle. Everything turns green inside ±3 cents. Back or the cross closes it.
+ */
 @Composable
 fun TunerOverlay(vm: PedalViewModel) {
     val t = vm.tuner
-    val hasNote = t.note.isNotBlank()
-    val cents by animateFloatAsState(if (hasNote) t.cents.toFloat() else 0f, tween(90), label = "cents")
-    val inTune = hasNote && abs(t.cents) <= 3.0
-    val color = when { !hasNote -> C.text3; inTune -> C.ok; abs(t.cents) <= 12 -> C.warn; else -> C.bad }
+    val has = t.note.isNotBlank()
+    val cents by animateFloatAsState(if (has) t.cents.toFloat().coerceIn(-50f, 50f) else 0f, tween(80), label = "cents")
+    val inTune = has && abs(t.cents) <= 3.0
+    val color = if (inTune) C.ok else C.text
+    val (flat, sharp) = if (has) neighbours(t.note) else "" to ""
+    val short = LocalShort.current
     Box(Modifier.fillMaxSize().background(C.bg).clickable(enabled = true, onClick = {})) {
-        Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Tuner", style = T.title, modifier = Modifier.weight(1f))
-                IconAction(Icons.Outlined.Close, "Close tuner", { vm.openTuner(false) })
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (has) "%+.1f".format(t.cents) else "", style = T.title.copy(color = color), modifier = Modifier.weight(1f))
+                IconBtn(Icons.Outlined.Close, "Close tuner", { vm.openTuner(false) }, tint = C.text)
             }
             Spacer(Modifier.weight(1f))
-            Text(if (hasNote) t.note else "—", style = T.display.copy(fontSize = 120.sp, lineHeight = 124.sp, color = color))
-            Text(if (hasNote) "%s%d · %.1f Hz".format(t.note, t.octave, t.hz) else "Play a string", style = T.body2)
-            Spacer(Modifier.height(32.dp))
-            Canvas(Modifier.widthIn(max = 560.dp).fillMaxWidth().height(64.dp)) {
-                val w = size.width; val h = size.height; val mid = w / 2
-                for (c in -50..50 step 5) {
-                    val x = mid + c / 50f * (w / 2 - 8.dp.toPx())
-                    val tall = c % 25 == 0
-                    drawLine(if (c == 0) C.ok else C.line, Offset(x, if (tall) 0f else h * 0.3f), Offset(x, if (tall) h else h * 0.7f),
-                        strokeWidth = if (c == 0) 3.dp.toPx() else 1.5.dp.toPx())
+            Row(Modifier.widthIn(max = 640.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(flat, style = T.title.copy(color = C.text3), modifier = Modifier.weight(1f))
+                Text(if (has) t.note.replace('#', '♯') else "–", style = T.hero.copy(fontSize = if (short) 96.sp else 150.sp,
+                    lineHeight = if (short) 100.sp else 156.sp, color = if (has) color else C.text3))
+                Text(sharp, style = T.title.copy(color = C.text3), textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+            }
+            Text(if (has) "%s%d   %.1f Hz".format(t.note.replace('#', '♯'), t.octave, t.hz) else "Play a string", style = T.body2)
+            Spacer(Modifier.height(if (short) 12.dp else 36.dp))
+            Canvas(Modifier.widthIn(max = 640.dp).fillMaxWidth().height(56.dp)) {
+                val w = size.width; val h = size.height; val mid = w / 2; val span = w / 2 - 6.dp.toPx()
+                for (c in -50..50 step 10) {
+                    val x = mid + c / 50f * span
+                    drawLine(if (c == 0) C.text2 else C.line, Offset(x, if (c == 0) 0f else h * 0.3f), Offset(x, if (c == 0) h else h * 0.7f),
+                        strokeWidth = if (c == 0) 2.dp.toPx() else 1.dp.toPx())
                 }
-                val x = mid + (cents.coerceIn(-50f, 50f) / 50f) * (w / 2 - 8.dp.toPx())
-                drawRoundRect(color, Offset(x - 5.dp.toPx(), 0f), Size(10.dp.toPx(), h), CornerRadius(5.dp.toPx()))
+                val x = mid + cents / 50f * span
+                drawRect(if (has) color else C.text3, Offset(x - 4.dp.toPx(), 0f), Size(8.dp.toPx(), h))
             }
-            Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(top = 6.dp)) {
-                Text("♭ 50", style = T.micro, modifier = Modifier.weight(1f))
-                Text(if (hasNote) "%+.1f cents".format(t.cents) else "", style = T.value.copy(color = color), textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f))
-                Text("50 ♯", style = T.micro, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+            Row(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(top = 4.dp)) {
+                Text("♭", style = T.heading.copy(color = C.text3), modifier = Modifier.weight(1f))
+                Text("♯", style = T.heading.copy(color = C.text3), textAlign = TextAlign.End, modifier = Modifier.weight(1f))
             }
-            Spacer(Modifier.height(24.dp))
-            LevelBar(t.db)
+            Spacer(Modifier.height(16.dp))
+            InputMeter(t.db)
             Spacer(Modifier.weight(1f))
-            Text("Reference", style = T.label)
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(432, 440, 442, 444).forEach { r -> Pill("$r Hz", vm.tunerRef == r, { vm.changeTunerRef(r) }) }
+            Row(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("A =", style = T.label)
+                Segmented(listOf("432", "440", "442", "444"), listOf(432, 440, 442, 444).indexOf(vm.tunerRef), { i ->
+                    vm.changeTunerRef(listOf(432, 440, 442, 444)[i])
+                }, Modifier.weight(1f))
             }
-            Spacer(Modifier.height(8.dp))
         }
     }
 }
 
+/** Input level, so a dead cable or a too-hot interface gain shows up here and not on stage. */
 @Composable
-private fun LevelBar(db: Double) {
+private fun InputMeter(db: Double) {
     val level = ((db + 60.0) / 60.0).toFloat().coerceIn(0f, 1f)
     val clip = db > -1.0
-    Column(Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
-        Row { Text("Input", style = T.micro, modifier = Modifier.weight(1f)); Text(if (clip) "Clipping: lower the gain" else "%.0f dB".format(db), style = T.micro.copy(color = if (clip) C.bad else C.text3)) }
-        Canvas(Modifier.fillMaxWidth().height(6.dp).padding(top = 2.dp)) {
-            drawRoundRect(C.surface3, cornerRadius = CornerRadius(3.dp.toPx()))
-            drawRoundRect(if (clip) C.bad else if (level > 0.85f) C.warn else C.ok, size = Size(size.width * level, size.height),
-                cornerRadius = CornerRadius(3.dp.toPx()))
+    Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
+        Row {
+            Text("Input", style = T.small, modifier = Modifier.weight(1f))
+            Text(if (clip) "Clipping: turn the interface gain down" else if (db < -59) "No signal" else "%.0f dB".format(db),
+                style = T.small.copy(color = if (clip) C.bad else C.text3))
+        }
+        Canvas(Modifier.fillMaxWidth().height(4.dp).padding(top = 0.dp)) {
+            drawRect(C.high)
+            drawRect(if (clip) C.bad else C.text2, size = Size(size.width * level, size.height))
         }
     }
 }

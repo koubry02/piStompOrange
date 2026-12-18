@@ -4,8 +4,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,21 +13,26 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -43,171 +48,213 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.koubry.pistomporange.Control
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
+/** Corner radii: small parts square-ish like hardware, nothing pill-shaped except the scene letters. */
+val R4 = RoundedCornerShape(4.dp)
+val R6 = RoundedCornerShape(6.dp)
+
+/** The knob face only: track arc, value arc in [color], white pointer. */
+@Composable
+fun KnobFace(norm: Float, color: Color, size: Dp, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(size)) {
+        val stroke = (size.value / 11f).dp.toPx()
+        val inset = stroke / 2 + 1.dp.toPx()
+        val arc = Size(this.size.width - inset * 2, this.size.height - inset * 2)
+        val tl = Offset(inset, inset)
+        drawArc(C.high, 135f, 270f, false, tl, arc, style = Stroke(stroke, cap = StrokeCap.Butt))
+        if (norm > 0.002f) drawArc(color, 135f, 270f * norm, false, tl, arc, style = Stroke(stroke, cap = StrokeCap.Butt))
+        val r = this.size.minDimension / 2 - inset - stroke * 0.9f
+        drawCircle(Color(0xFF0A0A0B), r)
+        drawCircle(C.line, r, style = Stroke(1.dp.toPx()))
+        val ang = Math.toRadians(135.0 + 270.0 * norm)
+        val c = center
+        val p1 = Offset(c.x + r * 0.25f * cos(ang).toFloat(), c.y + r * 0.25f * sin(ang).toFloat())
+        val p2 = Offset(c.x + r * 0.92f * cos(ang).toFloat(), c.y + r * 0.92f * sin(ang).toFloat())
+        drawLine(C.text, p1, p2, strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+    }
+}
+
 /**
- * Rotary control (DESIGN.md "Knob"): drag up/down, move sideways for fine control,
- * double-tap resets, long-press asks for an exact value.
- * [norm] and [defaultNorm] are 0..1.
+ * One parameter, laid out like a hardware editor cell: name top left, value bottom left, knob right.
+ * The whole cell is the drag target (bigger than a knob, so no precise aiming with a pick in hand):
+ * drag up/down to change, move sideways while dragging for fine steps, double-tap for the default,
+ * tap the value to type one.
  */
 @Composable
-fun Knob(
-    label: String, norm: Float, defaultNorm: Float, valueText: String, color: Color,
-    onChange: (Float) -> Unit, onReset: () -> Unit, onEnter: () -> Unit,
-    modifier: Modifier = Modifier, size: Dp = 64.dp,
+fun ParamCell(
+    c: Control, color: Color, enabled: Boolean, onChange: (Float) -> Unit, onReset: () -> Unit, onEnter: () -> Unit,
+    modifier: Modifier = Modifier, knob: Dp = 46.dp,
 ) {
     val haptics = LocalHapticFeedback.current
-    val fullRangePx = with(LocalDensity.current) { 200.dp.toPx() }
-    val fineStepPx = with(LocalDensity.current) { 40.dp.toPx() }
-    var live by remember { mutableFloatStateOf(norm) }
-    var dragging by remember { mutableFloatStateOf(0f) }
-    val current = if (dragging > 0f) live else norm
+    val fullRange = with(LocalDensity.current) { 240.dp.toPx() }
+    val fineStep = with(LocalDensity.current) { 36.dp.toPx() }
+    var live by remember { mutableFloatStateOf(c.toNorm(c.value)) }
+    var dragging by remember { mutableStateOf(false) }
+    val norm = if (dragging) live else c.toNorm(c.value)
     val change by rememberUpdatedState(onChange)
-    val normNow by rememberUpdatedState(norm)
     val reset by rememberUpdatedState(onReset)
     val enter by rememberUpdatedState(onEnter)
-
-    Column(modifier.width(size + 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            Modifier.size(size)
-                .pointerInput(Unit) {
-                    detectTapGestures(onDoubleTap = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress); reset()
-                    }, onLongPress = { enter() })
+    val now by rememberUpdatedState(c)
+    Row(
+        modifier.heightIn(min = 76.dp).background(if (dragging) C.raised else C.cell)
+            .pointerInput(Unit) {
+                detectTapGestures(onDoubleTap = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); reset() },
+                    onLongPress = { enter() })
+            }
+            .pointerInput(Unit) {
+                var startX = 0f
+                var x = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { o -> startX = o.x; x = o.x; live = now.toNorm(now.value); dragging = true },
+                    onDragEnd = { dragging = false }, onDragCancel = { dragging = false },
+                ) { ch, dy ->
+                    ch.consume()
+                    x = ch.position.x
+                    val fine = 1f + min(9f, abs(x - startX) / fineStep)
+                    val before = live
+                    live = (live - dy / fullRange / fine).coerceIn(0f, 1f)
+                    val d = now.toNorm(now.default)
+                    if ((before - d) * (live - d) < 0f || (live != before && (live == 0f || live == 1f)))
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    change(now.fromNorm(live))
                 }
-                .pointerInput(Unit) {
-                    var startX = 0f
-                    detectDragGestures(
-                        onDragStart = { o -> startX = o.x; live = normNow; dragging = 1f },
-                        onDragEnd = { dragging = 0f },
-                        onDragCancel = { dragging = 0f },
-                    ) { ch, delta ->
-                        ch.consume()
-                        val fine = 1f + min(9f, abs(ch.position.x - startX) / fineStepPx)
-                        val before = live
-                        live = (live - delta.y / fullRangePx / fine).coerceIn(0f, 1f)
-                        val crossedDefault = (before - defaultNorm) * (live - defaultNorm) < 0f
-                        if (crossedDefault || (live != before && (live == 0f || live == 1f)))
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        change(live)
-                    }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Canvas(Modifier.size(size)) {
-                val stroke = 4.dp.toPx()
-                val inset = stroke / 2 + 2.dp.toPx()
-                val arcSize = Size(this.size.width - inset * 2, this.size.height - inset * 2)
-                val tl = Offset(inset, inset)
-                drawArc(C.line, 135f, 270f, false, tl, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-                if (current > 0.001f)
-                    drawArc(color, 135f, 270f * current, false, tl, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-                val r = this.size.minDimension / 2 - inset - 7.dp.toPx()
-                drawCircle(C.surface3, r)
-                val ang = Math.toRadians((135.0 + 270.0 * current))
-                val c = center
-                val p1 = Offset(c.x + (r * 0.35f) * cos(ang).toFloat(), c.y + (r * 0.35f) * sin(ang).toFloat())
-                val p2 = Offset(c.x + (r * 0.9f) * cos(ang).toFloat(), c.y + (r * 0.9f) * sin(ang).toFloat())
-                drawLine(C.text, p1, p2, strokeWidth = 2.5.dp.toPx(), cap = StrokeCap.Round)
+            }
+            .padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp)
+            .alpha(if (enabled) 1f else 0.45f),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(c.name, style = T.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.weight(1f, fill = false).height(6.dp))
+            Text(c.display(if (dragging) c.fromNorm(live) else c.value), style = T.value, maxLines = 1,
+                modifier = Modifier.clickable { enter() })
+        }
+        KnobFace(norm, color, knob)
+    }
+}
+
+/** On/off parameter: the cell is the switch. */
+@Composable
+fun ToggleCell(name: String, on: Boolean, color: Color, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.heightIn(min = 76.dp).background(C.cell).clickable(onClick = onToggle).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(name, style = T.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(6.dp))
+            Text(if (on) "On" else "Off", style = T.value.copy(color = if (on) C.text else C.text3))
+        }
+        Box(Modifier.size(width = 34.dp, height = 18.dp).clip(R4).background(if (on) color else C.high))
+    }
+}
+
+/** A choice between a few named values (wave shape, division, mode). */
+@Composable
+fun ChoiceCell(name: String, options: List<String>, selected: Int, color: Color, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.background(C.cell).padding(12.dp)) {
+        Text(name, style = T.label)
+        Spacer(Modifier.height(8.dp))
+        Segmented(options, selected, onSelect, fill = color)
+    }
+}
+
+@Composable
+fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, fill: Color = C.accent) {
+    Row(modifier.fillMaxWidth().height(40.dp).clip(R4).background(C.bg), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        options.forEachIndexed { i, o ->
+            val on = i == selected
+            Box(Modifier.weight(1f).height(40.dp).background(if (on) fill else C.raised).clickable { onSelect(i) }.padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center) {
+                Text(o, style = T.label.copy(color = if (on) C.onAccent else C.text), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center)
             }
         }
-        Spacer(Modifier.height(4.dp))
-        Text(valueText, style = T.value, maxLines = 1)
-        Text(label, style = T.label, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
     }
 }
 
-/** Signal-chain block tile (76 dp). */
+/**
+ * Signal-chain block: the category icon in a square. On = icon and frame in the category colour,
+ * bypassed = dimmed (like an unlit stomp LED), selected = white frame. Name underneath.
+ */
 @Composable
 fun BlockTile(
-    name: String, category: String, bypassed: Boolean, selected: Boolean,
-    onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier, onPower: (() -> Unit)? = null,
-    size: Dp = 76.dp,
+    name: String, category: String, bypassed: Boolean, selected: Boolean, size: Dp,
+    onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier,
 ) {
     val color = C.category(category)
-    val shape = RoundedCornerShape(10.dp)
     val click by rememberUpdatedState(onClick)
-    val longClick by rememberUpdatedState(onLongClick)
-    Box(
-        modifier.size(size).clip(shape)
-            .background(if (selected) C.surface3 else C.surface2)
-            .border(if (selected) 2.dp else 1.dp, if (selected) C.accent else C.line, shape)
-            .pointerInput(Unit) { detectTapGestures(onTap = { click() }, onLongPress = { longClick() }) },
-    ) {
-        Box(Modifier.fillMaxWidth().height(3.dp).background(if (bypassed) C.line else color))
-        Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 6.dp)) {
-            Icon(C.icon(category), null, tint = if (bypassed) C.text3 else color, modifier = Modifier.size(if (size > 80.dp) 28.dp else 22.dp))
-            Spacer(Modifier.weight(1f))
-            Text(name, style = T.label.copy(color = if (bypassed) C.text3 else C.text), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    val long by rememberUpdatedState(onLongClick)
+    Column(modifier.width(size + 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.size(size).clip(R6).background(C.bg)
+                .border(if (selected) 2.dp else 1.5.dp, if (selected) C.text else color.copy(alpha = if (bypassed) 0.3f else 1f), R6)
+                .pointerInput(Unit) { detectTapGestures(onTap = { click() }, onLongPress = { long() }) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(C.icon(category), name, tint = color.copy(alpha = if (bypassed) 0.3f else 1f), modifier = Modifier.size(size * 0.46f))
         }
-        // On/off: the top-right corner is its own 32 dp tap target.
-        Box(Modifier.align(Alignment.TopEnd).size(32.dp).clickable(enabled = onPower != null) { onPower?.invoke() },
-            contentAlignment = Alignment.Center) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(if (bypassed) C.surface3 else C.ok)
-                .border(1.dp, if (bypassed) C.text3 else C.ok, CircleShape))
+        Spacer(Modifier.height(6.dp))
+        Text(name, style = T.small.copy(color = when { selected -> C.text; bypassed -> C.text3; else -> C.text2 }),
+            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    }
+}
+
+enum class Kind { Primary, Secondary, Danger }
+
+@Composable
+fun Btn(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, kind: Kind = Kind.Secondary, enabled: Boolean = true) {
+    val bg = when (kind) { Kind.Primary -> C.accent; else -> C.raised }
+    val fg = when (kind) { Kind.Primary -> C.onAccent; Kind.Danger -> C.bad; else -> C.text }
+    Box(modifier.height(48.dp).clip(R4).background(bg).clickable(enabled = enabled, onClick = onClick)
+        .alpha(if (enabled) 1f else 0.4f).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+        Text(text, style = T.button.copy(color = fg), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+fun IconBtn(icon: ImageVector, label: String, onClick: () -> Unit, tint: Color = C.text2, enabled: Boolean = true, modifier: Modifier = Modifier) {
+    Box(modifier.size(48.dp).clip(CircleShape).clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, label, tint = if (enabled) tint else C.text3.copy(alpha = 0.5f), modifier = Modifier.size(24.dp))
+    }
+}
+
+/** Section title in lists and settings: plain sentence case, set off by space, not decoration. */
+@Composable
+fun SectionHeader(text: String, modifier: Modifier = Modifier) {
+    Text(text, style = T.heading, modifier = modifier.padding(top = 28.dp, bottom = 8.dp))
+}
+
+@Composable
+fun Hairline(modifier: Modifier = Modifier) = Box(modifier.fillMaxWidth().height(1.dp).background(C.line))
+
+/** Settings/list row: title, optional detail, optional value or chevron. Whole row is the target. */
+@Composable
+fun ListRow(
+    title: String, modifier: Modifier = Modifier, detail: String? = null, value: String? = null,
+    valueColor: Color = C.text2, chevron: Boolean = false, titleColor: Color = C.text, onClick: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).let { if (onClick != null) it.clickable(onClick = onClick) else it }
+        .padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = T.body.copy(color = titleColor), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            detail?.let { Text(it, style = T.body2, maxLines = 3, overflow = TextOverflow.Ellipsis) }
         }
+        value?.let { Text(it, style = T.value.copy(color = valueColor), maxLines = 1, modifier = Modifier.padding(start = 12.dp)) }
+        trailing?.invoke()
+        if (chevron) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = C.text3, modifier = Modifier.padding(start = 4.dp))
     }
 }
 
+/** A plain on/off switch drawn like a hardware toggle LED bar. */
 @Composable
-fun Pill(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null) {
-    val shape = RoundedCornerShape(8.dp)
-    val click by rememberUpdatedState(onClick)
-    val longClick by rememberUpdatedState(onLongClick)
-    Box(
-        modifier.height(40.dp).clip(shape)
-            .background(if (selected) C.accent else C.surface2)
-            .border(1.dp, if (selected) C.accent else C.line, shape)
-            .pointerInput(Unit) { detectTapGestures(onTap = { click() }, onLongPress = { longClick?.invoke() }) }
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, style = T.label.copy(color = if (selected) C.onAccent else C.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+fun Toggle(on: Boolean, onChange: (Boolean) -> Unit, color: Color = C.accent) {
+    Box(Modifier.size(width = 52.dp, height = 30.dp).clip(R4).background(if (on) color else C.high).clickable { onChange(!on) }.padding(3.dp),
+        contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
+        Box(Modifier.size(24.dp).clip(R4).background(if (on) C.onAccent else C.text3))
     }
-}
-
-@Composable
-fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = T.label, modifier = modifier.padding(top = 16.dp, bottom = 8.dp))
-}
-
-@Composable
-fun Stat(label: String, value: String, color: Color = C.text) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = T.stat.copy(color = color), maxLines = 1)
-        Text(label, style = T.micro, maxLines = 1)
-    }
-}
-
-@Composable
-fun IconAction(icon: ImageVector, label: String, onClick: () -> Unit, tint: Color = C.text2) {
-    Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, label, tint = tint, modifier = Modifier.size(22.dp))
-    }
-}
-
-@Composable
-fun Panel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
-    Box(modifier.clip(shape).background(C.surface1).border(1.dp, C.line, shape)) { content() }
-}
-
-@Composable
-fun RowButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false, danger: Boolean = false) {
-    val shape = RoundedCornerShape(10.dp)
-    val bg = if (primary) C.accent else C.surface2
-    val fg = when { primary -> C.onAccent; danger -> C.bad; else -> C.text }
-    Box(
-        modifier.height(48.dp).clip(shape).background(bg).border(1.dp, if (primary) C.accent else C.line, shape)
-            .clickable(onClick = onClick).padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(text, style = T.body.copy(color = fg, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), maxLines = 1) }
-}
-
-@Composable
-fun SpacedRow(content: @Composable () -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { content() }
 }

@@ -55,6 +55,8 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     val t3k = Tone3000(prefs, link)
 
     var screen by mutableStateOf(Screen.Pedals)
+    var systemOpen by mutableStateOf(false)
+    var confirmRemove by mutableStateOf<Block?>(null)
     var linkState by mutableStateOf(Link.None)
     var status by mutableStateOf(PedalStatus())
     var message by mutableStateOf<String?>(null)
@@ -84,6 +86,43 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         ble.onDisconnect = {
             if (linkState == Link.Bluetooth) { linkState = Link.None; screen = Screen.Pedals }
         }
+    }
+
+    // ---------------------------------------------------------------- navigation
+    private val connected get() = linkState == Link.Wifi || linkState == Link.Bluetooth
+    /** The screen you land on and Back returns to. */
+    val home get() = if (linkState == Link.Bluetooth) Screen.Gig else Screen.Board
+
+    fun linkStateWifi() = linkState == Link.Wifi
+
+    /** What is on screen given the link: disconnected shows Connect (or Settings), Bluetooth only has Gig and Settings. */
+    fun visibleScreen(): Screen = when {
+        !connected && screen == Screen.Settings -> Screen.Settings
+        !connected -> Screen.Pedals
+        linkState == Link.Bluetooth && screen !in setOf(Screen.Gig, Screen.Settings) -> Screen.Gig
+        else -> screen
+    }
+
+    fun go(s: Screen) {
+        screen = s
+        if (s == Screen.Settings && linkState == Link.Wifi) loadConfig()
+    }
+
+    /**
+     * System Back, one rule for the whole app: close what's on top (tuner, status sheet), then step back
+     * inside the screen (tone details, the selected block), then go home. Returns false at home.
+     */
+    fun back(): Boolean {
+        if (tunerOpen) { openTuner(false); return true }
+        if (systemOpen) { systemOpen = false; return true }
+        val s = visibleScreen()
+        when {
+            s == Screen.Classic -> { screen = Screen.Settings; return true }
+            s == Screen.Amps && openTone != null -> { openTone = null; return true }
+            s == Screen.Settings && !connected -> { screen = Screen.Pedals; return true }
+            connected && s != home -> { screen = home; return true }
+        }
+        return false
     }
 
     // ---------------------------------------------------------------- discovery
@@ -490,6 +529,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun removeBlock(id: String) {
+        confirmRemove = null
         selected = null; detail = null
         boardCall("/api/board/remove", JSONObject().put("id", id), okMessage = "Block removed")
     }
