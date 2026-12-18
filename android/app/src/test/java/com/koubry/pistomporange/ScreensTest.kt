@@ -1,0 +1,125 @@
+package com.koubry.pistomporange
+
+import android.app.Application
+import android.content.Context
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.OnBackPressedDispatcherOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import app.cash.paparazzi.DeviceConfig
+import app.cash.paparazzi.Paparazzi
+import com.android.resources.Density
+import com.android.resources.ScreenOrientation
+import com.koubry.pistomporange.ui.App
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
+
+/**
+ * Every screen of the real app against the demo pedal, on the devices that matter: a phone in portrait
+ * and landscape (Galaxy S25 Ultra at its default 1080 x 2340) and the Galaxy Tab S6 Lite both ways.
+ * Record: ./gradlew :app:recordPaparazziDebug (PNGs in app/src/test/snapshots/images).
+ */
+@RunWith(Parameterized::class)
+class ScreensTest(private val device: String) {
+    companion object {
+        private val phone = DeviceConfig(screenWidth = 1080, screenHeight = 2340, xdpi = 420, ydpi = 420,
+            density = Density.create(420), orientation = ScreenOrientation.PORTRAIT, softButtons = false)
+        private val tab = DeviceConfig(screenWidth = 1200, screenHeight = 2000, xdpi = 240, ydpi = 240,
+            density = Density.HIGH, orientation = ScreenOrientation.PORTRAIT, softButtons = false)
+        val devices = mapOf(
+            "phone" to phone,
+            "phoneLand" to phone.copy(screenWidth = 2340, screenHeight = 1080, orientation = ScreenOrientation.LANDSCAPE),
+            "tablet" to tab,
+            "tabletLand" to tab.copy(screenWidth = 2000, screenHeight = 1200, orientation = ScreenOrientation.LANDSCAPE),
+        )
+
+        @JvmStatic @Parameterized.Parameters(name = "{0}")
+        fun params() = devices.keys.toList()
+    }
+
+    @get:Rule
+    val paparazzi = Paparazzi(deviceConfig = devices.getValue(device), theme = "android:Theme.Material.NoActionBar",
+        maxPercentDifference = 0.5)
+
+    private lateinit var vm: PedalViewModel
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        vm = PedalViewModel(TestApp(paparazzi.context))
+        vm.startDemo(poll = false, pedal = DemoPedal(clock = { 1_500L }))
+        waitFor("demo pedal") { vm.linkState == Link.Wifi && vm.blocks.isNotEmpty() }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @After
+    fun tearDown() { vm.tunerOpen = false; Dispatchers.resetMain() }
+
+    private fun waitFor(what: String, cond: () -> Boolean) {
+        val end = System.currentTimeMillis() + 5000
+        while (!cond()) {
+            check(System.currentTimeMillis() < end) { "timed out waiting for $what" }
+            Thread.sleep(10)
+        }
+    }
+
+    private fun shot(name: String, setup: PedalViewModel.() -> Unit = {}) {
+        vm.setup()
+        paparazzi.snapshot(name) { Host { App(vm, openUrl = {}) } }
+    }
+
+    private fun select(id: String) {
+        vm.select(id); waitFor("block $id") { vm.detail != null }
+    }
+
+    @Test fun board() = shot("board")
+    @Test fun boardAmp() { select("/graph/nam"); shot("board-amp") }
+    @Test fun boardDelay() { select("/graph/delay"); shot("board-delay") }
+    @Test fun boardMixer() { select("/graph/mixer"); shot("board-mixer") }
+    @Test fun boardZoomed() = shot("board-zoomed") { chainZoom = 1.3f }
+    @Test fun mixerFourLanes() {
+        vm.addLane("/graph/split"); waitFor("lane C") { vm.blocks.first { it.isSplit }.lanes.size == 3 }
+        vm.addLane("/graph/split"); waitFor("lane D") { vm.blocks.first { it.isSplit }.lanes.size == 4 }
+        select("/graph/mixer"); shot("board-mixer-4-lanes")
+    }
+    @Test fun gig() = shot("gig") { go(Screen.Gig) }
+    @Test fun presets() = shot("presets") { go(Screen.Presets) }
+    @Test fun tones() = shot("tones") { go(Screen.Amps) }
+    @Test fun settings() = shot("settings") { go(Screen.Settings) }
+    @Test fun playAlong() = shot("settings-playalong") { openPage("playalong") }
+    @Test fun latency() = shot("settings-latency") { openPage("latency") }
+    @Test fun phonePage() = shot("settings-phone") { openPage("phone") }
+    @Test fun wifi() = shot("settings-wifi") { openPage("wifi") }
+    @Test fun tuner() { vm.go(Screen.Gig); vm.openTuner(true); waitFor("tuner") { vm.tuner.hz > 0 }; shot("tuner") }
+    @Test fun connect() = shot("connect") { disconnect() }
+}
+
+/** An Application on top of Paparazzi's context, for the AndroidViewModel. No Bluetooth or Wi-Fi here. */
+private class TestApp(base: Context) : Application() {
+    init { attachBaseContext(base) }
+    override fun getSystemService(name: String): Any? = try { super.getSystemService(name) } catch (_: Throwable) { null }
+}
+
+/** What an Activity gives the app: a lifecycle and a Back dispatcher. */
+@Composable
+private fun Host(content: @Composable () -> Unit) {
+    val owner = object : OnBackPressedDispatcherOwner {
+        private val registry = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+        override val lifecycle: Lifecycle get() = registry
+        override val onBackPressedDispatcher = OnBackPressedDispatcher()
+    }
+    CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides owner) { content() }
+}

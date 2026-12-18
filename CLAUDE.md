@@ -11,8 +11,9 @@
 - Never change the audio buffer while audio runs; changes apply at the next audio start.
 - The Android app is in `android/` (Kotlin, Compose). Pedal traffic goes through the pedal
   `Network`; internet traffic (TONE3000) through the phone's internet network.
-- Test locally before pushing: `./gradlew :app:assembleDebug` (or `gradle` 8.11), `scripts/chain-test/run.sh`,
-  `python3 scripts/board-test/test_board.py`. Don't wait on CI screenshots; they run only on request.
+- Test locally before pushing (in `android/`): `./gradlew :app:assembleDebug`, `../scripts/chain-test/run.sh`,
+  `./gradlew :app:verifyPaparazziDebug` (re-record with `recordPaparazziDebug` when a screen changes on purpose,
+  and look at the PNGs), and `python3 scripts/board-test/test_board.py`. No emulator needed.
 - Lane edits exist twice: `board.py` (pedal) and `DemoGraph.kt` (demo). Change both, and add a step to
   both checks.
 - UI copy: plain words a guitarist uses, no AI tells (see docs/UX-AUDIT.md): no status dots, no middle

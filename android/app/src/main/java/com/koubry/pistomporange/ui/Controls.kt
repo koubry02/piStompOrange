@@ -1,6 +1,11 @@
 package com.koubry.pistomporange.ui
 
 import androidx.compose.foundation.Canvas
+import kotlinx.coroutines.launch
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -83,12 +88,13 @@ fun KnobFace(norm: Float, color: Color, size: Dp, modifier: Modifier = Modifier)
  * One parameter, laid out like a hardware editor cell: name top left, value bottom left, knob right.
  * The whole cell is the drag target (bigger than a knob, so no precise aiming with a pick in hand):
  * drag up/down to change, move sideways while dragging for fine steps, double-tap for the default,
- * tap the value to type one.
+ * tap the value to type one. While dragging, [onLive] gets the value so the editor can show it where the
+ * finger doesn't cover it.
  */
 @Composable
 fun ParamCell(
     c: Control, color: Color, enabled: Boolean, onChange: (Float) -> Unit, onReset: () -> Unit, onEnter: () -> Unit,
-    modifier: Modifier = Modifier, knob: Dp = 46.dp,
+    modifier: Modifier = Modifier, knob: Dp = 46.dp, onLive: (String?) -> Unit = {},
 ) {
     val haptics = LocalHapticFeedback.current
     val fullRange = with(LocalDensity.current) { 240.dp.toPx() }
@@ -100,6 +106,7 @@ fun ParamCell(
     val reset by rememberUpdatedState(onReset)
     val enter by rememberUpdatedState(onEnter)
     val now by rememberUpdatedState(c)
+    val showLive by rememberUpdatedState(onLive)
     Row(
         modifier.heightIn(min = 76.dp).background(if (dragging) C.raised else C.cell)
             .pointerInput(Unit) {
@@ -110,8 +117,8 @@ fun ParamCell(
                 var startX = 0f
                 var x = 0f
                 detectVerticalDragGestures(
-                    onDragStart = { o -> startX = o.x; x = o.x; live = now.toNorm(now.value); dragging = true },
-                    onDragEnd = { dragging = false }, onDragCancel = { dragging = false },
+                    onDragStart = { o -> startX = o.x; x = o.x; live = now.toNorm(now.value); dragging = true; showLive(now.display(now.value)) },
+                    onDragEnd = { dragging = false; showLive(null) }, onDragCancel = { dragging = false; showLive(null) },
                 ) { ch, dy ->
                     ch.consume()
                     x = ch.position.x
@@ -122,6 +129,7 @@ fun ParamCell(
                     if ((before - d) * (live - d) < 0f || (live != before && (live == 0f || live == 1f)))
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     change(now.fromNorm(live))
+                    showLive(now.display(now.fromNorm(live)))
                 }
             }
             .padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp)
@@ -148,7 +156,11 @@ fun ToggleCell(name: String, on: Boolean, color: Color, onToggle: () -> Unit, mo
             Spacer(Modifier.height(6.dp))
             Text(if (on) "On" else "Off", style = T.value.copy(color = if (on) C.text else C.text3))
         }
-        Box(Modifier.size(width = 34.dp, height = 18.dp).clip(R4).background(if (on) color else C.high))
+        // A small switch: the thumb's side says on or off, not only the colour.
+        Box(Modifier.size(width = 40.dp, height = 24.dp).clip(R4).background(if (on) color else C.high).padding(3.dp),
+            contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
+            Box(Modifier.size(18.dp).clip(R4).background(if (on) C.onAccent else C.text3))
+        }
     }
 }
 
@@ -257,4 +269,34 @@ fun Toggle(on: Boolean, onChange: (Boolean) -> Unit, color: Color = C.accent) {
         contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
         Box(Modifier.size(24.dp).clip(R4).background(if (on) C.onAccent else C.text3))
     }
+}
+
+/**
+ * A scroll bar you can grab, for panels whose cells take vertical drags themselves (knob cells): drag the
+ * bar, or tap it to jump there. Shown only when the content is taller than the panel.
+ */
+@Composable
+fun GrabScrollbar(state: ScrollState, modifier: Modifier = Modifier) {
+    if (state.maxValue <= 0 || state.maxValue == Int.MAX_VALUE) return
+    val scope = rememberCoroutineScope()
+    Box(modifier.width(28.dp).fillMaxHeight()
+        .pointerInput(state) {
+            detectVerticalDragGestures { ch, dy ->
+                ch.consume()
+                state.dispatchRawDelta(dy * (size.height + state.maxValue) / size.height)
+            }
+        }
+        .pointerInput(state) {
+            detectTapGestures { p ->
+                val h = size.height.toFloat(); val len = h * h / (h + state.maxValue)
+                scope.launch { state.animateScrollTo(((p.y - len / 2) / (h - len) * state.maxValue).toInt()) }
+            }
+        }
+        .drawBehind {
+            val h = size.height; val len = h * h / (h + state.maxValue)
+            val top = (h - len) * state.value / state.maxValue
+            val w = 4.dp.toPx(); val x = (size.width - w) / 2
+            drawRect(C.line, Offset(x, 0f), Size(w, h))
+            drawRect(C.text3, Offset(x, top), Size(w, len))
+        })
 }

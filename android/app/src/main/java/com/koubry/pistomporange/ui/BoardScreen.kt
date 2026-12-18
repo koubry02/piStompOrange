@@ -253,6 +253,8 @@ fun Inspector(vm: PedalViewModel) {
     var entering by remember { mutableStateOf<Control?>(null) }
     var picking by remember { mutableStateOf<FileParam?>(null) }
     var menu by remember { mutableStateOf(false) }
+    // The knob being turned and its value: shown big in the header, where the finger doesn't cover it.
+    var live by remember { mutableStateOf<Pair<String, String>?>(null) }
     val color = C.category(d.category)
     Column(Modifier.fillMaxSize()) {
         // Header, tinted with the block's colour so you always know what you are editing.
@@ -261,8 +263,10 @@ fun Inspector(vm: PedalViewModel) {
             Icon(C.icon(d.category), null, tint = color.copy(alpha = if (d.bypassed) 0.4f else 1f), modifier = Modifier.size(24.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(C.categoryName(d.category), style = T.small.copy(color = color))
-                Text(d.name, style = T.heading, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val l = live
+                Text(l?.first ?: C.categoryName(d.category), style = T.small.copy(color = color), maxLines = 1)
+                Text(l?.second ?: d.name, style = if (l != null) T.heading.copy(fontSize = 22.sp) else T.heading,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Box {
                 IconBtn(Icons.Outlined.MoreVert, "Block options", { menu = true })
@@ -280,7 +284,9 @@ fun Inspector(vm: PedalViewModel) {
             val knobs = shown.filter { !it.toggle && it.options.isEmpty() }
             val toggles = shown.filter { it.toggle }
             val enums = shown.filter { !it.toggle && it.options.isNotEmpty() }
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 2.dp),
+            val scroll = rememberScrollState()
+            Row(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(scroll).padding(top = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 d.files.forEach { f ->
                     Row(Modifier.fillMaxWidth().background(C.cell).clickable { picking = f; vm.loadFiles(f.types) }
@@ -299,7 +305,8 @@ fun Inspector(vm: PedalViewModel) {
                         ToggleCell(c.name, c.value > 0.5f, color, { vm.setParam(d.id, c.symbol, if (c.value > 0.5f) c.min else c.max) }, m)
                     } else @Composable { m: Modifier ->
                         ParamCell(c, color, !d.bypassed, onChange = { v -> vm.setParam(d.id, c.symbol, v) },
-                            onReset = { vm.setParam(d.id, c.symbol, c.default) }, onEnter = { entering = c }, modifier = m)
+                            onReset = { vm.setParam(d.id, c.symbol, c.default) }, onEnter = { entering = c }, modifier = m,
+                            onLive = { v -> live = v?.let { c.name to it } })
                     }
                 }
                 cells.chunked(cols).forEach { row ->
@@ -313,6 +320,9 @@ fun Inspector(vm: PedalViewModel) {
                         { i -> vm.setParam(d.id, c.symbol, c.options[i].value) }, Modifier.fillMaxWidth())
                 }
                 Spacer(Modifier.height(24.dp))
+            }
+            // Knob cells take vertical drags, so long editors scroll with this bar (or a drag on the gaps).
+            GrabScrollbar(scroll)
             }
         }
     }

@@ -121,3 +121,29 @@ class ChainGeo(val plan: ChainPlan, val s: Float, val cw: Float, val gap: Float,
         return listOf(x1 to y1, xm to y1, xm to y2, x2 to y2)
     }
 }
+
+/**
+ * How the Board pans and zooms, as plain arithmetic so the off-phone check can test it. Positions are pixels
+ * from the chain's top left corner.
+ */
+object ChainMath {
+    /**
+     * Where chain position [c] moves when the zoom changes by [r]: the In labels on the left and the space above
+     * the first row ([fixed]) keep their size, everything after them scales.
+     */
+    fun scale(c: Float, fixed: Float, r: Float) = if (c > fixed) fixed + (c - fixed) * r else c
+
+    /** Zoom by [r] around [focus] (screen pixels): the new scroll offset that keeps that spot under the fingers. */
+    fun zoomAround(offset: Float, focus: Float, fixed: Float, r: Float) = scale(offset + focus, fixed, r) - focus
+
+    /**
+     * The scroll offset, moving as little as possible from [cur], that shows [a] to [b] in a window [size] long
+     * with [margin] around it (the start wins when it can't all fit).
+     */
+    fun reveal(cur: Float, a: Float, b: Float, size: Float, margin: Float) = when {
+        b - a + 2 * margin > size -> a - margin
+        a - margin < cur -> a - margin
+        b + margin > cur + size -> b + margin - size
+        else -> cur
+    }
+}

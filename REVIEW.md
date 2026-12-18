@@ -2,7 +2,7 @@
 
 Done against real screens from the phone (Pixel 7 Pro) and tablet (Pixel Tablet)
 emulators, not mockups. Later changes (lanes, Tones, zoom) were checked with scripts/chain-test and
-on the owner's phone. Each review ends with what was fixed and what is still open
+on the owner's phone; the touch pass (section 5) against Paparazzi renders of every screen. Each review ends with what was fixed and what is still open
 (also tracked in TODO.md).
 
 ## 1. Working guitarist
@@ -75,3 +75,26 @@ Fixed this round:
 
 Still open: motion pass (block selection, scene change), an amp-head visual for NAM
 captures, illustrated empty states, store-quality screenshots and a short demo video.
+
+## 5. Touch pass (December 2026)
+
+All four looked at the same Paparazzi renders (phone portrait and landscape, Tab S6 Lite both ways) and
+the gesture code, with the research in docs/UX-AUDIT.md.
+
+**Guitarist:** "On my phone half the board was off the edge and I didn't know. Now there's a bar telling
+me, I can push it around in any direction, and the block I'm editing slides into view instead of hiding
+behind the editor. Tap tempo feels tighter. The screen stays on during the set."
+
+**UI designer:** "Scroll bars are 3 dp in text3, no decoration. The on/off cells finally look like switches,
+and they say on or off by position, not only by colour. 'Fit' is a proper 48 dp target."
+
+**UX designer:** "The real bug was the editor: knob cells grabbed every vertical drag, so a four-lane
+mixer couldn't scroll. The grab bar fixes it without changing the knob convention. Pinch now zooms where
+you pinch. Double-tap is a shortcut, not the only way, so nothing new is hidden."
+
+**Product designer:** "Showing the value in the header while you turn a knob is the kind of detail
+hardware gets right: you see what you're doing even with your finger on it."
+
+Still open: drag a block down to another lane; lane letters on the chain; a full-screen value panel
+(Helix-style) with a description for each parameter; landscape-phone layout tuned separately.
+

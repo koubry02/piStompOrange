@@ -76,23 +76,29 @@ Lanes: "Split into lanes here" puts a Split and a Mixer around a block. Up to fo
 line of effects; the Split can be Y, A/B or a crossover, the Mixer has level, pan and polarity per lane.
 Each lane starts at an interface input and ends at outputs you can pick (tap In or Out), with a "+"
 right after its last block. The "+" under all the lanes adds a new lane, for example for a second
-instrument on input 2: it starts empty and plays the input as it is until you add an effect. Pinch to
-zoom the board; "Fit" puts it back to fitting the screen.
+instrument on input 2: it starts empty and plays the input as it is until you add an effect.
+
+Moving around the board: drag it with one finger (any direction), pinch to zoom where your fingers are,
+double-tap an empty spot for full size or back to fitting the screen ("Fit" does that too). Scroll bars
+show when the board is bigger than the screen, and a block you select or add scrolls into view. While you
+turn a knob, its value shows large at the top of the editor, where your finger isn't.
 
 Tones: TONE3000 captures grouped the way TONE3000 files them (amps, amp + cab, pedals, cab IRs,
 outboard), trending, newest or your favorites. Cab IRs go to the pedal's IR folder and load into the
 cab block.
 
-Full screen: Settings, This phone, hides the status bar.
+Settings, This phone: Full screen hides the status bar; Keep the screen on (on by default) stops the phone
+locking while it's connected to the pedal.
 
 ## Checks without a phone
 
-- `scripts/chain-test/run.sh /tmp/chain`: drives the demo pedal through lane edits, lays out each result
-  with the same code the Board uses, checks it and draws a PNG per step (needs `kotlinc` and an org.json
-  jar in `JSON_JAR`).
+- `scripts/chain-test/run.sh`: drives the demo pedal through lane edits, lays out each result with the same
+  code the Board uses, checks it (and the board's pan and zoom) and draws a PNG per step in
+  `android/chaintest/build/chain`.
+- `cd android && ./gradlew :app:recordPaparazziDebug`: every screen rendered in seconds, no emulator, on a
+  phone (portrait, landscape) and a Tab S6 Lite (both ways), in `android/app/src/test/snapshots/images`.
+  `verifyPaparazziDebug` compares against them (CI runs it on every app change).
 - `python3 scripts/board-test/test_board.py`: the pedal's `board.py` against a fake mod-ui.
-- Emulator screenshots: Actions → App → Run workflow → tick "screens" (slow). See [HANDOVER.md](HANDOVER.md)
-  for the faster local option.
 
 ## Design
 

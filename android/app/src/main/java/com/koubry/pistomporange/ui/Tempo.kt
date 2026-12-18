@@ -87,7 +87,8 @@ fun TapPad(vm: PedalViewModel, height: Dp, modifier: Modifier = Modifier, onHold
     val haptics = LocalHapticFeedback.current
     Box(modifier.fillMaxWidth().height(height).clip(R4).background(C.raised)
         .pointerInput(onHold) {
-            detectTapGestures(onTap = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); vm.tapTempo() },
+            // Counts when the finger lands, not when it lifts: that's when you hit the beat.
+            detectTapGestures(onPress = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); vm.tapTempo() },
                 onLongPress = onHold?.let { h -> { _ -> h() } })
         }, contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {

@@ -1,6 +1,27 @@
 package com.koubry.pistomporange.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.DecayAnimationSpec
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.splineBasedDecay
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -11,12 +32,11 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.text.TextStyle
 import com.koubry.pistomporange.ChainGeo
+import com.koubry.pistomporange.ChainMath
 import com.koubry.pistomporange.ChainPlan
 import com.koubry.pistomporange.planChain
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -79,7 +99,8 @@ fun jackLabel(ids: List<String>, input: Boolean): String {
  * and ends at the outputs on its right, with its own "+" to grow it; a Split sends up to four lanes down the
  * screen and its Mixer brings them back. The "+" under everything starts a new lane from any input.
  * Tap a block to edit it; hold and drag to move it; hold and let go for its menu. Tap In or Out to pick the
- * jacks for that lane. Pinch to zoom; "Fit" goes back to fitting the chain on screen.
+ * jacks for that lane. One finger pans the board both ways, two fingers zoom around the point between them,
+ * a double-tap on the empty board goes to 100 % there or back to fit; "Fit" does the same.
  * Positions come from [planChain], which scripts/chain-test checks off the phone.
  */
 @Composable
@@ -87,50 +108,84 @@ fun ChainView(vm: PedalViewModel, modifier: Modifier = Modifier, bottomPad: Dp =
     val wide = LocalWide.current && !LocalShort.current
     val plan = planChain(vm.blocks.toList(), vm.ins.toList())
     val base = if (wide) 76f else 58f
-    // Unscaled size of the chain, to work out the zoom that fits it.
+    // Size of the chain at zoom z; the zoom that fits it on screen is the default.
     fun dims(z: Float) = ChainGeo(plan, base * z, (base + 20f) * z, 26f * z, (base + 44f) * z, 64f)
     val unit = dims(1f)
     BoxWithConstraints(modifier.clipToBounds()) {
+        val density = LocalDensity.current.density
         val fit = minOf(maxWidth.value / (unit.width + 8f), (maxHeight.value - 24f) / unit.height).coerceIn(0.7f, 1f)
         val z = vm.chainZoom ?: fit
         val g = dims(z)
         val s = (base * z).dp
         val cw = ((base + 20f) * z).dp
         val byId = plan.blocks.associateBy { it.id }
+        val label = T.small.copy(fontSize = T.small.fontSize * z.coerceAtLeast(0.8f))
+
+        // The visible part of the chain (above the editor when it is open) and how far it can pan.
+        val view = Viewport(constraints.maxWidth.toFloat(), constraints.maxHeight - bottomPad.value * density)
+        val cam = remember { BoardCamera() }
+        cam.limits = { zz -> dims(zz).let { d -> Offset((d.width + 8f) * density, (d.height + 24f + TOP + 16f) * density) } }
+        cam.view = view
+        cam.z = z
+        cam.fit = fit
+        cam.onZoom = { vm.chainZoom = it }
+        SideEffect { cam.place(cam.x, cam.y) } // the chain shrank or the editor opened: stay inside it
+        val scope = rememberCoroutineScope()
 
         var dragId by remember { mutableStateOf<String?>(null) }
         var dragDx by remember { mutableFloatStateOf(0f) }
         var dragDy by remember { mutableFloatStateOf(0f) }
         var menuFor by remember { mutableStateOf<Block?>(null) }
         var jackFor by remember { mutableStateOf<JackTarget?>(null) }
-        val density = LocalDensity.current.density
         val stepPx = (g.x(1) - g.x(0)) * density
         val drag = byId[dragId]
         val target = drag?.let { (it.col + (dragDx / stepPx).roundToInt()).coerceIn(0, maxOf(0, plan.cols - 1)) } ?: -1
         val line = C.text3
         val accent = C.accent
-        val fitNow by rememberUpdatedState(fit)
-        val label = T.small.copy(fontSize = T.small.fontSize * z.coerceAtLeast(0.8f))
+
+        // Bring a block into view: the one you selected (also when the editor slides up over it), and a
+        // block that just went in, so you see where it landed.
+        fun reveal(id: String?) {
+            val b = id?.let { byId[it] } ?: return
+            val x0 = g.x(b.col) * density; val y0 = (TOP + g.top(b.row)) * density
+            cam.reveal(scope, x0, y0, x0 + cw.value * density, y0 + (s.value + 22f) * density, 24f * density)
+        }
+        LaunchedEffect(vm.selected, view.h, z) { reveal(vm.selected) }
+        var known by remember { mutableStateOf<Set<String>>(emptySet()) }
+        val ids = plan.blocks.map { it.id }.toSet()
+        LaunchedEffect(ids) {
+            val fresh = ids - known
+            if (known.isNotEmpty() && fresh.size in 1..2) reveal(fresh.firstOrNull { byId[it]?.isSplit == false && byId[it]?.isMixer == false } ?: fresh.first())
+            known = ids
+        }
 
         Box(Modifier.fillMaxSize()
-            .pointerInput(Unit) {
-                // Two fingers zoom; one finger still scrolls and drags blocks.
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    do {
-                        val e = awaitPointerEvent(PointerEventPass.Initial)
-                        if (e.changes.count { it.pressed } >= 2) {
-                            val k = e.calculateZoom()
-                            if (k != 1f) vm.chainZoom = ((vm.chainZoom ?: fitNow) * k).coerceIn(0.5f, 1.6f)
-                            e.changes.forEach { it.consume() }
-                        }
-                    } while (e.changes.any { it.pressed })
+            // One finger pans both ways (and flings); two fingers zoom around the point between them and pan.
+            // Taps, and holds that lift a block, still reach the blocks: panning starts past the touch slop.
+            .pointerInput(Unit) { panAndZoom(cam, scope) }
+            // Double-tap on the empty board: 100 % where you tapped, or back to fitting the screen.
+            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { p -> cam.toggleZoom(p) }) }
+            .drawWithContent {
+                drawContent()
+                // Scroll bars whenever the chain is bigger than the screen, so you know there is more.
+                val lim = cam.max()
+                val bar = 3.dp.toPx(); val inset = 4.dp.toPx()
+                val c = C.text3.copy(alpha = 0.7f)
+                if (lim.x > 0f) {
+                    val len = view.w * view.w / (view.w + lim.x)
+                    val x = (view.w - len) * (cam.x / lim.x)
+                    drawRect(c, Offset(x, view.h - bar - inset), Size(len, bar))
                 }
-            }
-            .verticalScroll(rememberScrollState(), enabled = dragId == null)
-            .horizontalScroll(rememberScrollState(), enabled = dragId == null)
-            .padding(top = 16.dp, bottom = 8.dp + bottomPad)) {
-            Box(Modifier.width(g.width.dp).height(g.height.dp + 24.dp).drawBehind {
+                if (lim.y > 0f) {
+                    val len = view.h * view.h / (view.h + lim.y)
+                    val y = (view.h - len) * (cam.y / lim.y)
+                    drawRect(c, Offset(view.w - bar - inset, y), Size(bar, len))
+                }
+            }) {
+            Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true)
+                .offset { IntOffset(-cam.x.roundToInt(), -cam.y.roundToInt()) }
+                .padding(top = TOP.dp)
+                .width(g.width.dp).height(g.height.dp + 24.dp).drawBehind {
                 val st = 1.5.dp.toPx()
                 plan.wires.forEach { w ->
                     g.path(w).zipWithNext().forEach { (a, b) ->
@@ -187,11 +242,128 @@ fun ChainView(vm: PedalViewModel, modifier: Modifier = Modifier, bottomPad: Dp =
             }
         }
         if (vm.chainZoom != null) {
-            Text("Fit", style = T.button.copy(color = C.text2), modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp + bottomPad)
-                .clip(R4).background(C.cell).clickable { vm.chainZoom = null }.padding(horizontal = 12.dp, vertical = 6.dp))
+            Text("Fit", style = T.button.copy(color = C.text2), modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 14.dp + bottomPad)
+                .clip(R4).background(C.cell).clickable { cam.toFit() }.padding(horizontal = 16.dp, vertical = 14.dp))
         }
         if (vm.boardLoading) Text("Loading preset", style = T.small, modifier = Modifier.align(Alignment.TopStart).padding(start = 16.dp))
         jackFor?.let { t -> JackSheet(vm, t) { jackFor = null } }
+    }
+}
+
+/** Space above the first row of the chain. */
+private const val TOP = 16f
+
+/** Width and height in pixels of the part of the chain you can see. */
+private data class Viewport(val w: Float, val h: Float)
+
+/**
+ * Where the Board looks: the pan offset in pixels, kept inside the chain. The zoom itself lives in the
+ * ViewModel ([PedalViewModel.chainZoom], null = fit), so it survives leaving the Board.
+ */
+private class BoardCamera {
+    var x by mutableFloatStateOf(0f)
+        private set
+    var y by mutableFloatStateOf(0f)
+        private set
+    var view = Viewport(1f, 1f)
+    var z = 1f
+    var fit = 1f
+    /** Pixel size of the whole chain at a zoom. */
+    var limits: (Float) -> Offset = { Offset.Zero }
+    var onZoom: (Float?) -> Unit = {}
+    private var motion: Job? = null
+
+    fun max(zz: Float = z): Offset = limits(zz).let { Offset((it.x - view.w).coerceAtLeast(0f), (it.y - view.h).coerceAtLeast(0f)) }
+
+    fun place(nx: Float, ny: Float, zz: Float = z) {
+        val m = max(zz)
+        x = nx.coerceIn(0f, m.x); y = ny.coerceIn(0f, m.y)
+    }
+
+    fun stop() { motion?.cancel(); motion = null }
+
+    fun panBy(d: Offset) = place(x - d.x, y - d.y)
+
+    /** Zoom by [k] keeping the point under [focus] (screen pixels) under the fingers. */
+    fun zoomBy(k: Float, focus: Offset, density: Float) {
+        val nz = (z * k).coerceIn(0.5f, 1.6f)
+        if (nz == z) return
+        val r = nz / z
+        // Columns and rows scale; the In labels (ChainGeo's io) and the space on top keep their size.
+        val nx = ChainMath.zoomAround(x, focus.x, 64f * density, r)
+        val ny = ChainMath.zoomAround(y, focus.y, TOP * density, r)
+        z = nz
+        onZoom(nz)
+        place(nx, ny, nz)
+    }
+
+    fun fling(scope: CoroutineScope, v: Velocity, decay: DecayAnimationSpec<Float>) {
+        stop()
+        motion = scope.launch {
+            launch { AnimationState(x, -v.x).animateDecay(decay) { place(value, y); if (value != x) cancelAnimation() } }
+            launch { AnimationState(y, -v.y).animateDecay(decay) { place(x, value); if (value != y) cancelAnimation() } }
+        }
+    }
+
+    /** Scroll just enough to show the box [x0, y0, x1, y1] (chain pixels) with [margin] around it. */
+    fun reveal(scope: CoroutineScope, x0: Float, y0: Float, x1: Float, y1: Float, margin: Float) {
+        val tx = ChainMath.reveal(x, x0, x1, view.w, margin); val ty = ChainMath.reveal(y, y0, y1, view.h, margin)
+        if (tx == x && ty == y) return
+        stop()
+        val sx = x; val sy = y
+        motion = scope.launch {
+            animate(0f, 1f, animationSpec = tween(220)) { f, _ -> place(sx + (tx - sx) * f, sy + (ty - sy) * f) }
+        }
+    }
+
+    fun toFit() { stop(); onZoom(null); place(0f, 0f, fit) }
+
+    /** Double-tap: from fit to 100 % around [p], otherwise back to fit. */
+    fun toggleZoom(p: Offset) {
+        if (z < 0.99f) zoomBy(1f / z, p, density)
+        else toFit()
+    }
+
+    var density = 1f
+}
+
+/** One finger pans (with a fling when you let go), two fingers pinch-zoom and pan together. */
+private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.panAndZoom(cam: BoardCamera, scope: CoroutineScope) {
+    val decay = splineBasedDecay<Float>(this)
+    cam.density = density
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        cam.stop()
+        val tracker = VelocityTracker().apply { addPosition(down.uptimeMillis, down.position) }
+        var panning = false
+        var pinched = false
+        var travel = Offset.Zero
+        while (true) {
+            val e = awaitPointerEvent()
+            val pressed = e.changes.filter { it.pressed }
+            if (pressed.isEmpty()) break
+            if (pressed.size >= 2) {
+                pinched = true
+                cam.zoomBy(e.calculateZoom(), e.calculateCentroid(useCurrent = true), density)
+                cam.panBy(e.calculatePan())
+                e.changes.forEach { it.consume() }
+                continue
+            }
+            if (pinched) continue // one finger left after a pinch: don't jump
+            val ch = pressed[0]
+            if (ch.isConsumed) { if (panning) continue else break } // a block is being dragged
+            val d = ch.positionChange()
+            if (!panning) {
+                travel += d
+                if (travel.getDistance() > viewConfiguration.touchSlop) panning = true
+            }
+            if (panning) {
+                cam.panBy(d)
+                ch.consume()
+                tracker.addPosition(ch.uptimeMillis, ch.position)
+            }
+        }
+        if (panning && !pinched) cam.fling(scope, tracker.calculateVelocity(), decay)
     }
 }
 
@@ -207,8 +379,8 @@ private fun JackLabel(text: String, style: TextStyle, modifier: Modifier, onClic
 
 @Composable
 private fun AddTile(label: String, s: Dp, cw: Dp, style: TextStyle, modifier: Modifier, description: String = label, onClick: () -> Unit) {
-    Column(modifier.width(cw), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(s).clip(R6).background(C.bg).border(1.dp, C.line, R6).clickable(onClick = onClick),
+    Column(modifier.width(cw).clip(R6).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(s).clip(R6).background(C.bg).border(1.dp, C.line, R6),
             contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Add, description, tint = C.text2, modifier = Modifier.size(s * 0.4f)) }
         if (label.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))
@@ -232,20 +404,21 @@ private fun DraggableBlock(
     var releasedAt by remember { mutableLongStateOf(0L) }
     val routing = b.isSplit || b.isMixer
     val shape = if (routing) R4 else R6
-    Column(Modifier.width(cw), horizontalAlignment = Alignment.CenterHorizontally) {
+    // The whole cell, name included, is the touch target: bigger than the square at small zooms.
+    Column(Modifier.width(cw)
+        .pointerInput(b.id) { detectTapGestures(onTap = { if (System.currentTimeMillis() - releasedAt > 400) vm.select(b.id) }) }
+        .pointerInput(b.id) {
+            detectDragGesturesAfterLongPress(
+                onDragStart = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); lift() },
+                onDrag = { ch, d -> ch.consume(); drag(d.x, d.y) },
+                onDragEnd = { releasedAt = System.currentTimeMillis(); drop() },
+                onDragCancel = { releasedAt = System.currentTimeMillis(); cancel() },
+            )
+        }, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier.size(size).clip(shape).background(if (dragging) C.raised else if (routing) C.cell else C.bg)
                 .border(if (selected || dragging) 2.dp else 1.5.dp,
-                    if (selected || dragging) C.text else color.copy(alpha = if (b.bypassed) 0.3f else if (routing) 0.45f else 1f), shape)
-                .pointerInput(b.id) { detectTapGestures(onTap = { if (System.currentTimeMillis() - releasedAt > 400) vm.select(b.id) }) }
-                .pointerInput(b.id) {
-                    detectDragGesturesAfterLongPress(
-                        onDragStart = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); lift() },
-                        onDrag = { ch, d -> ch.consume(); drag(d.x, d.y) },
-                        onDragEnd = { releasedAt = System.currentTimeMillis(); drop() },
-                        onDragCancel = { releasedAt = System.currentTimeMillis(); cancel() },
-                    )
-                },
+                    if (selected || dragging) C.text else color.copy(alpha = if (b.bypassed) 0.3f else if (routing) 0.45f else 1f), shape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(C.icon(b.category), b.name, tint = color.copy(alpha = if (b.bypassed) 0.3f else 1f), modifier = Modifier.size(size * 0.46f))

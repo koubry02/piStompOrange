@@ -311,7 +311,7 @@ private fun SettingsMain(vm: PedalViewModel, onPedal: Boolean, connected: Boolea
                     "ap" -> "Own hotspot"; "client" -> "Joins a network"; else -> "Automatic" }, chevron = true, onClick = { vm.settingsPage = "wifi" })
                 Hairline()
             }
-            ListRow("This phone", detail = "Full screen, hotspot password", chevron = true, onClick = { vm.settingsPage = "phone" })
+            ListRow("This phone", detail = "Screen, hotspot password", chevron = true, onClick = { vm.settingsPage = "phone" })
             Group("Amp captures")
             ListRow("TONE3000", detail = "Browse NAM captures and send them to the pedal",
                 value = if (vm.t3kSignedIn) "Connected" else if (vm.prefs.t3kEnabled) "Not connected" else "Off",
@@ -413,6 +413,9 @@ private fun LatencyPage(vm: PedalViewModel, onBack: () -> Unit) = Page("Latency"
 private fun PhonePage(vm: PedalViewModel, onBack: () -> Unit) = Page("This phone", onBack) {
     ListRow("Full screen", detail = "Hides the status bar. Swipe down from the top to see it.",
         trailing = { Toggle(vm.fullScreen, { vm.changeFullScreen(it) }) })
+    Hairline()
+    ListRow("Keep the screen on", detail = "While connected to a pedal, so the phone doesn't lock mid-song.",
+        trailing = { Toggle(vm.keepScreenOn, { vm.changeKeepScreenOn(it) }) })
     Hairline()
     SectionHeader("Pedal hotspot")
     var psk by remember { mutableStateOf(vm.prefs.hotspotPassword) }

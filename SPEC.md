@@ -161,11 +161,14 @@ The Board draws `planChain()` (`ChainPlan.kt`, plain Kotlin, no Compose):
 - A "+" tile with no text sits under everything: "New lane" (pick input and outputs; makes an empty lane).
 - Empty rows close up.
 
-Checks without a phone: `scripts/chain-test/run.sh <dir>` drives the demo pedal (`DemoPedal.kt`, whose
-`DemoGraph.kt` follows the same edit rules as `board.py`) through 21 lane edits, lays out each result
-with `planChain()`, checks it (no two things share a cell, every block reaches an output and has a
-cable in, every lane end has its "+" right after its last block, every empty lane has a "+") and draws a
-PNG per step. `python3 scripts/board-test/test_board.py` runs the real `board.py` against a fake mod-ui.
+Checks without a phone: `scripts/chain-test/run.sh` (the Gradle module `android/chaintest`, which compiles
+the app's own `Models.kt`, `DemoGraph.kt`, `DemoPedal.kt` and `ChainPlan.kt` on a plain JVM) drives the demo
+pedal (whose `DemoGraph.kt` follows the same edit rules as `board.py`) through 21 lane edits, lays out each
+result with `planChain()`, checks it (no two things share a cell, every block reaches an output and has a
+cable in, every lane end has its "+" right after its last block, every empty lane has a "+", every block can
+be scrolled into a phone-sized view, a pinch keeps the block under the fingers in place) and draws a PNG per
+step in `android/chaintest/build/chain`. `python3 scripts/board-test/test_board.py` runs the real `board.py`
+against a fake mod-ui.
 
 Like the rows on a Quad Cortex or the paths on a Helix. Two plugins of our own, built into the image
 as `pso-routing.lv2` (`userpatches/overlay/rootfs/usr/lib/pso/routing/`):
@@ -255,18 +258,34 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
   `t3k_pub_Ej7NYu-huVjA5TwLPTb_7xTblnD4ghQG`, or your own in Settings). Trending,
   favorites, search. Models from `/models?tone_id=…`,
   downloaded with the bearer token, uploaded to `/api/models`. Tokens refresh automatically.
-- **Board zoom**: by default the chain shrinks to fit the screen (70 to 100 %); pinch zooms 50 to 160 %
-  and shows "Fit" to go back. The chain area clips and scrolls both ways.
+- **Board pan and zoom** (`ChainMath` in `ChainPlan.kt`, `BoardCamera` in `Chain.kt`): by default the chain
+  shrinks to fit the screen (70 to 100 %). One finger pans both ways and flings; two fingers zoom 50 to 160 %
+  around the point between them and pan; a double-tap on the empty board goes to 100 % there or back to fit;
+  "Fit" goes back too. Scroll bars show when the chain is bigger than the screen. Selecting a block, or adding
+  one, scrolls just enough to show it (above the editor when it is open). A block's touch target is its whole
+  cell, name included.
+- **Block editor**: parameter cells take vertical drags (fine steps when you move sideways while dragging);
+  the editor header shows the parameter and value in large type during a drag, where the finger doesn't cover
+  it. A long editor scrolls with a bar on its right that you can drag or tap.
+- **Tap tempo** counts the moment the finger lands.
+- **Keep the screen on** (This phone, on by default): the screen stays on while connected to a pedal.
 - **Settings**: pages for Pedal status; Sound (Play along, Tempo and metronome, Latency); Connection
-  (Pedal Wi-Fi, This phone: full screen, hotspot password); Amp captures (TONE3000); More (Classic
+  (Pedal Wi-Fi, This phone: full screen, keep the screen on, hotspot password); Amp captures (TONE3000); More (Classic
   editor, Restart, Shut down, Disconnect).
 
 ## Build
 
 - `.github/workflows/image.yml`: matrix stable/rt on `ubuntu-24.04`, Armbian `compile.sh`
   with `userpatches/`, `.img.xz` + sha256 to the `latest` release.
-- `.github/workflows/android.yml`: Gradle build (about 2 minutes), APK to the `latest` release. Emulator
-  screenshots (`scripts/screens.sh`, about 10 minutes) run only when started by hand with "screens" ticked.
+- `.github/workflows/android.yml`: the lane check (`:chaintest:test`), the screen snapshots
+  (`:app:verifyPaparazziDebug`; differences uploaded as `snapshot-failures`), then the APK (about 3 minutes in
+  all) to the `latest` release.
+- App, locally: `cd android && ./gradlew :app:assembleDebug` (Gradle wrapper 8.11.1; needs an Android SDK
+  with platform 35 in `local.properties` or `ANDROID_HOME`).
+- Screen snapshots (Paparazzi, `android/app/src/test/.../ScreensTest.kt`): every screen of the real app
+  against the demo pedal on a Galaxy S25 Ultra-sized phone in portrait and landscape and a Tab S6 Lite in
+  portrait and landscape. `./gradlew :app:recordPaparazziDebug` writes them to
+  `android/app/src/test/snapshots/images`; `verifyPaparazziDebug` compares against them.
 - `userpatches/customize-image.sh` runs inside the image: packages, users, overlay files,
   plugins, boards, `prepare_content.py`, services.
 
