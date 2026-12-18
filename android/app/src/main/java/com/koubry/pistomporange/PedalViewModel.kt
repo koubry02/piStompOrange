@@ -177,6 +177,15 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun openAfterDemo(screenName: String?, block: String?) {
+        viewModelScope.launch {
+            while (linkState != Link.Wifi) delay(50)
+            screenName?.let { n -> Screen.entries.firstOrNull { it.name.equals(n, true) }?.let { screen = it } }
+            if (screen == Screen.Settings) loadConfig()
+            block?.let { select(it) }
+        }
+    }
+
     private suspend fun onConnected() {
         busy = "Talking to the pedal…"
         for (attempt in 1..10) {

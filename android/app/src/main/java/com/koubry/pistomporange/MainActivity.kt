@@ -20,10 +20,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Screenshots / quick look: adb shell am start ... --ez demo true --es screen Board --es select /graph/nam
+        val demoLaunch = intent?.getBooleanExtra("demo", false) == true
+        if (demoLaunch) {
+            vm.startDemo(poll = false)
+            vm.openAfterDemo(intent.getStringExtra("screen"), intent.getStringExtra("select"))
+        }
         val needed = if (Build.VERSION.SDK_INT >= 31)
             arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
         else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
-        permissions.launch(needed)
+        if (!demoLaunch) permissions.launch(needed)
         setContent {
             App(vm, openUrl = { url -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } })
         }
