@@ -11,7 +11,9 @@
 - [ ] MIDI footswitch learn from the app; Bluetooth MIDI footswitches
 - [ ] Drag a block down onto another lane (now from its menu); lane tags (A to D) drawn on the chain
 - [ ] Renumber lanes after removing one in the middle (now A and C stay A and C)
-- [ ] Local screenshot tests (Paparazzi) for Board, editor, sheets, Gig, Tones, Settings; drop the emulator job
+- [ ] Snapshots of the sheets (effect browser, tempo, jacks, pedal status): Paparazzi doesn't draw bottom sheets, so split their content into composables it can render
+- [ ] Try the touch pass on the phone and tablet: pan and fling feel, pinch around the fingers, double-tap, editor scroll bar, header value while dragging
+- [ ] Full-screen value panel for a parameter (Helix-style: big slider, description, Reset)
 - [ ] Remove an empty lane from a long-press too (now from its In or Out sheet)
 - [ ] TONE3000: paging (load more), size filter (lite/feather/nano), show tone images
 - [ ] Test lanes on the board: Split/Mixer plugin load in mod-ui, CPU of four lanes with NAM on two
@@ -32,6 +34,8 @@
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
+- [x] Local build (Gradle wrapper 8.11.1), Paparazzi snapshots of every screen on phone and tablet both ways, lane check as a Gradle module; CI runs both, emulator job dropped
+- [x] Touch pass (docs/UX-AUDIT.md): one-finger pan both ways with fling, pinch around the fingers, double-tap fit/100 %, scroll bars, selected and new blocks scroll into view, bigger block targets, editor scroll bar, value shown in the editor header while dragging, switch-style on/off cells, tap tempo on touch-down, keep the screen on
 - [x] Redesign after research (docs/UX-AUDIT.md): true black, Barlow, cell editor, footswitch gig view, AI tells removed
 - [x] Empty lanes (input straight to outputs until the first effect); "+" right after each lane's last block; board.py check in the repo
 - [x] Every lane has its own "+" and Out label; "+ New lane" tile; pinch zoom with Fit; lane layout checked off the phone (scripts/chain-test)

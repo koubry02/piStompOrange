@@ -7,7 +7,8 @@ import org.json.JSONObject
  * A pretend pedal that answers the same API as the real agent, so every screen works
  * without hardware: demo mode, screenshots, and trying the app before flashing.
  */
-class DemoPedal {
+/** [clock] drives the moving parts (the tuner); tests pass a fixed one so snapshots stay the same. */
+class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
     private data class P(val sym: String, val name: String, val min: Double, val max: Double, val def: Double,
                          var value: Double, val unit: String = "", val toggle: Boolean = false, val integer: Boolean = false,
                          val options: List<Pair<String, Double>> = emptyList(), val log: Boolean = false)
@@ -142,7 +143,7 @@ class DemoPedal {
                 .put("PSO_BUFFER", "auto").put("PSO_AUDIO_DEVICE", "auto").toString()
             "/api/btaudio" -> bt.toString()
             "/api/tuner" -> {
-                val t = System.currentTimeMillis() / 1000.0
+                val t = clock() / 1000.0
                 val cents = 8.0 * kotlin.math.sin(t * 0.9)
                 JSONObject().put("active", true).put("hz", 110.0 * Math.pow(2.0, cents / 1200)).put("note", "A").put("octave", 2)
                     .put("cents", Math.round(cents * 10) / 10.0).put("db", -18.0).toString()

@@ -119,11 +119,16 @@ Predictive back is on (`enableOnBackInvokedCallback`).
 | In / Out at the ends of a lane | pick the interface jacks for that lane (an empty lane's sheet also has Remove this lane) |
 | "+" with no text under the lanes | New lane: pick an input and outputs, Add lane; it shows In, "+", Out and plays dry until its first effect |
 | "+" on an empty lane | effect browser; the first effect replaces the dry connection |
-| Pinch the board | zoom; "Fit" returns to fitting the chain on screen (the default, 70 to 100 %) |
+| Drag the board | pans both ways at once and keeps gliding when you let go; scroll bars show when the board is bigger than the screen |
+| Pinch the board | zooms around the point between your fingers (50 to 160 %); two fingers also pan; "Fit" returns to fitting the screen (the default, 70 to 100 %) |
+| Double-tap the empty board | 100 % around that spot, or back to fit |
+| Select a block, or add one | the board scrolls just enough to show it, above the editor when it is open |
 | Editor ⋮ | the same block menu, for people who don't long-press |
 | Editor power button | turns the block on or off |
 | Editor × (or Back) | closes the editor |
-| Parameter cell | drag up/down; move sideways while dragging for fine; double-tap resets; tap the value or hold to type |
+| Parameter cell | drag up/down; move sideways while dragging for fine; double-tap resets; tap the value or hold to type. While you drag, the editor header shows the parameter and its value in large type |
+| Bar on the right of a long editor | drag it or tap it to scroll (the cells take vertical drags themselves) |
+| On/off cell | the whole cell switches; a small switch shows the state by its thumb's side, not only its colour |
 | File cell (model, IR) | file browser with search; the current file is highlighted |
 | Remove | always asks first |
 
@@ -134,7 +139,7 @@ Predictive back is on (`enableOnBackInvokedCallback`).
 | ‹ › | previous / next preset (with a buzz) |
 | Scene tiles | load the scene; filled = active |
 | Stomp tiles | on/off; filled in the effect's colour = on |
-| Tap | tap tempo; hold for the tempo sheet |
+| Tap | tap tempo, counted when the finger lands; hold for the tempo sheet |
 | Click | metronome on/off |
 | Tuner | opens the tuner |
 | Play along | opens the Play along page; the slider sets the music level |
@@ -150,6 +155,7 @@ Settings is a short list in four groups, each row opening its own page with a ba
 **Pedal** (status), **Sound** (Play along, Tempo and metronome, Latency), **Connection**
 (Pedal Wi-Fi, This phone), **Amp captures** (TONE3000), **More** (Classic editor, Restart,
 Shut down, Disconnect). Each row shows its current value on the right. Restart and Shut down ask first.
+This phone has Full screen and Keep the screen on (on by default: while connected, the phone doesn't lock).
 
 ### TONE3000 sign-in (was: a dialog you couldn't close, and the browser opened at the same time)
 
@@ -172,3 +178,63 @@ block to another lane from its menu. Each lane starts at the interface input sho
 ends at the outputs on its right: tap them to change them. The "+" under the lanes makes a lane of its
 own, for a second instrument or a mic, to any outputs the interface has. It starts empty (In, "+", Out)
 and plays the input dry until its first effect, like an empty row on a Quad Cortex.
+
+## Touch pass (December 2026)
+
+Research for a pass on touch, pinch, scrolling and small comforts, done against real renders of every
+screen (Paparazzi, phone portrait and landscape, Tab S6 Lite both ways).
+
+### What the books and guidelines say
+
+- **Steven Hoober, *Designing Mobile Interfaces* (with Eric Berkman) and *Touch Design for Mobile
+  Interfaces*.** People grip phones in many ways and change grip often; they aim best at the centre of
+  the screen and worst at the edges and corners. Targets can be about 7 mm in the middle, 9 mm at the
+  edges and 11 to 12 mm in the corners and at the top and bottom; spacing between targets matters as much
+  as their size. [Smashing cheatsheet](https://www.smashingmagazine.com/2023/04/accessible-tap-target-sizes-rage-taps-clicks),
+  [Fitts' law in the touch era](https://smashingmagazine.com/2022/02/fitts-law-touch-era/),
+  [Hoober on 44 px](https://medium.com/@shoobe01/44-px-why-apple-is-wrong-6bd6f6846871).
+- **Josh Clark, *Designing for Touch* and *Tapworthy*.** Gestures are invisible: a long press is found
+  only by curious or expert users, so it should be a shortcut to something that is also reachable another
+  way. [Sample chapter](https://www.uxmatters.com/mt/archives/2020/02/designing-for-touch.php),
+  [UIE article](https://articlesdev.uie.com/?p=271).
+- **Luke Wroblewski, *Mobile First*.** The core touch gestures are tap, double tap, drag, swipe, pinch,
+  spread and press; stay with them. [Chapter 5](https://lukew.com/mobilefirst/07-chapter-5/index.html).
+- **Material and Apple guidelines.** 48 x 48 dp (Android) or 44 x 44 pt (Apple) targets with 8 dp between
+  them; pinch and double-tap zoom; custom gestures only as shortcuts, never instead of standard ones.
+  [Android touch target size](https://support.google.com/accessibility/android/answer/7101858),
+  [Material gestures](https://m2.material.io/design/interaction/gestures),
+  [Apple gestures](https://developer.apple.com/design/human-interface-guidelines/gestures).
+- **Nielsen Norman Group.** About 1 x 1 cm for quick, accurate taps; on touch, the finger covers what is
+  under it, so show a value above or beside the control being dragged.
+  [Touch target size](https://www.nngroup.com/articles/touch-target-size/),
+  [Slider controls](https://nngroup.com/articles/gui-slider-controls/).
+- **Controls inside scrolling panels.** Lists own vertical drags; a control that also wants vertical drags
+  needs another way to scroll, such as a scroll bar you can grab.
+  [Nokia touch UI guide](https://docs.huihoo.com/symbian/nokia-symbian3-developers-library-v0.8/GUID-28A0E021-C702-4AAF-9C64-B60B09B40176.html).
+  Helix Stadium avoids the problem with pages swiped sideways in its Inspector
+  ([manual](https://manuals.line6.com/en/helix-stadium/live/the-focus-view)).
+- **Musicians' timing.** Steady tapping lands within about 25 ms of the beat half the time; the press is
+  the moment that counts, so tap tempo should count the touch, not the release.
+  [Tapping accuracy](https://mazurka.org.uk/info/present/20060629-charm/charm-20060630_files/slide0027.htm).
+
+### What we found and changed
+
+| Found | Changed |
+|---|---|
+| The board scrolled one way at a time (two nested scrollers), so diagonal moves stuttered and there was no glide | One finger pans both ways and flings, like a map |
+| Pinch zoomed around the top left corner, so the block you aimed at slid away | Pinch zooms around the point between the fingers, and two fingers pan; checked off the phone (scripts/chain-test) |
+| On a phone in portrait most of the chain was off screen with nothing saying so; only a cut-off name hinted at it | Scroll bars along the bottom and right whenever the board is bigger than the screen |
+| Selecting a block that was off screen opened its editor with the block still hidden; a new block could land out of sight | The board scrolls just enough to show the selected or new block, above the editor |
+| At the fitted zoom (70 %) blocks are about 41 dp, under the 48 dp guideline | The whole cell, name included, is the touch target (about 55 x 64 dp at 70 %); the "+" tiles too |
+| No quick way between fit and full size | Double-tap the empty board: 100 % there, or back to fit (a shortcut; "Fit" and pinch still work) |
+| Knob cells take vertical drags, so a long editor (the four-lane mixer) could only scroll from the 2 dp gaps | A scroll bar you can grab or tap on the right of the editor, shown only when it overflows |
+| The finger covers the value of the knob it is turning | While dragging, the editor header shows the parameter and value in large type |
+| On/off cells were a flat grey bar that read as a disabled field, and on/off showed by colour only | A small switch whose thumb sits left (off) or right (on) |
+| Tap tempo counted on release, adding the length of each tap to the timing | Counts when the finger lands |
+| The phone could lock in the middle of a song | Keep the screen on while connected (This phone; on by default) |
+| "Fit" was a 32 dp target | 48 dp tall |
+
+Kept on purpose: vertical drag on knob cells (the convention players know from hardware editors and
+FabFilter-style plugins), and no swipe to change presets in Gig view (an accidental swipe mid-song costs
+more than it saves).
+

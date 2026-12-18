@@ -11,6 +11,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("full_screen", false)
         set(v) = sp.edit().putBoolean("full_screen", v).apply()
 
+    /** Keep the screen from locking while connected to a pedal (on by default: it's a stage tool). */
+    var keepScreenOn: Boolean
+        get() = sp.getBoolean("keep_screen_on", true)
+        set(v) = sp.edit().putBoolean("keep_screen_on", v).apply()
+
     var hotspotPassword: String
         get() = sp.getString("hotspot_psk", DEFAULT_PSK) ?: DEFAULT_PSK
         set(v) = sp.edit().putString("hotspot_psk", v).apply()

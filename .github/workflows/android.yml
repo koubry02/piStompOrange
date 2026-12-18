@@ -5,11 +5,6 @@ on:
     branches: [main]
     paths: ["android/**", ".github/workflows/android.yml"]
   workflow_dispatch:
-    inputs:
-      screens:
-        description: "Also take emulator screenshots (slow, about 10 minutes)"
-        type: boolean
-        default: false
 
 permissions:
   contents: write
@@ -24,8 +19,15 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+      - name: Checks (lane layout, screen snapshots)
+        working-directory: android
+        run: ./gradlew --no-daemon :chaintest:test :app:verifyPaparazziDebug
+      - name: Snapshot differences
+        if: failure()
+        uses: actions/upload-artifact@v4
         with:
-          gradle-version: "8.11.1"
+          name: snapshot-failures
+          path: android/app/build/paparazzi/failures/
       - name: Signing key (optional)
         env:
           KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
@@ -41,7 +43,7 @@ jobs:
         env:
           PSO_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           PSO_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-        run: gradle --no-daemon :app:assembleRelease
+        run: ./gradlew --no-daemon :app:assembleRelease
       - name: Collect
         run: |
           mkdir -p out
@@ -57,46 +59,3 @@ jobs:
           gh release view latest >/dev/null 2>&1 || gh release create latest --title "Latest build" --notes "Rolling build from main." --prerelease
           for a in $(gh release view latest --json assets -q '.assets[].name' | grep -E '\.apk$'); do gh release delete-asset latest "$a" -y; done
           gh release upload latest out/*.apk --clobber
-
-  # Emulator screenshots only on request: the lane layout is checked in seconds by scripts/chain-test.
-  screens:
-    needs: apk
-    if: github.event_name == 'workflow_dispatch' && inputs.screens
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - device: phone
-            profile: pixel_7_pro
-          - device: tablet
-            profile: pixel_tablet
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: apk
-          path: apk
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - name: Run on emulator and capture
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          profile: ${{ matrix.profile }}
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash scripts/screens.sh shots/${{ matrix.device }} "$(ls apk/*.apk | head -1)"
-      - name: Push screenshots to the screenshots branch
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          cd shots
-          git init -q -b screenshots-${{ matrix.device }}
-          git config user.name "github-actions"; git config user.email "actions@github.com"
-          git add -A && git commit -qm "Screens ${{ github.sha }}"
-          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" screenshots-${{ matrix.device }}

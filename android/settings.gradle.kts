@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "piStompOrange"
-include(":app")
+include(":app", ":chaintest")

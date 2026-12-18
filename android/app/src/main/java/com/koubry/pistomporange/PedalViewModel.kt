@@ -232,9 +232,9 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     var demo by mutableStateOf(false)
 
     /** Demo mode: the whole app against a pretend pedal. [poll] off for screenshots. */
-    fun startDemo(poll: Boolean = true) {
+    fun startDemo(poll: Boolean = true, pedal: DemoPedal = DemoPedal()) {
         link.leave()
-        link.demo = DemoPedal()
+        link.demo = pedal
         demo = true
         viewModelScope.launch {
             runCatching { refreshStatus(); refreshPresets(); refreshScenes(); refreshBoard(); loadBtAudio(); loadMetronome() }
@@ -490,6 +490,9 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     var fullScreen by mutableStateOf(prefs.fullScreen)
         private set
     fun changeFullScreen(on: Boolean) { fullScreen = on; prefs.fullScreen = on }
+    var keepScreenOn by mutableStateOf(prefs.keepScreenOn)
+        private set
+    fun changeKeepScreenOn(on: Boolean) { keepScreenOn = on; prefs.keepScreenOn = on }
     val ins = mutableStateListOf<Jack>()
     val outs = mutableStateListOf<Jack>()
     var boardVersion by mutableStateOf(-1)
