@@ -60,16 +60,14 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     /** Settings sub-page ("wifi", "latency", "playalong", "tone3000", "phone"), and where Back returns to from it. */
     var settingsPage by mutableStateOf<String?>(null)
     private var pageFrom: Screen? = null
-    /** Block menu shown in the effect browser: add after [selected] or in parallel with it. */
-    var addParallel by mutableStateOf(false)
     var adding by mutableStateOf(false)
-    var addRef by mutableStateOf<String?>(null)
 
-    /** Open the effect browser to add after [ref] (null = at the start) or in parallel with it. */
-    fun startAdd(ref: String?, parallel: Boolean) {
-        addRef = ref; addParallel = parallel; loadPlugins(); adding = true
+    /** Open the effect browser for [target]. */
+    fun startAdd(target: AddTarget) {
+        addTarget = target; loadPlugins(); adding = true
     }
     var confirmRemove by mutableStateOf<Block?>(null)
+    var confirmLane by mutableStateOf<Pair<Block, Int>?>(null)
     var linkState by mutableStateOf(Link.None)
     var status by mutableStateOf(PedalStatus())
     var message by mutableStateOf<String?>(null)
@@ -469,6 +467,8 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------------------------------------------------------- board editor
     val blocks = mutableStateListOf<Block>()
+    val ins = mutableStateListOf<Jack>()
+    val outs = mutableStateListOf<Jack>()
     var boardVersion by mutableStateOf(-1)
     var boardLoading by mutableStateOf(false)
     var selected by mutableStateOf<String?>(null)
@@ -492,6 +492,11 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         val v = o.optInt("version")
         val a = o.optJSONArray("blocks")
         val list = (0 until (a?.length() ?: 0)).mapNotNull { i -> a?.optJSONObject(i)?.let(Block::from) }
+        val ia = o.optJSONArray("ins"); val oa = o.optJSONArray("outs")
+        val inList = (0 until (ia?.length() ?: 0)).mapNotNull { i -> ia?.optJSONObject(i)?.let { Jack.from(it, "next") } }
+        val outList = (0 until (oa?.length() ?: 0)).mapNotNull { i -> oa?.optJSONObject(i)?.let { Jack.from(it, "prev") } }
+        if (inList != ins.toList()) { ins.clear(); ins.addAll(inList) }
+        if (outList != outs.toList()) { outs.clear(); outs.addAll(outList) }
         if (v != boardVersion || list != blocks.toList()) {
             boardVersion = v
             blocks.clear(); blocks.addAll(list)
@@ -587,11 +592,33 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         boardCall("/api/board/moveby", JSONObject().put("id", id).put("steps", steps))
     }
 
-    fun addBlockParallel(uri: String, beside: String) {
+    // ---------------------------------------------------------------- lanes
+    /** Split into lanes around a block: it stays on lane A, lane B starts empty. */
+    fun splitAt(id: String, lanes: Int = 2) { busy = "Making lanes…"; boardCall("/api/board/split", JSONObject().put("id", id).put("lanes", lanes), okMessage = "Lanes added: put effects on lane B") }
+    fun addLane(split: String) = boardCall("/api/board/addlane", JSONObject().put("id", split))
+    fun removeLane(split: String, lane: Int) { busy = "Removing lane…"; boardCall("/api/board/removelane", JSONObject().put("id", split).put("lane", lane)) }
+    fun toLane(id: String, split: String, lane: Int) { busy = "Moving block…"; boardCall("/api/board/tolane", JSONObject().put("id", id).put("split", split).put("lane", lane)) }
+    fun setInput(id: String, ports: List<String>) = boardCall("/api/board/input", JSONObject().put("id", id).put("inputs", org.json.JSONArray(ports)))
+    fun setOutput(id: String, ports: List<String>) = boardCall("/api/board/output", JSONObject().put("id", id).put("outputs", org.json.JSONArray(ports)))
+
+    /** Interface jacks the pedal has (all of them, used or not). */
+    val hwIns get() = ins.map { it.id }
+    val hwOuts get() = outs.map { it.id }
+
+    /** Where the effect browser puts the next block. */
+    sealed class AddTarget {
+        data class After(val ref: String?, val lane: Int? = null) : AddTarget()
+        data class NewLane(val inputs: List<String>, val outputs: List<String>) : AddTarget()
+    }
+    var addTarget by mutableStateOf<AddTarget>(AddTarget.After(null))
+
+    fun addTo(uri: String) {
         busy = "Adding block…"
-        boardCall("/api/board/addparallel", JSONObject().put("uri", uri).put("beside", beside)) { r ->
-            r.optString("id").takeIf { it.isNotBlank() }?.let { select(it) }
+        val body = when (val t = addTarget) {
+            is AddTarget.After -> JSONObject().put("uri", uri).put("after", t.ref ?: "input").apply { t.lane?.let { put("lane", it) } } to "/api/board/add"
+            is AddTarget.NewLane -> JSONObject().put("uri", uri).put("inputs", org.json.JSONArray(t.inputs)).put("outputs", org.json.JSONArray(t.outputs)) to "/api/board/newlane"
         }
+        boardCall(body.second, body.first) { r -> r.optString("id").takeIf { it.isNotBlank() }?.let { select(it) } }
     }
 
     fun loadScene(s: Scene) {

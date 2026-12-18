@@ -97,10 +97,15 @@ missing=$(find "$HOME_DIR/.lv2" /usr/lib/lv2 -name '*.so' -exec ldd {} \; 2>/dev
 [[ -z $missing ]] && echo "All plugin libraries resolved" || { echo "PLUGIN LIBS NOT FOUND:"; echo "$missing"; }
 
 # Tuner and metronome: tiny JACK clients, compiled here (no compiler left in the image).
-"${APT[@]}" install gcc libc6-dev
+"${APT[@]}" install gcc libc6-dev lv2-dev
 gcc -O2 -o /usr/local/bin/pso-tuner /usr/lib/pso/pso-tuner.c -ljack -lm
 gcc -O2 -o /usr/local/bin/pso-click /usr/lib/pso/pso-click.c -ljack -lm
-apt-get -y purge gcc >/dev/null 2>&1 || true
+# Split and Mixer blocks for parallel lanes (our own LV2 bundle, next to the other plugins).
+install -d "$HOME_DIR/.lv2/pso-routing.lv2"
+gcc -O2 -fPIC -shared -o "$HOME_DIR/.lv2/pso-routing.lv2/pso-routing.so" /usr/lib/pso/routing/pso-routing.c -lm
+cp /usr/lib/pso/routing/manifest.ttl /usr/lib/pso/routing/pso-routing.ttl "$HOME_DIR/.lv2/pso-routing.lv2/"
+chown -R pistomp:pistomp "$HOME_DIR/.lv2/pso-routing.lv2"
+apt-get -y purge gcc lv2-dev >/dev/null 2>&1 || true
 apt-get -y autoremove --purge >/dev/null 2>&1 || true
 
 # Tune the factory content for this board (NAM forced to A2-Lite, light A1 models, banks).

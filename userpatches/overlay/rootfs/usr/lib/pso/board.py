@@ -15,8 +15,11 @@ import websocket  # python3-websocket
 
 MODUI = "http://127.0.0.1"
 WS_URL = "ws://127.0.0.1/websocket"
-CAPTURES = ["/graph/capture_1", "/graph/capture_2"]
+CAPTURES = ["/graph/capture_1", "/graph/capture_2"]     # at least these; more come from mod-ui (add_hw_port)
 PLAYBACKS = ["/graph/playback_1", "/graph/playback_2"]
+SPLIT_URI = "https://github.com/koubry02/piStompOrange#split"
+MIXER_URI = "https://github.com/koubry02/piStompOrange#merge"
+LANES = 4
 
 CATEGORY_MAP = [
     ("nam", ("Neural", "NAM", "neural_amp", "neural-amp", "aidadsp", "Aida")),
@@ -61,6 +64,8 @@ class Board:
         self.params = {}         # instance -> {symbol: value}
         self.patches = {}        # instance -> {param uri: value}
         self.conns = set()       # (source port, target port)
+        self.hw_in = set(CAPTURES)
+        self.hw_out = set(PLAYBACKS)
         self.loading = False
         self.cpu = 0.0
         self.xruns = 0
@@ -128,6 +133,13 @@ class Board:
                         self.plugins.pop(rest, None); self.params.pop(rest, None); self.patches.pop(rest, None)
                         self.conns = {c for c in self.conns if not (c[0].startswith(rest + "/") or c[1].startswith(rest + "/"))}
                     self.version += 1
+                elif cmd == "add_hw_port":
+                    port = rest.split(" ", 1)[0]
+                    if " audio " in " " + rest + " ":
+                        if port.startswith("/graph/capture_"):
+                            self.hw_in.add(port)
+                        elif port.startswith("/graph/playback_"):
+                            self.hw_out.add(port)
                 elif cmd == "connect":
                     a, b = rest.split(" ", 1)
                     self.conns.add((a, b)); self.version += 1
@@ -183,6 +195,8 @@ class Board:
                 aud = (p.get("ports") or {}).get("audio") or {}
                 if not aud.get("input") or not aud.get("output"):
                     continue  # only audio effects belong in a guitar chain
+                if p.get("uri") in (SPLIT_URI, MIXER_URI):
+                    continue  # lanes are made with "Split into lanes", not from the effect list
                 out.append({"uri": p.get("uri"), "name": p.get("name") or p.get("label"),
                             "brand": p.get("brand", ""), "category": category_of(p),
                             "tags": p.get("category") or []})
@@ -190,53 +204,150 @@ class Board:
             self.plugin_list = out
         return self.plugin_list
 
-    # ------------------------------------------------------------ chain layout
+    # ------------------------------------------------------------ graph
+    @staticmethod
+    def is_hw(node):
+        return node.startswith("/graph/capture_") or node.startswith("/graph/playback_")
+
     def _node(self, port):
-        if port.startswith("/graph/capture_"):
-            return "input"
-        if port.startswith("/graph/playback_"):
-            return "output"
+        if self.is_hw(port):
+            return port                      # every interface jack is its own node
         parts = port.split("/")
         return "/".join(parts[:3]) if len(parts) >= 3 else port
 
+    def kind(self, inst):
+        uri = self.plugins.get(inst, {}).get("uri")
+        return "split" if uri == SPLIT_URI else "mixer" if uri == MIXER_URI else "block"
+
+    @staticmethod
+    def _jack_no(port):
+        m = re.search(r"_(\d+)$", port)
+        return int(m.group(1)) if m else 0
+
+    def hw_ins(self):
+        return sorted(self.hw_in | {a for a, _ in self.conns if a.startswith("/graph/capture_")}, key=self._jack_no)
+
+    def hw_outs(self):
+        return sorted(self.hw_out | {b for _, b in self.conns if b.startswith("/graph/playback_")}, key=self._jack_no)
+
+    def _succ(self):
+        out = {}
+        for a, b in self.conns:
+            na, nb = self._node(a), self._node(b)
+            if na != nb:
+                out.setdefault(na, []).append(nb)
+        return {k: sorted(set(v), key=lambda n: self.plugins.get(n, {}).get("y", 0.0)) for k, v in out.items()}
+
+    def lane_ports(self, inst, lane):
+        """Split: the lane's output pair. Mixer: the lane's input pair."""
+        ins, outs = self.audio_ports(inst)
+        ports = outs if self.kind(inst) == "split" else ins
+        return ports[2 * lane:2 * lane + 2]
+
+    def lane_targets(self, split, lane):
+        ports = set(self.lane_ports(split, lane))
+        return sorted({self._node(b) for a, b in self.conns if a in ports},
+                      key=lambda n: self.plugins.get(n, {}).get("y", 0.0))
+
+    def mixer_of(self, split):
+        """The Mixer that closes this Split: the first one reachable from it."""
+        succ = self._succ()
+        seen, todo = set(), list(succ.get(split, []))
+        while todo:
+            n = todo.pop(0)
+            if n in seen:
+                continue
+            seen.add(n)
+            if self.kind(n) == "mixer":
+                return n
+            todo += succ.get(n, [])
+        return None
+
+    def lane_members(self, split, lane):
+        """Blocks on one lane between a Split and its Mixer, in order."""
+        mixer = self.mixer_of(split)
+        succ = self._succ()
+        out, cur = [], [n for n in self.lane_targets(split, lane) if n != mixer]
+        while cur:
+            n = cur[0]
+            if n in out or n == mixer or n not in self.plugins:
+                break
+            out.append(n)
+            cur = [x for x in succ.get(n, []) if x != mixer and not self.is_hw(x)]
+        return out
+
     def layout(self):
-        """Columns by longest path from the input; parallel branches stack in rows."""
+        """Columns by longest path from the inputs. Rows like Quad Cortex: each interface input starts a
+        lane, each extra lane of a Split (and any plain fan-out) gets a new row under the current one."""
         with self.lock:
-            edges = {}
-            for a, b in self.conns:
-                na, nb = self._node(a), self._node(b)
-                if na in self.plugins or na == "input":
-                    if nb in self.plugins or nb == "output":
-                        if na != nb:
-                            edges.setdefault(na, set()).add(nb)
-            depth = {"input": 0}
-            changed = True
-            guard = 0
-            while changed and guard < 64:
-                changed = False
-                guard += 1
-                for a, bs in edges.items():
+            succ = self._succ()
+            depth = {n: 0 for n in self.hw_ins()}
+            changed, guard = True, 0
+            while changed and guard < 96:
+                changed, guard = False, guard + 1
+                for a, bs in succ.items():
                     if a not in depth:
                         continue
                     for b in bs:
-                        if b != "output" and depth.get(b, -1) < depth[a] + 1:
+                        if b in self.plugins and depth.get(b, -1) < depth[a] + 1:
                             depth[b] = depth[a] + 1
                             changed = True
-            cols = {}
-            for inst in self.plugins:
-                d = depth.get(inst)
-                key = d if d is not None else 999
-                cols.setdefault(key, []).append(inst)
-            order = []
-            col_index = 0
-            for d in sorted(cols):
-                for row, inst in enumerate(sorted(cols[d], key=lambda i: self.plugins[i]["y"])):
-                    order.append((inst, col_index, row, d == 999))
-                col_index += 1
-            return order, edges
+            row_of, lanes, rows = {}, {}, [0]
+
+            def new_row():
+                rows[0] += 1
+                return rows[0] - 1
+
+            pending = []
+
+            def walk(start, row):
+                cur = start
+                while True:
+                    if not (cur and cur in self.plugins and cur not in row_of):
+                        if not pending:
+                            break
+                        cur, row = pending.pop(0)
+                        continue
+                    row_of[cur] = row
+                    nxt = None
+                    if self.kind(cur) == "split":
+                        mixer = self.mixer_of(cur)
+                        for lane in range(LANES):
+                            tg = self.lane_targets(cur, lane)
+                            if not tg:
+                                continue
+                            r = row if lane == 0 else new_row()
+                            lanes.setdefault(cur, []).append({"lane": lane, "row": r, "next": tg,
+                                                              "empty": tg == [mixer]})
+                            first = [t for t in tg if t != mixer]
+                            if lane == 0:
+                                nxt = first[0] if first else mixer
+                            elif first:
+                                pending.append((first[0], r))
+                    else:
+                        nx = [n for n in succ.get(cur, []) if n in self.plugins]
+                        if nx:
+                            nxt = nx[0]
+                            for extra in nx[1:]:
+                                if extra not in row_of and self.kind(extra) != "mixer":
+                                    pending.append((extra, new_row()))
+                    cur = nxt
+
+            for cap in self.hw_ins():
+                for n in succ.get(cap, []):
+                    if n in self.plugins and n not in row_of:
+                        walk(n, new_row())
+            for inst in self.plugins:                         # nothing feeds it: own row
+                if inst not in row_of:
+                    walk(inst, new_row())
+            col_keys = sorted({depth.get(i, 999) for i in self.plugins})
+            col_of = {d: c for c, d in enumerate(col_keys)}
+            order = [(i, col_of[depth.get(i, 999)], row_of[i], i not in depth) for i in self.plugins]
+            order.sort(key=lambda t: (t[1], t[2]))
+            return order, succ, lanes, row_of
 
     def snapshot(self):
-        order, edges = self.layout()
+        order, succ, lanes, row_of = self.layout()
         blocks = []
         with self.lock:
             for inst, col, row, detached in order:
@@ -245,18 +356,30 @@ class Board:
                     info = self.info(p["uri"])
                 except Exception:  # noqa: BLE001
                     info = {"uri": p["uri"]}
-                blocks.append({
+                k = self.kind(inst)
+                b = {
                     "id": inst, "uri": p["uri"],
                     "name": p.get("label") or info.get("label") or info.get("name") or inst.split("/")[-1],
                     "plugin": info.get("name", ""), "brand": info.get("brand", ""),
-                    "category": category_of(info), "bypassed": p["bypassed"],
-                    "col": col, "row": row, "detached": detached,
-                    "next": sorted(edges.get(inst, [])),
-                })
+                    "category": k if k != "block" else category_of(info), "bypassed": p["bypassed"],
+                    "col": col, "row": row, "detached": detached, "next": succ.get(inst, []),
+                }
+                if k == "split":
+                    b["lanes"] = lanes.get(inst, [])
+                    b["mixer"] = self.mixer_of(inst)
+                blocks.append(b)
+            ins = [{"id": c, "label": "In %d" % self._jack_no(c), "next": [n for n in succ.get(c, []) if n in self.plugins]}
+                   for c in self.hw_ins()]
+            for i in ins:
+                i["row"] = min((row_of.get(n, 0) for n in i["next"]), default=None)
+            outs = []
+            for pb in self.hw_outs():
+                prev = sorted({self._node(a) for a, b in self.conns if b == pb and self._node(a) in self.plugins})
+                outs.append({"id": pb, "label": "Out %d" % self._jack_no(pb), "prev": prev,
+                             "row": min((row_of.get(n, 0) for n in prev), default=None)})
             return {"version": self.version, "loading": self.loading, "connected": self.connected,
-                    "edited": self.edited, "bpm": self.bpm,
-                    "cpu": self.cpu, "xruns": self.xruns, "blocks": blocks,
-                    "inputs": sorted(edges.get("input", []))}
+                    "edited": self.edited, "bpm": self.bpm, "cpu": self.cpu, "xruns": self.xruns,
+                    "blocks": blocks, "ins": ins, "outs": outs}
 
     # ------------------------------------------------------------ one block
     def block(self, inst):
@@ -313,41 +436,90 @@ class Board:
             self.patches.setdefault(inst, {})[param_uri] = path
 
     # ------------------------------------------------------------ structure
+    # Every edit works on ports, so stereo stays stereo: a block taken out of the chain hands each of
+    # its outputs' destinations the signal that fed the matching input channel, and so on.
     def _connect(self, a, b):
         return http_json("/effect/connect%s,%s" % (a, b))
 
     def _disconnect(self, a, b):
         return http_json("/effect/disconnect%s,%s" % (a, b))
 
-    @staticmethod
-    def _pairs(srcs, dsts):
-        if not srcs or not dsts:
-            return []
-        if len(srcs) == len(dsts):
-            return list(zip(srcs, dsts))
-        if len(srcs) == 1:
-            return [(srcs[0], d) for d in dsts]
-        if len(dsts) == 1:
-            return [(s, dsts[0]) for s in srcs]
-        return [(srcs[min(i, len(srcs) - 1)], d) for i, d in enumerate(dsts)]
+    def _ports_in(self, node):
+        return [node] if self.is_hw(node) else self.audio_ports(node)[0]
 
-    def _out_targets(self, node):
-        """Ports fed by node's outputs (node = instance or 'input')."""
+    def _ports_out(self, node):
+        return [node] if self.is_hw(node) else self.audio_ports(node)[1]
+
+    def _wire(self, outs, ins, dual=False):
+        """Connect a group of outputs to a group of inputs. Mono to stereo fans out; stereo into mono
+        sums, unless the stereo pair is dual-mono (a Split lane), where it takes the left only."""
+        outs, ins = list(outs), list(ins)
+        if not outs or not ins:
+            return
+        if len(outs) == len(ins):
+            pairs = list(zip(outs, ins))
+        elif len(outs) == 1:
+            pairs = [(outs[0], i) for i in ins]
+        elif len(ins) == 1:
+            pairs = [(outs[0], ins[0])] if dual else [(o, ins[0]) for o in outs]
+        else:
+            pairs = [(outs[min(i, len(outs) - 1)], d) for i, d in enumerate(ins)]
+        for a, b in pairs:
+            self._connect(a, b)
+
+    def _group(self, ports):
+        """Ports grouped by node; interface jacks count as one group (a stereo pair is one destination)."""
+        g = {}
+        for p in ports:
+            key = "hw-in" if p.startswith("/graph/capture_") else "hw-out" if p.startswith("/graph/playback_") else self._node(p)
+            g.setdefault(key, []).append(p)
+        return {k: sorted(v, key=lambda p: (self._jack_no(p), p)) for k, v in g.items()}
+
+    def _settle(self):
+        time.sleep(0.25)
+
+    def detach(self, inst):
+        """Take a block out of its lane and join the lane back up, channel by channel."""
+        ins, outs = self.audio_ports(inst)
         with self.lock:
-            return sorted({b for a, b in self.conns if self._node(a) == node})
+            feeds = [(a, b) for a, b in self.conns if self._node(b) == inst]
+            goes = [(a, b) for a, b in self.conns if self._node(a) == inst]
+        for a, b in feeds + goes:
+            self._disconnect(a, b)
+        by_in = {}
+        for a, b in feeds:
+            by_in.setdefault(ins.index(b) if b in ins else 0, []).append(a)
+        for a, t in goes:
+            k = outs.index(a) if a in outs else 0
+            srcs = by_in.get(min(k, len(ins) - 1), []) if ins else []
+            for src in srcs:
+                self._connect(src, t)
+        self._settle()
 
-    def _in_sources(self, node):
+    def insert_at(self, inst, src_ports, only_node=None):
+        """Put `inst` right after `src_ports` (and before what they fed, or only before `only_node`)."""
+        ins, outs = self.audio_ports(inst)
+        src_ports = list(src_ports)
         with self.lock:
-            return sorted({a for a, b in self.conns if self._node(b) == node})
+            old = [(a, b) for a, b in self.conns if a in src_ports and (only_node is None or self._node(b) == only_node)]
+        for a, b in old:
+            self._disconnect(a, b)
+        dual = any(self.kind(self._node(p)) == "split" for p in src_ports)
+        self._wire(src_ports, ins, dual)
+        for group in self._group({b for _, b in old}).values():
+            self._wire(outs, group)
+        self._settle()
 
-    def _wait_for(self, cond, timeout=8.0):
-        end = time.time() + timeout
-        while time.time() < end:
-            with self.lock:
-                if cond():
-                    return True
-            time.sleep(0.05)
-        return False
+    def _add_instance(self, uri, near=None, dy=0.0):
+        inst = self.new_instance(uri)
+        with self.lock:
+            x = self.plugins.get(near, {}).get("x", 0.0) + (300.0 if dy == 0 else 0.0)
+            y = self.plugins.get(near, {}).get("y", 200.0) + dy
+        res = http_json("/effect/add%s?uri=%s&x=%f&y=%f" % (inst, urllib.parse.quote(uri, safe=""), x, y), timeout=30)
+        if res is False or res is None:
+            raise RuntimeError("the pedal could not load that effect")
+        self._wait_for(lambda: inst in self.plugins)
+        return inst
 
     def new_instance(self, uri):
         info = self.info(uri)
@@ -360,102 +532,216 @@ class Board:
                 name = "/graph/%s_%d" % (base, n)
         return name
 
-    def add_after(self, uri, after):
-        """Insert a plugin after `after` (instance id or 'input')."""
-        inst = self.new_instance(uri)
+    def _wait_for(self, cond, timeout=8.0):
+        end = time.time() + timeout
+        while time.time() < end:
+            with self.lock:
+                if cond():
+                    return True
+            time.sleep(0.05)
+        return False
+
+    def _src_ports(self, after, lane=None):
+        if after in (None, "", "input"):
+            return [CAPTURES[0]]
+        if self.is_hw(after):
+            return [after]
+        if lane is not None and self.kind(after) == "split":
+            return self.lane_ports(after, int(lane))
+        return self.audio_ports(after)[1]
+
+    def add_after(self, uri, after, lane=None):
+        """Add a block after `after` (a block, an interface input, or one lane of a Split)."""
+        inst = self._add_instance(uri, after if after in self.plugins else None)
+        src = self._src_ports(after, lane)
         with self.lock:
-            ax = self.plugins.get(after, {}).get("x", 0.0)
-            ay = self.plugins.get(after, {}).get("y", 200.0)
-        res = http_json("/effect/add%s?uri=%s&x=%f&y=%f" % (inst, urllib.parse.quote(uri, safe=""), ax + 300.0, ay), timeout=30)
-        if res is False or res is None:
-            raise RuntimeError("the pedal could not load that effect")
-        self._wait_for(lambda: inst in self.plugins)
-        new_in, new_out = self.audio_ports(inst)
-        _, src_outs = self.audio_ports(after) if after == "input" else self.audio_ports(after)
-        if after == "input":
-            src_outs = [CAPTURES[0]]
-            targets = self._out_targets("input")
-        else:
-            targets = self._out_targets(after)
-        if not targets and after == "input":
-            targets = []
-        # Old links from `after` to its targets go; `after` -> new -> old targets.
-        old = [(a, b) for (a, b) in list(self.conns) if self._node(a) == after]
+            fed = any(a in src for a, _ in self.conns)
+        if fed:
+            self.insert_at(inst, src, only_node=self.mixer_of(after) if lane is not None and self.kind(after) == "split" else None)
+        else:   # nothing after it yet: this block goes to the main outputs
+            ins, outs = self.audio_ports(inst)
+            self._wire(src, ins)
+            self._wire(outs, PLAYBACKS)
+        return inst
+
+    def new_lane(self, uri, inputs, outputs):
+        """A lane of its own: from interface input(s) to interface output(s), e.g. a second instrument."""
+        inst = self._add_instance(uri, None, dy=260.0 * (len(self.hw_ins()) + 1))
+        ins, outs = self.audio_ports(inst)
+        self._wire(sorted(inputs, key=self._jack_no), ins)
+        self._wire(outs, sorted(outputs, key=self._jack_no))
+        return inst
+
+    def set_input(self, node, inputs):
+        """Which interface input(s) feed the lane that starts at `node`."""
+        ins, _ = self.audio_ports(node)
+        with self.lock:
+            old = [(a, b) for a, b in self.conns if b in ins and a.startswith("/graph/capture_")]
         for a, b in old:
             self._disconnect(a, b)
-        for a, b in self._pairs(src_outs, new_in):
-            self._connect(a, b)
-        dst = targets or PLAYBACKS
-        for a, b in self._pairs(new_out, dst):
-            self._connect(a, b)
-        return inst
+        self._wire(sorted(inputs, key=self._jack_no), ins)
 
-    def add_parallel(self, uri, beside):
-        """A new block on its own path next to `beside`: same source, same destination.
-        The paths split where `beside` is fed and mix back together (JACK sums them) where it goes."""
-        if beside not in self.plugins:
-            raise RuntimeError("pick a block to go in parallel with")
-        inst = self.new_instance(uri)
+    def set_output(self, node, outputs):
+        """Which interface output(s) the lane ending at `node` plays to."""
+        _, outs = self.audio_ports(node)
         with self.lock:
-            bx = self.plugins[beside].get("x", 0.0)
-            by = self.plugins[beside].get("y", 200.0)
-        res = http_json("/effect/add%s?uri=%s&x=%f&y=%f" % (inst, urllib.parse.quote(uri, safe=""), bx, by + 220.0), timeout=30)
-        if res is False or res is None:
-            raise RuntimeError("the pedal could not load that effect")
-        self._wait_for(lambda: inst in self.plugins)
-        new_in, new_out = self.audio_ports(inst)
-        srcs = self._in_sources(beside) or [CAPTURES[0]]
-        dsts = self._out_targets(beside) or PLAYBACKS
-        for a, b in self._pairs(srcs, new_in):
-            self._connect(a, b)
-        for a, b in self._pairs(new_out, dsts):
-            self._connect(a, b)
-        return inst
+            old = [(a, b) for a, b in self.conns if a in outs and b.startswith("/graph/playback_")]
+        for a, b in old:
+            self._disconnect(a, b)
+        self._wire(outs, sorted(outputs, key=self._jack_no))
+
+    def split(self, inst, lanes=2):
+        """Make parallel lanes around `inst`: a Split before it, a Mixer after it. `inst` stays on lane A,
+        the other lanes start empty (straight from the Split to the Mixer)."""
+        sp = self._add_instance(SPLIT_URI, inst, dy=0.0)
+        mx = self._add_instance(MIXER_URI, inst, dy=0.0)
+        ins, outs = self.audio_ports(inst)
+        with self.lock:
+            feeds = [(a, b) for a, b in self.conns if self._node(b) == inst]
+            goes = [(a, b) for a, b in self.conns if self._node(a) == inst]
+        for a, b in feeds + goes:
+            self._disconnect(a, b)
+        sp_in, _ = self.audio_ports(sp)
+        _, mx_out = self.audio_ports(mx)
+        for group in self._group({a for a, _ in feeds}).values():
+            self._wire(group, sp_in)
+        self._wire(self.lane_ports(sp, 0), ins, dual=True)
+        self._wire(outs, self.lane_ports(mx, 0))
+        for lane in range(1, max(2, min(LANES, int(lanes)))):
+            self._wire(self.lane_ports(sp, lane), self.lane_ports(mx, lane))
+        for group in self._group({b for _, b in goes}).values():
+            self._wire(mx_out, group)
+        self._settle()
+        return sp
+
+    def add_lane(self, split):
+        mixer = self.mixer_of(split)
+        for lane in range(LANES):
+            if not self.lane_targets(split, lane):
+                self._wire(self.lane_ports(split, lane), self.lane_ports(mixer, lane))
+                return lane
+        raise RuntimeError("a Split has four lanes at most")
+
+    def remove_lane(self, split, lane):
+        lane = int(lane)
+        if lane == 0:
+            raise RuntimeError("lane A is the main lane; remove the split instead")
+        mixer = self.mixer_of(split)
+        for inst in self.lane_members(split, lane):
+            http_json("/effect/remove%s" % inst, timeout=30)
+            self._wait_for(lambda i=inst: i not in self.plugins)
+        ports = set(self.lane_ports(split, lane)) | set(self.lane_ports(mixer, lane))
+        with self.lock:
+            left = [(a, b) for a, b in self.conns if a in ports or b in ports]
+        for a, b in left:
+            self._disconnect(a, b)
+
+    def to_lane(self, inst, split, lane):
+        """Move a block to the end of another lane of the same Split."""
+        mixer = self.mixer_of(split)
+        self.detach(inst)
+        mports = set(self.lane_ports(mixer, int(lane)))
+        with self.lock:
+            src = sorted({a for a, b in self.conns if b in mports})
+        if not src:
+            src = self.lane_ports(split, int(lane))
+            self._wire(src, sorted(mports))
+            self._settle()
+        self.insert_at(inst, src, only_node=mixer)
+
+    def unsplit(self, split):
+        """Remove the parallel lanes: blocks on lanes B-D go, lane A stays in the chain."""
+        mixer = self.mixer_of(split)
+        for lane in range(1, LANES):
+            if self.lane_targets(split, lane):
+                self.remove_lane(split, lane)
+        for n in (split, mixer):
+            if n:
+                self.detach(n)
+                http_json("/effect/remove%s" % n, timeout=30)
+                self._wait_for(lambda i=n: i not in self.plugins)
+
+    def remove(self, inst):
+        k = self.kind(inst)
+        if k == "split":
+            return self.unsplit(inst)
+        if k == "mixer":
+            with self.lock:
+                splits = [s for s in self.plugins if self.kind(s) == "split" and self.mixer_of(s) == inst]
+            return self.unsplit(splits[0]) if splits else None
+        self.detach(inst)
+        res = http_json("/effect/remove%s" % inst, timeout=30)
+        self._wait_for(lambda: inst not in self.plugins)
+        return res
+
+    def _single(self, nodes, what):
+        nodes = [n for n in nodes if n in self.plugins]
+        if len(nodes) != 1:
+            raise RuntimeError("nothing to move past on the " + what)
+        return nodes[0]
+
+    def move(self, inst, direction):
+        """One place left or right along the lane. A Split or Mixer moving takes a block into or out of
+        lane A, which makes the parallel section longer or shorter."""
+        succ = self._succ()
+        with self.lock:
+            prev = sorted({self._node(a) for a, b in self.conns if self._node(b) == inst} - {inst})
+        k = self.kind(inst)
+        if k == "mixer" and direction < 0:
+            # the last block of lane A steps out, after the Mixer
+            mports = set(self.lane_ports(inst, 0))
+            with self.lock:
+                last = sorted({self._node(a) for a, b in self.conns if b in mports})
+            last = self._single([n for n in last if self.kind(n) == "block"], "left (lane A is empty)")
+            self.detach(last)
+            return self.insert_at(last, self.audio_ports(inst)[1])
+        if k == "split" and direction > 0:
+            sp = self.lane_targets(inst, 0)
+            first = self._single([n for n in sp if self.kind(n) == "block"], "right (lane A is empty)")
+            self.detach(first)
+            with self.lock:
+                src = sorted({a for a, b in self.conns if self._node(b) == inst})
+            return self.insert_at(first, src, only_node=inst)
+        if direction > 0:
+            nxt = self._single([n for n in succ.get(inst, []) if not self.is_hw(n)], "right")
+            if k == "block" and self.kind(nxt) != "block":
+                if self.kind(nxt) == "split":   # step over the Split into lane A
+                    self.detach(inst)
+                    return self.insert_at(inst, self.lane_ports(nxt, 0), only_node=None)
+                raise RuntimeError("use Move to lane to leave a parallel section")
+            if k == "mixer":                    # the block after the Mixer joins the end of lane A
+                mports = set(self.lane_ports(inst, 0))
+                self.detach(nxt)
+                with self.lock:
+                    src = sorted({a for a, b in self.conns if b in mports})
+                return self.insert_at(nxt, src, only_node=inst)
+            self.detach(inst)
+            return self.insert_at(inst, self.audio_ports(nxt)[1])
+        p = self._single([n for n in prev if not self.is_hw(n)], "left")
+        if k == "split":                        # the block before the Split joins the start of lane A
+            self.detach(p)
+            return self.insert_at(p, self.lane_ports(inst, 0))
+        if self.kind(p) == "split":
+            raise RuntimeError("use Move to lane to leave a parallel section")
+        if self.kind(p) == "mixer":             # step back over the Mixer into the end of lane A
+            mports = set(self.lane_ports(p, 0))
+            self.detach(inst)
+            with self.lock:
+                src = sorted({a for a, b in self.conns if b in mports})
+            return self.insert_at(inst, src, only_node=p)
+        self.detach(inst)
+        with self.lock:
+            src = sorted({a for a, b in self.conns if self._node(b) == p})
+        return self.insert_at(inst, src, only_node=p)
 
     def move_by(self, inst, steps):
-        """Drag and drop: swap with neighbours until the block has moved `steps` places."""
+        """Drag and drop: step by step, waiting for mod-ui to confirm each one."""
         moved = 0
         for _ in range(abs(int(steps))):
-            before = self.version
             try:
                 self.move(inst, 1 if steps > 0 else -1)
             except RuntimeError:
                 break
             moved += 1
-            # wait for mod-ui to report the new cables before the next swap
-            self._wait_for(lambda: self.version != before, timeout=3.0)
             time.sleep(0.15)
         return moved
-
-    def remove(self, inst):
-        srcs = self._in_sources(inst)
-        tgts = self._out_targets(inst)
-        res = http_json("/effect/remove%s" % inst, timeout=30)
-        self._wait_for(lambda: inst not in self.plugins)
-        for a, b in self._pairs(srcs, tgts):
-            self._connect(a, b)
-        return res
-
-    def move(self, inst, direction):
-        """Swap with the previous (-1) or next (+1) block in a straight chain."""
-        if direction > 0:
-            nxt = {self._node(b) for b in self._out_targets(inst)} - {"output"}
-            if len(nxt) != 1:
-                raise RuntimeError("nothing to swap with on the right")
-            return self.move(nxt.pop(), -1)
-        prev = {self._node(a) for a in self._in_sources(inst)} - {"input"}
-        if len(prev) != 1:
-            raise RuntimeError("nothing to swap with on the left")
-        p = prev.pop()
-        a_srcs = self._in_sources(p)                     # A -> P
-        b_tgts = self._out_targets(inst)                 # X -> B
-        with self.lock:
-            links = [(a, b) for (a, b) in self.conns
-                     if self._node(b) == p or (self._node(a) == p and self._node(b) == inst) or self._node(a) == inst]
-        for a, b in links:
-            self._disconnect(a, b)
-        p_in, p_out = self.audio_ports(p)
-        x_in, x_out = self.audio_ports(inst)
-        for a, b in self._pairs(a_srcs, x_in) + self._pairs(x_out, p_in) + self._pairs(p_out, b_tgts):
-            self._connect(a, b)
-        return True

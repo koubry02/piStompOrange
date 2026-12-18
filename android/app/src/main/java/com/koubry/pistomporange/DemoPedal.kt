@@ -53,29 +53,41 @@ class DemoPedal {
             P("predelay", "Pre-delay", 0.0, 100.0, 10.0, 14.0, "ms"), P("mix", "Mix", 0.0, 100.0, 20.0, 18.0, "%"))),
     )
 
-    /** The board as stages left to right; blocks in the same stage run in parallel. Delay and reverb start in parallel. */
-    private val stages: MutableList<MutableList<B>> = initial.dropLast(2).map { mutableListOf(it) }.toMutableList<MutableList<B>>()
-        .apply { add(mutableListOf(initial[5], initial[6])) }
-    private val chain get() = stages.flatten()
+    /** Every block by id (its controls), and the graph that wires them: In 1 → gate → drive → amp → cab → Split → delay on
+     * lane A, reverb on lane B → Mixer → Out 1/2. In 2 is free for a second instrument. */
+    private val blocks = LinkedHashMap<String, B>().apply { initial.forEach { put(it.id, it) } }
+    private val chain get() = blocks.values.toList()
+    private val g = DemoGraph().apply {
+        val io = mapOf("/graph/gate" to (1 to 1), "/graph/drive" to (1 to 1), "/graph/nam" to (1 to 1), "/graph/cab" to (1 to 2),
+            "/graph/eq" to (2 to 2), "/graph/delay" to (2 to 2), "/graph/reverb" to (2 to 2))
+        io.forEach { (id, p) -> add(id, "block", p.first, p.second, if (id == "/graph/reverb") 200.0 else 0.0) }
+        fun c(a: String, b: String) = connect(a, b)
+        c("/graph/capture_1", "/graph/gate/in"); c("/graph/gate/out", "/graph/drive/in"); c("/graph/drive/out", "/graph/nam/in")
+        c("/graph/nam/out", "/graph/cab/in"); c("/graph/cab/out_1", "/graph/eq/in_1"); c("/graph/cab/out_2", "/graph/eq/in_2")
+        c("/graph/eq/out_1", "/graph/delay/in_1"); c("/graph/eq/out_2", "/graph/delay/in_2")
+        c("/graph/delay/out_1", "/graph/playback_1"); c("/graph/delay/out_2", "/graph/playback_2")
+    }
     private var metro = JSONObject().put("on", false).put("volume", 50).put("beats", 4).put("accent", true).put("sound", "click")
 
-    private fun stageOf(id: String?) = stages.indexOfFirst { st -> st.any { it.id == id } }
-
-    private fun pull(id: String): Pair<B, Int>? {
-        val s = stageOf(id); if (s < 0) return null
-        val b = stages[s].first { it.id == id }
-        stages[s].remove(b)
-        if (stages[s].isEmpty()) { stages.removeAt(s); return b to s }
-        return b to s + 1
+    init {
+        // Delay and reverb on two lanes, mixed with the reverb a little lower and wider.
+        newSplit("/graph/delay")
+        g.toLane("/graph/reverb", "/graph/split", 1)
     }
 
-    private fun move(id: String, dir: Int) {
-        val s = stageOf(id); if (s < 0) return
-        val alone = stages[s].size == 1
-        val (b, _) = pull(id) ?: return
-        // a block alone swaps with its neighbour; a block in a parallel stage steps out of it
-        val at = if (alone) (s + dir).coerceIn(0, stages.size) else (if (dir < 0) s else s + 1).coerceIn(0, stages.size)
-        stages.add(at, mutableListOf(b))
+    private fun newSplit(around: String): String {
+        val n = generateSequence(1) { it + 1 }.first { "/graph/split${if (it == 1) "" else "_$it"}" !in blocks }
+        val sp = "/graph/split${if (n == 1) "" else "_$n"}"; val mx = "/graph/mixer${if (n == 1) "" else "_$n"}"
+        blocks[sp] = B(sp, "pso:split", "Split", "Split", "piStompOrange", "split", false, listOf(
+            P("type", "Type", 0.0, 2.0, 0.0, 0.0, integer = true, options = listOf("Y (all lanes)" to 0.0, "A/B" to 1.0, "Crossover" to 2.0)),
+            P("route", "Route A/B", -100.0, 100.0, 0.0, 0.0, "%"), P("freq", "Crossover", 80.0, 8000.0, 800.0, 800.0, "Hz", log = true)))
+        blocks[mx] = B(mx, "pso:mixer", "Mixer", "Mixer", "piStompOrange", "mixer", false, "abcd".flatMap { l ->
+            val L = l.uppercaseChar()
+            listOf(P("${l}_level", "$L level", -60.0, 12.0, 0.0, if (l == 'b') -4.0 else 0.0, "dB"),
+                P("${l}_pan", "$L pan", -100.0, 100.0, 0.0, 0.0, "%"), P("${l}_polarity", "$L polarity", 0.0, 1.0, 0.0, 0.0, toggle = true))
+        } + P("level", "Level", -60.0, 12.0, 0.0, 0.0, "dB"))
+        g.split(around, sp, mx, 2)
+        return sp
     }
 
     private fun status() = JSONObject().put("name", "piStomp-4F2A").put("version", "v0.2.demo").put("variant", "rt")
@@ -96,17 +108,23 @@ class DemoPedal {
             "/api/scenes" -> JSONObject().put("current", scene).put("scenes", JSONArray().apply {
                 scenes.forEachIndexed { i, s -> put(JSONObject().put("i", i).put("name", s)) }
             }).toString()
-            "/api/board" -> JSONObject().put("version", version).put("loading", false).put("connected", true)
-                .put("title", presets[current]).put("edited", edited).put("bpm", bpm).put("blocks", JSONArray().apply {
-                    stages.forEachIndexed { i, st ->
-                        val next = stages.getOrNull(i + 1)?.map { it.id } ?: listOf("output")
-                        st.forEachIndexed { r, b ->
+            "/api/board" -> {
+                val (placed, lanes, rowOf) = g.layout()
+                val succ = g.succ()
+                val (ins, outs) = g.jacks(rowOf)
+                JSONObject().put("version", version).put("loading", false).put("connected", true)
+                    .put("title", presets[current]).put("edited", edited).put("bpm", bpm).put("ins", ins).put("outs", outs)
+                    .put("blocks", JSONArray().apply {
+                        g.nodes.keys.sortedWith(compareBy({ placed[it]!!.col }, { placed[it]!!.row })).forEach { id ->
+                            val b = blocks[id] ?: return@forEach
+                            val pl = placed[id]!!
                             put(JSONObject().put("id", b.id).put("uri", b.uri).put("name", b.name).put("plugin", b.plugin)
                                 .put("brand", b.brand).put("category", b.category).put("bypassed", b.bypassed)
-                                .put("col", i).put("row", r).put("detached", false).put("next", JSONArray(next)))
+                                .put("col", pl.col).put("row", pl.row).put("detached", pl.detached).put("next", JSONArray(succ[id] ?: emptyList<String>()))
+                                .apply { if (b.category == "split") { put("lanes", JSONArray(lanes[id] ?: emptyList<JSONObject>())); put("mixer", g.mixerOf(id)) } })
                         }
-                    }
-                }).toString()
+                    }).toString()
+            }
             "/api/metronome" -> JSONObject(metro.toString()).put("bpm", bpm).toString()
             "/api/block" -> block(q["id"] ?: "").toString()
             "/api/plugins" -> JSONArray().apply {
@@ -156,27 +174,42 @@ class DemoPedal {
             "/api/board/param" -> chain.firstOrNull { it.id == arg("id") }?.params?.firstOrNull { it.sym == arg("symbol") }
                 ?.let { it.value = arg("value")?.toDoubleOrNull() ?: it.value; edited = true }
             "/api/board/bypass" -> chain.firstOrNull { it.id == arg("id") }?.let { it.bypassed = arg("on") in listOf("1", "true"); version++ }
-            "/api/board/remove" -> { arg("id")?.let { pull(it) }; version++; edited = true }
-            "/api/board/move" -> { arg("id")?.let { move(it, arg("dir")?.toIntOrNull() ?: 1) }; version++; edited = true }
-            "/api/board/moveby" -> {
-                val n = arg("steps")?.toIntOrNull() ?: 0
-                arg("id")?.let { id -> repeat(kotlin.math.abs(n)) { move(id, if (n > 0) 1 else -1) } }
+            "/api/board/remove" -> {
+                val id = arg("id") ?: ""
+                val before = g.nodes.keys.toSet()
+                g.remove(id)
+                (before - g.nodes.keys).forEach { blocks.remove(it) }
                 version++; edited = true
             }
-            "/api/board/add", "/api/board/addparallel" -> {
+            "/api/board/move" -> { if (!g.move(arg("id") ?: "", arg("dir")?.toIntOrNull() ?: 1)) throw RuntimeException("Nothing to move past there"); version++; edited = true }
+            "/api/board/moveby" -> {
+                val n = arg("steps")?.toIntOrNull() ?: 0
+                var moved = 0
+                repeat(kotlin.math.abs(n)) { if (g.move(arg("id") ?: "", if (n > 0) 1 else -1)) moved++ }
+                version++; edited = true
+                return JSONObject().put("ok", true).put("moved", moved)
+            }
+            "/api/board/add", "/api/board/newlane" -> {
                 val uri = arg("uri") ?: "demo:Gain"
                 val name = uri.removePrefix("demo:")
                 val id = "/graph/" + name.lowercase().replace(Regex("[^a-z0-9]"), "_") + "_" + version
                 val cat = PLUGINS.firstOrNull { it.first == name }?.third ?: "utility"
-                val b = B(id, uri, name, name, "Demo", cat, false, listOf(P("level", "Level", -24.0, 12.0, 0.0, 0.0, "dB")))
-                if (p == "/api/board/addparallel") {
-                    val s = stageOf(arg("beside")); if (s >= 0) stages[s].add(b) else stages.add(mutableListOf(b))
-                } else {
-                    stages.add(stageOf(arg("after")) + 1, mutableListOf(b))
-                }
+                blocks[id] = B(id, uri, name, name, "Demo", cat, false, listOf(P("level", "Level", -24.0, 12.0, 0.0, 0.0, "dB")))
+                val stereo = cat in setOf("delay", "reverb", "modulation")
+                if (p == "/api/board/newlane") g.newLane(id, 1, if (stereo) 2 else 1, list(o, "inputs"), list(o, "outputs"))
+                else g.addAfter(id, if (stereo) 2 else 1, if (stereo) 2 else 1, arg("after"), arg("lane")?.toIntOrNull())
                 version++; edited = true
                 return JSONObject().put("ok", true).put("id", id)
             }
+            "/api/board/split" -> { val sp = newSplit(arg("id") ?: ""); version++; edited = true; return JSONObject().put("ok", true).put("id", sp) }
+            "/api/board/addlane" -> { g.addLane(arg("id") ?: ""); version++; edited = true }
+            "/api/board/removelane" -> {
+                val before = g.nodes.keys.toSet(); g.removeLane(arg("id") ?: "", arg("lane")?.toIntOrNull() ?: 1)
+                (before - g.nodes.keys).forEach { blocks.remove(it) }; version++; edited = true
+            }
+            "/api/board/tolane" -> { g.toLane(arg("id") ?: "", arg("split") ?: "", arg("lane")?.toIntOrNull() ?: 0); version++; edited = true }
+            "/api/board/input" -> { g.setInput(arg("id") ?: "", list(o, "inputs")); version++; edited = true }
+            "/api/board/output" -> { g.setOutput(arg("id") ?: "", list(o, "outputs")); version++; edited = true }
             "/api/metronome" -> {
                 listOf("on", "volume", "beats", "accent", "sound").forEach { k -> if (o.has(k)) metro.put(k, o.get(k)) }
                 return JSONObject(metro.toString()).put("bpm", bpm)
@@ -226,6 +259,8 @@ class DemoPedal {
             Triple("Octaver", "Guitarix", "pitch"), Triple("Gain", "MOD", "utility"),
         )
     }
+
+    private fun list(o: JSONObject, k: String) = o.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
 
     private fun query(path: String): Map<String, String> = path.substringAfter('?', "").split('&').filter { '=' in it }
         .associate { it.substringBefore('=') to java.net.URLDecoder.decode(it.substringAfter('='), "UTF-8") }

@@ -2,17 +2,38 @@ package com.koubry.pistomporange
 
 import org.json.JSONObject
 
+private fun JSONObject.strings(k: String) = optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
+
+/** One lane out of a Split: its row on screen, what it feeds, and whether it is still empty. */
+data class Lane(val lane: Int, val row: Int, val next: List<String>, val empty: Boolean) {
+    val letter get() = ('A' + lane).toString()
+}
+
 data class Block(
     val id: String, val uri: String, val name: String, val plugin: String, val brand: String,
     val category: String, val bypassed: Boolean, val col: Int, val row: Int, val detached: Boolean,
-    val next: List<String> = emptyList(),
+    val next: List<String> = emptyList(), val lanes: List<Lane> = emptyList(), val mixer: String? = null,
 ) {
+    val isSplit get() = category == "split"
+    val isMixer get() = category == "mixer"
+
     companion object {
         fun from(o: JSONObject) = Block(
             o.optString("id"), o.optString("uri"), o.optString("name"), o.optString("plugin"), o.optString("brand"),
             o.optString("category", "utility"), o.optBoolean("bypassed"), o.optInt("col"), o.optInt("row"), o.optBoolean("detached"),
-            o.optJSONArray("next")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList(),
+            o.strings("next"),
+            o.optJSONArray("lanes")?.let { a -> (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let {
+                Lane(it.optInt("lane"), it.optInt("row"), it.strings("next"), it.optBoolean("empty")) } } } ?: emptyList(),
+            o.optString("mixer").ifBlank { null },
         )
+    }
+}
+
+/** An interface jack: "In 1", "Out 2". [row] is the lane it starts or ends; [links] the blocks on it. */
+data class Jack(val id: String, val label: String, val row: Int?, val links: List<String>) {
+    companion object {
+        fun from(o: JSONObject, links: String) = Jack(o.optString("id"), o.optString("label"),
+            if (o.isNull("row") || !o.has("row")) null else o.optInt("row"), o.strings(links))
     }
 }
 

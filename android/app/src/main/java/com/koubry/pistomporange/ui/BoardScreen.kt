@@ -113,8 +113,14 @@ fun BoardScreen(vm: PedalViewModel) {
     if (vm.adding) AddBlockSheet(vm, onDismiss = { vm.adding = false })
     if (vm.tempoOpen) TempoSheet(vm)
     vm.confirmRemove?.let { b ->
-        Confirm("Remove ${b.name}?", "The cable reconnects around it. The saved preset keeps it until you press Save.",
+        if (b.isSplit || b.isMixer) Confirm("Remove the lanes?", "Lanes B to D and their effects go. Lane A stays in the chain.",
+            "Remove lanes", { vm.removeBlock(b.id) }, { vm.confirmRemove = null }, danger = true)
+        else Confirm("Remove ${b.name}?", "The cable reconnects around it. The saved preset keeps it until you press Save.",
             "Remove", { vm.removeBlock(b.id) }, { vm.confirmRemove = null }, danger = true)
+    }
+    vm.confirmLane?.let { (sp, lane) ->
+        Confirm("Remove lane ${'A' + lane}?", "Its effects go with it. The other lanes keep playing.",
+            "Remove lane", { vm.removeLane(sp.id, lane) }, { vm.confirmLane = null }, danger = true)
     }
 }
 
@@ -269,9 +275,10 @@ fun Inspector(vm: PedalViewModel) {
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val cols = (maxWidth / 190.dp).toInt().coerceIn(2, 6)
-            val knobs = d.controls.filter { !it.toggle && it.options.isEmpty() }
-            val toggles = d.controls.filter { it.toggle }
-            val enums = d.controls.filter { !it.toggle && it.options.isNotEmpty() }
+            val shown = routingControls(vm, d)
+            val knobs = shown.filter { !it.toggle && it.options.isEmpty() }
+            val toggles = shown.filter { it.toggle }
+            val enums = shown.filter { !it.toggle && it.options.isNotEmpty() }
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 d.files.forEach { f ->
@@ -315,6 +322,22 @@ fun Inspector(vm: PedalViewModel) {
     picking?.let { f -> FilePickerSheet(vm, f, onPick = { path -> vm.setFile(d.id, f.uri, path) }, onDismiss = { picking = null }) }
 }
 
+/**
+ * Split and Mixer show only what applies: the Mixer only the lanes in use, the Split "Route A/B" only
+ * for type A/B and "Crossover" only for type Crossover. Other blocks show everything.
+ */
+private fun routingControls(vm: PedalViewModel, d: com.koubry.pistomporange.BlockDetail): List<Control> = when (d.category) {
+    "mixer" -> {
+        val used = vm.blocks.firstOrNull { it.isSplit && it.mixer == d.id }?.lanes?.map { ('a' + it.lane).toString() }?.toSet() ?: setOf("a", "b")
+        d.controls.filter { c -> c.symbol == "level" || c.symbol.substringBefore('_') in used }
+    }
+    "split" -> {
+        val type = d.controls.firstOrNull { it.symbol == "type" }?.value?.toInt() ?: 0
+        d.controls.filter { c -> c.symbol == "type" || (c.symbol == "route" && type == 1) || (c.symbol == "freq" && type == 2) }
+    }
+    else -> d.controls
+}
+
 /** Big on/off for the block: lit in its colour when on. */
 @Composable
 fun PowerButton(on: Boolean, color: Color, onClick: () -> Unit) {
@@ -331,13 +354,21 @@ fun PowerButton(on: Boolean, color: Color, onClick: () -> Unit) {
 private fun AddBlockSheet(vm: PedalViewModel, onDismiss: () -> Unit) {
     var cat by remember { mutableStateOf<String?>(null) }
     var q by remember { mutableStateOf("") }
-    val refId = vm.addRef
-    val ref = vm.blocks.firstOrNull { it.id == refId }?.name
-    val parallel = vm.addParallel && ref != null
+    val t = vm.addTarget
+    val title = when (t) {
+        is PedalViewModel.AddTarget.NewLane -> "First effect on the new lane (${jackLabel(t.inputs, true)})"
+        is PedalViewModel.AddTarget.After -> {
+            val ref = vm.blocks.firstOrNull { it.id == t.ref }
+            when {
+                ref == null -> "Add at the start"
+                ref.isSplit && t.lane != null -> "Add on lane ${'A' + t.lane}"
+                else -> "Add after ${ref.name}"
+            }
+        }
+    }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = C.cell, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().height(560.dp)) {
-            Text(when { parallel -> "Add in parallel with $ref"; ref != null -> "Add after $ref"; else -> "Add at the start" },
-                style = T.heading, modifier = Modifier.padding(horizontal = 16.dp))
+            Text(title, style = T.heading, modifier = Modifier.padding(horizontal = 16.dp))
             SearchField(q, { q = it }, "Search effects", Modifier.padding(16.dp))
             Row(Modifier.fillMaxSize()) {
                 val present = C.categories.filter { c -> vm.plugins.any { it.category == c } }
@@ -352,7 +383,7 @@ private fun AddBlockSheet(vm: PedalViewModel, onDismiss: () -> Unit) {
                     items(list, key = { it.uri }) { p ->
                         Column(Modifier.fillMaxWidth().clickable {
                             onDismiss()
-                            if (parallel && refId != null) vm.addBlockParallel(p.uri, refId) else vm.addBlock(p.uri, refId)
+                            vm.addTo(p.uri)
                         }.padding(horizontal = 16.dp, vertical = 12.dp)) {
                             Text(p.name, style = T.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (p.brand.isNotBlank()) Text(p.brand, style = T.small, maxLines = 1)

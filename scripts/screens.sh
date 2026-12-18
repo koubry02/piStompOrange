@@ -39,6 +39,7 @@ for rot in 0 1; do
 	shot "$o-9-tempo" Board tempo
 	shot "$o-10-playalong" Settings page:playalong
 	shot "$o-11-latency" Settings page:latency
+	shot "$o-12-mixer" Board /graph/mixer
 done
 adb shell wm user-rotation lock 0 >/dev/null 2>&1 || adb shell settings put system user_rotation 0
 adb shell am force-stop $pkg

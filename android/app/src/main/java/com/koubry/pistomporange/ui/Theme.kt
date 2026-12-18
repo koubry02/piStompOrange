@@ -1,6 +1,8 @@
 package com.koubry.pistomporange.ui
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CallMerge
+import androidx.compose.material.icons.automirrored.outlined.CallSplit
 import androidx.compose.material.icons.outlined.BlurOn
 import androidx.compose.material.icons.outlined.Compress
 import androidx.compose.material.icons.outlined.Equalizer
@@ -55,6 +57,7 @@ object C {
         "delay" -> Color(0xFF3E9BFF)
         "reverb" -> Color(0xFF2FD3C7)
         "pitch" -> Color(0xFFFF6FB5)
+        "split", "mixer" -> Color(0xFFE6E6E3)
         else -> Color(0xFF9EA2A8)
     }
 
@@ -69,6 +72,8 @@ object C {
         "reverb" -> Icons.Outlined.BlurOn
         "pitch" -> Icons.Outlined.MusicNote
         "utility" -> Icons.Outlined.Tune
+        "split" -> Icons.AutoMirrored.Outlined.CallSplit
+        "mixer" -> Icons.Outlined.CallMerge
         else -> Icons.Outlined.GraphicEq
     }
 
@@ -83,6 +88,8 @@ object C {
         "delay" -> "Delay"
         "reverb" -> "Reverb"
         "pitch" -> "Pitch"
+        "split" -> "Split"
+        "mixer" -> "Lane mixer"
         else -> "Utility"
     }
 

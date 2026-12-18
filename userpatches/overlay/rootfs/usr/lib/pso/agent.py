@@ -614,9 +614,25 @@ def board_action(path, body, q):
         BOARD.set_file(p["id"], p["uri"], p["path"])
         return {"ok": True}
     if path == "/api/board/add":
-        return {"ok": True, "id": BOARD.add_after(p["uri"], p.get("after") or "input")}
-    if path == "/api/board/addparallel":
-        return {"ok": True, "id": BOARD.add_parallel(p["uri"], p["beside"])}
+        return {"ok": True, "id": BOARD.add_after(p["uri"], p.get("after") or "input", p.get("lane"))}
+    if path == "/api/board/split":
+        return {"ok": True, "id": BOARD.split(p["id"], int(p.get("lanes", 2)))}
+    if path == "/api/board/addlane":
+        return {"ok": True, "lane": BOARD.add_lane(p["id"])}
+    if path == "/api/board/removelane":
+        BOARD.remove_lane(p["id"], int(p["lane"]))
+        return {"ok": True}
+    if path == "/api/board/tolane":
+        BOARD.to_lane(p["id"], p["split"], int(p["lane"]))
+        return {"ok": True}
+    if path == "/api/board/newlane":
+        return {"ok": True, "id": BOARD.new_lane(p["uri"], p.get("inputs") or ["/graph/capture_1"], p.get("outputs") or ["/graph/playback_1", "/graph/playback_2"])}
+    if path == "/api/board/input":
+        BOARD.set_input(p["id"], p.get("inputs") or [])
+        return {"ok": True}
+    if path == "/api/board/output":
+        BOARD.set_output(p["id"], p.get("outputs") or [])
+        return {"ok": True}
     if path == "/api/board/moveby":
         return {"ok": True, "moved": BOARD.move_by(p["id"], int(p.get("steps", 0)))}
     if path == "/api/board/remove":

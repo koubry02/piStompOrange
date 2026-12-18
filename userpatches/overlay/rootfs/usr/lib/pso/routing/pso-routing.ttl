@@ -1,0 +1,79 @@
+@prefix lv2:   <http://lv2plug.in/ns/lv2core#> .
+@prefix rdf:   <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix doap:  <http://usefulinc.com/ns/doap#> .
+@prefix units: <http://lv2plug.in/ns/extensions/units#> .
+@prefix mod:   <http://moddevices.com/ns/mod#> .
+
+<https://github.com/koubry02/piStompOrange#split>
+    a lv2:Plugin, lv2:UtilityPlugin ;
+    doap:name "Split" ;
+    mod:brand "piStompOrange" ;
+    mod:label "Split" ;
+    doap:license <https://opensource.org/licenses/MIT> ;
+    lv2:minorVersion 0 ; lv2:microVersion 2 ;
+    lv2:optionalFeature lv2:hardRTCapable ;
+    lv2:port
+        [ a lv2:AudioPort, lv2:InputPort ; lv2:index 0 ; lv2:symbol "in_l" ; lv2:name "In L" ] ,
+        [ a lv2:AudioPort, lv2:InputPort ; lv2:index 1 ; lv2:symbol "in_r" ; lv2:name "In R" ] ,
+        [ a lv2:AudioPort, lv2:OutputPort ; lv2:index 2 ; lv2:symbol "a_l" ; lv2:name "Lane A L" ] ,
+        [ a lv2:AudioPort, lv2:OutputPort ; lv2:index 3 ; lv2:symbol "a_r" ; lv2:name "Lane A R" ] ,
+        [ a lv2:AudioPort, lv2:OutputPort ; lv2:index 4 ; lv2:symbol "b_l" ; lv2:name "Lane B L" ] ,
+        [ a lv2:AudioPort, lv2:OutputPort ; lv2:index 5 ; lv2:symbol "b_r" ; lv2:name "Lane B R" ] ,
+        [ a lv2:AudioPort, lv2:OutputPort ; lv2:index 6 ; lv2:symbol "c_l" ; lv2:name "Lane C L" ] ,
+        [ a lv2:AudioPort, lv2:OutputPort ; lv2:index 7 ; lv2:symbol "c_r" ; lv2:name "Lane C R" ] ,
+        [ a lv2:AudioPort, lv2:OutputPort ; lv2:index 8 ; lv2:symbol "d_l" ; lv2:name "Lane D L" ] ,
+        [ a lv2:AudioPort, lv2:OutputPort ; lv2:index 9 ; lv2:symbol "d_r" ; lv2:name "Lane D R" ] ,
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 10 ; lv2:symbol "type" ; lv2:name "Type" ;
+          lv2:minimum 0 ; lv2:maximum 2 ; lv2:default 0 ; lv2:portProperty lv2:integer, lv2:enumeration ;
+          lv2:scalePoint [ rdfs:label "Y (all lanes)" ; rdf:value 0 ] , [ rdfs:label "A/B" ; rdf:value 1 ] , [ rdfs:label "Crossover" ; rdf:value 2 ] ] ,
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 11 ; lv2:symbol "route" ; lv2:name "Route A/B" ;
+          lv2:minimum -100.0 ; lv2:maximum 100.0 ; lv2:default 0.0 ; units:unit units:pc ] ,
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 12 ; lv2:symbol "freq" ; lv2:name "Crossover" ;
+          lv2:minimum 80.0 ; lv2:maximum 8000.0 ; lv2:default 800.0 ; units:unit units:hz ; lv2:portProperty <http://lv2plug.in/ns/ext/port-props#logarithmic> ] .
+
+<https://github.com/koubry02/piStompOrange#merge>
+    a lv2:Plugin, lv2:MixerPlugin ;
+    doap:name "Mixer" ;
+    mod:brand "piStompOrange" ;
+    mod:label "Mixer" ;
+    doap:license <https://opensource.org/licenses/MIT> ;
+    lv2:minorVersion 0 ; lv2:microVersion 2 ;
+    lv2:optionalFeature lv2:hardRTCapable ;
+    lv2:port
+        [ a lv2:AudioPort, lv2:InputPort ; lv2:index 0 ; lv2:symbol "a_l" ; lv2:name "Lane A L" ] ,
+        [ a lv2:AudioPort, lv2:InputPort ; lv2:index 1 ; lv2:symbol "a_r" ; lv2:name "Lane A R" ] ,
+        [ a lv2:AudioPort, lv2:InputPort ; lv2:index 2 ; lv2:symbol "b_l" ; lv2:name "Lane B L" ] ,
+        [ a lv2:AudioPort, lv2:InputPort ; lv2:index 3 ; lv2:symbol "b_r" ; lv2:name "Lane B R" ] ,
+        [ a lv2:AudioPort, lv2:InputPort ; lv2:index 4 ; lv2:symbol "c_l" ; lv2:name "Lane C L" ] ,
+        [ a lv2:AudioPort, lv2:InputPort ; lv2:index 5 ; lv2:symbol "c_r" ; lv2:name "Lane C R" ] ,
+        [ a lv2:AudioPort, lv2:InputPort ; lv2:index 6 ; lv2:symbol "d_l" ; lv2:name "Lane D L" ] ,
+        [ a lv2:AudioPort, lv2:InputPort ; lv2:index 7 ; lv2:symbol "d_r" ; lv2:name "Lane D R" ] ,
+        [ a lv2:AudioPort, lv2:OutputPort ; lv2:index 8 ; lv2:symbol "out_l" ; lv2:name "Out L" ] ,
+        [ a lv2:AudioPort, lv2:OutputPort ; lv2:index 9 ; lv2:symbol "out_r" ; lv2:name "Out R" ] ,
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 10 ; lv2:symbol "a_level" ; lv2:name "A level" ;
+          lv2:minimum -60.0 ; lv2:maximum 12.0 ; lv2:default 0.0 ; units:unit units:db ] ,
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 11 ; lv2:symbol "a_pan" ; lv2:name "A pan" ;
+          lv2:minimum -100.0 ; lv2:maximum 100.0 ; lv2:default 0.0 ; units:unit units:pc ] ,
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 12 ; lv2:symbol "a_polarity" ; lv2:name "A polarity" ;
+          lv2:minimum 0 ; lv2:maximum 1 ; lv2:default 0 ; lv2:portProperty lv2:toggled, lv2:integer ] ,
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 13 ; lv2:symbol "b_level" ; lv2:name "B level" ;
+          lv2:minimum -60.0 ; lv2:maximum 12.0 ; lv2:default 0.0 ; units:unit units:db ] ,
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 14 ; lv2:symbol "b_pan" ; lv2:name "B pan" ;
+          lv2:minimum -100.0 ; lv2:maximum 100.0 ; lv2:default 0.0 ; units:unit units:pc ] ,
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 15 ; lv2:symbol "b_polarity" ; lv2:name "B polarity" ;
+          lv2:minimum 0 ; lv2:maximum 1 ; lv2:default 0 ; lv2:portProperty lv2:toggled, lv2:integer ] ,
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 16 ; lv2:symbol "c_level" ; lv2:name "C level" ;
+          lv2:minimum -60.0 ; lv2:maximum 12.0 ; lv2:default 0.0 ; units:unit units:db ] ,
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 17 ; lv2:symbol "c_pan" ; lv2:name "C pan" ;
+          lv2:minimum -100.0 ; lv2:maximum 100.0 ; lv2:default 0.0 ; units:unit units:pc ] ,
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 18 ; lv2:symbol "c_polarity" ; lv2:name "C polarity" ;
+          lv2:minimum 0 ; lv2:maximum 1 ; lv2:default 0 ; lv2:portProperty lv2:toggled, lv2:integer ] ,
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 19 ; lv2:symbol "d_level" ; lv2:name "D level" ;
+          lv2:minimum -60.0 ; lv2:maximum 12.0 ; lv2:default 0.0 ; units:unit units:db ] ,
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 20 ; lv2:symbol "d_pan" ; lv2:name "D pan" ;
+          lv2:minimum -100.0 ; lv2:maximum 100.0 ; lv2:default 0.0 ; units:unit units:pc ] ,
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 21 ; lv2:symbol "d_polarity" ; lv2:name "D polarity" ;
+          lv2:minimum 0 ; lv2:maximum 1 ; lv2:default 0 ; lv2:portProperty lv2:toggled, lv2:integer ] ,
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 22 ; lv2:symbol "level" ; lv2:name "Level" ;
+          lv2:minimum -60.0 ; lv2:maximum 12.0 ; lv2:default 0.0 ; units:unit units:db ] .

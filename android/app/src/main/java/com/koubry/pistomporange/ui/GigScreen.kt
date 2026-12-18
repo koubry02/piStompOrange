@@ -63,7 +63,7 @@ fun GigScreen(vm: PedalViewModel) {
                 BigSwitch(s.name, ('A' + i).toString(), vm.currentScene == s.name, C.accent, m, if (wide) 96.dp else 84.dp) { vm.loadScene(s) }
             } }, if (wide) 4 else 2)
         }
-        val stomps = vm.blocks.filter { it.category !in setOf("amp", "nam", "cab") }.take(8)
+        val stomps = vm.blocks.filter { it.category !in setOf("amp", "nam", "cab", "split", "mixer") }.take(8)
         if (stomps.isNotEmpty()) {
             GroupTitle("Stomps")
             Grid(stomps.map { b -> @Composable { m: Modifier ->

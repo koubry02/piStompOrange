@@ -1,0 +1,280 @@
+package com.koubry.pistomporange
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * The demo pedal's signal graph: the same port-level model and the same edit rules as the
+ * agent's board.py, so lanes, splits, mixers and interface jacks behave in the demo exactly
+ * as they do on the pedal.
+ */
+class DemoGraph {
+    data class Node(val id: String, val kind: String, val ins: List<String>, val outs: List<String>, var y: Double)
+
+    val nodes = LinkedHashMap<String, Node>()
+    val conns = LinkedHashSet<Pair<String, String>>()
+    val hwIn = listOf("/graph/capture_1", "/graph/capture_2")
+    val hwOut = listOf("/graph/playback_1", "/graph/playback_2")
+
+    fun add(id: String, kind: String, ins: Int, outs: Int, y: Double = 0.0): String {
+        fun names(n: Int, pre: String) = if (n == 1) listOf("$id/${pre}") else (0 until n).map { "$id/${pre}_${it + 1}" }
+        val i = if (kind == "split") listOf("$id/in_l", "$id/in_r") else if (kind == "mixer") "abcd".flatMap { listOf("$id/${it}_l", "$id/${it}_r") } else names(ins, "in")
+        val o = if (kind == "split") "abcd".flatMap { listOf("$id/${it}_l", "$id/${it}_r") } else if (kind == "mixer") listOf("$id/out_l", "$id/out_r") else names(outs, "out")
+        nodes[id] = Node(id, kind, i, o, y)
+        return id
+    }
+
+    fun connect(a: String, b: String) { conns.add(a to b) }
+    private fun disconnect(a: String, b: String) { conns.remove(a to b) }
+
+    private fun isHw(n: String) = n.startsWith("/graph/capture_") || n.startsWith("/graph/playback_")
+    fun node(port: String): String = if (isHw(port)) port else port.split("/").take(3).joinToString("/")
+    fun kind(n: String) = nodes[n]?.kind ?: "block"
+    private fun jackNo(p: String) = Regex("_(\\d+)$").find(p)?.groupValues?.get(1)?.toInt() ?: 0
+    private fun insOf(n: String) = nodes[n]?.ins ?: listOf(n)
+    private fun outsOf(n: String) = nodes[n]?.outs ?: listOf(n)
+
+    fun succ(): Map<String, List<String>> = conns.groupBy({ node(it.first) }, { node(it.second) })
+        .mapValues { (k, v) -> v.distinct().filter { it != k }.sortedBy { nodes[it]?.y ?: 0.0 } }
+
+    fun lanePorts(n: String, lane: Int): List<String> {
+        val ports = if (kind(n) == "split") outsOf(n) else insOf(n)
+        return ports.drop(2 * lane).take(2)
+    }
+
+    fun laneTargets(split: String, lane: Int): List<String> {
+        val ports = lanePorts(split, lane).toSet()
+        return conns.filter { it.first in ports }.map { node(it.second) }.distinct().sortedBy { nodes[it]?.y ?: 0.0 }
+    }
+
+    fun mixerOf(split: String): String? {
+        val s = succ(); val seen = HashSet<String>(); val todo = ArrayDeque(s[split] ?: emptyList())
+        while (todo.isNotEmpty()) {
+            val n = todo.removeFirst()
+            if (!seen.add(n)) continue
+            if (kind(n) == "mixer") return n
+            todo.addAll(s[n] ?: emptyList())
+        }
+        return null
+    }
+
+    fun laneMembers(split: String, lane: Int): List<String> {
+        val mixer = mixerOf(split); val s = succ(); val out = ArrayList<String>()
+        var cur = laneTargets(split, lane).filter { it != mixer }
+        while (cur.isNotEmpty()) {
+            val n = cur[0]
+            if (n in out || n == mixer || n !in nodes) break
+            out.add(n)
+            cur = (s[n] ?: emptyList()).filter { it != mixer && !isHw(it) }
+        }
+        return out
+    }
+
+    // ------------------------------------------------------------ layout (same rules as board.py)
+    data class Placed(val col: Int, val row: Int, val detached: Boolean)
+
+    fun layout(): Triple<Map<String, Placed>, Map<String, List<JSONObject>>, Map<String, Int>> {
+        val s = succ()
+        val depth = HashMap<String, Int>(); hwIn.forEach { depth[it] = 0 }
+        var changed = true; var guard = 0
+        while (changed && guard++ < 96) {
+            changed = false
+            for ((a, bs) in s) { val d = depth[a] ?: continue
+                for (b in bs) if (b in nodes && (depth[b] ?: -1) < d + 1) { depth[b] = d + 1; changed = true } }
+        }
+        val rowOf = HashMap<String, Int>(); val lanes = HashMap<String, MutableList<JSONObject>>()
+        var rows = 0
+        val pending = ArrayDeque<Pair<String, Int>>()
+        fun walk(start: String, startRow: Int) {
+            var cur: String? = start; var row = startRow
+            while (true) {
+                if (cur == null || cur !in nodes || cur in rowOf) { val p = pending.removeFirstOrNull() ?: break; cur = p.first; row = p.second; continue }
+                rowOf[cur] = row
+                var nxt: String? = null
+                if (kind(cur) == "split") {
+                    val mixer = mixerOf(cur)
+                    for (lane in 0 until 4) {
+                        val tg = laneTargets(cur, lane); if (tg.isEmpty()) continue
+                        val r = if (lane == 0) row else rows++
+                        lanes.getOrPut(cur) { ArrayList() }.add(JSONObject().put("lane", lane).put("row", r).put("next", JSONArray(tg)).put("empty", tg == listOf(mixer)))
+                        val first = tg.filter { it != mixer }
+                        if (lane == 0) nxt = first.firstOrNull() ?: mixer else first.firstOrNull()?.let { pending.add(it to r) }
+                    }
+                } else {
+                    val nx = (s[cur] ?: emptyList()).filter { it in nodes }
+                    nxt = nx.firstOrNull()
+                    nx.drop(1).forEach { e -> if (e !in rowOf && kind(e) != "mixer") pending.add(e to rows++) }
+                }
+                cur = nxt
+            }
+        }
+        for (cap in hwIn) for (n in s[cap] ?: emptyList()) if (n in nodes && n !in rowOf) walk(n, rows++)
+        for (n in nodes.keys) if (n !in rowOf) walk(n, rows++)
+        val keys = nodes.keys.map { depth[it] ?: 999 }.distinct().sorted()
+        val placed = nodes.keys.associateWith { Placed(keys.indexOf(depth[it] ?: 999), rowOf[it] ?: 0, it !in depth) }
+        return Triple(placed, lanes, rowOf)
+    }
+
+    fun jacks(rowOf: Map<String, Int>): Pair<JSONArray, JSONArray> {
+        val s = succ()
+        val ins = JSONArray(); val outs = JSONArray()
+        hwIn.forEach { c ->
+            val next = (s[c] ?: emptyList()).filter { it in nodes }
+            ins.put(JSONObject().put("id", c).put("label", "In ${jackNo(c)}").put("next", JSONArray(next))
+                .put("row", next.minOfOrNull { rowOf[it] ?: 0 } ?: JSONObject.NULL))
+        }
+        hwOut.forEach { p ->
+            val prev = conns.filter { it.second == p && node(it.first) in nodes }.map { node(it.first) }.distinct().sorted()
+            outs.put(JSONObject().put("id", p).put("label", "Out ${jackNo(p)}").put("prev", JSONArray(prev))
+                .put("row", prev.minOfOrNull { rowOf[it] ?: 0 } ?: JSONObject.NULL))
+        }
+        return ins to outs
+    }
+
+    // ------------------------------------------------------------ edits (same rules as board.py)
+    private fun wire(outs: List<String>, ins: List<String>, dual: Boolean = false) {
+        if (outs.isEmpty() || ins.isEmpty()) return
+        val pairs = when {
+            outs.size == ins.size -> outs.zip(ins)
+            outs.size == 1 -> ins.map { outs[0] to it }
+            ins.size == 1 -> if (dual) listOf(outs[0] to ins[0]) else outs.map { it to ins[0] }
+            else -> ins.mapIndexed { i, d -> outs[minOf(i, outs.size - 1)] to d }
+        }
+        pairs.forEach { connect(it.first, it.second) }
+    }
+
+    private fun group(ports: Collection<String>) = ports.groupBy {
+        when { it.startsWith("/graph/capture_") -> "hw-in"; it.startsWith("/graph/playback_") -> "hw-out"; else -> node(it) }
+    }.mapValues { (_, v) -> v.sortedWith(compareBy({ jackNo(it) }, { it })) }
+
+    fun detach(n: String) {
+        val ins = insOf(n); val outs = outsOf(n)
+        val feeds = conns.filter { node(it.second) == n }; val goes = conns.filter { node(it.first) == n }
+        (feeds + goes).forEach { disconnect(it.first, it.second) }
+        val byIn = feeds.groupBy({ ins.indexOf(it.second).coerceAtLeast(0) }, { it.first })
+        goes.forEach { (a, t) ->
+            val k = outs.indexOf(a).coerceAtLeast(0)
+            (byIn[minOf(k, ins.size - 1)] ?: emptyList()).forEach { connect(it, t) }
+        }
+    }
+
+    fun insertAt(n: String, src: List<String>, onlyNode: String? = null) {
+        val old = conns.filter { it.first in src && (onlyNode == null || node(it.second) == onlyNode) }
+        old.forEach { disconnect(it.first, it.second) }
+        wire(src, insOf(n), src.any { kind(node(it)) == "split" })
+        group(old.map { it.second }.toSet()).values.forEach { wire(outsOf(n), it) }
+    }
+
+    private fun srcPorts(after: String?, lane: Int?): List<String> = when {
+        after == null || after == "input" -> listOf(hwIn[0])
+        isHw(after) -> listOf(after)
+        lane != null && kind(after) == "split" -> lanePorts(after, lane)
+        else -> outsOf(after)
+    }
+
+    fun addAfter(id: String, ins: Int, outs: Int, after: String?, lane: Int?) {
+        add(id, "block", ins, outs, nodes[after]?.y ?: 0.0)
+        val src = srcPorts(after, lane)
+        if (conns.any { it.first in src }) insertAt(id, src, if (lane != null && after != null && kind(after) == "split") mixerOf(after) else null)
+        else { wire(src, insOf(id)); wire(outsOf(id), hwOut) }
+    }
+
+    fun newLane(id: String, ins: Int, outs: Int, inputs: List<String>, outputs: List<String>) {
+        add(id, "block", ins, outs, 1000.0)
+        wire(inputs.sortedBy { jackNo(it) }, insOf(id)); wire(outsOf(id), outputs.sortedBy { jackNo(it) })
+    }
+
+    fun setInput(n: String, inputs: List<String>) {
+        conns.filter { it.second in insOf(n) && it.first.startsWith("/graph/capture_") }.forEach { disconnect(it.first, it.second) }
+        wire(inputs.sortedBy { jackNo(it) }, insOf(n))
+    }
+
+    fun setOutput(n: String, outputs: List<String>) {
+        conns.filter { it.first in outsOf(n) && it.second.startsWith("/graph/playback_") }.forEach { disconnect(it.first, it.second) }
+        wire(outsOf(n), outputs.sortedBy { jackNo(it) })
+    }
+
+    fun split(n: String, sp: String, mx: String, lanes: Int) {
+        add(sp, "split", 2, 8, nodes[n]?.y ?: 0.0); add(mx, "mixer", 8, 2, nodes[n]?.y ?: 0.0)
+        val feeds = conns.filter { node(it.second) == n }; val goes = conns.filter { node(it.first) == n }
+        (feeds + goes).forEach { disconnect(it.first, it.second) }
+        group(feeds.map { it.first }.toSet()).values.forEach { wire(it, insOf(sp)) }
+        wire(lanePorts(sp, 0), insOf(n), dual = true)
+        wire(outsOf(n), lanePorts(mx, 0))
+        for (l in 1 until lanes.coerceIn(2, 4)) wire(lanePorts(sp, l), lanePorts(mx, l))
+        group(goes.map { it.second }.toSet()).values.forEach { wire(outsOf(mx), it) }
+    }
+
+    fun addLane(sp: String): Int {
+        val mx = mixerOf(sp) ?: error("no mixer")
+        for (l in 0 until 4) if (laneTargets(sp, l).isEmpty()) { wire(lanePorts(sp, l), lanePorts(mx, l)); return l }
+        error("a Split has four lanes at most")
+    }
+
+    fun removeNode(n: String) { nodes.remove(n); conns.removeAll { node(it.first) == n || node(it.second) == n } }
+
+    fun removeLane(sp: String, lane: Int) {
+        require(lane > 0) { "lane A is the main lane; remove the split instead" }
+        val mx = mixerOf(sp)
+        laneMembers(sp, lane).forEach { removeNode(it) }
+        val ports = lanePorts(sp, lane).toSet() + (mx?.let { lanePorts(it, lane) } ?: emptyList())
+        conns.removeAll { it.first in ports || it.second in ports }
+    }
+
+    fun toLane(n: String, sp: String, lane: Int) {
+        val mx = mixerOf(sp) ?: return
+        detach(n)
+        val mports = lanePorts(mx, lane).toSet()
+        var src = conns.filter { it.second in mports }.map { it.first }.distinct().sorted()
+        if (src.isEmpty()) { src = lanePorts(sp, lane); wire(src, mports.sorted()) }
+        insertAt(n, src, mx)
+    }
+
+    fun unsplit(sp: String) {
+        val mx = mixerOf(sp)
+        for (l in 1 until 4) if (laneTargets(sp, l).isNotEmpty()) removeLane(sp, l)
+        listOfNotNull(sp, mx).forEach { detach(it); removeNode(it) }
+    }
+
+    fun remove(n: String) {
+        when (kind(n)) {
+            "split" -> unsplit(n)
+            "mixer" -> nodes.keys.firstOrNull { kind(it) == "split" && mixerOf(it) == n }?.let { unsplit(it) }
+            else -> { detach(n); removeNode(n) }
+        }
+    }
+
+    private fun single(list: List<String>): String? = list.filter { it in nodes }.singleOrNull()
+
+    fun move(n: String, dir: Int): Boolean {
+        val s = succ(); val k = kind(n)
+        val prev = conns.filter { node(it.second) == n }.map { node(it.first) }.distinct().filter { it != n }
+        if (k == "mixer" && dir < 0) {
+            val mp = lanePorts(n, 0).toSet()
+            val last = single(conns.filter { it.second in mp }.map { node(it.first) }.distinct().filter { kind(it) == "block" }) ?: return false
+            detach(last); insertAt(last, outsOf(n)); return true
+        }
+        if (k == "split" && dir > 0) {
+            val first = single(laneTargets(n, 0).filter { kind(it) == "block" }) ?: return false
+            detach(first); insertAt(first, conns.filter { node(it.second) == n }.map { it.first }.distinct().sorted(), n); return true
+        }
+        if (dir > 0) {
+            val nxt = single((s[n] ?: emptyList()).filter { !isHw(it) }) ?: return false
+            if (k == "block" && kind(nxt) == "split") { detach(n); insertAt(n, lanePorts(nxt, 0)); return true }
+            if (k == "block" && kind(nxt) == "mixer") return false
+            if (k == "mixer") {
+                val mp = lanePorts(n, 0).toSet(); detach(nxt)
+                insertAt(nxt, conns.filter { it.second in mp }.map { it.first }.distinct().sorted(), n); return true
+            }
+            detach(n); insertAt(n, outsOf(nxt)); return true
+        }
+        val p = single(prev.filter { !isHw(it) }) ?: return false
+        if (k == "split") { detach(p); insertAt(p, lanePorts(n, 0)); return true }
+        if (kind(p) == "split") return false
+        if (kind(p) == "mixer") {
+            val mp = lanePorts(p, 0).toSet(); detach(n)
+            insertAt(n, conns.filter { it.second in mp }.map { it.first }.distinct().sorted(), p); return true
+        }
+        detach(n); insertAt(n, conns.filter { node(it.second) == p }.map { it.first }.distinct().sorted(), p); return true
+    }
+}
