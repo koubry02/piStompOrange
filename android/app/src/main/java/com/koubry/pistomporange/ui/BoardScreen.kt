@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
@@ -67,14 +68,17 @@ fun BoardScreen(vm: PedalViewModel) {
     var adding by remember { mutableStateOf(false) }
     var saveAs by remember { mutableStateOf(false) }
     val wide = LocalWide.current
+    val bigTiles = wide && !LocalShort.current
     val top: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).clickable { vm.screen = Screen.Presets }) {
                 Text(if (vm.boardEdited) "Preset · edited" else "Preset", style = T.micro.copy(color = if (vm.boardEdited) C.warn else C.text3))
                 Text(vm.status.board.ifBlank { "No preset" }, style = T.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            TempoButton(vm)
-            IconAction(Icons.Outlined.Tune, "Tuner", { vm.openTuner(true) })
+            if (!bigTiles) {
+                TempoButton(vm)
+                IconAction(Icons.Outlined.Tune, "Tuner", { vm.openTuner(true) })
+            }
             IconAction(Icons.Outlined.Save, "Save preset", { vm.savePreset(vm.status.board, false) }, tint = if (vm.boardEdited) C.accent else C.text2)
             TextButton(onClick = { saveAs = true }) { Text("Save as", style = T.label.copy(color = C.accent)) }
         }
@@ -97,8 +101,8 @@ fun BoardScreen(vm: PedalViewModel) {
         Row(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).fillMaxSize().verticalScroll(rememberScrollState())) {
                 top()
-                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.weight(1f)) { TempoButton(vm, big = true) }
+                if (bigTiles) Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.weight(1f)) { TempoButton(vm, big = true, modifier = Modifier.fillMaxWidth()) }
                     Box(Modifier.weight(1f).height(88.dp).clip(RoundedCornerShape(10.dp)).background(C.surface2)
                         .border(1.dp, C.line, RoundedCornerShape(10.dp)).clickable { vm.openTuner(true) }, contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -111,7 +115,7 @@ fun BoardScreen(vm: PedalViewModel) {
                 Spacer(Modifier.height(16.dp))
             }
             Box(Modifier.width(1.dp).fillMaxSize().background(C.line))
-            Box(Modifier.width(460.dp).fillMaxSize().background(C.surface1)) { editor() }
+            Box(Modifier.weight(1.1f).widthIn(max = 520.dp).fillMaxSize().background(C.surface1)) { editor() }
         }
     } else {
         Column(Modifier.fillMaxSize()) {
@@ -126,10 +130,10 @@ fun BoardScreen(vm: PedalViewModel) {
 
 /** Tap = tap tempo, hold = type a BPM. */
 @Composable
-fun TempoButton(vm: PedalViewModel, big: Boolean = false) {
+fun TempoButton(vm: PedalViewModel, big: Boolean = false, modifier: Modifier = Modifier) {
     var typing by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(10.dp)
-    Box(Modifier.height(if (big) 88.dp else 40.dp).clip(shape).background(C.surface2).border(1.dp, C.line, shape)
+    Box(modifier.height(if (big) 88.dp else 40.dp).clip(shape).background(C.surface2).border(1.dp, C.line, shape)
         .pointerInput(Unit) { detectTapGestures(onTap = { vm.tapTempo() }, onLongPress = { typing = true }) }
         .padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

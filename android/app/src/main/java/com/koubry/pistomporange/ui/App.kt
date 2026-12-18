@@ -50,11 +50,13 @@ import com.koubry.pistomporange.Screen
 
 /** True on tablets and phones in landscape: side-by-side layouts. */
 val LocalWide = androidx.compose.runtime.staticCompositionLocalOf { false }
+/** Landscape phone: wide but short, so big tiles give way to compact controls. */
+val LocalShort = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 @Composable
 fun App(vm: PedalViewModel, openUrl: (String) -> Unit) {
     PsoTheme { androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-    androidx.compose.runtime.CompositionLocalProvider(LocalWide provides (maxWidth >= 720.dp)) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalWide provides (maxWidth >= 720.dp), LocalShort provides (maxHeight < 520.dp)) {
         val snack = remember { SnackbarHostState() }
         LaunchedEffect(vm.message) { vm.message?.let { snack.showSnackbar(it); vm.message = null } }
         val connected = vm.linkState == Link.Wifi || vm.linkState == Link.Bluetooth
@@ -139,7 +141,7 @@ private fun BottomNav(vm: PedalViewModel, current: Screen) {
     )
     Column {
         Box(Modifier.fillMaxWidth().height(1.dp).background(C.line))
-        Row(Modifier.fillMaxWidth().height(64.dp).background(C.surface1), horizontalArrangement = Arrangement.SpaceAround) {
+        Row(Modifier.fillMaxWidth().height(if (LocalShort.current) 52.dp else 64.dp).background(C.surface1), horizontalArrangement = Arrangement.SpaceAround) {
             items.forEach { (s, label, icon) -> NavItem(label, icon, s == current, Modifier.weight(1f)) { vm.screen = s } }
         }
     }

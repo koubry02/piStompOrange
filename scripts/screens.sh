@@ -12,6 +12,7 @@ pkg=com.koubry.pistomporange
 shot() {  # name screen [block|tuner]
 	local extra=()
 	if [[ ${3:-} == tuner ]]; then extra=(--ez tuner true); elif [[ -n ${3:-} ]]; then extra=(--es select "$3"); fi
+	adb shell wm user-rotation lock "${rot:-0}" >/dev/null 2>&1 || true
 	adb shell am start -S -W -n $pkg/.MainActivity --ez demo true --es screen "$2" "${extra[@]}" >/dev/null
 	sleep 5
 	adb exec-out screencap -p > "$out/$1.png"
