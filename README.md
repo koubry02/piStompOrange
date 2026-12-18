@@ -45,6 +45,10 @@ Releases → [latest](../../releases/tag/latest):
 
 Without the app: join Wi-Fi `piStomp-XXXX` and open `http://10.42.0.1` in a browser.
 
+Pedal not showing up after 3 minutes? Images up to v0.1.10 / v0.2.10 had no Bluetooth and no hotspot (fixed in
+the next build). Otherwise plug in Ethernet, `ssh pistomp@pistomp-xxxx.local` and send the output of
+`systemctl --failed` and `journalctl -b -u aw859a-wifi -u aw859a-bluetooth -u pso-network -u pso-agent`.
+
 ### Other ways to connect
 
 - **Phone hotspot or home Wi-Fi:** set it in the app (Settings → Pedal Wi-Fi). The pedal
@@ -99,6 +103,8 @@ locking while it's connected to the pedal.
   phone (portrait, landscape) and a Tab S6 Lite (both ways), in `android/app/src/test/snapshots/images`.
   `verifyPaparazziDebug` compares against them (CI runs it on every app change).
 - `python3 scripts/board-test/test_board.py`: the pedal's `board.py` against a fake mod-ui.
+- `scripts/image-check/check_image.sh piStompOrange-….img.xz`: a built image read without booting it (file
+  owners, Wi-Fi and Bluetooth drivers, firmware and services). CI runs it before an image is released.
 
 ## Design
 

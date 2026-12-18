@@ -13,7 +13,8 @@
   `Network`; internet traffic (TONE3000) through the phone's internet network.
 - Test locally before pushing (in `android/`): `./gradlew :app:assembleDebug`, `../scripts/chain-test/run.sh`,
   `./gradlew :app:verifyPaparazziDebug` (re-record with `recordPaparazziDebug` when a screen changes on purpose,
-  and look at the PNGs), and `python3 scripts/board-test/test_board.py`. No emulator needed.
+  and look at the PNGs), and `python3 scripts/board-test/test_board.py`. No emulator needed. A built image: `scripts/image-check/check_image.sh`.
+- Never copy into the image root with a plain `cp -a`/`rsync -a` (keeps the runner's uid; breaks Bluetooth and Wi-Fi).
 - Lane edits exist twice: `board.py` (pedal) and `DemoGraph.kt` (demo). Change both, and add a step to
   both checks.
 - UI copy: plain words a guitarist uses, no AI tells (see docs/UX-AUDIT.md): no status dots, no middle

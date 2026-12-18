@@ -62,7 +62,12 @@ echo "$USER_NAME ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/010-pistomp && chmod 
 rm -f /root/.not_logged_in_yet
 
 # ---------------------------------------------------------------- our files
-cp -a "$OVERLAY/rootfs/." /
+# Owned by root: plain cp -a keeps the build runner's uid (1001) and put it on /, /etc and /usr.
+# systemd then refuses to create service folders below them ("unsafe path transition"), and
+# bluetoothd, tmpfiles and friends fail at boot: no Bluetooth, no hotspot.
+cp -a --no-preserve=ownership "$OVERLAY/rootfs/." /
+chown root:root /
+(cd "$OVERLAY/rootfs" && find . -mindepth 1 -printf '/%P\0') | xargs -0 chown -h root:root
 chmod 755 /usr/local/sbin/pso-* /usr/lib/pso/*.py
 echo "$VARIANT" > /etc/pso/variant
 echo "$PSO_VERSION" > /etc/pso/version
@@ -178,4 +183,10 @@ systemctl enable aw859a-wifi.service aw859a-bluetooth.service bluetooth.service 
 apt-get clean
 rm -rf /var/lib/apt/lists/* /var/cache/apt/*.bin /root/.cache
 find /tmp -mindepth 1 -maxdepth 1 ! -name overlay ! -name customize-image.sh -exec rm -rf {} + 2>/dev/null || true
+
+# ---------------------------------------------------------------- ownership check
+# Fail the build if a system folder or one of our files does not belong to root.
+wrong=$( { stat -c '%u %n' / /etc /usr /usr/lib /usr/local /var /boot
+	(cd "$OVERLAY/rootfs" && find . -mindepth 1 -printf '/%P\0') | xargs -0 stat -c '%u %n'; } | awk '$1 != 0')
+if [[ -n $wrong ]]; then echo "not owned by root:" >&2; echo "$wrong" >&2; exit 1; fi
 echo "=== piStompOrange customization done"

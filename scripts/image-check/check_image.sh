@@ -1,0 +1,53 @@
+#!/bin/bash
+# Checks a built image without booting it: ownership of system folders and our files, Wi-Fi and
+# Bluetooth pieces, services enabled. Reads the root filesystem with debugfs (e2fsprogs), no mount,
+# no root needed.
+#   scripts/image-check/check_image.sh piStompOrange-v0.1.N-stable-orangepizero3.img.xz
+set -euo pipefail
+img=${1:?usage: check_image.sh IMAGE.img[.xz]}
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+work=$(mktemp -d "${TMPDIR:-/tmp}/image-check.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+
+cat_img() { if [[ $img == *.xz ]]; then xz -dc "$img"; else cat "$img"; fi || true; }  # true: head closes the pipe early
+# First partition from the MBR (Armbian: one ext4 partition).
+start=$(cat_img | head -c 512 | od -An -tu4 -j454 -N4 | tr -d ' ')
+[[ $start -gt 0 ]] || { echo "no partition table in $img"; exit 1; }
+cat_img | tail -c +$((start * 512 + 1)) > "$work/root.ext4"
+fs=$work/root.ext4
+
+fails=0
+bad() { echo "FAIL: $*"; fails=$((fails + 1)); }
+dbg() { debugfs -R "$1" "$fs" 2>/dev/null; }
+exists() { dbg "stat $1" | grep -q '^Inode:'; }
+owner() { dbg "stat $1" | sed -n 's/.*User: *\([0-9]*\).*/\1/p' | head -1; }
+
+# Everything outside /home belongs to root. A copy that keeps the build runner's uid breaks
+# systemd's service folders ("unsafe path transition"): no Bluetooth, no hotspot.
+paths=(/ /etc /usr /usr/lib /usr/local /usr/local/sbin /var /boot /etc/systemd/system)
+while IFS= read -r p; do paths+=("/$p"); done < <(cd "$repo/userpatches/overlay/rootfs" && find . -mindepth 1 -printf '%P\n' | sort)
+mapfile -t paths < <(printf '%s\n' "${paths[@]}" | awk '!seen[$0]++')
+for p in "${paths[@]}"; do
+	if ! exists "$p"; then bad "missing $p"; continue; fi
+	u=$(owner "$p"); [[ $u == 0 ]] || bad "$p owned by uid $u, not root"
+done
+
+# Wi-Fi and Bluetooth (UWE5622, Armbian's uwe5622-allwinner extension) and our services.
+for p in /usr/lib/systemd/system/aw859a-wifi.service /usr/lib/systemd/system/aw859a-bluetooth.service \
+	/usr/sbin/aw859a-bt-attach /usr/libexec/bluetooth/bluetoothd /usr/sbin/NetworkManager /usr/sbin/dnsmasq \
+	/lib/firmware/uwe5622/wcnmodem.bin /etc/systemd/system/dbus-org.bluez.service /etc/pso/variant /etc/pso/version; do
+	exists "$p" || bad "missing $p"
+done
+kver=$(dbg "ls -p /lib/modules" | cut -d/ -f6 | grep -v '^\.' | head -1)
+for m in unisocwifi/sprdwl_ng.ko tty-sdio/sprdbt_tty.ko unisocwcn/uwe5622_bsp_sdio.ko; do
+	exists "/lib/modules/$kver/kernel/drivers/net/wireless/uwe5622/$m" || bad "missing module $m ($kver)"
+done
+dbg "cat /etc/modules" | grep -qx sprdbt_tty || bad "sprdbt_tty not in /etc/modules"
+wants=$(dbg "ls -p /etc/systemd/system/multi-user.target.wants" | cut -d/ -f6)
+for s in NetworkManager aw859a-wifi aw859a-bluetooth pso-firstboot pso-network pso-agent pso-tune jack mod-host mod-ui; do
+	grep -qx "$s.service" <<< "$wants" || bad "$s.service not enabled"
+done
+dbg "cat /etc/netplan/01-pso.yaml" | grep -q 'renderer: NetworkManager' || bad "netplan does not hand the network to NetworkManager"
+
+if ((fails)); then echo "$fails problem(s) in $img"; exit 1; fi
+echo "image OK: $(basename "$img") (kernel $kver)"

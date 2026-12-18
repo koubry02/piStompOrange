@@ -75,6 +75,7 @@ android/app/src/main/java/com/koubry/pistomporange/
 android/chaintest/    off-phone check of lanes and the board camera (JVM module compiling the app's plain files); scripts/chain-test/run.sh runs it
 android/app/src/test/ ScreensTest.kt (Paparazzi): every screen x 4 devices; PNGs in android/app/src/test/snapshots/images
 scripts/board-test/   board.py against a fake mod-ui
+scripts/image-check/  check_image.sh: a built .img.xz read with debugfs (ownership, Wi-Fi and Bluetooth pieces, services); CI runs it before release
 docs/UX-AUDIT.md      research on the big modelers, AI tells, Back rules, every control and what it does
 docs/app-design.pdf   older design PDF made from real screens (predates lanes; regenerate when needed)
 DESIGN.md REVIEW.md SPEC.md README.md TODO.md CLAUDE.md
@@ -127,6 +128,7 @@ Fast, local, no phone or emulator (in `android/` unless noted):
 python3 ../scripts/board-test/test_board.py  # board.py against a fake mod-ui
 # image scripts (repo root)
 bash -n userpatches/customize-image.sh; python3 -m py_compile userpatches/overlay/rootfs/usr/lib/pso/*.py
+scripts/image-check/check_image.sh piStompOrange-v0.1.N-stable-orangepizero3.img.xz  # a built image, no boot
 ```
 
 Snapshots (`app/src/test/java/.../ScreensTest.kt`): Paparazzi starts `PedalViewModel` on a small
@@ -145,9 +147,16 @@ debug-signed, so he has to uninstall before installing a new build. Setting thos
 
 ## 6. State on 18 Dec 2026 (evening)
 
-Released (`latest`): images v0.1.4 stable and v0.2.4 rt (built before the lanes work), APK builds up to
-the current commit. An Images build with all of the lanes work, IR uploads and empty lanes was started
-by the last push; check it finished.
+Released (`latest`): images v0.1.10 stable and v0.2.10 rt (with the lanes work) and APK 18. Flashed on both
+boards: no Bluetooth and no hotspot. Cause: `customize-image.sh` copied the overlay with `cp -a`, which kept the
+build runner's uid 1001 on `/`, `/etc`, `/usr` and all our files (every image so far had this). systemd won't
+create service folders under a folder that isn't root's ("unsafe path transition"), so bluetoothd
+(`StateDirectory`, `ConfigurationDirectory`) and tmpfiles fail at boot. Fixed on main: the copy no longer keeps
+owners, the build fails if anything is not root's, and `scripts/image-check/check_image.sh` checks each image in
+CI before release (on v0.1.10 it reports the 1001 owners). Also on main: `aw859a-bluetooth` and `pso-network`
+keep retrying (the network one reloads the Wi-Fi driver if `wlan0` is missing), and the agent starts
+Bluetooth LE as soon as an adapter appears or bluetoothd comes back. The next Images build must be flashed and
+tried on the boards.
 
 Done and in the app: redesigned UI (true black, Barlow Semi Condensed, cell editor, category colours,
 no AI tells), one Back rule, closable block editor, drag to move, long-press menus, scenes, Gig view,
@@ -182,11 +191,16 @@ UWE5622 Wi-Fi driver.
     and shots there": local checks; Paparazzi snapshots now; the emulator job is gone.
 11. "Set up the local build and Paparazzi, then a UX and QoL pass: interactions, touch, pinch, scrolls;
     research best practices and books on touch UX": done (docs/UX-AUDIT.md, REVIEW.md section 5).
+12. "I flashed both images, the app shows nothing, no Bluetooth no Wi-Fi": root ownership fix, retries, image
+    check (section 6). "The Wi-Fi and Bluetooth need to work." Work directly on main.
 
 ## 8. Suggested next steps, in order
 
-1. Get feedback on the touch pass from the phone and tablet (fling speed, pinch feel, double-tap).
-2. Check the Images build, then help him flash and test on the boards (TODO "Now").
+1. Flash the next Images build (it passed `check_image.sh`) and check hotspot and Bluetooth on both boards. If
+   either is still missing, get `systemctl --failed`, `journalctl -b -u aw859a-wifi -u aw859a-bluetooth -u
+   bluetooth -u pso-network -u pso-agent` and `dmesg | grep -iE 'uwe|sprd|wcn|wlan|blue'` (Ethernet:
+   `ssh pistomp@pistomp-xxxx.local`).
+2. Get feedback on the touch pass from the phone and tablet (fling speed, pinch feel, double-tap).
 3. Lane polish: renumber lanes after removal, drag a block down to another lane, lane letters on the
    chain, remove an empty lane by long-press.
 4. TONE3000: load more pages, size filter (lite/feather/nano suit this CPU), tone images.
@@ -205,3 +219,6 @@ UWE5622 Wi-Fi driver.
 - Demo mode is also the test fixture: keep `DemoPedal` answering every endpoint the app calls.
 - Images: everything that ends up in the image lives in `userpatches/`; `bash -n` and `py_compile` must
   pass. Don't commit `__pycache__`.
+- Never copy into the image root with plain `cp -a` or `rsync -a`: the files keep the runner's uid, and a
+  non-root `/` or `/etc` breaks systemd's service folders (no Bluetooth, no hotspot). Use
+  `--no-preserve=ownership`; the build and `check_image.sh` fail otherwise.

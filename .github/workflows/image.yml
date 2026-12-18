@@ -3,7 +3,7 @@ name: Images
 on:
   push:
     branches: [main]
-    paths: ["userpatches/**", ".github/workflows/image.yml"]
+    paths: ["userpatches/**", "scripts/image-check/**", ".github/workflows/image.yml"]
   workflow_dispatch:
 
 permissions:
@@ -88,6 +88,9 @@ jobs:
           sudo mv "$img" "out/$name"
           (cd out && sha256sum "$name" > "$name.sha256")
           ls -lh out
+
+      - name: Check image (ownership, Wi-Fi, Bluetooth, services)
+        run: sudo TMPDIR="$RUNNER_TEMP" scripts/image-check/check_image.sh out/*.img.xz
 
       - name: Build logs
         if: always()

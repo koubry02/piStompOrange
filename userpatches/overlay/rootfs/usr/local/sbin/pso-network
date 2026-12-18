@@ -11,8 +11,15 @@ log() { echo "pso-network: $*"; }
 
 if [[ $mode == off ]]; then nmcli radio wifi off; log "Wi-Fi off"; exit 0; fi
 nmcli radio wifi on
-for _ in $(seq 1 60); do nmcli -t -f DEVICE device | grep -qx wlan0 && break; sleep 0.5; done
-if ! nmcli -t -f DEVICE device | grep -qx wlan0; then log "no wlan0 (driver not loaded?)"; exit 1; fi
+has_wlan() { nmcli -t -f DEVICE device | grep -qx wlan0; }
+for _ in $(seq 1 60); do has_wlan && break; sleep 0.5; done
+if ! has_wlan; then
+	# The driver loads the chip firmware; a failed first load leaves no wlan0. Load it again.
+	log "no wlan0 yet, loading the Wi-Fi driver again"
+	modprobe -r sprdwl_ng 2>/dev/null; modprobe sprdwl_ng
+	for _ in $(seq 1 120); do has_wlan && break; sleep 0.5; done
+fi
+if ! has_wlan; then log "no wlan0 (driver not loaded?), trying again"; exit 1; fi
 
 nmcli connection delete pso-ap >/dev/null 2>&1
 nmcli connection add type wifi ifname wlan0 con-name pso-ap autoconnect no ssid "$ssid" \

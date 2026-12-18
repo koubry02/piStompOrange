@@ -1,8 +1,8 @@
 # TODO
 
 ## Now
-- [ ] Rebuild the images with the lanes work (routing plugins, board.py lanes, empty lanes, IR uploads) and flash
-- [ ] Flash both boards; check boot, hotspot, Bluetooth, Scarlett detection, sound
+- [x] Images with the lanes work (v0.1.10, v0.2.10): flashed, no Bluetooth and no hotspot; fixed (root ownership)
+- [ ] Flash the next build on both boards; check boot, hotspot, Bluetooth, Scarlett detection, sound
 - [ ] 3-hour soak test on each image at its settled buffer: zero dropouts
 - [ ] Measure real round-trip latency (loopback cable, `jack_iodelay`) for each rung
 

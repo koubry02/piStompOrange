@@ -1037,6 +1037,12 @@ def run_ble():
     if not adapter:
         log("no Bluetooth adapter with LE advertising; continuing without Bluetooth")
         return
+    def bluez_owner(name):
+        if not name:  # bluetoothd restarted: our advertisement and services are gone with it
+            log("bluetoothd went away")
+            loop.quit()
+
+    bus.watch_name_owner(BLUEZ, bluez_owner)
     props = dbus.Interface(bus.get_object(BLUEZ, adapter), PROPS)
     try:
         props.Set("org.bluez.Adapter1", "Powered", dbus.Boolean(True))
@@ -1101,11 +1107,16 @@ def main():
         was_up = STATE["ble"]
         STATE["ble"] = False
     if was_up or os.path.exists("/sys/class/bluetooth/hci0"):
-        # Adapter exists but registration broke: restart cleanly in a minute (systemd restarts us).
-        time.sleep(60)
+        # Adapter exists but registration broke: start again shortly (systemd restarts us).
+        time.sleep(10)
         os._exit(1)
-    while True:  # no Bluetooth on this board/boot: keep serving the API
-        time.sleep(3600)
+    # No adapter yet (the UWE5622 attach can take several tries): keep serving the API and
+    # start again as soon as one shows up.
+    while not os.path.exists("/sys/class/bluetooth/hci0"):
+        time.sleep(10)
+    log("Bluetooth adapter appeared; restarting")
+    time.sleep(5)
+    os._exit(1)
 
 
 if __name__ == "__main__":

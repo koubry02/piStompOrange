@@ -44,8 +44,12 @@ User `pistomp` (uid 1000) owns the data in `/home/pistomp/data`, as pi-Stomp exp
      so the editor still runs. A udev rule restarts the chain when the interface appears.
    - `CPUAffinity=1 2 3`. Everything else is limited to core 0 (`system.conf.d`).
 5. `mod-host` (cores 1-3), `mod-ui` loads the last board (`last.json`, first boot: NAM).
-6. `pso-network`: hotspot or client Wi-Fi (below).
-7. `pso-agent`: HTTP API, Bluetooth LE, dropout guard.
+6. `aw859a-wifi` (Armbian) loads `sprdwl_ng`, which loads the UWE5622 firmware; `aw859a-bluetooth`
+   attaches the controller on `/dev/ttyBT0` and, with our drop-in, retries every 5 s without a limit.
+7. `pso-network`: hotspot or client Wi-Fi (below). Without `wlan0` after 30 s it reloads `sprdwl_ng`; on
+   failure systemd runs it again every 20 s.
+8. `pso-agent`: HTTP API, Bluetooth LE, dropout guard. Bluetooth LE starts once an adapter shows up and
+   starts again when bluetoothd restarts.
 
 ## Audio tuning
 
@@ -286,8 +290,13 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
   against the demo pedal on a Galaxy S25 Ultra-sized phone in portrait and landscape and a Tab S6 Lite in
   portrait and landscape. `./gradlew :app:recordPaparazziDebug` writes them to
   `android/app/src/test/snapshots/images`; `verifyPaparazziDebug` compares against them.
-- `userpatches/customize-image.sh` runs inside the image: packages, users, overlay files,
+- `userpatches/customize-image.sh` runs inside the image: packages, users, overlay files (copied
+  without the runner's owners: everything outside `/home` is root's, and the build fails otherwise),
   plugins, boards, `prepare_content.py`, services.
+- `scripts/image-check/check_image.sh IMAGE.img.xz` reads the built root filesystem with `debugfs` (no boot,
+  no mount): system folders and every overlay file owned by root, the UWE5622 units, modules, firmware and
+  attach helper, bluetoothd, NetworkManager, dnsmasq, netplan handing over to NetworkManager, and our
+  services enabled. The Images workflow runs it on each image; a failing image is not released.
 
 ## Known limits
 
