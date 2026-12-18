@@ -48,9 +48,13 @@ import com.koubry.pistomporange.Link
 import com.koubry.pistomporange.PedalViewModel
 import com.koubry.pistomporange.Screen
 
+/** True on tablets and phones in landscape: side-by-side layouts. */
+val LocalWide = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 @Composable
 fun App(vm: PedalViewModel, openUrl: (String) -> Unit) {
-    PsoTheme {
+    PsoTheme { androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalWide provides (maxWidth >= 720.dp)) {
         val snack = remember { SnackbarHostState() }
         LaunchedEffect(vm.message) { vm.message?.let { snack.showSnackbar(it); vm.message = null } }
         val connected = vm.linkState == Link.Wifi || vm.linkState == Link.Bluetooth
@@ -97,7 +101,7 @@ fun App(vm: PedalViewModel, openUrl: (String) -> Unit) {
                 )
             }
         }
-    }
+    } } }
 }
 
 @Composable
@@ -107,7 +111,8 @@ private fun TopBar(vm: PedalViewModel) {
         Spacer(Modifier.width(8.dp))
         Text(vm.status.name.ifBlank { "piStomp" }, style = T.label.copy(color = C.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.width(8.dp))
-        Text(if (vm.status.variant == "rt") "v0.2 rt" else "v0.1 stable", style = T.micro)
+        Text(if (vm.demo) "Demo" else if (vm.status.variant == "rt") "v0.2 rt" else "v0.1 stable",
+            style = T.micro.copy(color = if (vm.demo) C.warn else C.text3))
         Spacer(Modifier.weight(1f))
         IconAction(Icons.Outlined.Close, "Disconnect", { vm.disconnect() })
     }

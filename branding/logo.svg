@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 120" width="1560" height="360">
+  <rect width="520" height="120" fill="#0B0C0E"/>
+  <g transform="translate(6,6)">
+    <path d="M35.62,72.38 A26,26 0 1,1 72.38,72.38" fill="none" stroke="#2A2F36" stroke-width="7" stroke-linecap="round"/>
+    <path d="M35.62,72.38 A26,26 0 1,1 76.38,40.77" fill="none" stroke="#FF7A1A" stroke-width="7" stroke-linecap="round"/>
+    <circle cx="54" cy="54" r="16.5" fill="#1A1D21"/>
+    <path d="M59.16,50.95 L66.05,46.87" stroke="#ECEEF1" stroke-width="3.6" stroke-linecap="round"/>
+    <circle cx="54" cy="83.5" r="2.4" fill="#FF7A1A"/>
+  </g>
+  <text x="124" y="72" font-family="Inter, Roboto, Helvetica, Arial, sans-serif" font-size="46" font-weight="600" fill="#ECEEF1" letter-spacing="-0.5">piStomp<tspan fill="#FF7A1A">Orange</tspan></text>
+  <text x="126" y="98" font-family="Inter, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="500" fill="#8A919B" letter-spacing="0.2">Neural amp pedal for Orange Pi Zero 3</text>
+</svg>

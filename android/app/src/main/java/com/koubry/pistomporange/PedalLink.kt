@@ -28,6 +28,8 @@ class PedalLink(context: Context) {
         private set
     @Volatile var bound = false
         private set
+    /** Demo mode: a pretend pedal inside the app answers every API call. */
+    @Volatile var demo: DemoPedal? = null
 
     val webUrl: String get() = baseUrl
     val apiUrl: String get() = "$baseUrl:8090"
@@ -71,6 +73,7 @@ class PedalLink(context: Context) {
     }
 
     fun leave() {
+        demo = null
         unbind()
         callback?.let { runCatching { cm.unregisterNetworkCallback(it) } }
         callback = null
@@ -108,6 +111,7 @@ class PedalLink(context: Context) {
     }
 
     suspend fun getJson(path: String): String = withContext(Dispatchers.IO) {
+        demo?.let { return@withContext it.get(path) }
         val c = open(apiUrl + path)
         try {
             if (c.responseCode !in 200..299) throw Exception("HTTP ${c.responseCode}")
@@ -117,6 +121,7 @@ class PedalLink(context: Context) {
 
     suspend fun post(path: String, body: ByteArray, contentType: String = "text/plain", timeoutMs: Int = 20000): JSONObject =
         withContext(Dispatchers.IO) {
+            demo?.let { return@withContext it.post(path, String(body)) }
             val c = open(apiUrl + path)
             try {
                 c.requestMethod = "POST"

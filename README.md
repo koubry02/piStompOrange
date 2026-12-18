@@ -1,3 +1,5 @@
+<p align="center"><img src="branding/logo.png" alt="piStompOrange" width="520"></p>
+
 # piStompOrange
 
 A ready-to-flash guitar multi-effects image for the **Orange Pi Zero 3**, built around the

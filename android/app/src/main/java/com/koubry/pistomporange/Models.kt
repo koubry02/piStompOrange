@@ -92,3 +92,10 @@ data class PluginEntry(val uri: String, val name: String, val brand: String, val
 
 data class Scene(val i: Int, val name: String)
 data class UserFile(val path: String, val name: String, val folder: String)
+
+data class BtAudio(val enabled: Boolean, val mode: String, val volume: Int, val pan: Int, val device: String, val codec: String, val pairing: Boolean) {
+    companion object {
+        fun from(o: JSONObject) = BtAudio(o.optBoolean("enabled", true), o.optString("mode", "balanced"), o.optInt("volume", 70),
+            o.optInt("pan"), o.optString("device"), o.optString("codec"), o.optBoolean("pairing"))
+    }
+}

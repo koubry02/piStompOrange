@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -56,9 +59,12 @@ import com.koubry.pistomporange.Screen
 @Composable
 fun PedalsScreen(vm: PedalViewModel) {
     var address by remember { mutableStateOf(vm.prefs.manualAddress) }
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    LazyColumn(Modifier.widthIn(max = 560.dp).fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Spacer(Modifier.height(24.dp))
+            Image(painterResource(com.koubry.pistomporange.R.drawable.logo_mark), null, Modifier.size(72.dp))
+            Spacer(Modifier.height(12.dp))
             Text("piStompOrange", style = T.display.copy(fontSize = T.title.fontSize))
             Text(if (vm.ble.available) "Looking for pedals nearby" else "Turn on Bluetooth to find pedals", style = T.body2)
             Spacer(Modifier.height(12.dp))
@@ -73,6 +79,8 @@ fun PedalsScreen(vm: PedalViewModel) {
             }
             Spacer(Modifier.height(8.dp))
             RowButton("Connect without Bluetooth", { vm.connectWifi(null) }, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            RowButton("Try the demo", { vm.startDemo() }, Modifier.fillMaxWidth())
             SectionLabel("Pedal on your own network")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(address, { address = it }, Modifier.weight(1f), singleLine = true,
@@ -84,6 +92,7 @@ fun PedalsScreen(vm: PedalViewModel) {
                 Text("App settings", style = T.label.copy(color = C.accent))
             }
         }
+    }
     }
 }
 
@@ -111,7 +120,7 @@ private fun PedalRow(vm: PedalViewModel, p: FoundPedal) {
 fun PresetsScreen(vm: PedalViewModel) {
     var q by remember { mutableStateOf("") }
     var saveAs by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = if (LocalWide.current) 32.dp else 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
             Text("Presets", style = T.title, modifier = Modifier.weight(1f))
             TextButton(onClick = { vm.savePreset(vm.status.board, false) }) { Text("Save", style = T.label.copy(color = C.accent)) }
@@ -211,7 +220,8 @@ fun SettingsScreen(vm: PedalViewModel, openUrl: (String) -> Unit) {
     val onPedal = vm.linkState == Link.Wifi
     LaunchedEffect(onPedal) { if (onPedal) vm.loadConfig() }
     val c = vm.config
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    Column(Modifier.widthIn(max = 720.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
             if (vm.linkState == Link.None) TextButton(onClick = { vm.screen = Screen.Pedals }) { Text("‹", style = T.title) }
             Text("Settings", style = T.title)
@@ -272,6 +282,12 @@ fun SettingsScreen(vm: PedalViewModel, openUrl: (String) -> Unit) {
                 style = T.micro, modifier = Modifier.padding(top = 8.dp))
         }
 
+        if (onPedal) {
+            SectionLabel("Bluetooth audio in")
+            LaunchedEffect(Unit) { vm.loadBtAudio() }
+            BtAudioPanel(vm)
+        }
+
         SectionLabel("TONE3000")
         var enabled by remember { mutableStateOf(vm.prefs.t3kEnabled) }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -303,6 +319,7 @@ fun SettingsScreen(vm: PedalViewModel, openUrl: (String) -> Unit) {
         }
         Spacer(Modifier.height(32.dp))
     }
+    }
 }
 
 @Composable
@@ -324,6 +341,11 @@ fun ClassicEditor(vm: PedalViewModel) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { vm.screen = Screen.Board }) { Text("‹ Board", style = T.label.copy(color = C.accent)) }
             Text("Classic editor", style = T.heading)
+        }
+        if (vm.demo) {
+            Text("The classic editor runs on the pedal itself. Connect a real pedal to open it.", style = T.body2,
+                modifier = Modifier.padding(16.dp))
+            return@Column
         }
         AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
             WebView(ctx).apply {

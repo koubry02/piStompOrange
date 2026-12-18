@@ -62,8 +62,8 @@ import com.koubry.pistomporange.Screen
 fun BoardScreen(vm: PedalViewModel) {
     var adding by remember { mutableStateOf(false) }
     var saveAs by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize()) {
-        // Header: preset + save
+    val wide = LocalWide.current
+    val top: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).clickable { vm.screen = Screen.Presets }) {
                 Text("Preset", style = T.micro)
@@ -75,17 +75,29 @@ fun BoardScreen(vm: PedalViewModel) {
         StatusStrip(vm)
         ScenesRow(vm)
         ChainView(vm, onAdd = { vm.loadPlugins(); adding = true })
-        Box(Modifier.fillMaxWidth().height(1.dp).background(C.line))
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            val d = vm.detail
-            if (d != null) BlockEditor(vm, d)
-            else Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (vm.selected != null) "Loading block…" else "Tap a block to edit it", style = T.heading)
-                Spacer(Modifier.height(6.dp))
-                Text("Long-press a block to switch it on or off. + adds a block after the one selected.",
-                    style = T.body2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            }
+    }
+    val editor: @Composable () -> Unit = {
+        val d = vm.detail
+        if (d != null) BlockEditor(vm, d)
+        else Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(if (vm.selected != null) "Loading block…" else "Tap a block to edit it", style = T.heading)
+            Spacer(Modifier.height(6.dp))
+            Text("Long-press a block to switch it on or off. + adds a block after the one selected.",
+                style = T.body2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+    }
+    if (wide) {
+        Row(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(1f).fillMaxSize().verticalScroll(rememberScrollState())) { top() }
+            Box(Modifier.width(1.dp).fillMaxSize().background(C.line))
+            Box(Modifier.width(420.dp).fillMaxSize().background(C.surface1)) { editor() }
+        }
+    } else {
+        Column(Modifier.fillMaxSize()) {
+            top()
+            Box(Modifier.fillMaxWidth().height(1.dp).background(C.line))
+            Box(Modifier.weight(1f).fillMaxWidth()) { editor() }
         }
     }
     if (adding) AddBlockSheet(vm, onDismiss = { adding = false })

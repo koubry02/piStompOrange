@@ -162,6 +162,21 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    var demo by mutableStateOf(false)
+
+    /** Demo mode: the whole app against a pretend pedal. [poll] off for screenshots. */
+    fun startDemo(poll: Boolean = true) {
+        link.leave()
+        link.demo = DemoPedal()
+        demo = true
+        viewModelScope.launch {
+            runCatching { refreshStatus(); refreshPresets(); refreshScenes(); refreshBoard(); loadBtAudio() }
+            linkState = Link.Wifi
+            screen = Screen.Board
+            if (poll) startPolling()
+        }
+    }
+
     private suspend fun onConnected() {
         busy = "Talking to the pedal…"
         for (attempt in 1..10) {
@@ -181,6 +196,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun disconnect() {
+        demo = false
         poller?.cancel()
         link.leave()
         ble.disconnect()
@@ -198,6 +214,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
                 if (n % 2 == 0) runCatching { refreshStatus() }
                 if (screen == Screen.Board || screen == Screen.Gig) runCatching { refreshBoard() }
                 if (n % 6 == 0) runCatching { refreshPresets(); refreshScenes() }
+                if (n % 6 == 3) loadBtAudio()
                 n++
                 delay(1000)
             }
@@ -481,6 +498,39 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
                     runCatching { refreshBoard() }
                 }
                 .onFailure { busy = null; message = it.message ?: "The pedal refused that"; runCatching { refreshBoard() } }
+        }
+    }
+
+    // ---------------------------------------------------------------- Bluetooth audio in
+    var btAudio by mutableStateOf<BtAudio?>(null)
+
+    fun loadBtAudio() {
+        viewModelScope.launch { runCatching { btAudio = BtAudio.from(JSONObject(link.getJson("/api/btaudio"))) } }
+    }
+
+    private var btJob: Job? = null
+    fun setBtAudio(enabled: Boolean? = null, mode: String? = null, volume: Int? = null, pan: Int? = null) {
+        val cur = btAudio ?: return
+        btAudio = cur.copy(enabled = enabled ?: cur.enabled, mode = mode ?: cur.mode, volume = volume ?: cur.volume, pan = pan ?: cur.pan)
+        btJob?.cancel()
+        btJob = viewModelScope.launch {
+            delay(if (volume != null || pan != null) 120 else 0)
+            val b = btAudio ?: return@launch
+            runCatching {
+                link.post("/api/btaudio", JSONObject().put("enabled", b.enabled).put("mode", b.mode).put("volume", b.volume)
+                    .put("pan", b.pan).toString().toByteArray(), "application/json")
+            }.onFailure { message = it.message }
+        }
+    }
+
+    fun pairBt() {
+        viewModelScope.launch {
+            runCatching { link.post("/api/btaudio/pair", ByteArray(0)) }
+                .onSuccess {
+                    message = "Pairing open for 2 minutes: pick ${status.name} in your phone's Bluetooth settings"
+                    loadBtAudio()
+                }
+                .onFailure { message = it.message }
         }
     }
 

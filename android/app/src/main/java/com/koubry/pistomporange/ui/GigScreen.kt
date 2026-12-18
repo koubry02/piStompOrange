@@ -39,7 +39,8 @@ import com.koubry.pistomporange.PedalViewModel
 @Composable
 fun GigScreen(vm: PedalViewModel) {
     val ble = vm.linkState == Link.Bluetooth
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+    val wide = LocalWide.current
+    Column(Modifier.fillMaxSize().padding(horizontal = if (wide) 24.dp else 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Stat("latency", "%.1f ms".format(vm.status.latency))
             Stat("dropouts", "${vm.status.xruns15}", if (vm.status.xruns15 > 0) C.bad else C.ok)
@@ -50,7 +51,7 @@ fun GigScreen(vm: PedalViewModel) {
         if (ble) {
             Text("Stage mode: Wi-Fi is off on the pedal. Presets switch over Bluetooth.", style = T.body2)
             Spacer(Modifier.height(12.dp))
-            LazyVerticalGrid(GridCells.Fixed(2), Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp),
+            LazyVerticalGrid(GridCells.Fixed(if (wide) 4 else 2), Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(vm.presets, key = { it.i }) { p -> BigTile(p.title, null, p.i == vm.currentIndex, C.accent) { vm.loadPreset(p) } }
             }
@@ -59,7 +60,8 @@ fun GigScreen(vm: PedalViewModel) {
             Spacer(Modifier.height(8.dp))
             val scenes = vm.scenes.take(8)
             if (scenes.isEmpty()) Text("This preset has no scenes. Add them on the Board.", style = T.body2)
-            LazyVerticalGrid(GridCells.Fixed(4), Modifier.height(if (scenes.size > 4) 176.dp else 84.dp),
+            val perRow = if (wide) 8 else 4
+            LazyVerticalGrid(GridCells.Fixed(perRow), Modifier.height(if (scenes.size > perRow) 176.dp else 84.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
                 userScrollEnabled = false) {
                 items(scenes.size) { i ->
@@ -72,13 +74,14 @@ fun GigScreen(vm: PedalViewModel) {
             Spacer(Modifier.height(8.dp))
             val stomps = vm.blocks.filter { it.category !in setOf("amp", "nam", "cab", "utility") }.take(6)
             if (stomps.isEmpty()) Text("No effects to switch in this preset.", style = T.body2)
-            LazyVerticalGrid(GridCells.Fixed(2), Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp),
+            LazyVerticalGrid(GridCells.Fixed(if (wide) 3 else 2), Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(stomps, key = { it.id }) { b ->
                     BigTile(b.name, if (b.bypassed) "Off" else "On", !b.bypassed, C.category(b.category)) { vm.setBypass(b.id, !b.bypassed) }
                 }
             }
         }
+        if (!ble) vm.btAudio?.let { b -> if (b.enabled) BtAudioMini(vm, b) }
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             NavTile(Icons.Outlined.ChevronLeft, "Previous preset", Modifier.weight(1f)) { vm.command("prev", quiet = true) }
             NavTile(Icons.Outlined.ChevronRight, "Next preset", Modifier.weight(1f)) { vm.command("next", quiet = true) }
