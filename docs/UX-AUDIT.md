@@ -116,7 +116,9 @@ Predictive back is on (`enableOnBackInvokedCallback`).
 | Hold the Mixer | Move mixer left/right, Add effect after, Remove lanes |
 | + on an empty lane, + at the end of a lane | effect browser for that spot |
 | In / Out at the ends of a lane | pick the interface jacks for that lane |
-| New lane from another input | pick an input and outputs, then the first effect |
+| "+ New lane" under the lanes | pick an input and outputs, then the first effect |
+| "+" at the end of any lane | adds after the last block of that lane (every lane has one, new lanes too) |
+| Pinch the board | zoom; "Fit" returns to fitting the chain on screen (the default, 70 to 100 %) |
 | Editor ⋮ | the same block menu, for people who don't long-press |
 | Editor power button | turns the block on or off |
 | Editor × (or Back) | closes the editor |
@@ -165,5 +167,5 @@ stays on lane A and lane B starts empty with a "+" on it. A Split holds up to fo
 line of effects. Tap the Split for its type (Y, A/B, crossover); tap the Mixer for level, pan and
 polarity per lane. Move the Split or Mixer left and right to take more blocks into the section; move a
 block to another lane from its menu. Each lane starts at the interface input shown on its left and
-ends at the outputs on its right: tap them to change them. "New lane from another input" makes a lane
+ends at the outputs on its right: tap them to change them. The "+ New lane" tile under the lanes makes a lane
 of its own, for a second instrument or a mic, to any outputs the interface has.

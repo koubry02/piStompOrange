@@ -147,6 +147,13 @@ last poll. Measured error on synthetic guitar tones: ≤ 0.4 cent from 41 Hz to 
 
 ## Lanes (parallel paths)
 
+The Board draws `planChain()` (`ChainPlan.kt`, plain Kotlin): every lane start (a block an interface
+input feeds, or one nothing feeds, shown "No input") gets an In label on its row; every lane end (a
+block that plays to the interface, or goes nowhere) gets its own "+" and Out label on its row; empty
+Split lanes get a "+" in their first spot; a "+ New lane" tile sits under everything. Empty rows close
+up. `scripts/chain-test` checks this on the demo pedal: no two things share a cell, every block reaches
+an output, every block has a cable in, every lane end has a "+".
+
 Like the rows on a Quad Cortex or the paths on a Helix. Two plugins of our own, built into the image
 as `pso-routing.lv2` (`userpatches/overlay/rootfs/usr/lib/pso/routing/`):
 
@@ -221,12 +228,16 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
   app-only; the phone keeps mobile data. Pedal requests go through that `Network`;
   TONE3000 requests go through the phone's internet network.
 - **Board**: chain, block editor, scenes, tempo, tuner. **Gig**: preset, scenes, stomps, tempo,
-  tuner, backing track. **Presets**, **Amps**, **Settings** (Wi-Fi, buffer, Bluetooth audio,
+  tuner, backing track. **Presets**, **Tones**, **Settings** (Wi-Fi, buffer, Bluetooth audio,
   TONE3000, classic editor, power). Phone portrait, landscape and tablet layouts (≥ 720 dp: side by side).
   Demo mode runs every screen against an in-app pretend pedal (`DemoPedal.kt`).
 - **Live**: preset grid, current board, latency, CPU, temperature, dropouts, pending buffer
   change with Apply. Works over Wi-Fi, or over Bluetooth when Wi-Fi is off.
 - **Edit**: mod-ui in a WebView bound to the pedal network.
+- **Tones (TONE3000)**: grouped by TONE3000's gear field: Amps (`amp`), Amp + cab (`amp-cab`, formerly
+  `full-rig`), Pedals (`pedal`), Cab IRs (format `ir`), Outboard (`outboard`); Trending and Newest use
+  `/tones/search?sort=…&gears=…&format=…`, Favorites `/tones/favorited?gear=…`. Uploads ending in `.wav` go
+  to `Speaker Cabinets IRs/Tone3000` and "Play it now" loads them into the board's first cab block.
 - **Amps (TONE3000)**: OAuth device flow with the publishable key (default: community key
   `t3k_pub_Ej7NYu-huVjA5TwLPTb_7xTblnD4ghQG`, or your own in Settings). Trending,
   favorites, search (`architecture=2`, `format=nam`). Models from `/models?tone_id=…`,

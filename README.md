@@ -73,8 +73,18 @@ it; hold and let go for its menu.
 
 Lanes: "Split into lanes here" puts a Split and a Mixer around a block. Up to four lanes, each a whole
 line of effects; the Split can be Y, A/B or a crossover, the Mixer has level, pan and polarity per lane.
-Each lane starts at an interface input and ends at outputs you can pick (tap In or Out), and "New lane
-from another input" adds a separate lane, for example for a second instrument on input 2.
+Each lane starts at an interface input and ends at outputs you can pick (tap In or Out), with its own
+"+" to add effects at its end; the "+ New lane" tile adds a separate lane, for example for a second
+instrument on input 2. Pinch to zoom the board; "Fit" puts it back to fitting the screen.
+
+Tones: TONE3000 captures grouped the way TONE3000 files them (amps, amp + cab, pedals, cab IRs,
+outboard), trending, newest or your favorites. Cab IRs go to the pedal's IR folder and load into the
+cab block.
+
+Full screen: Settings, This phone, hides the status bar.
+
+Checking the lanes without a phone: `scripts/chain-test/run.sh /tmp/chain` drives the demo pedal through
+lane edits, lays each result out with the same code the Board uses, checks it and draws a PNG per step.
 
 ## Design
 
@@ -87,7 +97,7 @@ from another input" adds a separate lane, for example for a second instrument on
 ## TONE3000 amps
 
 In the app: Settings → TONE3000 → Connect. The app shows a code; confirm it on
-tone3000.com (one time). Then **Amps** lets you browse trending tones, your favorites or
+tone3000.com (one time). Then **Tones** lets you browse trending tones, your favorites or
 search, and send an A2 capture to the pedal. "Send and use" makes it the amp in the
 factory NAM presets right away.
 

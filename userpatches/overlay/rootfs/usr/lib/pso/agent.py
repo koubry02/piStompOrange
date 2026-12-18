@@ -28,6 +28,7 @@ HOME = "/home/pistomp"
 DATA = HOME + "/data"
 USER_FILES = DATA + "/user-files"
 T3K_DIR = USER_FILES + "/NAM Models/Tone3000"
+T3K_IR_DIR = USER_FILES + "/Speaker Cabinets IRs/Tone3000"
 CONF = "/etc/pso/pso.conf"
 EDITABLE = {"PSO_WIFI_MODE", "PSO_AP_SSID", "PSO_AP_PSK", "PSO_AP_BAND", "PSO_AP_CHANNEL",
             "PSO_CLIENT_SSID", "PSO_CLIENT_PSK", "PSO_BUFFER", "PSO_AUDIO_DEVICE"}
@@ -358,7 +359,7 @@ def write_conf(updates):
 def safe_name(name):
     name = os.path.basename(name or "model.nam")
     name = re.sub(r"[^A-Za-z0-9 ._()+-]", "_", name).strip() or "model.nam"
-    return name if name.lower().endswith(".nam") else name + ".nam"
+    return name if name.lower().endswith((".nam", ".wav")) else name + ".nam"
 
 
 def set_current_model(path):
@@ -757,11 +758,13 @@ class Api(BaseHTTPRequestHandler):
                 body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
                 return self._send(200, board_action(path, body, q))
             if path == "/api/models":
-                # Raw .nam upload from the app (TONE3000 download). ?name=...&default=1
+                # Raw upload from the app (TONE3000 download): .nam captures, or .wav cab IRs. ?name=...&default=1
                 if length <= 0 or length > 50 * 1024 * 1024:
                     return self._send(400, {"error": "bad size"})
-                os.makedirs(T3K_DIR, exist_ok=True)
-                dest = os.path.join(T3K_DIR, safe_name(q.get("name")))
+                is_ir = (q.get("name") or "").lower().endswith(".wav")
+                folder = T3K_IR_DIR if is_ir else T3K_DIR
+                os.makedirs(folder, exist_ok=True)
+                dest = os.path.join(folder, safe_name(q.get("name")))
                 tmp = dest + ".part"
                 remaining = length
                 with open(tmp, "wb") as f:
@@ -776,7 +779,7 @@ class Api(BaseHTTPRequestHandler):
                     return self._send(400, {"error": "upload cut short"})
                 os.replace(tmp, dest)
                 shutil.chown(dest, "pistomp", "pistomp")
-                if q.get("default") == "1":
+                if q.get("default") == "1" and not is_ir:
                     set_current_model(dest)
                 return self._send(200, {"ok": True, "path": dest})
             if path == "/api/models/default":

@@ -5,6 +5,11 @@ on:
     branches: [main]
     paths: ["android/**", ".github/workflows/android.yml"]
   workflow_dispatch:
+    inputs:
+      screens:
+        description: "Also take emulator screenshots (slow, about 10 minutes)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -53,8 +58,10 @@ jobs:
           for a in $(gh release view latest --json assets -q '.assets[].name' | grep -E '\.apk$'); do gh release delete-asset latest "$a" -y; done
           gh release upload latest out/*.apk --clobber
 
+  # Emulator screenshots only on request: the lane layout is checked in seconds by scripts/chain-test.
   screens:
     needs: apk
+    if: github.event_name == 'workflow_dispatch' && inputs.screens
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false

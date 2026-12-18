@@ -422,15 +422,17 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
 
     fun t3kSignOut() { t3k.signOut(); t3kSignedIn = false; tones.clear() }
 
-    fun loadTones(kind: String, query: String = "") {
+    /** Amps, pedals, cab IRs…; and which list: "trending", "newest" or "favorites". */
+    var toneGroup by mutableStateOf(ToneGroup.Amps)
+    var toneSort by mutableStateOf("trending")
+
+    fun loadTones(query: String = "") {
+        val group = toneGroup; val sort = toneSort
         viewModelScope.launch {
             busy = "Loading tones…"
             runCatching {
-                val list = when (kind) {
-                    "favorites" -> t3k.favorites()
-                    "search" -> t3k.search(query)
-                    else -> t3k.trending()
-                }
+                val list = if (sort == "favorites") t3k.favorites(group).filter { query.isBlank() || it.title.contains(query, true) }
+                    else t3k.browse(group, sort, query)
                 tones.clear(); tones.addAll(list)
                 if (list.isEmpty()) message = "Nothing found"
             }.onFailure { message = it.message }
@@ -456,17 +458,38 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
                 val bytes = t3k.download(m)
                 busy = "Sending to the pedal…"
                 val title = openTone?.title ?: "tone"
-                val name = (title + " - " + m.name).take(90) + ".nam"
-                link.uploadModel(name, bytes, makeDefault)
-                message = if (makeDefault) "Now playing: ${m.name}" else "Saved on the pedal: NAM Models/Tone3000"
+                val ir = openTone?.isIr == true
+                val name = (title + " - " + m.name.removeSuffix(".wav").removeSuffix(".nam")).take(90) + if (ir) ".wav" else ".nam"
+                val res = link.uploadModel(name, bytes, makeDefault && !ir)
+                if (ir && makeDefault) loadIrIntoCab(res.optString("path"))
+                message = when {
+                    makeDefault -> "Now playing: ${m.name}"
+                    ir -> "Saved on the pedal: Speaker Cabinets IRs/Tone3000"
+                    else -> "Saved on the pedal: NAM Models/Tone3000"
+                }
             }.onFailure { message = it.message }
             busy = null
         }
     }
 
 
+    /** Puts an IR into the board's first cab block (or says there is none). */
+    private suspend fun loadIrIntoCab(path: String) {
+        val cab = blocks.firstOrNull { it.category == "cab" } ?: throw Exception("Saved. Add a cab block to play it")
+        val d = BlockDetail.from(JSONObject(link.getJson("/api/block?id=" + java.net.URLEncoder.encode(cab.id, "UTF-8"))))
+        val f = d.files.firstOrNull() ?: throw Exception("Saved. ${cab.name} takes no IR file")
+        setFile(cab.id, f.uri, path)
+    }
+
     // ---------------------------------------------------------------- board editor
     val blocks = mutableStateListOf<Block>()
+    /** Board zoom from a pinch; null fits the chain on screen. */
+    var chainZoom by mutableStateOf<Float?>(null)
+
+    /** Status bar hidden (swipe down from the top to see it for a moment). */
+    var fullScreen by mutableStateOf(prefs.fullScreen)
+        private set
+    fun changeFullScreen(on: Boolean) { fullScreen = on; prefs.fullScreen = on }
     val ins = mutableStateListOf<Jack>()
     val outs = mutableStateListOf<Jack>()
     var boardVersion by mutableStateOf(-1)

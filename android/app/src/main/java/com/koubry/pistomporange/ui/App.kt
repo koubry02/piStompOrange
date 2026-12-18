@@ -99,7 +99,7 @@ private fun AppBody(vm: PedalViewModel, openUrl: (String) -> Unit, wide: Boolean
         vm.linkState == Link.Bluetooth -> listOf(Dest(Screen.Gig, "Gig", Icons.Outlined.ViewModule), Dest(Screen.Settings, "Settings", Icons.Outlined.Settings))
         else -> listOf(
             Dest(Screen.Board, "Board", Icons.Outlined.AccountTree), Dest(Screen.Gig, "Gig", Icons.Outlined.ViewModule),
-            Dest(Screen.Presets, "Presets", Icons.Outlined.LibraryMusic), Dest(Screen.Amps, "Amps", Icons.Outlined.Speaker),
+            Dest(Screen.Presets, "Presets", Icons.Outlined.LibraryMusic), Dest(Screen.Amps, "Tones", Icons.Outlined.Speaker),
             Dest(Screen.Settings, "Settings", Icons.Outlined.Settings),
         )
     }

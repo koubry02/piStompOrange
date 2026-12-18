@@ -7,6 +7,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +58,7 @@ import com.koubry.pistomporange.Link
 import com.koubry.pistomporange.PedalViewModel
 import com.koubry.pistomporange.R
 import com.koubry.pistomporange.Screen
+import com.koubry.pistomporange.ToneGroup
 
 /** Screen title with an optional back arrow and trailing actions. */
 @Composable
@@ -174,11 +177,11 @@ fun PresetsScreen(vm: PedalViewModel) {
 fun AmpsScreen(vm: PedalViewModel) {
     if (!vm.prefs.t3kEnabled || !vm.t3kSignedIn) {
         Column(Modifier.fillMaxSize()) {
-            Header("Amps")
+            Header("Tones")
             Column(Modifier.padding(horizontal = 16.dp)) {
-                Text("Get amp captures from TONE3000", style = T.heading)
+                Text("Get captures from TONE3000", style = T.heading)
                 Spacer(Modifier.height(6.dp))
-                Text("Browse thousands of NAM captures of real amps and send them straight to the pedal. It needs a free TONE3000 account.",
+                Text("Browse thousands of NAM captures of real amps, pedals and full rigs, and cab IRs, and send them straight to the pedal. It needs a free TONE3000 account.",
                     style = T.body2)
                 Spacer(Modifier.height(16.dp))
                 Btn("Connect TONE3000", { vm.openPage("tone3000") }, kind = Kind.Primary)
@@ -193,10 +196,11 @@ fun AmpsScreen(vm: PedalViewModel) {
             if (tone.subtitle.isNotBlank()) Text(tone.subtitle, style = T.body2, modifier = Modifier.padding(horizontal = 16.dp))
             LazyColumn(Modifier.fillMaxSize().padding(top = 8.dp)) {
                 items(vm.toneModels, key = { it.id }) { m ->
-                    val heavy = m.arch == "1" && m.size == "standard"
+                    val heavy = !tone.isIr && m.arch == "1" && m.size == "standard"
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Text(m.name, style = T.heading, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(if (heavy) "Too heavy for this pedal (A1 standard)"
+                            else if (tone.isIr) "Cab IR, loads into the cab block"
                             else listOf(when (m.arch) { "2" -> "A2"; "1" -> "A1"; else -> m.arch }, m.size).filter { it.isNotBlank() }.joinToString(", "),
                             style = T.body2.copy(color = if (heavy) C.bad else C.text2))
                         if (!heavy) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -211,17 +215,28 @@ fun AmpsScreen(vm: PedalViewModel) {
         return
     }
     var q by remember { mutableStateOf("") }
-    var tab by remember { mutableStateOf(0) }
-    LaunchedEffect(Unit) { if (vm.tones.isEmpty()) vm.loadTones("trending") }
+    LaunchedEffect(Unit) { if (vm.tones.isEmpty()) vm.loadTones() }
     Column(Modifier.fillMaxSize()) {
-        Header("Amps")
-        Column(Modifier.padding(horizontal = 16.dp)) {
-            Segmented(listOf("Trending", "Favorites"), tab, { i -> tab = i; q = ""; vm.loadTones(if (i == 0) "trending" else "favorites") })
+        Header("Tones")
+        // What kind of capture: the gear TONE3000 files each tone under.
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ToneGroup.entries.forEach { g ->
+                val on = vm.toneGroup == g
+                Text(g.label, style = T.button.copy(color = if (on) C.onAccent else C.text),
+                    modifier = Modifier.clip(R4).background(if (on) C.accent else C.raised)
+                        .clickable { vm.toneGroup = g; vm.loadTones(q) }.padding(horizontal = 14.dp, vertical = 10.dp))
+            }
+        }
+        Column(Modifier.padding(horizontal = 16.dp).padding(top = 10.dp)) {
+            val sorts = listOf("trending", "newest", "favorites")
+            Segmented(listOf("Trending", "Newest", "Favorites"), sorts.indexOf(vm.toneSort).coerceAtLeast(0),
+                { i -> vm.toneSort = sorts[i]; vm.loadTones(q) })
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SearchField(q, { q = it }, "Search A2 captures", Modifier.weight(1f))
+                SearchField(q, { q = it }, "Search ${vm.toneGroup.label.lowercase()}", Modifier.weight(1f))
                 Spacer(Modifier.width(8.dp))
-                Btn("Search", { if (q.isNotBlank()) vm.loadTones("search", q) }, enabled = q.isNotBlank())
+                Btn(if (q.isBlank()) "Reload" else "Search", { vm.loadTones(q) })
             }
         }
         LazyColumn(Modifier.fillMaxSize().padding(top = 8.dp)) {
@@ -296,7 +311,7 @@ private fun SettingsMain(vm: PedalViewModel, onPedal: Boolean, connected: Boolea
                     "ap" -> "Own hotspot"; "client" -> "Joins a network"; else -> "Automatic" }, chevron = true, onClick = { vm.settingsPage = "wifi" })
                 Hairline()
             }
-            ListRow("This phone", detail = "The pedal hotspot password this app uses", chevron = true, onClick = { vm.settingsPage = "phone" })
+            ListRow("This phone", detail = "Full screen, hotspot password", chevron = true, onClick = { vm.settingsPage = "phone" })
             Group("Amp captures")
             ListRow("TONE3000", detail = "Browse NAM captures and send them to the pedal",
                 value = if (vm.t3kSignedIn) "Connected" else if (vm.prefs.t3kEnabled) "Not connected" else "Off",
@@ -396,6 +411,10 @@ private fun LatencyPage(vm: PedalViewModel, onBack: () -> Unit) = Page("Latency"
 
 @Composable
 private fun PhonePage(vm: PedalViewModel, onBack: () -> Unit) = Page("This phone", onBack) {
+    ListRow("Full screen", detail = "Hides the status bar. Swipe down from the top to see it.",
+        trailing = { Toggle(vm.fullScreen, { vm.changeFullScreen(it) }) })
+    Hairline()
+    SectionHeader("Pedal hotspot")
     var psk by remember { mutableStateOf(vm.prefs.hotspotPassword) }
     Text("When the pedal makes its own hotspot, the app joins it with this password. Change it here if you changed it on the pedal.",
         style = T.body2, modifier = Modifier.padding(bottom = 8.dp))

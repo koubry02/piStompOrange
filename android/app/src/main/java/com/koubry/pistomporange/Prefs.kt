@@ -6,6 +6,11 @@ import android.content.Context
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("pso", Context.MODE_PRIVATE)
 
+    /** Hide the status bar for a bigger board. */
+    var fullScreen: Boolean
+        get() = sp.getBoolean("full_screen", false)
+        set(v) = sp.edit().putBoolean("full_screen", v).apply()
+
     var hotspotPassword: String
         get() = sp.getString("hotspot_psk", DEFAULT_PSK) ?: DEFAULT_PSK
         set(v) = sp.edit().putString("hotspot_psk", v).apply()

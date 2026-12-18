@@ -11,6 +11,8 @@
 - [ ] Looper; setlists per gig; spillover between presets; per-preset output level
 - [ ] MIDI footswitch learn from the app; Bluetooth MIDI footswitches
 - [ ] Drag a block down onto another lane (now from its menu); lane tags (A to D) drawn on the chain
+- [ ] Renumber lanes after removing one in the middle (now A and C stay A and C)
+- [ ] Real-screen renders here (Paparazzi) once Google Maven and Maven Central are reachable from the work machine
 - [ ] Test lanes on the board: Split/Mixer plugin load in mod-ui, CPU of four lanes with NAM on two
 - [ ] Amp-head visual for NAM blocks; motion pass; first-connection onboarding
 - [ ] Store-quality screenshots and a demo video
@@ -30,6 +32,8 @@
 
 ## Done
 - [x] Redesign after research (docs/UX-AUDIT.md): true black, Barlow, cell editor, footswitch gig view, AI tells removed
+- [x] Every lane has its own "+" and Out label; "+ New lane" tile; pinch zoom with Fit; lane layout checked off the phone (scripts/chain-test)
+- [x] Tones grouped by TONE3000 gear; cab IRs; full screen option
 - [x] Lanes: four-lane Split (Y, A/B, crossover) and Mixer (level, pan, polarity per lane) plugins; lanes from any interface input to any output
 - [x] One Back rule; closable block editor; drag and drop; parallel paths; tempo sheet and metronome; Play along page; settings as pages; cancellable TONE3000 sign-in
 - [x] Native board editor (chain, blocks, knobs, files, add/move/remove), scenes, gig view, presets

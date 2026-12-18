@@ -9,6 +9,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.koubry.pistomporange.ui.App
 
 class MainActivity : ComponentActivity() {
@@ -32,6 +36,13 @@ class MainActivity : ComponentActivity() {
         else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
         if (!demoLaunch) permissions.launch(needed)
         setContent {
+            val full = vm.fullScreen
+            LaunchedEffect(full) {
+                WindowCompat.getInsetsController(window, window.decorView).run {
+                    systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    if (full) hide(WindowInsetsCompat.Type.statusBars()) else show(WindowInsetsCompat.Type.statusBars())
+                }
+            }
             App(vm, openUrl = { url -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } })
         }
     }

@@ -14,7 +14,26 @@ data class DeviceCode(
     val verifyUrlComplete: String, val interval: Int, val expiresIn: Int,
 )
 
-data class Tone(val id: Long, val title: String, val subtitle: String)
+data class Tone(val id: Long, val title: String, val subtitle: String, val gear: String = "", val format: String = "nam") {
+    val isIr get() = format == "ir"
+}
+
+/**
+ * The kinds of capture TONE3000 tags tones with (its "gear" field), as the app groups them. Cab IRs are
+ * the "ir" format rather than a gear; they load into the cab block, the rest into the NAM block.
+ */
+enum class ToneGroup(val label: String, val gear: String?, val format: String) {
+    Amps("Amps", "amp", "nam"),
+    AmpCab("Amp + cab", "amp-cab", "nam"),
+    Pedals("Pedals", "pedal", "nam"),
+    Cabs("Cab IRs", null, "ir"),
+    Outboard("Outboard", "outboard", "nam"),
+}
+
+fun gearLabel(g: String) = when (g) {
+    "amp" -> "Amp"; "amp-cab", "full-rig" -> "Amp + cab"; "pedal" -> "Pedal"; "outboard" -> "Outboard"
+    "cab", "ir" -> "Cab"; "space" -> "Space"; "experimental" -> "Experimental"; else -> g.replaceFirstChar { it.uppercase() }
+}
 data class T3kModel(val id: Long, val name: String, val size: String, val arch: String, val url: String)
 
 /**
@@ -128,15 +147,26 @@ class Tone3000(private val prefs: Prefs, private val link: PedalLink) {
         val gear = o.optString("gear").ifBlank { o.optJSONArray("gears")?.optString(0).orEmpty() }
         val sizes = o.optJSONArray("sizes")?.let { a -> (0 until a.length()).joinToString("/") { a.optString(it) } }.orEmpty()
         val dl = o.optInt("downloads_count", o.optInt("downloads", -1))
-        val sub = listOf(gear, user.let { if (it.isBlank()) "" else "by $it" }, sizes,
-            if (dl >= 0) "$dl downloads" else "").filter { it.isNotBlank() }.joinToString(" · ")
-        return Tone(o.optLong("id"), o.optString("title", o.optString("name", "Tone")), sub)
+        val format = o.optString("format").ifBlank { o.optString("platform", "nam") }
+        val makes = o.optJSONArray("makes")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("name") ?: a.optString(it) } }
+            ?.filter { it.isNotBlank() }?.take(2)?.joinToString(", ").orEmpty()
+        val sub = listOf(listOf(gearLabel(gear), makes).filter { it.isNotBlank() }.joinToString(": "),
+            user.let { if (it.isBlank()) "" else "by $it" }, sizes,
+            if (dl >= 0) "$dl downloads" else "").filter { it.isNotBlank() }.joinToString(", ")
+        return Tone(o.optLong("id"), o.optString("title", o.optString("name", "Tone")), sub, gear, format)
     }
 
-    suspend fun trending(): List<Tone> = withContext(Dispatchers.IO) { list(get("/tones/trending?gear=amp")) }
-    suspend fun favorites(): List<Tone> = withContext(Dispatchers.IO) { list(get("/tones/favorited?page=1&page_size=50")) }
-    suspend fun search(q: String): List<Tone> = withContext(Dispatchers.IO) {
-        list(get("/tones/search?query=" + URLEncoder.encode(q, "UTF-8") + "&format=nam&architecture=2&page_size=25"))
+    /** One group, trending or newest, optionally narrowed by a search; 25 a page. */
+    suspend fun browse(group: ToneGroup, sort: String, q: String = "", page: Int = 1): List<Tone> = withContext(Dispatchers.IO) {
+        val p = StringBuilder("/tones/search?page_size=25&page=$page&format=${group.format}")
+        group.gear?.let { p.append("&gears=").append(it) }
+        if (q.isNotBlank()) p.append("&query=").append(URLEncoder.encode(q, "UTF-8")) else p.append("&sort=").append(sort)
+        list(get(p.toString())).filter { group.gear == null || it.gear.isBlank() || it.gear == group.gear || (group.gear == "amp-cab" && it.gear == "full-rig") }
+    }
+
+    suspend fun favorites(group: ToneGroup): List<Tone> = withContext(Dispatchers.IO) {
+        list(get("/tones/favorited?page=1&page_size=100" + (group.gear?.let { "&gear=$it" } ?: "")))
+            .filter { it.format == group.format }
     }
 
     private fun list(res: Any): List<Tone> {

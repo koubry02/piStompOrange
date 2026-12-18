@@ -4,7 +4,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.text.TextStyle
+import com.koubry.pistomporange.ChainGeo
+import com.koubry.pistomporange.planChain
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,88 +74,83 @@ fun jackLabel(ids: List<String>, input: Boolean): String {
 }
 
 /**
- * The board as lanes, like the rows on a Quad Cortex. Every interface input in use starts a lane at the
- * left; a Split sends up to four lanes down the screen and its Mixer brings them back together; lanes end
- * at the interface outputs on the right. The cables are the real connections.
- * Tap a block to edit it; hold and drag to move it; hold and let go for its menu. Tap In or Out to pick
- * the jacks for that lane; "+" adds an effect at the end of a lane or on an empty lane.
+ * The board as lanes, like the rows on a Quad Cortex. Every lane starts at the interface input on its left
+ * and ends at the outputs on its right, with its own "+" to grow it; a Split sends up to four lanes down the
+ * screen and its Mixer brings them back. The "+" under everything starts a new lane from any input.
+ * Tap a block to edit it; hold and drag to move it; hold and let go for its menu. Tap In or Out to pick the
+ * jacks for that lane. Pinch to zoom; "Fit" goes back to fitting the chain on screen.
+ * Positions come from [planChain], which scripts/chain-test checks off the phone.
  */
 @Composable
-fun ChainView(vm: PedalViewModel) {
+fun ChainView(vm: PedalViewModel, modifier: Modifier = Modifier, bottomPad: Dp = 0.dp) {
     val wide = LocalWide.current && !LocalShort.current
-    val s = if (wide) 76.dp else 58.dp
-    val cw = s + 20.dp
-    val gap = 26.dp
-    val rowH = s + 44.dp
-    val io = 56.dp
-    val blocks = vm.blocks.toList()
-    val byId = blocks.associateBy { it.id }
-    val nCols = (blocks.maxOfOrNull { it.col } ?: -1) + 1
-    val placeholders = blocks.filter { it.isSplit }.flatMap { sp -> sp.lanes.filter { it.empty }.map { sp to it } }
-    val rowCount = maxOf(blocks.maxOfOrNull { it.row } ?: 0, placeholders.maxOfOrNull { it.second.row } ?: 0) + 1
-    fun x(c: Int) = io + gap + (cw + gap) * c
-    val endX = x(nCols)
-    val outX = endX + cw + gap
-    val width = outX + io
-    val height = rowH * rowCount
-    val outRows = vm.outs.filter { it.row != null && it.links.isNotEmpty() }.groupBy { it.row!! }
-    val inRows = vm.ins.filter { it.row != null && it.links.isNotEmpty() }.groupBy { it.row!! }
+    val plan = planChain(vm.blocks.toList(), vm.ins.toList())
+    val base = if (wide) 76f else 58f
+    // Unscaled size of the chain, to work out the zoom that fits it.
+    fun dims(z: Float) = ChainGeo(plan, base * z, (base + 20f) * z, 26f * z, (base + 44f) * z, 56f * z)
+    val unit = dims(1f)
+    BoxWithConstraints(modifier.clipToBounds()) {
+        val fit = minOf(maxWidth.value / (unit.width + 8f), (maxHeight.value - 24f) / unit.height).coerceIn(0.7f, 1f)
+        val z = vm.chainZoom ?: fit
+        val g = dims(z)
+        val s = (base * z).dp
+        val cw = ((base + 20f) * z).dp
+        val byId = plan.blocks.associateBy { it.id }
 
-    var dragId by remember { mutableStateOf<String?>(null) }
-    var dragDx by remember { mutableFloatStateOf(0f) }
-    var dragDy by remember { mutableFloatStateOf(0f) }
-    var menuFor by remember { mutableStateOf<Block?>(null) }
-    var jackFor by remember { mutableStateOf<Pair<Boolean, Int>?>(null) }   // (input?, row); row -1 = new lane
-    val stepPx = with(LocalDensity.current) { (cw + gap).toPx() }
-    val drag = byId[dragId]
-    val target = drag?.let { (it.col + (dragDx / stepPx).roundToInt()).coerceIn(0, maxOf(0, nCols - 1)) } ?: -1
-    val line = C.text3
-    val accent = C.accent
+        var dragId by remember { mutableStateOf<String?>(null) }
+        var dragDx by remember { mutableFloatStateOf(0f) }
+        var dragDy by remember { mutableFloatStateOf(0f) }
+        var menuFor by remember { mutableStateOf<Block?>(null) }
+        var jackFor by remember { mutableStateOf<JackTarget?>(null) }
+        val density = LocalDensity.current.density
+        val stepPx = (g.x(1) - g.x(0)) * density
+        val drag = byId[dragId]
+        val target = drag?.let { (it.col + (dragDx / stepPx).roundToInt()).coerceIn(0, maxOf(0, plan.cols - 1)) } ?: -1
+        val line = C.text3
+        val accent = C.accent
+        val fitNow by rememberUpdatedState(fit)
+        val label = T.small.copy(fontSize = T.small.fontSize * z.coerceAtLeast(0.8f))
 
-    Column {
-        Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState(), enabled = dragId == null).padding(top = 16.dp, bottom = 4.dp)) {
-            Box(Modifier.width(width).height(height).drawBehind {
-                val st = 1.5.dp.toPx()
-                val inset = (cw - s).toPx() / 2
-                val g = gap.toPx()
-                fun cy(r: Int) = rowH.toPx() * r + s.toPx() / 2
-                fun left(c: Int) = x(c).toPx() + inset
-                fun right(c: Int) = x(c).toPx() + inset + s.toPx()
-                fun wire(x1: Float, y1: Float, x2: Float, y2: Float, fanOut: Boolean) {
-                    if (y1 == y2) { drawLine(line, Offset(x1, y1), Offset(x2, y2), st); return }
-                    val xm = if (fanOut) x1 + g / 2 else x2 - g / 2
-                    drawLine(line, Offset(x1, y1), Offset(xm, y1), st)
-                    drawLine(line, Offset(xm, y1), Offset(xm, y2), st)
-                    drawLine(line, Offset(xm, y2), Offset(x2, y2), st)
+        Box(Modifier.fillMaxSize()
+            .pointerInput(Unit) {
+                // Two fingers zoom; one finger still scrolls and drags blocks.
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    do {
+                        val e = awaitPointerEvent(PointerEventPass.Initial)
+                        if (e.changes.count { it.pressed } >= 2) {
+                            val k = e.calculateZoom()
+                            if (k != 1f) vm.chainZoom = ((vm.chainZoom ?: fitNow) * k).coerceIn(0.5f, 1.6f)
+                            e.changes.forEach { it.consume() }
+                        }
+                    } while (e.changes.any { it.pressed })
                 }
-                vm.ins.forEach { j -> j.links.mapNotNull { byId[it] }.forEach { b -> wire(io.toPx(), cy(j.row ?: b.row), left(b.col), cy(b.row), true) } }
-                blocks.forEach { b ->
-                    if (b.isSplit) b.lanes.forEach { l ->
-                        if (l.empty) {
-                            val m = byId[b.mixer] ?: return@forEach
-                            wire(right(b.col), cy(b.row), left(b.col + 1), cy(l.row), true)
-                            wire(right(b.col + 1), cy(l.row), left(m.col), cy(m.row), false)
-                        } else l.next.mapNotNull { byId[it] }.forEach { t -> wire(right(b.col), cy(b.row), left(t.col), cy(t.row), true) }
-                    } else b.next.forEach { n ->
-                        val t = byId[n]
-                        if (t != null) wire(right(b.col), cy(b.row), left(t.col), cy(t.row), false)
-                        else if (isOut(n)) wire(right(b.col), cy(b.row), endX.toPx() + inset, cy(b.row), false)
+            }
+            .verticalScroll(rememberScrollState(), enabled = dragId == null)
+            .horizontalScroll(rememberScrollState(), enabled = dragId == null)
+            .padding(top = 16.dp, bottom = 8.dp + bottomPad)) {
+            Box(Modifier.width(g.width.dp).height(g.height.dp).drawBehind {
+                val st = 1.5.dp.toPx()
+                plan.wires.forEach { w ->
+                    g.path(w).zipWithNext().forEach { (a, b) ->
+                        drawLine(line, Offset(a.first * density, a.second * density), Offset(b.first * density, b.second * density), st)
                     }
                 }
-                outRows.keys.forEach { r -> drawLine(line, Offset(endX.toPx() + inset + s.toPx(), cy(r)), Offset(outX.toPx(), cy(r)), st) }
                 if (drag != null && target != drag.col) {
-                    val bx = if (target > drag.col) right(target) + g / 2 else left(target) - g / 2
-                    drawLine(accent, Offset(bx, 0f), Offset(bx, size.height - 30.dp.toPx()), 3.dp.toPx())
+                    val bx = (if (target > drag.col) g.right(target) + 13f * z else g.left(target) - 13f * z) * density
+                    drawLine(accent, Offset(bx, 0f), Offset(bx, size.height), 3.dp.toPx())
                 }
             }) {
-                inRows.forEach { (r, jacks) ->
-                    JackLabel(jackLabel(jacks.map { it.id }, true), Modifier.offset(0.dp, rowH * r).width(io).height(s)) { jackFor = true to r }
+                plan.starts.forEach { st ->
+                    JackLabel(jackLabel(st.jacks, true), label, Modifier.offset(0.dp, g.top(st.row).dp).width(g.io.dp).height(s)) {
+                        jackFor = JackTarget(true, st.block)
+                    }
                 }
-                blocks.forEach { b ->
+                plan.blocks.forEach { b ->
                     val dragging = dragId == b.id
-                    Box(Modifier.offset(x(b.col), rowH * b.row).zIndex(if (dragging) 1f else 0f)
+                    Box(Modifier.offset(g.x(b.col).dp, g.top(b.row).dp).zIndex(if (dragging) 1f else 0f)
                         .graphicsLayer { if (dragging) { translationX = dragDx; translationY = dragDy; scaleX = 1.08f; scaleY = 1.08f } }) {
-                        DraggableBlock(vm, b, s, dragging,
+                        DraggableBlock(vm, b, s, cw, label, dragging,
                             onLift = { dragId = b.id; dragDx = 0f; dragDy = 0f },
                             onDrag = { dx, dy -> dragDx += dx; dragDy += dy },
                             onDrop = {
@@ -158,45 +163,51 @@ fun ChainView(vm: PedalViewModel) {
                         DropdownMenu(menuFor == b, { menuFor = null }, containerColor = C.raised) { BlockMenu(vm, b) { menuFor = null } }
                     }
                 }
-                placeholders.forEach { (sp, lane) ->
-                    AddTile("Lane ${lane.letter}", s, cw, Modifier.offset(x(sp.col + 1), rowH * lane.row)) {
-                        vm.startAdd(PedalViewModel.AddTarget.After(sp.id, lane.lane))
+                plan.adds.forEach { a ->
+                    AddTile(a.label, s, cw, label, Modifier.offset(g.x(a.col).dp, g.top(a.row).dp)) {
+                        vm.startAdd(PedalViewModel.AddTarget.After(a.after, a.lane))
                     }
                 }
-                outRows.forEach { (r, jacks) ->
-                    val last = jacks.flatMap { it.links }.firstOrNull { byId[it]?.row == r } ?: jacks.first().links.first()
-                    AddTile("Add", s, cw, Modifier.offset(endX, rowH * r)) { vm.startAdd(PedalViewModel.AddTarget.After(last)) }
-                    JackLabel(jackLabel(jacks.map { it.id }, false), Modifier.offset(outX, rowH * r).width(io).height(s)) { jackFor = false to r }
+                plan.ends.forEach { e ->
+                    JackLabel(jackLabel(e.jacks, false), label, Modifier.offset(g.x(plan.cols + 1).dp, g.top(e.row).dp).width(g.io.dp).height(s)) {
+                        jackFor = JackTarget(false, e.block)
+                    }
                 }
+                AddTile("New lane", s, cw, label, Modifier.offset(g.x(0).dp, g.top(plan.newLaneRow).dp)) { jackFor = JackTarget(true, null) }
             }
         }
-        if (vm.boardLoading) Text("Loading preset", style = T.small, modifier = Modifier.padding(start = 16.dp))
-        Text("New lane from another input", style = T.button.copy(color = C.text2),
-            modifier = Modifier.padding(start = 8.dp).clip(R4).clickable { jackFor = true to -1 }.padding(8.dp))
+        if (vm.chainZoom != null) {
+            Text("Fit", style = T.button.copy(color = C.text2), modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)
+                .clip(R4).background(C.cell).clickable { vm.chainZoom = null }.padding(horizontal = 12.dp, vertical = 6.dp))
+        }
+        if (vm.boardLoading) Text("Loading preset", style = T.small, modifier = Modifier.align(Alignment.TopStart).padding(start = 16.dp))
+        jackFor?.let { t -> JackSheet(vm, t) { jackFor = null } }
     }
-    jackFor?.let { (input, row) -> JackSheet(vm, input, row) { jackFor = null } }
 }
 
+/** Which end of which lane the jack sheet edits; no block = a new lane. */
+data class JackTarget(val input: Boolean, val block: String?)
+
 @Composable
-private fun JackLabel(text: String, modifier: Modifier, onClick: () -> Unit) {
+private fun JackLabel(text: String, style: TextStyle, modifier: Modifier, onClick: () -> Unit) {
     Box(modifier.clip(R4).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(text, style = T.small.copy(color = C.text), textAlign = TextAlign.Center, modifier = Modifier.background(C.bg).padding(2.dp))
+        Text(text, style = style.copy(color = C.text), textAlign = TextAlign.Center, modifier = Modifier.background(C.bg).padding(2.dp))
     }
 }
 
 @Composable
-private fun AddTile(label: String, s: Dp, cw: Dp, modifier: Modifier, onClick: () -> Unit) {
+private fun AddTile(label: String, s: Dp, cw: Dp, style: TextStyle, modifier: Modifier, onClick: () -> Unit) {
     Column(modifier.width(cw), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(s).clip(R6).background(C.bg).border(1.dp, C.line, R6).clickable(onClick = onClick),
-            contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Add, label, tint = C.text2) }
+            contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Add, label, tint = C.text2, modifier = Modifier.size(s * 0.4f)) }
         Spacer(Modifier.height(6.dp))
-        Text(label, style = T.small)
+        Text(label, style = style, maxLines = 1)
     }
 }
 
 @Composable
 private fun DraggableBlock(
-    vm: PedalViewModel, b: Block, size: Dp, dragging: Boolean,
+    vm: PedalViewModel, b: Block, size: Dp, cw: Dp, style: TextStyle, dragging: Boolean,
     onLift: () -> Unit, onDrag: (Float, Float) -> Unit, onDrop: () -> Unit, onCancel: () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -209,7 +220,7 @@ private fun DraggableBlock(
     var releasedAt by remember { mutableLongStateOf(0L) }
     val routing = b.isSplit || b.isMixer
     val shape = if (routing) R4 else R6
-    Column(Modifier.width(size + 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.width(cw), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier.size(size).clip(shape).background(if (dragging) C.raised else if (routing) C.cell else C.bg)
                 .border(if (selected || dragging) 2.dp else 1.5.dp,
@@ -228,7 +239,7 @@ private fun DraggableBlock(
             Icon(C.icon(b.category), b.name, tint = color.copy(alpha = if (b.bypassed) 0.3f else 1f), modifier = Modifier.size(size * 0.46f))
         }
         Spacer(Modifier.height(6.dp))
-        Text(b.name, style = T.small.copy(color = when { selected -> C.text; b.bypassed -> C.text3; else -> C.text2 }),
+        Text(b.name, style = style.copy(color = when { selected -> C.text; b.bypassed -> C.text3; else -> C.text2 }),
             maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
@@ -276,29 +287,28 @@ fun BlockMenu(vm: PedalViewModel, b: Block, close: () -> Unit) {
 }
 
 /**
- * Interface jacks for a lane: which input(s) feed it, or which output(s) it plays to. With row -1 it
- * starts a new lane: pick an input and an output, then the first effect.
+ * Interface jacks for a lane: which input(s) feed it, or which output(s) it plays to. With no block it
+ * starts a new lane: pick an input and outputs, then the first effect.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun JackSheet(vm: PedalViewModel, input: Boolean, row: Int, onDismiss: () -> Unit) {
-    val newLane = row < 0
-    val first = vm.ins.filter { it.row == row }.flatMap { it.links }.firstOrNull()
-    val last = vm.outs.filter { it.row == row }.flatMap { it.links }.firstOrNull { id -> vm.blocks.any { it.id == id && it.row == row } }
-        ?: vm.outs.filter { it.row == row }.flatMap { it.links }.firstOrNull()
+private fun JackSheet(vm: PedalViewModel, t: JackTarget, onDismiss: () -> Unit) {
+    val newLane = t.block == null
+    val input = t.input
     val ins = vm.hwIns.sortedBy(::jackNo)
     val outs = vm.hwOuts.sortedBy(::jackNo)
     val inChoices = ins.map { listOf(it) } + ins.chunked(2).filter { it.size == 2 }
     val outChoices = outs.chunked(2).filter { it.size == 2 } + outs.map { listOf(it) }
-    var pickIn by remember { mutableStateOf(listOfNotNull(ins.getOrNull(1) ?: ins.firstOrNull())) }
+    val usedIns = vm.ins.filter { it.links.isNotEmpty() }.map { it.id }.toSet()
+    var pickIn by remember { mutableStateOf(listOfNotNull(ins.firstOrNull { it !in usedIns } ?: ins.firstOrNull())) }
     var pickOut by remember { mutableStateOf(outs.take(2)) }
-    val curIn = vm.ins.filter { first != null && first in it.links }.map { it.id }.sorted()
-    val curOut = vm.outs.filter { last != null && last in it.links }.map { it.id }.sorted()
+    val curIn = vm.ins.filter { t.block != null && t.block in it.links }.map { it.id }.sorted()
+    val curOut = vm.blocks.firstOrNull { it.id == t.block }?.next?.filter(::isOut)?.sorted() ?: emptyList()
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = C.cell, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(when { newLane -> "New lane"; input -> "Input for this lane"; else -> "Output for this lane" }, style = T.title)
             Text(when {
-                newLane -> "A lane of its own from another input, for a second instrument or a mic, to the outputs you pick."
+                newLane -> "A lane of its own, for a second instrument or a mic, from the input you pick to the outputs you pick."
                 input -> "Which interface input feeds this lane. Picking two mixes them together."
                 else -> "Which interface outputs this lane plays to. A pair plays in stereo."
             }, style = T.body2, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
@@ -307,7 +317,7 @@ private fun JackSheet(vm: PedalViewModel, input: Boolean, row: Int, onDismiss: (
                 inChoices.forEach { c ->
                     val on = if (newLane) c == pickIn else curIn == c.sorted()
                     ListRow(jackLabel(c, true), titleColor = if (on) C.accent else C.text,
-                        onClick = { if (newLane) pickIn = c else { first?.let { vm.setInput(it, c) }; onDismiss() } })
+                        onClick = { if (newLane) pickIn = c else { t.block?.let { vm.setInput(it, c) }; onDismiss() } })
                     Hairline()
                 }
             }
@@ -316,7 +326,7 @@ private fun JackSheet(vm: PedalViewModel, input: Boolean, row: Int, onDismiss: (
                 outChoices.forEach { c ->
                     val on = if (newLane) c == pickOut else curOut == c.sorted()
                     ListRow(jackLabel(c, false), detail = if (c.size == 2) "Stereo" else "Mono", titleColor = if (on) C.accent else C.text,
-                        onClick = { if (newLane) pickOut = c else { last?.let { vm.setOutput(it, c) }; onDismiss() } })
+                        onClick = { if (newLane) pickOut = c else { t.block?.let { vm.setOutput(it, c) }; onDismiss() } })
                     Hairline()
                 }
             }

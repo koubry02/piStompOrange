@@ -83,8 +83,8 @@ fun BoardScreen(vm: PedalViewModel) {
     val open = vm.selected != null
     if (short) {
         Row(Modifier.fillMaxSize()) {
-            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
-                PresetHeader(vm); ScenesRow(vm); ChainView(vm)
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                PresetHeader(vm); ScenesRow(vm); ChainView(vm, Modifier.weight(1f).fillMaxWidth())
             }
             AnimatedVisibility(open, enter = slideInHorizontally { it }, exit = slideOutHorizontally { it }) {
                 Row(Modifier.fillMaxHeight().fillMaxWidth(0.5f)) {
@@ -99,7 +99,7 @@ fun BoardScreen(vm: PedalViewModel) {
             ScenesRow(vm)
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val panel = maxHeight * 0.64f
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = if (open) panel else 0.dp)) { ChainView(vm) }
+                ChainView(vm, Modifier.fillMaxSize(), bottomPad = if (open) panel else 0.dp)
                 // The editor slides up over the lower part; the chain stays in view above it.
                 androidx.compose.animation.AnimatedVisibility(visible = open, modifier = Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it }, exit = slideOutVertically { it }) {
                     Column(Modifier.fillMaxWidth().height(panel).background(C.bg)) {
