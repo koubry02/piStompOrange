@@ -107,6 +107,51 @@ Hotspot: NetworkManager `ipv4.method shared`, pedal at `10.42.0.1/24`, WPA2-CCMP
 
 No authentication: it is reachable only on the pedal's WPA2 hotspot or your own network.
 
+## Board editing API (port 8090)
+
+The agent keeps a live model of the current board from mod-ui's websocket (`board.py`) and edits
+through mod-ui, so the classic editor, mod-host and the app stay in sync.
+
+| Method | Path | Body | |
+|---|---|---|---|
+| GET | `/api/board` | | blocks with `col`/`row` (longest path from input), bypass, category, `edited`, `bpm` |
+| GET | `/api/block?id=` | | controls (range, default, unit, toggle, enum, log) and file parameters |
+| GET | `/api/plugins` | | audio effects by category |
+| GET | `/api/files?types=` | | NAM models / IRs from user files |
+| POST | `/api/board/param` | `{id, symbol, value}` | websocket `param_set` |
+| POST | `/api/board/bypass` | `{id, on}` | |
+| POST | `/api/board/file` | `{id, uri, path}` | websocket `patch_set` (NAM model, IR) |
+| POST | `/api/board/add` | `{uri, after}` | inserts and rewires (mono/stereo aware) |
+| POST | `/api/board/remove` / `move` | `{id}` / `{id, dir}` | reconnects around / swaps neighbours |
+| POST | `/api/board/tempo` | `{bpm}` | websocket `transport-bpm` |
+| GET/POST | `/api/scenes`, `/api/scene/load|save|saveas|rename` | | mod-ui snapshots |
+| POST | `/api/preset/save` | `{title, asNew}` | |
+| POST | `/api/tuner/start?ref=` / GET `/api/tuner` / POST `/api/tuner/stop` | | note, cents, Hz, input dB |
+| GET/POST | `/api/btaudio`, POST `/api/btaudio/pair` | `{enabled, mode, volume, pan}` | |
+
+## Tuner
+
+`pso-tuner` (C, built in the image): JACK client on `system:capture_1`; the realtime callback
+only copies into a ring buffer, analysis (YIN on 2x-decimated audio, 85 ms window, 43 ms hop)
+runs in a normal thread at nice 10. Runs only while the app's tuner is open; stops 10 s after the
+last poll. Measured error on synthetic guitar tones: ≤ 0.4 cent from 41 Hz to 660 Hz.
+
+## Bluetooth audio in
+
+Phone or tablet → A2DP → BlueALSA (`pso-bluealsa`, sink role) → `bluealsa-aplay` → ALSA
+`pso_bt` (softvol, stereo control on the interface = volume and constant-power pan) → JACK plugin
+→ `system:playback_1/2`, mixed with the guitar. Its JACK client runs on the audio cores.
+
+| Mode | Buffer | Codec preference |
+|---|---|---|
+| Low latency | 60 ms | SBC (medium) |
+| Balanced | 120 ms | SBC-XQ |
+| Quality | 200 ms | SBC-XQ+, aptX / aptX HD / AAC when the build supports them |
+
+A2DP itself adds about 150 to 250 ms; it is for backing tracks, not for monitoring.
+Pairing opens for 2 minutes from the app (Just Works, auto-trusted); outside that window the
+agent rejects new devices. Device class: audio / loudspeaker.
+
 ## Bluetooth LE
 
 Advertises the board name and service `7a3b0001-5d1e-4c8e-9b3a-2f0c1d5e7a10`.
@@ -129,6 +174,10 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
 - **Connect**: `WifiNetworkSpecifier` (SSID from BLE, saved password). The pedal network is
   app-only; the phone keeps mobile data. Pedal requests go through that `Network`;
   TONE3000 requests go through the phone's internet network.
+- **Board**: chain, block editor, scenes, tempo, tuner. **Gig**: preset, scenes, stomps, tempo,
+  tuner, backing track. **Presets**, **Amps**, **Settings** (Wi-Fi, buffer, Bluetooth audio,
+  TONE3000, classic editor, power). Phone portrait, landscape and tablet layouts (≥ 720 dp: side by side).
+  Demo mode runs every screen against an in-app pretend pedal (`DemoPedal.kt`).
 - **Live**: preset grid, current board, latency, CPU, temperature, dropouts, pending buffer
   change with Apply. Works over Wi-Fi, or over Bluetooth when Wi-Fi is off.
 - **Edit**: mod-ui in a WebView bound to the pedal network.

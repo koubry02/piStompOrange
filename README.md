@@ -52,6 +52,22 @@ Without the app: join Wi-Fi `piStomp-XXXX` and open `http://10.42.0.1` in a brow
   `http://pistomp-xxxx.local`.
 - **SSH:** `ssh pistomp@10.42.0.1`, password `pistomp` (change it with `passwd`).
 
+## Play along with a backing track
+
+Settings → Bluetooth audio in → Pair a phone or tablet, then pick `piStomp-XXXX` in the
+device's Bluetooth settings. YouTube, Spotify or a lesson app now plays through the pedal's
+outputs with its own volume and pan (also in Gig view). Bluetooth adds 150 to 250 ms to the
+track only; your guitar stays at full speed. Put the pedal hotspot on 5 GHz for the cleanest stream.
+
+## Tuner and tempo
+
+Tuner: the tuning-fork icon on the Board, or the Tuner tile in Gig view. Tap tempo: tap the BPM
+box (hold to type a value); tempo-synced delays follow it.
+
+## Demo
+
+"Try the demo" on the first screen runs the whole app against a pretend pedal.
+
 ## TONE3000 amps
 
 In the app: Settings → TONE3000 → Connect. The app shows a code; confirm it on
