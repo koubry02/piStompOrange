@@ -1,7 +1,8 @@
 # Four reviews of the app
 
 Done against real screens from the phone (Pixel 7 Pro) and tablet (Pixel Tablet)
-emulators in CI, not mockups. Each review ends with what was fixed and what is still open
+emulators, not mockups. Later changes (lanes, Tones, zoom) were checked with scripts/chain-test and
+on the owner's phone. Each review ends with what was fixed and what is still open
 (also tracked in TODO.md).
 
 ## 1. Working guitarist

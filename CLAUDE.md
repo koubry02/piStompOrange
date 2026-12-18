@@ -1,6 +1,7 @@
 # Working on piStompOrange
 
-- Read SPEC.md first; keep it, README.md and TODO.md current with every change.
+- Read HANDOVER.md and SPEC.md first; keep SPEC.md, README.md, TODO.md (and HANDOVER.md, DESIGN.md,
+  docs/UX-AUDIT.md when they are affected) current with every change.
 - Commit as the repo owner. No AI attribution in commits, PRs or files.
 - Images are built only in GitHub Actions (`.github/workflows/image.yml`); the Armbian
   commit is pinned in `ARMBIAN_REF`.
@@ -10,3 +11,9 @@
 - Never change the audio buffer while audio runs; changes apply at the next audio start.
 - The Android app is in `android/` (Kotlin, Compose). Pedal traffic goes through the pedal
   `Network`; internet traffic (TONE3000) through the phone's internet network.
+- Test locally before pushing: `./gradlew :app:assembleDebug` (or `gradle` 8.11), `scripts/chain-test/run.sh`,
+  `python3 scripts/board-test/test_board.py`. Don't wait on CI screenshots; they run only on request.
+- Lane edits exist twice: `board.py` (pedal) and `DemoGraph.kt` (demo). Change both, and add a step to
+  both checks.
+- UI copy: plain words a guitarist uses, no AI tells (see docs/UX-AUDIT.md): no status dots, no middle
+  dots, no eyebrow labels, no fake telemetry, no instructions leaking into labels.

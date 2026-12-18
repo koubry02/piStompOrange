@@ -78,7 +78,7 @@ One handler decides, in this order:
 4. A block editor is open on the Board: closes it.
 5. A settings page is open: back to the Settings list (or to the Gig screen if you came from there).
 6. Classic editor: goes back in the editor's own pages, then returns to Settings.
-7. A tone's captures in Amps: back to the tone list.
+7. A tone's captures in Tones: back to the tone list.
 8. Settings while not connected: back to Connect.
 9. Any screen other than home (Board over Wi-Fi, Gig in stage mode): goes home.
 10. At home: the first press shows "Press back again to disconnect and close"; a second press within 2.5 s disconnects and closes. A stray thumb mid-song can't drop the pedal.
@@ -114,10 +114,11 @@ Predictive back is on (`enableOnBackInvokedCallback`).
 | Hold a block and let go | menu: Turn on/off, Add effect after, Split into lanes here (or Move to lane B…), Move left, Move right, Remove |
 | Hold the Split | Add effect on lane A/B…, Add a lane, Remove lane…, Move split left/right, Remove lanes |
 | Hold the Mixer | Move mixer left/right, Add effect after, Remove lanes |
-| + on an empty lane, + at the end of a lane | effect browser for that spot |
-| In / Out at the ends of a lane | pick the interface jacks for that lane |
-| "+ New lane" under the lanes | pick an input and outputs, then the first effect |
-| "+" at the end of any lane | adds after the last block of that lane (every lane has one, new lanes too) |
+| "+" right after a lane's last block | effect browser; adds after that block (every lane has one) |
+| "+" on an empty Split lane | effect browser; first block of that lane |
+| In / Out at the ends of a lane | pick the interface jacks for that lane (an empty lane's sheet also has Remove this lane) |
+| "+" with no text under the lanes | New lane: pick an input and outputs, Add lane; it shows In, "+", Out and plays dry until its first effect |
+| "+" on an empty lane | effect browser; the first effect replaces the dry connection |
 | Pinch the board | zoom; "Fit" returns to fitting the chain on screen (the default, 70 to 100 %) |
 | Editor ⋮ | the same block menu, for people who don't long-press |
 | Editor power button | turns the block on or off |
@@ -140,10 +141,11 @@ Predictive back is on (`enableOnBackInvokedCallback`).
 
 Never asks about unsaved edits: on stage, switching wins.
 
-### Presets, Amps, Settings
+### Presets, Tones, Settings
 
-Presets: tap loads (asks about unsaved edits outside Gig); Save; ⋮ Save as. Amps: Trending /
-Favorites, search, a tone opens its captures with a back arrow; Play it now / Save to pedal.
+Presets: tap loads (asks about unsaved edits outside Gig); Save; ⋮ Save as. Tones: group chips (Amps,
+Amp + cab, Pedals, Cab IRs, Outboard), Trending / Newest / Favorites, search within the group; a tone
+opens its captures with a back arrow; Play it now / Save to pedal.
 Settings is a short list in four groups, each row opening its own page with a back arrow:
 **Pedal** (status), **Sound** (Play along, Tempo and metronome, Latency), **Connection**
 (Pedal Wi-Fi, This phone), **Amp captures** (TONE3000), **More** (Classic editor, Restart,
@@ -167,5 +169,6 @@ stays on lane A and lane B starts empty with a "+" on it. A Split holds up to fo
 line of effects. Tap the Split for its type (Y, A/B, crossover); tap the Mixer for level, pan and
 polarity per lane. Move the Split or Mixer left and right to take more blocks into the section; move a
 block to another lane from its menu. Each lane starts at the interface input shown on its left and
-ends at the outputs on its right: tap them to change them. The "+ New lane" tile under the lanes makes a lane
-of its own, for a second instrument or a mic, to any outputs the interface has.
+ends at the outputs on its right: tap them to change them. The "+" under the lanes makes a lane of its
+own, for a second instrument or a mic, to any outputs the interface has. It starts empty (In, "+", Out)
+and plays the input dry until its first effect, like an empty row on a Quad Cortex.

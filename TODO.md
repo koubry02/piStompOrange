@@ -1,8 +1,7 @@
 # TODO
 
 ## Now
-- [ ] First CI build of both images (stable v0.1, rt v0.2)
-- [ ] First CI build of the Android app
+- [ ] Rebuild the images with the lanes work (routing plugins, board.py lanes, empty lanes, IR uploads) and flash
 - [ ] Flash both boards; check boot, hotspot, Bluetooth, Scarlett detection, sound
 - [ ] 3-hour soak test on each image at its settled buffer: zero dropouts
 - [ ] Measure real round-trip latency (loopback cable, `jack_iodelay`) for each rung
@@ -12,11 +11,13 @@
 - [ ] MIDI footswitch learn from the app; Bluetooth MIDI footswitches
 - [ ] Drag a block down onto another lane (now from its menu); lane tags (A to D) drawn on the chain
 - [ ] Renumber lanes after removing one in the middle (now A and C stay A and C)
-- [ ] Real-screen renders here (Paparazzi) once Google Maven and Maven Central are reachable from the work machine
+- [ ] Local screenshot tests (Paparazzi) for Board, editor, sheets, Gig, Tones, Settings; drop the emulator job
+- [ ] Remove an empty lane from a long-press too (now from its In or Out sheet)
+- [ ] TONE3000: paging (load more), size filter (lite/feather/nano), show tone images
 - [ ] Test lanes on the board: Split/Mixer plugin load in mod-ui, CPU of four lanes with NAM on two
 - [ ] Amp-head visual for NAM blocks; motion pass; first-connection onboarding
 - [ ] Store-quality screenshots and a demo video
-- [ ] Test on the board: pso-click timing under load, parallel insert with stereo plugins, drag moves of 3+ places
+- [ ] Test on the board: pso-click timing under load, lanes with real stereo plugins, drag moves of 3+ places, IR "Play it now"
 
 - [ ] Optimized NAM LV2 build for Cortex-A53 (gcc 14, `-mcpu=cortex-a53`, `WAVENET_FRAMES=128`, multiframe convolution); compare with ModelTest
 - [ ] Factory "Orange" boards built around A2-Lite + cab IR + light effects
@@ -32,14 +33,15 @@
 
 ## Done
 - [x] Redesign after research (docs/UX-AUDIT.md): true black, Barlow, cell editor, footswitch gig view, AI tells removed
+- [x] Empty lanes (input straight to outputs until the first effect); "+" right after each lane's last block; board.py check in the repo
 - [x] Every lane has its own "+" and Out label; "+ New lane" tile; pinch zoom with Fit; lane layout checked off the phone (scripts/chain-test)
 - [x] Tones grouped by TONE3000 gear; cab IRs; full screen option
 - [x] Lanes: four-lane Split (Y, A/B, crossover) and Mixer (level, pan, polarity per lane) plugins; lanes from any interface input to any output
-- [x] One Back rule; closable block editor; drag and drop; parallel paths; tempo sheet and metronome; Play along page; settings as pages; cancellable TONE3000 sign-in
+- [x] One Back rule; closable block editor; drag and drop; tempo sheet and metronome; Play along page; settings as pages; cancellable TONE3000 sign-in
 - [x] Native board editor (chain, blocks, knobs, files, add/move/remove), scenes, gig view, presets
 - [x] Tuner (pso-tuner, YIN), tap tempo, undo, unsaved-changes guard, one-tap bypass
 - [x] Bluetooth audio in (A2DP sink) with volume, pan and latency modes
-- [x] Demo mode; phone, landscape and tablet layouts; real-device screenshots in CI
+- [x] Demo mode; phone, landscape and tablet layouts; emulator screenshots in CI (now on request only)
 - [x] Logo, adaptive and themed icons, DESIGN.md
 - [x] Image build: Armbian + pi-Stomp MOD stack, stable and RT variants
 - [x] Self-tuning buffer with dropout guard (never mid-song)

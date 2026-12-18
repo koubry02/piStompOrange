@@ -50,7 +50,7 @@ Barlow Semi Condensed (bundled, OFL): narrow enough for long amp names, tabular 
 
 - **Preset header**: number in the accent, name in hero; italic while it has unsaved edits. Under it: BPM (orange while the click runs), Tuner, Undo, a health word (latency, or a warning), Save (orange when there is something to save).
 - **Scenes**: letter in the accent plus name; the active scene is filled.
-- **Chain**: blocks as framed icons with names, joined by a cable; parallel paths stacked below, the cable splitting and joining between stages; In, Add, Out. Hold and drag to move; an orange line shows where the block lands.
+- **Chain**: lanes, one row each: In label, blocks as framed icons with names joined by a cable, "+" right after the last block, Out label at the right edge. Split lanes stack below their Split and join at the Mixer; an empty lane is In, "+", Out. A text-less "+" under everything starts a new lane. Fits the screen by default (70 to 100 %), pinch to zoom, "Fit" to go back. Hold and drag to move; an orange line shows where the block lands.
 - **Block editor**: slides up from the bottom (in from the right on a landscape phone). Header tinted with the block colour, with its category, name, ⋮, power button, close. Parameters as cells: name, value, knob in the block colour. File parameters (NAM model, IR) as a wide cell with Change.
 - **Gig switches**: big tiles; on = filled with the block colour and dark text.
 - **Sheets** for choosing (effects, files, tempo, pedal status); **pages** with a back arrow for settings.

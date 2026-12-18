@@ -114,21 +114,21 @@ through mod-ui, so the classic editor, mod-host and the app stay in sync.
 
 | Method | Path | Body | |
 |---|---|---|---|
-| GET | `/api/board` | | blocks with `col`/`row` (longest path from input), bypass, category, `edited`, `bpm` |
+| GET | `/api/board` | | blocks with `col`/`row`/`next` (and `lanes`, `mixer` on a Split), `ins` (with `next` blocks and `direct` outputs), `outs`, `edited`, `bpm` |
 | GET | `/api/block?id=` | | controls (range, default, unit, toggle, enum, log) and file parameters |
 | GET | `/api/plugins` | | audio effects by category |
 | GET | `/api/files?types=` | | NAM models / IRs from user files |
 | POST | `/api/board/param` | `{id, symbol, value}` | websocket `param_set` |
 | POST | `/api/board/bypass` | `{id, on}` | |
 | POST | `/api/board/file` | `{id, uri, path}` | websocket `patch_set` (NAM model, IR) |
-| POST | `/api/board/add` | `{uri, after}` | inserts and rewires (mono/stereo aware) |
 | POST | `/api/board/remove` / `move` | `{id}` / `{id, dir}` | reconnects around / swaps neighbours |
 | POST | `/api/board/moveby` | `{id, steps}` | drag and drop: repeated swaps |
 | POST | `/api/board/add` | `{uri, after, lane?}` | after a block, an interface input, or on one lane of a Split |
 | POST | `/api/board/split` | `{id, lanes}` | Split before the block, Mixer after it; the block stays on lane A, other lanes start empty |
 | POST | `/api/board/addlane` / `removelane` | `{id}` / `{id, lane}` | lanes B to D (four at most) |
 | POST | `/api/board/tolane` | `{id, split, lane}` | move a block to the end of another lane |
-| POST | `/api/board/newlane` | `{uri, inputs[], outputs[]}` | a lane of its own from interface input(s) to output(s) |
+| POST | `/api/board/newlane` | `{uri, inputs[], outputs[]}` | a lane of its own from interface input(s) to output(s); replaces an empty lane on the same jacks |
+| POST | `/api/board/emptylane` | `{inputs[], outputs[], remove?}` | a lane with no blocks: inputs wired straight to outputs (plays dry); `remove` takes it away |
 | POST | `/api/board/input` / `output` | `{id, inputs[]}` / `{id, outputs[]}` | which jacks a lane starts or ends at |
 | GET/POST | `/api/metronome` | `{on, volume, beats, accent, sound}` | click track, follows the board tempo |
 | POST | `/api/btaudio/forget` | `{address}` | unpair a phone or tablet |
@@ -147,12 +147,25 @@ last poll. Measured error on synthetic guitar tones: ≤ 0.4 cent from 41 Hz to 
 
 ## Lanes (parallel paths)
 
-The Board draws `planChain()` (`ChainPlan.kt`, plain Kotlin): every lane start (a block an interface
-input feeds, or one nothing feeds, shown "No input") gets an In label on its row; every lane end (a
-block that plays to the interface, or goes nowhere) gets its own "+" and Out label on its row; empty
-Split lanes get a "+" in their first spot; a "+ New lane" tile sits under everything. Empty rows close
-up. `scripts/chain-test` checks this on the demo pedal: no two things share a cell, every block reaches
-an output, every block has a cable in, every lane end has a "+".
+The Board draws `planChain()` (`ChainPlan.kt`, plain Kotlin, no Compose):
+
+- Every lane start (a block an interface input feeds, or one nothing feeds, shown "No input") gets an
+  In label on its row.
+- Every lane end (a block that plays to the interface, or goes nowhere) gets a "+" right after its last
+  block and an Out label at the right edge, on its row.
+- Empty Split lanes get a "+" in their first spot.
+- Empty lanes (an input wired straight to outputs: `ins[].direct`) get a row of their own under the rest:
+  In, "+", Out. They play the input dry until the first effect goes in; that "+" calls `newlane` with
+  the same jacks, which removes the direct connection. Removing the last block of a lane leaves an empty
+  lane (its input passes straight through), the same rule.
+- A "+" tile with no text sits under everything: "New lane" (pick input and outputs; makes an empty lane).
+- Empty rows close up.
+
+Checks without a phone: `scripts/chain-test/run.sh <dir>` drives the demo pedal (`DemoPedal.kt`, whose
+`DemoGraph.kt` follows the same edit rules as `board.py`) through 21 lane edits, lays out each result
+with `planChain()`, checks it (no two things share a cell, every block reaches an output and has a
+cable in, every lane end has its "+" right after its last block, every empty lane has a "+") and draws a
+PNG per step. `python3 scripts/board-test/test_board.py` runs the real `board.py` against a fake mod-ui.
 
 Like the rows on a Quad Cortex or the paths on a Helix. Two plugins of our own, built into the image
 as `pso-routing.lv2` (`userpatches/overlay/rootfs/usr/lib/pso/routing/`):
@@ -231,25 +244,29 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
   tuner, backing track. **Presets**, **Tones**, **Settings** (Wi-Fi, buffer, Bluetooth audio,
   TONE3000, classic editor, power). Phone portrait, landscape and tablet layouts (≥ 720 dp: side by side).
   Demo mode runs every screen against an in-app pretend pedal (`DemoPedal.kt`).
-- **Live**: preset grid, current board, latency, CPU, temperature, dropouts, pending buffer
-  change with Apply. Works over Wi-Fi, or over Bluetooth when Wi-Fi is off.
-- **Edit**: mod-ui in a WebView bound to the pedal network.
+- **Pedal status** (sheet from the Board's latency chip or Settings): latency, CPU, temperature,
+  dropouts, pending buffer change with Apply. Works over Wi-Fi, or over Bluetooth when Wi-Fi is off.
+- **Classic editor**: mod-ui in a WebView bound to the pedal network (Board ⋮ or Settings, More).
 - **Tones (TONE3000)**: grouped by TONE3000's gear field: Amps (`amp`), Amp + cab (`amp-cab`, formerly
   `full-rig`), Pedals (`pedal`), Cab IRs (format `ir`), Outboard (`outboard`); Trending and Newest use
   `/tones/search?sort=…&gears=…&format=…`, Favorites `/tones/favorited?gear=…`. Uploads ending in `.wav` go
   to `Speaker Cabinets IRs/Tone3000` and "Play it now" loads them into the board's first cab block.
-- **Amps (TONE3000)**: OAuth device flow with the publishable key (default: community key
+- **TONE3000 sign-in and models**: OAuth device flow with the publishable key (default: community key
   `t3k_pub_Ej7NYu-huVjA5TwLPTb_7xTblnD4ghQG`, or your own in Settings). Trending,
-  favorites, search (`architecture=2`, `format=nam`). Models from `/models?tone_id=…`,
+  favorites, search. Models from `/models?tone_id=…`,
   downloaded with the bearer token, uploaded to `/api/models`. Tokens refresh automatically.
-- **Settings**: hotspot password, pedal Wi-Fi mode and client network, audio buffer,
-  TONE3000, reboot / power off.
+- **Board zoom**: by default the chain shrinks to fit the screen (70 to 100 %); pinch zooms 50 to 160 %
+  and shows "Fit" to go back. The chain area clips and scrolls both ways.
+- **Settings**: pages for Pedal status; Sound (Play along, Tempo and metronome, Latency); Connection
+  (Pedal Wi-Fi, This phone: full screen, hotspot password); Amp captures (TONE3000); More (Classic
+  editor, Restart, Shut down, Disconnect).
 
 ## Build
 
 - `.github/workflows/image.yml`: matrix stable/rt on `ubuntu-24.04`, Armbian `compile.sh`
   with `userpatches/`, `.img.xz` + sha256 to the `latest` release.
-- `.github/workflows/android.yml`: Gradle build, APK to the `latest` release.
+- `.github/workflows/android.yml`: Gradle build (about 2 minutes), APK to the `latest` release. Emulator
+  screenshots (`scripts/screens.sh`, about 10 minutes) run only when started by hand with "screens" ticked.
 - `userpatches/customize-image.sh` runs inside the image: packages, users, overlay files,
   plugins, boards, `prepare_content.py`, services.
 

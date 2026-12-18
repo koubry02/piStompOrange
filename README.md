@@ -40,7 +40,8 @@ Releases → [latest](../../releases/tag/latest):
    never clash). Tap it.
 3. Android asks to join the pedal's Wi-Fi once; accept. The default password is
    `pistompwifi` (change it in the app's settings). Your phone keeps mobile data.
-4. **Live** shows your presets as big buttons. **Edit** opens the MOD pedalboard editor.
+4. **Board** shows the chain of the current preset; **Gig** is the stage view with big switches;
+   **Presets**, **Tones** (TONE3000) and **Settings** are in the bottom bar (the side rail on a tablet).
 
 Without the app: join Wi-Fi `piStomp-XXXX` and open `http://10.42.0.1` in a browser.
 
@@ -73,9 +74,10 @@ it; hold and let go for its menu.
 
 Lanes: "Split into lanes here" puts a Split and a Mixer around a block. Up to four lanes, each a whole
 line of effects; the Split can be Y, A/B or a crossover, the Mixer has level, pan and polarity per lane.
-Each lane starts at an interface input and ends at outputs you can pick (tap In or Out), with its own
-"+" to add effects at its end; the "+ New lane" tile adds a separate lane, for example for a second
-instrument on input 2. Pinch to zoom the board; "Fit" puts it back to fitting the screen.
+Each lane starts at an interface input and ends at outputs you can pick (tap In or Out), with a "+"
+right after its last block. The "+" under all the lanes adds a new lane, for example for a second
+instrument on input 2: it starts empty and plays the input as it is until you add an effect. Pinch to
+zoom the board; "Fit" puts it back to fitting the screen.
 
 Tones: TONE3000 captures grouped the way TONE3000 files them (amps, amp + cab, pedals, cab IRs,
 outboard), trending, newest or your favorites. Cab IRs go to the pedal's IR folder and load into the
@@ -83,8 +85,14 @@ cab block.
 
 Full screen: Settings, This phone, hides the status bar.
 
-Checking the lanes without a phone: `scripts/chain-test/run.sh /tmp/chain` drives the demo pedal through
-lane edits, lays each result out with the same code the Board uses, checks it and draws a PNG per step.
+## Checks without a phone
+
+- `scripts/chain-test/run.sh /tmp/chain`: drives the demo pedal through lane edits, lays out each result
+  with the same code the Board uses, checks it and draws a PNG per step (needs `kotlinc` and an org.json
+  jar in `JSON_JAR`).
+- `python3 scripts/board-test/test_board.py`: the pedal's `board.py` against a fake mod-ui.
+- Emulator screenshots: Actions → App → Run workflow → tick "screens" (slow). See [HANDOVER.md](HANDOVER.md)
+  for the faster local option.
 
 ## Design
 
@@ -94,12 +102,12 @@ lane edits, lays each result out with the same code the Board uses, checks it an
 
 "Try the demo" on the first screen runs the whole app against a pretend pedal.
 
-## TONE3000 amps
+## TONE3000
 
-In the app: Settings → TONE3000 → Connect. The app shows a code; confirm it on
-tone3000.com (one time). Then **Tones** lets you browse trending tones, your favorites or
-search, and send an A2 capture to the pedal. "Send and use" makes it the amp in the
-factory NAM presets right away.
+In the app: Settings → TONE3000 → Connect account. The app shows a code; tap Open tone3000.com and
+confirm (one time). Then **Tones** lists amps, amp + cab rigs, pedals, cab IRs and outboard gear,
+trending, newest or your favorites, with search. "Play it now" sends a capture and makes it the amp in
+the factory NAM presets (a cab IR goes into the board's cab block); "Save to pedal" only stores it.
 
 A2 files hold a Full and a Lite network; the pedal runs **A2-Lite**, which this CPU handles
 comfortably. The key used is TONE3000's public community key unless you enter your own.
@@ -125,7 +133,7 @@ Flash v0.1 on one and v0.2 on the other to compare them side by side.
 
 ## Build it yourself
 
-GitHub Actions builds both images and the APK on every push to `main`
+GitHub Actions builds both images (on changes in `userpatches/`) and the APK (on changes in `android/`)
 ([Images](.github/workflows/image.yml), [App](.github/workflows/android.yml)).
 Locally, on Ubuntu 24.04 with Docker:
 
@@ -141,7 +149,7 @@ App signing: add the repository secrets `ANDROID_KEYSTORE_B64` (base64 of a `.jk
 `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS`. Without them the APK is debug-signed,
 so each build must be uninstalled before installing the next.
 
-See [SPEC.md](SPEC.md) for how it works and [TODO.md](TODO.md) for what's next.
+See [SPEC.md](SPEC.md) for how it works, [TODO.md](TODO.md) for what's next and [HANDOVER.md](HANDOVER.md) to pick up the work.
 
 ## Credits
 
