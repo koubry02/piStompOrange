@@ -20,6 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, "/usr/lib/pso")
 import tune  # noqa: E402
+from board import Board, http_json  # noqa: E402
 
 API_PORT = 8090
 MODUI = "http://127.0.0.1"
@@ -43,6 +44,8 @@ FAIL_WINDOW = 15 * 60        # s
 FAIL_COUNT = 3               # dropouts in the window -> step to a safer buffer
 
 LOCK = threading.Lock()
+BOARD = None
+PAIR_UNTIL = 0.0          # Bluetooth pairing window (phone audio), set from the app
 STATE = {"xruns_total": 0, "xruns_window": [], "cpu": 0.0, "temp": 0.0, "board": "",
          "board_path": "", "last_load": 0.0, "presets": [], "ble": False}
 
@@ -191,7 +194,8 @@ def status():
             "auto": fixed is None, "pending": st.get("pending"),
             "pending_latency_ms": tune.latency_ms(*tune.LADDER[st["pending"]]) if st.get("pending") is not None else None,
             "xruns": STATE["xruns_total"], "xruns_15m": recent,
-            "cpu": STATE["cpu"], "temp": STATE["temp"],
+            "cpu": STATE["cpu"], "dsp": BOARD.cpu if BOARD and BOARD.connected else None,
+            "temp": STATE["temp"],
             "board": STATE["board"], "presets": len(STATE["presets"]),
             "interface": ab.get("CARD_NAME") or ab.get("CARD_ID", ""),
             "interface_ok": ab.get("BACKEND", "alsa") == "alsa" and bool(ab.get("CARD_ID")),
@@ -392,10 +396,95 @@ def command(cmd):
         return set_wifi("on")
     if cmd == "apply":
         return apply_buffer_now()
+    if cmd == "btpair":
+        return btaudio_pair()["ok"]
     if cmd == "tune:reset":
         tune.save({**tune.load(), "rung": tune.default_rung(), "pending": None, "floor": 0, "clean_s": 0.0})
         return apply_buffer_now()
     return False
+
+
+def btaudio_status():
+    c = tune.read_conf()
+    dev, codec = "", ""
+    for line in sh(["bluetoothctl", "devices", "Connected"]).splitlines():
+        parts = line.split(" ", 2)
+        if len(parts) == 3 and parts[0] == "Device":
+            dev = parts[2]
+    pcms = sh(["bluealsa-cli", "list-pcms"]).split()
+    if pcms:
+        m = re.search(r"Selected codec:\s*(\S+)", sh(["bluealsa-cli", "info", pcms[0]]))
+        codec = m.group(1) if m else ""
+    return {"enabled": c.get("PSO_BT_AUDIO", "on") != "off", "mode": c.get("PSO_BT_MODE", "balanced"),
+            "volume": int(float(c.get("PSO_BT_VOLUME", "70") or 70)), "pan": int(float(c.get("PSO_BT_PAN", "0") or 0)),
+            "device": dev, "codec": codec, "pairing": time.time() < PAIR_UNTIL}
+
+
+def btaudio_set(p):
+    before = tune.read_conf()
+    upd = {}
+    if "enabled" in p:
+        upd["PSO_BT_AUDIO"] = "on" if str(p["enabled"]).lower() in ("1", "true", "on") else "off"
+    if p.get("mode") in ("low", "balanced", "quality"):
+        upd["PSO_BT_MODE"] = p["mode"]
+    if "volume" in p:
+        upd["PSO_BT_VOLUME"] = str(max(0, min(100, int(float(p["volume"])))))
+    if "pan" in p:
+        upd["PSO_BT_PAN"] = str(max(-100, min(100, int(float(p["pan"])))))
+    write_conf(upd)
+    if any(upd.get(k) is not None and upd.get(k) != before.get(k) for k in ("PSO_BT_AUDIO", "PSO_BT_MODE")):
+        subprocess.Popen(["systemctl", "restart", "pso-bluealsa.service", "pso-btsink.service"])
+    else:
+        subprocess.Popen(["/usr/local/sbin/pso-btsink-level"])
+    return btaudio_status()
+
+
+def btaudio_pair(seconds=120):
+    global PAIR_UNTIL
+    PAIR_UNTIL = time.time() + seconds
+    sh(["bluetoothctl", "pairable", "on"])
+    sh(["bluetoothctl", "discoverable", "on"])
+
+    def close():
+        if time.time() >= PAIR_UNTIL - 1:
+            sh(["bluetoothctl", "discoverable", "off"])
+    threading.Timer(seconds, close).start()
+    return {"ok": True, "seconds": seconds}
+
+
+def board_action(path, body, q):
+    p = {**q, **body}
+    if path == "/api/board/param":
+        BOARD.set_param(p["id"], p["symbol"], float(p["value"]))
+        return {"ok": True}
+    if path == "/api/board/bypass":
+        BOARD.set_param(p["id"], ":bypass", 1.0 if str(p.get("on")).lower() in ("1", "true") else 0.0)
+        return {"ok": True}
+    if path == "/api/board/file":
+        BOARD.set_file(p["id"], p["uri"], p["path"])
+        return {"ok": True}
+    if path == "/api/board/add":
+        return {"ok": True, "id": BOARD.add_after(p["uri"], p.get("after") or "input")}
+    if path == "/api/board/remove":
+        BOARD.remove(p["id"])
+        return {"ok": True}
+    if path == "/api/board/move":
+        BOARD.move(p["id"], int(p.get("dir", 1)))
+        return {"ok": True}
+    if path == "/api/scene/load":
+        return {"ok": bool(modui_get("/snapshot/load?id=%d" % int(p["i"]), timeout=15))}
+    if path == "/api/scene/save":
+        return {"ok": bool(modui_post("/snapshot/save", {}))}
+    if path == "/api/scene/saveas":
+        return {"ok": True, "res": modui_get("/snapshot/saveas?title=" + urllib.parse.quote(p.get("title", "Scene")))}
+    if path == "/api/scene/rename":
+        return {"ok": True, "res": modui_get("/snapshot/rename?id=%d&title=%s" % (int(p["i"]), urllib.parse.quote(p.get("title", ""))))}
+    if path == "/api/preset/save":
+        res = modui_post("/pedalboard/save", {"title": p.get("title") or STATE["board"] or "Preset",
+                                               "asNew": "1" if str(p.get("asNew")) in ("1", "true") else "0"})
+        threading.Thread(target=refresh_presets, daemon=True).start()
+        return {"ok": bool(res and (res.get("ok") if isinstance(res, dict) else res)), "res": res}
+    raise KeyError(path)
 
 
 # ------------------------------------------------------------------ HTTP API
@@ -425,8 +514,28 @@ class Api(BaseHTTPRequestHandler):
             if path == "/api/presets":
                 with LOCK:
                     return self._send(200, {"current": STATE["board_path"], "presets": STATE["presets"]})
-            if path == "/api/snapshots":
-                return self._send(200, modui_get("/snapshot/list"))
+            if path == "/api/snapshots" or path == "/api/scenes":
+                lst = modui_get("/snapshot/list") or {}
+                try:
+                    cur = modui_get("/snapshot/name?id=current")
+                except Exception:  # noqa: BLE001
+                    cur = None
+                return self._send(200, {"scenes": [{"i": int(k), "name": v} for k, v in sorted(lst.items(), key=lambda kv: int(kv[0]))],
+                                        "current": cur.get("name") if isinstance(cur, dict) else cur})
+            if path == "/api/btaudio":
+                return self._send(200, btaudio_status())
+            if path == "/api/board":
+                snap = BOARD.snapshot()
+                with LOCK:
+                    snap["title"] = STATE["board"]
+                    snap["bundle"] = STATE["board_path"]
+                return self._send(200, snap)
+            if path == "/api/block":
+                return self._send(200, BOARD.block(self._query()["id"]))
+            if path == "/api/plugins":
+                return self._send(200, BOARD.list_plugins())
+            if path == "/api/files":
+                return self._send(200, http_json("/files/list?types=" + urllib.parse.quote(self._query().get("types", "nammodel,cabsim"))))
             if path == "/api/tune":
                 return self._send(200, tune.load())
             if path == "/api/config":
@@ -453,6 +562,14 @@ class Api(BaseHTTPRequestHandler):
             if path == "/api/command":
                 body = self.rfile.read(length).decode() if length else q.get("cmd", "")
                 return self._send(200, {"ok": command(body or q.get("cmd", ""))})
+            if path == "/api/btaudio":
+                body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
+                return self._send(200, btaudio_set({**q, **body}))
+            if path == "/api/btaudio/pair":
+                return self._send(200, btaudio_pair())
+            if path.startswith("/api/board/") or path.startswith("/api/scene/") or path == "/api/preset/save":
+                body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
+                return self._send(200, board_action(path, body, q))
             if path == "/api/models":
                 # Raw .nam upload from the app (TONE3000 download). ?name=...&default=1
                 if length <= 0 or length > 50 * 1024 * 1024:
@@ -635,7 +752,7 @@ def run_ble():
         def WriteValue(self, value, options):
             cmd = bytes(value).decode(errors="ignore")
             # Bluetooth gets preset and Wi-Fi control only; power and settings need Wi-Fi + the app.
-            if not re.fullmatch(r"load:\d+|next|prev|snap:\d+|wifi:(on|off|restart)|apply", cmd.strip()):
+            if not re.fullmatch(r"load:\d+|next|prev|snap:\d+|wifi:(on|off|restart)|apply|btpair", cmd.strip()):
                 raise InvalidArgs("unknown command")
             threading.Thread(target=command, args=(cmd,), daemon=True).start()
 
@@ -653,6 +770,66 @@ def run_ble():
 
         @dbus.service.method("org.bluez.LEAdvertisement1")
         def Release(self):
+            pass
+
+    class Rejected(dbus.exceptions.DBusException):
+        _dbus_error_name = "org.bluez.Error.Rejected"
+
+    class PairAgent(dbus.service.Object):
+        """Just Works pairing for phone audio, only inside the window opened from the app."""
+        def _allow(self, device):
+            if time.time() < PAIR_UNTIL:
+                try:
+                    dbus.Interface(bus.get_object(BLUEZ, device), PROPS).Set("org.bluez.Device1", "Trusted", dbus.Boolean(True))
+                except dbus.exceptions.DBusException:
+                    pass
+                return True
+            try:
+                return bool(dbus.Interface(bus.get_object(BLUEZ, device), PROPS).Get("org.bluez.Device1", "Paired"))
+            except dbus.exceptions.DBusException:
+                return False
+
+        @dbus.service.method("org.bluez.Agent1")
+        def Release(self):
+            pass
+
+        @dbus.service.method("org.bluez.Agent1", in_signature="os")
+        def AuthorizeService(self, device, uuid):
+            if not self._allow(device):
+                raise Rejected("not pairing")
+
+        @dbus.service.method("org.bluez.Agent1", in_signature="o", out_signature="s")
+        def RequestPinCode(self, device):
+            if not self._allow(device):
+                raise Rejected("not pairing")
+            return "0000"
+
+        @dbus.service.method("org.bluez.Agent1", in_signature="o", out_signature="u")
+        def RequestPasskey(self, device):
+            if not self._allow(device):
+                raise Rejected("not pairing")
+            return dbus.UInt32(0)
+
+        @dbus.service.method("org.bluez.Agent1", in_signature="ouq")
+        def DisplayPasskey(self, device, passkey, entered):
+            pass
+
+        @dbus.service.method("org.bluez.Agent1", in_signature="os")
+        def DisplayPinCode(self, device, pincode):
+            pass
+
+        @dbus.service.method("org.bluez.Agent1", in_signature="ou")
+        def RequestConfirmation(self, device, passkey):
+            if not self._allow(device):
+                raise Rejected("not pairing")
+
+        @dbus.service.method("org.bluez.Agent1", in_signature="o")
+        def RequestAuthorization(self, device):
+            if not self._allow(device):
+                raise Rejected("not pairing")
+
+        @dbus.service.method("org.bluez.Agent1")
+        def Cancel(self):
             pass
 
     loop = GLib.MainLoop()
@@ -674,6 +851,14 @@ def run_ble():
         props.Set("org.bluez.Adapter1", "Alias", dbus.String(identity()))
     except dbus.exceptions.DBusException as e:
         log("adapter setup:", e)
+
+    try:
+        pair_agent = PairAgent(bus, "/org/pso/agent")
+        am = dbus.Interface(bus.get_object(BLUEZ, "/org/bluez"), "org.bluez.AgentManager1")
+        am.RegisterAgent(pair_agent, "NoInputNoOutput")
+        am.RequestDefaultAgent(pair_agent)
+    except dbus.exceptions.DBusException as e:
+        log("pairing agent:", e)
 
     app = Application()
     svc = Service(0, SERVICE_UUID)
@@ -710,6 +895,9 @@ def run_ble():
 
 
 def main():
+    global BOARD
+    BOARD = Board(log)
+    BOARD.start()
     for target in (http_server, cpu_sampler, guard, board_poller):
         threading.Thread(target=target, daemon=True).start()
     log("API on port %d" % API_PORT)

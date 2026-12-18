@@ -1,0 +1,19 @@
+#!/bin/bash
+# BlueALSA daemon in A2DP sink role (the pedal receives audio). Picks the options this
+# bluez-alsa version knows, so a renamed flag never stops audio.
+. /etc/pso/pso.conf 2>/dev/null || true
+bin=$(command -v bluealsad || command -v bluealsa)
+[[ -z $bin ]] && { echo "bluez-alsa not installed"; exit 1; }
+help="$($bin --help 2>&1)"
+args=(-p a2dp-sink)
+case "${PSO_BT_MODE:-balanced}" in
+	low) q=medium ;; quality) q=xq+ ;; *) q=xq ;;
+esac
+grep -q -- '--sbc-quality' <<<"$help" && args+=("--sbc-quality=$q")
+if grep -q -- '--codec' <<<"$help"; then
+	for c in aptX aptX-HD AAC; do
+		$bin --codec=help 2>&1 | grep -qi "^ *$c\b\|$c" && args+=("--codec=+$c")
+	done
+fi
+echo "pso-bluealsa: $bin ${args[*]}"
+exec "$bin" "${args[@]}" || exec "$bin" -p a2dp-sink

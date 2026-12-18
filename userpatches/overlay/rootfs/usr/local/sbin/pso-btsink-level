@@ -1,0 +1,15 @@
+#!/bin/bash
+# Applies PSO_BT_VOLUME and PSO_BT_PAN to the softvol control (constant-power pan).
+. /etc/pso/pso.conf 2>/dev/null || true
+card=$(cat /var/lib/pso/last-card 2>/dev/null)
+[[ -z $card ]] && exit 0
+read -r l r < <(python3 - "${PSO_BT_VOLUME:-70}" "${PSO_BT_PAN:-0}" <<'PY'
+import math, sys
+v = max(0.0, min(100.0, float(sys.argv[1]))) / 100.0
+p = max(-100.0, min(100.0, float(sys.argv[2]))) / 100.0
+th = (p + 1) * math.pi / 4
+l, r = v * math.cos(th) * math.sqrt(2), v * math.sin(th) * math.sqrt(2)
+print(round(min(1.0, l) * 100), round(min(1.0, r) * 100))
+PY
+)
+amixer -c "$card" cset name='PSO BT Playback Volume' "${l}%,${r}%" >/dev/null 2>&1 && echo "BT level L=$l R=$r"

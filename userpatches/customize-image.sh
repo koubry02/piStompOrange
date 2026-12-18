@@ -24,9 +24,10 @@ apt-get update
 
 "${APT[@]}" install \
 	network-manager dnsmasq-base avahi-daemon libnss-mdns iptables \
-	bluez rfkill python3 python3-dbus python3-gi \
+	bluez rfkill python3 python3-dbus python3-gi python3-websocket \
 	alsa-utils usbutils iw git curl ca-certificates sudo psmisc htop rsync unzip file \
-	jack-example-tools liblilv-0-0 rtirq-init
+	jack-example-tools liblilv-0-0 rtirq-init \
+	bluez-alsa-utils libasound2-plugins
 
 # Runtime libraries the factory plugin set links against. Tolerant: one renamed package
 # must not sink the build; anything still missing is listed after the plugins unpack.
@@ -42,7 +43,7 @@ done
 	cabsim-lv2 veja-1960-cab-lv2 veja-bass-cab-lv2
 
 # Optional extras: do not fail the image if one disappears upstream.
-for p in sfizz-pistomp fluidsynth-headless jack-capture; do
+for p in libfluidsynth2-compat sfizz-pistomp fluidsynth-headless jack-capture; do
 	"${APT[@]}" install "$p" || echo "optional package $p not installed" >&2
 done
 
@@ -147,9 +148,17 @@ fi
 systemctl enable jack.service mod-host.service mod-ui.service browsepy.service \
 	pso-firstboot.service pso-tune.service pso-network.service pso-agent.service \
 	pso-latency.service avahi-daemon.service
+# Bluetooth: shows up as a loudspeaker for phone audio, re-pairs without prompts.
+if [[ -f /etc/bluetooth/main.conf ]]; then
+	sed -i 's/^#\?\s*Class\s*=.*/Class = 0x240414/; s/^#\?\s*JustWorksRepairing\s*=.*/JustWorksRepairing = always/; s/^#\?\s*DiscoverableTimeout\s*=.*/DiscoverableTimeout = 0/' /etc/bluetooth/main.conf
+	grep -q '^Class' /etc/bluetooth/main.conf || sed -i 's/^\[General\]/[General]\nClass = 0x240414/' /etc/bluetooth/main.conf
+fi
+systemctl disable bluealsa.service bluealsa-aplay.service bluealsad.service 2>/dev/null || true
+systemctl enable pso-bluealsa.service pso-btsink.service
 systemctl enable aw859a-wifi.service aw859a-bluetooth.service bluetooth.service 2>/dev/null || true
 
 # ---------------------------------------------------------------- cleanup
 apt-get clean
-rm -rf /var/lib/apt/lists/* /var/cache/apt/*.bin /tmp/* /root/.cache
+rm -rf /var/lib/apt/lists/* /var/cache/apt/*.bin /root/.cache
+find /tmp -mindepth 1 -maxdepth 1 ! -name overlay ! -name customize-image.sh -exec rm -rf {} + 2>/dev/null || true
 echo "=== piStompOrange customization done"

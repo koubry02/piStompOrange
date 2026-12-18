@@ -1,0 +1,14 @@
+[Unit]
+Description=piStompOrange Bluetooth audio receiver (A2DP sink)
+After=bluetooth.service aw859a-bluetooth.service
+Requires=bluetooth.service
+
+[Service]
+Type=dbus
+BusName=org.bluealsa
+ExecStart=/usr/local/sbin/pso-bluealsa
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

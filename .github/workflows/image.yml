@@ -9,6 +9,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   # Pinned Armbian build framework commit (reproducible builds). Bump deliberately.
   ARMBIAN_REF: b0900cf077f6563d66331d230f33b3911c12e27b

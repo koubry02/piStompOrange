@@ -1,0 +1,16 @@
+#!/bin/bash
+# Plays whatever the phone streams over Bluetooth into JACK (pedal outputs), through the
+# "pso_bt" ALSA device: softvol (volume + pan) -> JACK. Mode sets the buffer.
+. /etc/pso/pso.conf 2>/dev/null || true
+[[ ${PSO_BT_AUDIO:-on} == off ]] && { echo "Bluetooth audio is off"; sleep infinity; }
+case "${PSO_BT_MODE:-balanced}" in
+	low) buf=60000; per=10000 ;; quality) buf=200000; per=40000 ;; *) buf=120000; per=20000 ;;
+esac
+export JACK_PROMISCUOUS_SERVER=jack JACK_NO_START_SERVER=1
+help="$(bluealsa-aplay --help 2>&1)"
+args=(-D pso_bt --pcm-buffer-time=$buf --pcm-period-time=$per)
+grep -q -- '--single-audio' <<<"$help" && args+=(--single-audio)
+grep -q -- '--profile-a2dp' <<<"$help" && args+=(--profile-a2dp)
+echo "pso-btsink: bluealsa-aplay ${args[*]}"
+( sleep 4; /usr/local/sbin/pso-btsink-level ) &
+exec bluealsa-aplay "${args[@]}"

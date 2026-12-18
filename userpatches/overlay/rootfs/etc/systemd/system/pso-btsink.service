@@ -1,0 +1,21 @@
+[Unit]
+Description=piStompOrange Bluetooth audio into the pedal outputs
+After=pso-bluealsa.service jack.service mod-host.service
+Requires=pso-bluealsa.service
+BindsTo=jack.service
+
+[Service]
+User=pistomp
+Group=jack
+SupplementaryGroups=audio
+ExecStartPre=/usr/local/bin/wait-for-jack.sh
+ExecStart=/usr/local/sbin/pso-btsink
+# Its JACK thread joins the audio graph, so it lives on the audio cores.
+CPUAffinity=1 2 3
+LimitRTPRIO=95
+LimitMEMLOCK=infinity
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
