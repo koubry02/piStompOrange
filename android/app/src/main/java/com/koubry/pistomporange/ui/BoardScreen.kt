@@ -274,7 +274,8 @@ fun Inspector(vm: PedalViewModel) {
             IconBtn(Icons.Outlined.Close, "Close", { vm.select(null) }, tint = C.text)
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val cols = (maxWidth / 190.dp).toInt().coerceIn(2, 6)
+            val isMixer = d.category == "mixer"
+            val cols = if (isMixer) 3 else (maxWidth / 190.dp).toInt().coerceIn(2, 6)
             val shown = routingControls(vm, d)
             val knobs = shown.filter { !it.toggle && it.options.isEmpty() }
             val toggles = shown.filter { it.toggle }
@@ -292,13 +293,15 @@ fun Inspector(vm: PedalViewModel) {
                         Text("Change", style = T.button.copy(color = C.accent))
                     }
                 }
-                val cells: List<@Composable (Modifier) -> Unit> =
-                    knobs.map { c -> @Composable { m: Modifier ->
+                val ordered = if (isMixer) shown.filter { it.options.isEmpty() } else knobs + toggles
+                val cells: List<@Composable (Modifier) -> Unit> = ordered.map { c ->
+                    if (c.toggle) @Composable { m: Modifier ->
+                        ToggleCell(c.name, c.value > 0.5f, color, { vm.setParam(d.id, c.symbol, if (c.value > 0.5f) c.min else c.max) }, m)
+                    } else @Composable { m: Modifier ->
                         ParamCell(c, color, !d.bypassed, onChange = { v -> vm.setParam(d.id, c.symbol, v) },
                             onReset = { vm.setParam(d.id, c.symbol, c.default) }, onEnter = { entering = c }, modifier = m)
-                    } } + toggles.map { c -> @Composable { m: Modifier ->
-                        ToggleCell(c.name, c.value > 0.5f, color, { vm.setParam(d.id, c.symbol, if (c.value > 0.5f) c.min else c.max) }, m)
-                    } }
+                    }
+                }
                 cells.chunked(cols).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         row.forEach { cell -> cell(Modifier.weight(1f)) }

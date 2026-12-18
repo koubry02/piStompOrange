@@ -85,7 +85,7 @@ class DemoPedal {
             val L = l.uppercaseChar()
             listOf(P("${l}_level", "$L level", -60.0, 12.0, 0.0, if (l == 'b') -4.0 else 0.0, "dB"),
                 P("${l}_pan", "$L pan", -100.0, 100.0, 0.0, 0.0, "%"), P("${l}_polarity", "$L polarity", 0.0, 1.0, 0.0, 0.0, toggle = true))
-        } + P("level", "Level", -60.0, 12.0, 0.0, 0.0, "dB"))
+        } + P("level", "Output level", -60.0, 12.0, 0.0, 0.0, "dB"))
         g.split(around, sp, mx, 2)
         return sp
     }

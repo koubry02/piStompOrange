@@ -57,11 +57,14 @@ data class Control(
 
     fun display(v: Float = value): String {
         options.firstOrNull { it.value == v }?.let { return it.label }
+        if ((symbol == "pan" || symbol.endsWith("_pan")) && min < 0f) {
+            val p = Math.round(v)
+            return if (p == 0) "Centre" else if (p < 0) "L ${-p}" else "R $p"
+        }
         val num = when {
             integer -> "%d".format(Math.round(v))
-            kotlin.math.abs(v) >= 1000 -> "%.0f".format(v)
             kotlin.math.abs(v) >= 100 -> "%.0f".format(v)
-            kotlin.math.abs(v) >= 10 -> "%.1f".format(v)
+            kotlin.math.abs(v) >= 10 || max - min >= 20f -> "%.1f".format(v)
             else -> "%.2f".format(v)
         }
         return if (unit.isBlank()) num else "$num $unit"
