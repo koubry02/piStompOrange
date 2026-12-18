@@ -160,7 +160,7 @@ fun ChainView(vm: PedalViewModel, modifier: Modifier = Modifier, bottomPad: Dp =
                                 if (!far) menuFor = b else if (moved != 0) vm.moveBy(b.id, moved)
                             },
                             onCancel = { dragId = null; dragDx = 0f; dragDy = 0f })
-                        DropdownMenu(menuFor == b, { menuFor = null }, containerColor = C.raised) { BlockMenu(vm, b) { menuFor = null } }
+                        DropdownMenu(menuFor == b, { menuFor = null }, containerColor = C.raised) { BlockMenu(vm, vm.blocks.firstOrNull { it.id == b.id } ?: b) { menuFor = null } }
                     }
                 }
                 plan.adds.forEach { a ->
