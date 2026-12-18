@@ -22,7 +22,7 @@ import com.koubry.pistomporange.BtDevice
 import com.koubry.pistomporange.PedalViewModel
 import kotlinx.coroutines.delay
 
-private fun panLabel(p: Int) = when { p == 0 -> "Centre"; p < 0 -> "Left ${-p}"; else -> "Right $p" }
+private fun panLabel(p: Int) = when { p == 0 -> "C"; p < 0 -> "L$p".replace("-", ""); else -> "R$p" }
 
 /**
  * Play along: the pedal shows up as a Bluetooth speaker. Music from a phone or tablet (YouTube, a
