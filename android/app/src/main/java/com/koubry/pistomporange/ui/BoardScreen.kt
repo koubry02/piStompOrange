@@ -101,7 +101,7 @@ fun BoardScreen(vm: PedalViewModel) {
                 val panel = maxHeight * 0.64f
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = if (open) panel else 0.dp)) { ChainView(vm) }
                 // The editor slides up over the lower part; the chain stays in view above it.
-                AnimatedVisibility(open, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+                androidx.compose.animation.AnimatedVisibility(visible = open, modifier = Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it }, exit = slideOutVertically { it }) {
                     Column(Modifier.fillMaxWidth().height(panel).background(C.bg)) {
                         Hairline()
                         Inspector(vm)
