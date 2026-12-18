@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.text.TextStyle
 import com.koubry.pistomporange.ChainGeo
+import com.koubry.pistomporange.ChainPlan
 import com.koubry.pistomporange.planChain
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -87,7 +88,7 @@ fun ChainView(vm: PedalViewModel, modifier: Modifier = Modifier, bottomPad: Dp =
     val plan = planChain(vm.blocks.toList(), vm.ins.toList())
     val base = if (wide) 76f else 58f
     // Unscaled size of the chain, to work out the zoom that fits it.
-    fun dims(z: Float) = ChainGeo(plan, base * z, (base + 20f) * z, 26f * z, (base + 44f) * z, 56f * z)
+    fun dims(z: Float) = ChainGeo(plan, base * z, (base + 20f) * z, 26f * z, (base + 44f) * z, 64f)
     val unit = dims(1f)
     BoxWithConstraints(modifier.clipToBounds()) {
         val fit = minOf(maxWidth.value / (unit.width + 8f), (maxHeight.value - 24f) / unit.height).coerceIn(0.7f, 1f)
@@ -129,7 +130,7 @@ fun ChainView(vm: PedalViewModel, modifier: Modifier = Modifier, bottomPad: Dp =
             .verticalScroll(rememberScrollState(), enabled = dragId == null)
             .horizontalScroll(rememberScrollState(), enabled = dragId == null)
             .padding(top = 16.dp, bottom = 8.dp + bottomPad)) {
-            Box(Modifier.width(g.width.dp).height(g.height.dp).drawBehind {
+            Box(Modifier.width(g.width.dp).height(g.height.dp + 24.dp).drawBehind {
                 val st = 1.5.dp.toPx()
                 plan.wires.forEach { w ->
                     g.path(w).zipWithNext().forEach { (a, b) ->
@@ -165,7 +166,16 @@ fun ChainView(vm: PedalViewModel, modifier: Modifier = Modifier, bottomPad: Dp =
                 }
                 plan.adds.forEach { a ->
                     AddTile(a.label, s, cw, label, Modifier.offset(g.x(a.col).dp, g.top(a.row).dp)) {
-                        vm.startAdd(PedalViewModel.AddTarget.After(a.after, a.lane))
+                        val e = a.empty
+                        vm.startAdd(if (e != null) PedalViewModel.AddTarget.NewLane(e.inputs, e.outputs) else PedalViewModel.AddTarget.After(a.after, a.lane))
+                    }
+                }
+                plan.empties.forEach { e ->
+                    JackLabel(jackLabel(e.inputs, true), label, Modifier.offset(0.dp, g.top(e.row).dp).width(g.io.dp).height(s)) {
+                        jackFor = JackTarget(true, null, e)
+                    }
+                    JackLabel(jackLabel(e.outputs, false), label, Modifier.offset(g.x(plan.cols + 1).dp, g.top(e.row).dp).width(g.io.dp).height(s)) {
+                        jackFor = JackTarget(false, null, e)
                     }
                 }
                 plan.ends.forEach { e ->
@@ -173,11 +183,11 @@ fun ChainView(vm: PedalViewModel, modifier: Modifier = Modifier, bottomPad: Dp =
                         jackFor = JackTarget(false, e.block)
                     }
                 }
-                AddTile("New lane", s, cw, label, Modifier.offset(g.x(0).dp, g.top(plan.newLaneRow).dp)) { jackFor = JackTarget(true, null) }
+                AddTile("", s, cw, label, Modifier.offset(g.x(0).dp, g.top(plan.newLaneRow).dp + 24.dp), description = "New lane") { jackFor = JackTarget(true, null) }
             }
         }
         if (vm.chainZoom != null) {
-            Text("Fit", style = T.button.copy(color = C.text2), modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)
+            Text("Fit", style = T.button.copy(color = C.text2), modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp + bottomPad)
                 .clip(R4).background(C.cell).clickable { vm.chainZoom = null }.padding(horizontal = 12.dp, vertical = 6.dp))
         }
         if (vm.boardLoading) Text("Loading preset", style = T.small, modifier = Modifier.align(Alignment.TopStart).padding(start = 16.dp))
@@ -185,8 +195,8 @@ fun ChainView(vm: PedalViewModel, modifier: Modifier = Modifier, bottomPad: Dp =
     }
 }
 
-/** Which end of which lane the jack sheet edits; no block = a new lane. */
-data class JackTarget(val input: Boolean, val block: String?)
+/** Which end of which lane the jack sheet edits: a lane's first or last [block], an [empty] lane, or neither = a new lane. */
+data class JackTarget(val input: Boolean, val block: String?, val empty: ChainPlan.EmptyLane? = null)
 
 @Composable
 private fun JackLabel(text: String, style: TextStyle, modifier: Modifier, onClick: () -> Unit) {
@@ -196,12 +206,14 @@ private fun JackLabel(text: String, style: TextStyle, modifier: Modifier, onClic
 }
 
 @Composable
-private fun AddTile(label: String, s: Dp, cw: Dp, style: TextStyle, modifier: Modifier, onClick: () -> Unit) {
+private fun AddTile(label: String, s: Dp, cw: Dp, style: TextStyle, modifier: Modifier, description: String = label, onClick: () -> Unit) {
     Column(modifier.width(cw), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(s).clip(R6).background(C.bg).border(1.dp, C.line, R6).clickable(onClick = onClick),
-            contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Add, label, tint = C.text2, modifier = Modifier.size(s * 0.4f)) }
-        Spacer(Modifier.height(6.dp))
-        Text(label, style = style, maxLines = 1)
+            contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Add, description, tint = C.text2, modifier = Modifier.size(s * 0.4f)) }
+        if (label.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(label, style = style, maxLines = 1)
+        }
     }
 }
 
@@ -293,7 +305,8 @@ fun BlockMenu(vm: PedalViewModel, b: Block, close: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun JackSheet(vm: PedalViewModel, t: JackTarget, onDismiss: () -> Unit) {
-    val newLane = t.block == null
+    val empty = t.empty
+    val newLane = t.block == null && empty == null
     val input = t.input
     val ins = vm.hwIns.sortedBy(::jackNo)
     val outs = vm.hwOuts.sortedBy(::jackNo)
@@ -302,13 +315,25 @@ private fun JackSheet(vm: PedalViewModel, t: JackTarget, onDismiss: () -> Unit) 
     val usedIns = vm.ins.filter { it.links.isNotEmpty() }.map { it.id }.toSet()
     var pickIn by remember { mutableStateOf(listOfNotNull(ins.firstOrNull { it !in usedIns } ?: ins.firstOrNull())) }
     var pickOut by remember { mutableStateOf(outs.take(2)) }
-    val curIn = vm.ins.filter { t.block != null && t.block in it.links }.map { it.id }.sorted()
-    val curOut = vm.blocks.firstOrNull { it.id == t.block }?.next?.filter(::isOut)?.sorted() ?: emptyList()
+    val curIn = empty?.inputs ?: vm.ins.filter { t.block != null && t.block in it.links }.map { it.id }.sorted()
+    val curOut = empty?.outputs ?: vm.blocks.firstOrNull { it.id == t.block }?.next?.filter(::isOut)?.sorted() ?: emptyList()
+    fun pickInput(c: List<String>) {
+        when {
+            empty != null -> vm.changeEmptyLane(empty.inputs, empty.outputs, c, empty.outputs)
+            t.block != null -> vm.setInput(t.block, c)
+        }
+    }
+    fun pickOutput(c: List<String>) {
+        when {
+            empty != null -> vm.changeEmptyLane(empty.inputs, empty.outputs, empty.inputs, c)
+            t.block != null -> vm.setOutput(t.block, c)
+        }
+    }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = C.cell, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(when { newLane -> "New lane"; input -> "Input for this lane"; else -> "Output for this lane" }, style = T.title)
             Text(when {
-                newLane -> "A lane of its own, for a second instrument or a mic, from the input you pick to the outputs you pick."
+                newLane -> "A lane of its own, for a second instrument or a mic. Until you add an effect it plays the input as it is."
                 input -> "Which interface input feeds this lane. Picking two mixes them together."
                 else -> "Which interface outputs this lane plays to. A pair plays in stereo."
             }, style = T.body2, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
@@ -317,7 +342,7 @@ private fun JackSheet(vm: PedalViewModel, t: JackTarget, onDismiss: () -> Unit) 
                 inChoices.forEach { c ->
                     val on = if (newLane) c == pickIn else curIn == c.sorted()
                     ListRow(jackLabel(c, true), titleColor = if (on) C.accent else C.text,
-                        onClick = { if (newLane) pickIn = c else { t.block?.let { vm.setInput(it, c) }; onDismiss() } })
+                        onClick = { if (newLane) pickIn = c else { pickInput(c); onDismiss() } })
                     Hairline()
                 }
             }
@@ -326,12 +351,14 @@ private fun JackSheet(vm: PedalViewModel, t: JackTarget, onDismiss: () -> Unit) 
                 outChoices.forEach { c ->
                     val on = if (newLane) c == pickOut else curOut == c.sorted()
                     ListRow(jackLabel(c, false), detail = if (c.size == 2) "Stereo" else "Mono", titleColor = if (on) C.accent else C.text,
-                        onClick = { if (newLane) pickOut = c else { t.block?.let { vm.setOutput(it, c) }; onDismiss() } })
+                        onClick = { if (newLane) pickOut = c else { pickOutput(c); onDismiss() } })
                     Hairline()
                 }
             }
-            if (newLane) Btn("Choose the first effect", { onDismiss(); vm.startAdd(PedalViewModel.AddTarget.NewLane(pickIn, pickOut)) },
+            if (newLane) Btn("Add lane", { onDismiss(); vm.changeEmptyLane(emptyList(), emptyList(), pickIn, pickOut) },
                 Modifier.fillMaxWidth().padding(top = 16.dp), kind = Kind.Primary, enabled = pickIn.isNotEmpty() && pickOut.isNotEmpty())
+            if (empty != null) Btn("Remove this lane", { onDismiss(); vm.changeEmptyLane(empty.inputs, empty.outputs, emptyList(), emptyList()) },
+                Modifier.fillMaxWidth().padding(top = 16.dp), kind = Kind.Danger)
         }
     }
 }

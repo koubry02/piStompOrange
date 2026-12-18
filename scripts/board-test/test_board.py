@@ -1,0 +1,86 @@
+"""Off-board check of board.py: a fake mod-ui answers /effect/* calls by replaying them as websocket
+messages, so every lane edit runs the real code. Run: python3 scripts/board-test/test_board.py"""
+import sys, types, re, urllib.parse
+sys.modules['websocket'] = types.ModuleType('websocket')
+import os
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../userpatches/overlay/rootfs/usr/lib/pso'))
+import board as B
+
+PORTS = {
+  'mono': (['in'], ['out']), 'st': (['in_l','in_r'], ['out_l','out_r']), 'm2s': (['in'], ['out_l','out_r']),
+  B.SPLIT_URI: (['in_l','in_r'], ['a_l','a_r','b_l','b_r','c_l','c_r','d_l','d_r']),
+  B.MIXER_URI: (['a_l','a_r','b_l','b_r','c_l','c_r','d_l','d_r'], ['out_l','out_r']),
+}
+bd = B.Board(print)
+bd.plugins = {}; bd.params = {}; bd.patches = {}; bd.conns = set(); bd.version = 0
+bd.info_cache = {}
+def fake_http(path, data=None, timeout=15):
+    if path.startswith('/effect/get?uri='):
+        uri = urllib.parse.unquote(path.split('=',1)[1])
+        i, o = PORTS[uri]
+        return {'uri': uri, 'name': uri.split('#')[-1], 'symbol': uri.split('#')[-1], 'ports': {'audio': {'input': [{'symbol': s} for s in i], 'output': [{'symbol': s} for s in o]}}}
+    m = re.match(r'/effect/add(/graph/[^?]+)\?uri=([^&]+)&x=([-\d.]+)&y=([-\d.]+)', path)
+    if m:
+        bd._on_message(None, 'add %s %s %s %s 0 0 0 x' % (m.group(1), urllib.parse.unquote(m.group(2)), m.group(3), m.group(4))); return True
+    if path.startswith('/effect/connect'):
+        a, b = path[len('/effect/connect'):].split(','); bd._on_message(None, 'connect %s %s' % (a, b)); return True
+    if path.startswith('/effect/disconnect'):
+        a, b = path[len('/effect/disconnect'):].split(','); bd._on_message(None, 'disconnect %s %s' % (a, b)); return True
+    if path.startswith('/effect/remove'):
+        bd._on_message(None, 'remove ' + path[len('/effect/remove'):]); return True
+    raise Exception(path)
+B.http_json = fake_http
+bd._settle = lambda: None
+B.time.sleep = lambda s: None
+def add(name, uri):
+    fake_http('/effect/add/graph/%s?uri=%s&x=0&y=0' % (name, urllib.parse.quote(uri, safe=''))); return '/graph/'+name
+def show(t):
+    snap = bd.snapshot()
+    print('--', t)
+    for b in snap['blocks']:
+        extra = ' lanes=%s' % [(l['lane'], l['row'], l['empty']) for l in b.get('lanes', [])] if 'lanes' in b else ''
+        print('  %-14s col %d row %d next %s%s' % (b['id'].split('/')[-1], b['col'], b['row'], [n.split('/')[-1] for n in b['next']], extra))
+    print('  ins', [(i['label'], i['row']) for i in snap['ins'] if i['next']], 'outs', [(o['label'], o['row'], [p.split('/')[-1] for p in o['prev']]) for o in snap['outs'] if o['prev']])
+def conns(): return sorted((a.split('/')[-1] if 'capture' not in a else a.split('/')[-1], b.split('/')[-1]) for a,b in bd.conns)
+
+
+fails = []
+def expect(cond, what):
+    if not cond:
+        fails.append(what); print('  FAIL', what)
+def has(a, b): return (a, b) in bd.conns
+
+amp = add('amp', 'mono'); rev = add('rev', 'st')
+fake_http('/effect/connect/graph/capture_1,/graph/amp/in'); fake_http('/effect/connect/graph/amp/out,/graph/rev/in_l'); fake_http('/effect/connect/graph/amp/out,/graph/rev/in_r')
+fake_http('/effect/connect/graph/rev/out_l,/graph/playback_1'); fake_http('/effect/connect/graph/rev/out_r,/graph/playback_2')
+bd.hw_in.update(['/graph/capture_1', '/graph/capture_2']); bd.hw_out.update(['/graph/playback_%d' % i for i in range(1, 5)])
+show('start')
+sp = bd.split(rev); show('split around reverb')
+mx = bd.mixer_of(sp)
+expect(mx is not None, 'split has a mixer')
+d = bd.add_after('st', sp, lane=1); show('stereo delay on lane B')
+expect(d in bd.lane_targets(sp, 1), 'delay sits on lane B')
+d2 = bd.add_after('mono', d); show('mono block after delay on lane B')
+bd.add_lane(sp); show('third lane (empty)')
+expect(mx in bd.lane_targets(sp, 2), 'empty lane C goes straight to the mixer')
+bd.move(sp, -1); show('split moved left: amp joins lane A')
+expect('/graph/amp' in bd.lane_targets(sp, 0), 'amp is now the first block of lane A')
+bd.to_lane('/graph/amp', sp, 2); show('amp moved to lane C')
+expect('/graph/amp' in bd.lane_targets(sp, 2), 'amp on lane C')
+bd.unsplit(sp); show('unsplit: lane A stays')
+expect(sp not in bd.plugins and mx not in bd.plugins, 'split and mixer gone')
+v = bd.new_lane('mono', ['/graph/capture_2'], ['/graph/playback_3', '/graph/playback_4']); show('second instrument lane In 2 -> Out 3/4')
+expect(has('/graph/capture_2', v + '/in') and has(v + '/out', '/graph/playback_3'), 'new lane wired In 2 -> Out 3/4')
+bd.set_output(v, ['/graph/playback_1', '/graph/playback_2']); show('lane 2 to Out 1/2')
+expect(has(v + '/out', '/graph/playback_1') and not has(v + '/out', '/graph/playback_3'), 'lane 2 moved to Out 1/2')
+
+bd.empty_lane(['/graph/capture_2'], ['/graph/playback_3', '/graph/playback_4']); show('empty lane In 2 -> Out 3/4')
+snap = bd.snapshot()
+expect([i['direct'] for i in snap['ins'] if i['id'] == '/graph/capture_2'] == [['/graph/playback_3', '/graph/playback_4']], 'empty lane shows as direct outputs')
+w = bd.new_lane('mono', ['/graph/capture_2'], ['/graph/playback_3', '/graph/playback_4']); show('first effect on the empty lane')
+expect(not has('/graph/capture_2', '/graph/playback_3'), 'no dry path left once the lane has an effect')
+bd.empty_lane(['/graph/capture_1'], ['/graph/playback_4']); bd.empty_lane(['/graph/capture_1'], ['/graph/playback_4'], remove=True)
+expect(not has('/graph/capture_1', '/graph/playback_4'), 'empty lane removed')
+bd.remove('/graph/rev'); show('remove reverb')
+print('ALL GOOD' if not fails else '%d FAILURES' % len(fails))
+sys.exit(1 if fails else 0)

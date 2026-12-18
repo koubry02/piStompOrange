@@ -5,9 +5,9 @@ package com.koubry.pistomporange
  * labels at the ends of every lane. Plain Kotlin with no Compose, so the same rules can be checked off the
  * phone (scripts/chain-test). The Board draws exactly this.
  *
- * Columns: -1 is the In label, 0 until [cols] are blocks, [cols] is the "+" at the end of each lane and
- * cols + 1 is the Out label. Each lane end gets its own "+" and its own Out label, so a second lane from
- * In 2 shows where it plays and can grow like the first.
+ * Columns: -1 is the In label, 0 until [cols] are blocks and cols + 1 is the Out label. Each lane end gets
+ * its own "+" right after its last block and its own Out label, so a second lane from In 2 shows where it
+ * plays and grows like the first. An empty lane (input wired straight to outputs) is In, "+", Out.
  */
 data class ChainPlan(
     val cols: Int,
@@ -17,12 +17,15 @@ data class ChainPlan(
     val adds: List<AddSpot>,
     val starts: List<LaneEnd>,
     val ends: List<LaneEnd>,
+    val empties: List<EmptyLane>,
     val newLaneRow: Int,
 ) {
+    /** A lane with no blocks yet: [inputs] play straight to [outputs] until the first effect goes in. */
+    data class EmptyLane(val row: Int, val inputs: List<String>, val outputs: List<String>)
     /** A cable from the right edge of [fromCol] to the left edge of [toCol]; it turns near the start when it fans out. */
     data class Wire(val fromCol: Int, val fromRow: Int, val toCol: Int, val toRow: Int, val bendAtStart: Boolean)
-    /** A "+" tile: adds after [after] (on [lane] of a Split when set). */
-    data class AddSpot(val col: Int, val row: Int, val label: String, val after: String, val lane: Int?)
+    /** A "+" tile: adds after [after] (on [lane] of a Split when set), or the first block of [empty]. */
+    data class AddSpot(val col: Int, val row: Int, val label: String, val after: String, val lane: Int?, val empty: EmptyLane? = null)
     /** The jacks at one end of a lane, and the block at that end. */
     data class LaneEnd(val row: Int, val jacks: List<String>, val block: String)
 
@@ -77,13 +80,23 @@ fun planChain(raw: List<Block>, ins: List<Jack>): ChainPlan {
     }.sortedBy { it.row }
     ends.forEach { e ->
         val b = byId[e.block]!!
-        wires.add(ChainPlan.Wire(b.col, b.row, cols, e.row, false))
-        adds.add(ChainPlan.AddSpot(cols, e.row, "Add", b.id, null))
-        if (e.jacks.isNotEmpty()) wires.add(ChainPlan.Wire(cols, e.row, cols + 1, e.row, false))
+        wires.add(ChainPlan.Wire(b.col, b.row, b.col + 1, e.row, false))
+        adds.add(ChainPlan.AddSpot(b.col + 1, e.row, "Add", b.id, null))
+        if (e.jacks.isNotEmpty()) wires.add(ChainPlan.Wire(b.col + 1, e.row, cols + 1, e.row, false))
     }
 
-    val rows = used.size
-    return ChainPlan(cols, rows + 1, blocks, wires, adds, starts, ends, rows)
+    // Empty lanes under the rest: inputs with the same direct outputs share one lane.
+    var row = used.size
+    val empties = ins.filter { it.direct.isNotEmpty() }.groupBy { it.direct.sorted() }.map { (outs, js) ->
+        ChainPlan.EmptyLane(row++, js.map { it.id }.sorted(), outs)
+    }
+    val lastCol = maxOf(cols, 1)
+    empties.forEach { e ->
+        adds.add(ChainPlan.AddSpot(0, e.row, "Add", "", null, e))
+        wires.add(ChainPlan.Wire(-1, e.row, 0, e.row, false))
+        wires.add(ChainPlan.Wire(0, e.row, lastCol + 1, e.row, false))
+    }
+    return ChainPlan(lastCol, row + 1, blocks, wires, adds, starts, ends, empties, row)
 }
 
 /**

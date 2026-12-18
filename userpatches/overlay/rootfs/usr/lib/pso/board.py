@@ -368,7 +368,8 @@ class Board:
                     b["lanes"] = lanes.get(inst, [])
                     b["mixer"] = self.mixer_of(inst)
                 blocks.append(b)
-            ins = [{"id": c, "label": "In %d" % self._jack_no(c), "next": [n for n in succ.get(c, []) if n in self.plugins]}
+            ins = [{"id": c, "label": "In %d" % self._jack_no(c), "next": [n for n in succ.get(c, []) if n in self.plugins],
+                    "direct": sorted((n for n in succ.get(c, []) if n.startswith("/graph/playback_")), key=self._jack_no)}
                    for c in self.hw_ins()]
             for i in ins:
                 i["row"] = min((row_of.get(n, 0) for n in i["next"]), default=None)
@@ -564,8 +565,23 @@ class Board:
             self._wire(outs, PLAYBACKS)
         return inst
 
+    def empty_lane(self, inputs, outputs, remove=False):
+        """A lane with no blocks yet: the input(s) wired straight to the output(s), so it plays dry until
+        the first effect goes in. remove=True takes those direct connections away again."""
+        inputs = sorted(inputs, key=self._jack_no)
+        outputs = sorted(outputs, key=self._jack_no)
+        if remove:
+            with self.lock:
+                old = [(a, b) for a, b in self.conns if a in inputs and b in outputs]
+            for a, b in old:
+                self._disconnect(a, b)
+        else:
+            self._wire(inputs, outputs)
+
     def new_lane(self, uri, inputs, outputs):
-        """A lane of its own: from interface input(s) to interface output(s), e.g. a second instrument."""
+        """A lane of its own: from interface input(s) to interface output(s), e.g. a second instrument.
+        An empty lane on the same jacks becomes this one (its direct connections go)."""
+        self.empty_lane(inputs, outputs, remove=True)
         inst = self._add_instance(uri, None, dy=260.0 * (len(self.hw_ins()) + 1))
         ins, outs = self.audio_ports(inst)
         self._wire(sorted(inputs, key=self._jack_no), ins)

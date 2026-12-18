@@ -120,7 +120,8 @@ class DemoGraph {
         val ins = JSONArray(); val outs = JSONArray()
         hwIn.forEach { c ->
             val next = (s[c] ?: emptyList()).filter { it in nodes }
-            ins.put(JSONObject().put("id", c).put("label", "In ${jackNo(c)}").put("next", JSONArray(next))
+            val direct = (s[c] ?: emptyList()).filter { it.startsWith("/graph/playback_") }.sortedBy { jackNo(it) }
+            ins.put(JSONObject().put("id", c).put("label", "In ${jackNo(c)}").put("next", JSONArray(next)).put("direct", JSONArray(direct))
                 .put("row", next.minOfOrNull { rowOf[it] ?: 0 } ?: JSONObject.NULL))
         }
         hwOut.forEach { p ->
@@ -179,7 +180,14 @@ class DemoGraph {
         else { wire(src, insOf(id)); wire(outsOf(id), hwOut) }
     }
 
+    /** A lane with no blocks yet: input(s) wired straight to output(s); remove takes it away. */
+    fun emptyLane(inputs: List<String>, outputs: List<String>, remove: Boolean = false) {
+        val i = inputs.sortedBy { jackNo(it) }; val o = outputs.sortedBy { jackNo(it) }
+        if (remove) conns.removeAll { it.first in i && it.second in o } else wire(i, o)
+    }
+
     fun newLane(id: String, ins: Int, outs: Int, inputs: List<String>, outputs: List<String>) {
+        emptyLane(inputs, outputs, remove = true)
         add(id, "block", ins, outs, 1000.0)
         wire(inputs.sortedBy { jackNo(it) }, insOf(id)); wire(outsOf(id), outputs.sortedBy { jackNo(it) })
     }

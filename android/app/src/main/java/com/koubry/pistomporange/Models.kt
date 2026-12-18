@@ -30,10 +30,11 @@ data class Block(
 }
 
 /** An interface jack: "In 1", "Out 2". [row] is the lane it starts or ends; [links] the blocks on it. */
-data class Jack(val id: String, val label: String, val row: Int?, val links: List<String>) {
+/** An interface jack; [direct] = outputs an input is wired to with no blocks between (an empty lane). */
+data class Jack(val id: String, val label: String, val row: Int?, val links: List<String>, val direct: List<String> = emptyList()) {
     companion object {
         fun from(o: JSONObject, links: String) = Jack(o.optString("id"), o.optString("label"),
-            if (o.isNull("row") || !o.has("row")) null else o.optInt("row"), o.strings(links))
+            if (o.isNull("row") || !o.has("row")) null else o.optInt("row"), o.strings(links), o.strings("direct"))
     }
 }
 

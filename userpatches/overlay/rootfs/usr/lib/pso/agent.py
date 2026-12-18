@@ -628,6 +628,9 @@ def board_action(path, body, q):
         return {"ok": True}
     if path == "/api/board/newlane":
         return {"ok": True, "id": BOARD.new_lane(p["uri"], p.get("inputs") or ["/graph/capture_1"], p.get("outputs") or ["/graph/playback_1", "/graph/playback_2"])}
+    if path == "/api/board/emptylane":
+        BOARD.empty_lane(p.get("inputs") or [], p.get("outputs") or [], bool(p.get("remove")))
+        return {"ok": True}
     if path == "/api/board/input":
         BOARD.set_input(p["id"], p.get("inputs") or [])
         return {"ok": True}

@@ -48,7 +48,10 @@ fun check(step: String, p: ChainPlan) {
     p.blocks.filter { !it.isMixer && !it.isSplit }.forEach { b ->
         if (p.wires.none { it.toCol == b.col && it.toRow == b.row }) errs += "${b.name} has no cable in"
     }
-    if (p.adds.count { it.label == "Add" } != p.ends.size) errs += "not every lane end has a +"
+    if (p.adds.count { it.label == "Add" && it.empty == null } != p.ends.size) errs += "not every lane end has a +"
+    p.ends.forEach { e -> val b = p.blocks.first { it.id == e.block }
+        if (p.adds.none { it.row == e.row && it.col == b.col + 1 }) errs += "the + of row ${e.row} is not next to ${b.name}" }
+    p.empties.forEach { e -> if (p.adds.none { it.empty == e }) errs += "empty lane on row ${e.row} has no +" }
     println("== $step: ${p.cols} cols, ${p.rows} rows, starts ${p.starts.map { it.row to it.jacks }}, ends ${p.ends.map { it.row to it.jacks }}")
     p.blocks.sortedWith(compareBy({ it.row }, { it.col })).forEach { println("   r${it.row} c${it.col} ${it.name} -> ${it.next.map { n -> n.substringAfterLast('/') }}") }
     errs.forEach { println("   FAIL $it") }
@@ -57,7 +60,7 @@ fun check(step: String, p: ChainPlan) {
 
 fun draw(step: String, p: ChainPlan, dir: File) {
     val g = ChainGeo(p, 58f, 78f, 26f, 102f, 56f)
-    val img = BufferedImage(g.width.toInt() + 20, g.height.toInt() + 60, BufferedImage.TYPE_INT_RGB)
+    val img = BufferedImage(g.width.toInt() + 20, g.height.toInt() + 84, BufferedImage.TYPE_INT_RGB)
     val c = img.createGraphics()
     c.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
     c.translate(10, 40); c.font = Font("SansSerif", Font.PLAIN, 11)
@@ -75,9 +78,14 @@ fun draw(step: String, p: ChainPlan, dir: File) {
         c.color = Color.BLACK; c.fillRect(x, y, 58, 58); c.color = Color(0x2B2D31); c.drawRect(x, y, 58, 58)
         c.color = Color.GRAY; c.drawString("+", x + 26, y + 33); c.drawString(a.label, x + 8, y + 74)
     }
+    p.empties.forEach {
+        c.color = Color.WHITE
+        c.drawString("In " + it.inputs.joinToString("+") { j -> j.substringAfterLast('_') }, 4, g.cy(it.row).toInt() + 4)
+        c.drawString("Out " + it.outputs.joinToString("/") { j -> j.substringAfterLast('_') }, g.x(p.cols + 1).toInt() + 4, g.cy(it.row).toInt() + 4)
+    }
     p.starts.forEach { c.color = Color.WHITE; c.drawString(if (it.jacks.isEmpty()) "No in" else "In " + it.jacks.joinToString("+") { j -> j.substringAfterLast('_') }, 4, g.cy(it.row).toInt() + 4) }
     p.ends.forEach { c.color = Color.WHITE; c.drawString(if (it.jacks.isEmpty()) "No out" else "Out " + it.jacks.joinToString("/") { j -> j.substringAfterLast('_') }, g.x(p.cols + 1).toInt() + 4, g.cy(it.row).toInt() + 4) }
-    val y = g.top(p.newLaneRow).toInt(); c.color = Color(0x2B2D31); c.drawRect(g.left(0).toInt(), y, 58, 58); c.color = Color.GRAY; c.drawString("+ New lane", g.left(0).toInt(), y + 74)
+    val y = g.top(p.newLaneRow).toInt() + 24; c.color = Color(0x2B2D31); c.drawRect(g.left(0).toInt(), y, 58, 58); c.color = Color.GRAY; c.drawString("+", g.left(0).toInt() + 26, y + 33)
     ImageIO.write(img, "png", File(dir, "%02d.png".format(++shot)))
 }
 
@@ -90,6 +98,18 @@ fun main(args: Array<String>) {
     val dir = File(args.getOrElse(0) { "/tmp/chain" }).apply { mkdirs() }
     val ins = listOf("/graph/capture_2"); val outs = listOf("/graph/playback_1", "/graph/playback_2")
     step("demo preset", dir) {}
+    step("empty lane In 2 -> Out 1/2", dir) { post("/api/board/emptylane", "inputs" to ins, "outputs" to outs) }
+    step("empty lane moved to Out 2", dir) {
+        post("/api/board/emptylane", "inputs" to ins, "outputs" to outs, "remove" to true)
+        post("/api/board/emptylane", "inputs" to ins, "outputs" to listOf("/graph/playback_2"))
+    }
+    step("empty lane removed", dir) { post("/api/board/emptylane", "inputs" to ins, "outputs" to listOf("/graph/playback_2"), "remove" to true) }
+    step("empty lane again, then its + adds a Compressor (no dry path left), removed again", dir) {
+        post("/api/board/emptylane", "inputs" to ins, "outputs" to outs)
+        post("/api/board/newlane", "uri" to "demo:Compressor", "inputs" to ins, "outputs" to outs)
+        if (board().second.any { it.direct.isNotEmpty() }) throw RuntimeException("dry connection left behind")
+        post("/api/board/remove", "id" to idOf("Compressor"))
+    }
     step("new lane In 2 -> Out 1/2 with TS-9", dir) { post("/api/board/newlane", "uri" to "demo:TS-9 Screamer", "inputs" to ins, "outputs" to outs) }
     step("+ at the end of the new lane: Compressor", dir) { post("/api/board/add", "uri" to "demo:Compressor", "after" to idOf("TS-9 Screamer")) }
     step("+ again: Big Muff", dir) { post("/api/board/add", "uri" to "demo:Big Muff", "after" to idOf("Compressor")) }

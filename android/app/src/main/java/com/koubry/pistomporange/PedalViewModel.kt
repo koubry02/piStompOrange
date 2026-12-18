@@ -624,6 +624,22 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     fun setInput(id: String, ports: List<String>) = boardCall("/api/board/input", JSONObject().put("id", id).put("inputs", org.json.JSONArray(ports)))
     fun setOutput(id: String, ports: List<String>) = boardCall("/api/board/output", JSONObject().put("id", id).put("outputs", org.json.JSONArray(ports)))
 
+    /**
+     * Empty lanes are inputs wired straight to outputs. This moves one from (oldIns → oldOuts) to
+     * (newIns → newOuts): empty old = create, empty new = remove.
+     */
+    fun changeEmptyLane(oldIns: List<String>, oldOuts: List<String>, newIns: List<String>, newOuts: List<String>) {
+        fun body(i: List<String>, o: List<String>, remove: Boolean) =
+            JSONObject().put("inputs", org.json.JSONArray(i)).put("outputs", org.json.JSONArray(o)).put("remove", remove).toString().toByteArray()
+        viewModelScope.launch {
+            runCatching {
+                if (oldIns.isNotEmpty() && oldOuts.isNotEmpty()) link.post("/api/board/emptylane", body(oldIns, oldOuts, true), "application/json", 45000)
+                if (newIns.isNotEmpty() && newOuts.isNotEmpty()) link.post("/api/board/emptylane", body(newIns, newOuts, false), "application/json", 45000)
+            }.onFailure { message = it.message ?: "The pedal refused that" }
+            runCatching { refreshBoard() }
+        }
+    }
+
     /** Interface jacks the pedal has (all of them, used or not). */
     val hwIns get() = ins.map { it.id }
     val hwOuts get() = outs.map { it.id }

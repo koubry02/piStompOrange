@@ -208,6 +208,7 @@ class DemoPedal {
                 (before - g.nodes.keys).forEach { blocks.remove(it) }; version++; edited = true
             }
             "/api/board/tolane" -> { g.toLane(arg("id") ?: "", arg("split") ?: "", arg("lane")?.toIntOrNull() ?: 0); version++; edited = true }
+            "/api/board/emptylane" -> { g.emptyLane(list(o, "inputs"), list(o, "outputs"), o.optBoolean("remove")); version++; edited = true }
             "/api/board/input" -> { g.setInput(arg("id") ?: "", list(o, "inputs")); version++; edited = true }
             "/api/board/output" -> { g.setOutput(arg("id") ?: "", list(o, "outputs")); version++; edited = true }
             "/api/metronome" -> {
