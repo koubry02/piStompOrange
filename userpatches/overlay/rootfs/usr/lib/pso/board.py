@@ -64,6 +64,8 @@ class Board:
         self.loading = False
         self.cpu = 0.0
         self.xruns = 0
+        self.edited = False
+        self.bpm = 120.0
         self.version = 0         # bumps on every structural change
         self.info_cache = {}
         self.plugin_list = None
@@ -138,6 +140,12 @@ class Board:
                     self.version += 1
                 elif cmd == "loading_end":
                     self.loading = False; self.version += 1
+                elif cmd == "pedalboard_edited":
+                    self.edited = rest.strip() == "1"
+                elif cmd == "transport":
+                    parts = rest.split(" ")
+                    if len(parts) >= 3:
+                        self.bpm = float(parts[2])
                 elif cmd == "stats":
                     c, x = rest.split(" ", 1)
                     self.cpu, self.xruns = float(c), int(x)
@@ -246,6 +254,7 @@ class Board:
                     "next": sorted(edges.get(inst, [])),
                 })
             return {"version": self.version, "loading": self.loading, "connected": self.connected,
+                    "edited": self.edited, "bpm": self.bpm,
                     "cpu": self.cpu, "xruns": self.xruns, "blocks": blocks,
                     "inputs": sorted(edges.get("input", []))}
 
@@ -292,6 +301,11 @@ class Board:
             self.params.setdefault(inst, {})[symbol] = float(value)
             if symbol == ":bypass" and inst in self.plugins:
                 self.plugins[inst]["bypassed"] = float(value) > 0.5
+
+    def set_tempo(self, bpm):
+        bpm = max(20.0, min(300.0, float(bpm)))
+        self.send("transport-bpm %f" % bpm)
+        self.bpm = bpm
 
     def set_file(self, inst, param_uri, path):
         self.send('patch_set %s %s p %s' % (inst, param_uri, path))

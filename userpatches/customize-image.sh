@@ -78,7 +78,12 @@ find "$DATA/user-files" -name .git -prune -exec rm -rf {} +
 mkdir -p "$DATA/user-files/NAM Models/Tone3000"
 
 # Factory LV2 plugin set used by pi-Stomp (aarch64, runs on Cortex-A53).
-curl -fL --retry 5 -o /tmp/lv2plugins.tar.gz https://www.treefallsound.com/downloads/lv2plugins.tar.gz
+if [[ -f $OVERLAY/lv2plugins.tar.gz ]]; then
+	cp "$OVERLAY/lv2plugins.tar.gz" /tmp/lv2plugins.tar.gz
+else
+	curl -fL --retry 5 -A "Mozilla/5.0" -o /tmp/lv2plugins.tar.gz https://www.treefallsound.com/downloads/lv2plugins.tar.gz
+fi
+gzip -t /tmp/lv2plugins.tar.gz
 excl=(--anchored)
 for bundle in /usr/lib/lv2/*/; do
 	so=$(find "$bundle" -name '*.so' -print -quit 2>/dev/null || true)
@@ -90,6 +95,12 @@ ln -sfn "$HOME_DIR/.lv2" "$DATA/.lv2"
 echo "LV2 bundles: $(ls "$HOME_DIR/.lv2" | wc -l)"
 missing=$(find "$HOME_DIR/.lv2" /usr/lib/lv2 -name '*.so' -exec ldd {} \; 2>/dev/null | awk '/not found/{print $1}' | sort -u)
 [[ -z $missing ]] && echo "All plugin libraries resolved" || { echo "PLUGIN LIBS NOT FOUND:"; echo "$missing"; }
+
+# Tuner: tiny JACK client, compiled here (no compiler left in the image).
+"${APT[@]}" install gcc libc6-dev
+gcc -O2 -o /usr/local/bin/pso-tuner /usr/lib/pso/pso-tuner.c -ljack -lm
+apt-get -y purge gcc >/dev/null 2>&1 || true
+apt-get -y autoremove --purge >/dev/null 2>&1 || true
 
 # Tune the factory content for this board (NAM forced to A2-Lite, light A1 models, banks).
 python3 /usr/lib/pso/prepare_content.py --home "$HOME_DIR"

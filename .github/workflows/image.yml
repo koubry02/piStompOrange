@@ -43,6 +43,24 @@ jobs:
           sudo docker image prune -af >/dev/null 2>&1 || true
           df -h /
 
+      - name: Factory plugin set (cached, verified)
+        uses: actions/cache@v4
+        with:
+          path: cache/lv2plugins.tar.gz
+          key: lv2plugins-v1
+      - name: Download factory plugins
+        run: |
+          mkdir -p cache
+          for i in 1 2 3 4 5; do
+            if curl -fsSL --retry 3 -A "Mozilla/5.0 (X11; Linux x86_64)" -o cache/new.tar.gz \
+                 https://www.treefallsound.com/downloads/lv2plugins.tar.gz && gzip -t cache/new.tar.gz; then
+              mv cache/new.tar.gz cache/lv2plugins.tar.gz; break
+            fi
+            echo "download attempt $i failed"; sleep 20
+          done
+          gzip -t cache/lv2plugins.tar.gz
+          ls -lh cache/lv2plugins.tar.gz
+
       - name: Get the Armbian build framework
         run: |
           git init -q armbian
@@ -52,6 +70,7 @@ jobs:
           cp -r userpatches armbian/
           echo "${{ matrix.variant }}" > armbian/userpatches/overlay/pso-variant
           echo "$PSO_VERSION" > armbian/userpatches/overlay/pso-version
+          cp cache/lv2plugins.tar.gz armbian/userpatches/overlay/lv2plugins.tar.gz
 
       - name: Build image
         working-directory: armbian

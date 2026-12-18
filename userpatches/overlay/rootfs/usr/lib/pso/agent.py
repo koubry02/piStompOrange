@@ -452,8 +452,68 @@ def btaudio_pair(seconds=120):
     return {"ok": True, "seconds": seconds}
 
 
+class Tuner:
+    """Runs pso-tuner only while the app's tuner is open (stops 10 s after the last poll)."""
+    NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+
+    def __init__(self):
+        self.proc = None
+        self.last = {"hz": 0.0, "db": -120.0, "conf": 0.0}
+        self.polled = 0.0
+        self.ref = 440.0
+
+    def start(self, ref=None):
+        if ref:
+            self.ref = max(415.0, min(466.0, float(ref)))
+        self.polled = time.time()
+        if self.proc and self.proc.poll() is None:
+            return
+        env = dict(os.environ, JACK_PROMISCUOUS_SERVER="jack", JACK_NO_START_SERVER="1")
+        self.proc = subprocess.Popen(["taskset", "-c", "1-3", "nice", "-n", "10", "/usr/local/bin/pso-tuner"],
+                                     stdout=subprocess.PIPE, text=True, env=env)
+        threading.Thread(target=self._read, args=(self.proc,), daemon=True).start()
+        threading.Thread(target=self._watchdog, daemon=True).start()
+
+    def _read(self, proc):
+        for line in proc.stdout:
+            try:
+                self.last = json.loads(line)
+            except ValueError:
+                pass
+
+    def _watchdog(self):
+        while self.proc and self.proc.poll() is None:
+            time.sleep(2)
+            if time.time() - self.polled > 10:
+                self.stop()
+
+    def stop(self):
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+        self.proc = None
+
+    def read(self):
+        self.polled = time.time()
+        d = dict(self.last)
+        hz = float(d.get("hz") or 0)
+        active = bool(self.proc and self.proc.poll() is None)
+        out = {"active": active, "hz": round(hz, 2), "db": d.get("db", -120.0), "ref": self.ref, "note": "", "octave": 0, "cents": 0.0}
+        if hz > 20 and float(d.get("conf", 0)) > 0.6:
+            import math
+            n = 12 * math.log2(hz / self.ref) + 69
+            k = int(round(n))
+            out.update(note=self.NOTES[k % 12], octave=k // 12 - 1, cents=round((n - k) * 100, 1))
+        return out
+
+
+TUNER = Tuner()
+
+
 def board_action(path, body, q):
     p = {**q, **body}
+    if path == "/api/board/tempo":
+        BOARD.set_tempo(float(p["bpm"]))
+        return {"ok": True, "bpm": BOARD.bpm}
     if path == "/api/board/param":
         BOARD.set_param(p["id"], p["symbol"], float(p["value"]))
         return {"ok": True}
@@ -524,6 +584,8 @@ class Api(BaseHTTPRequestHandler):
                                         "current": cur.get("name") if isinstance(cur, dict) else cur})
             if path == "/api/btaudio":
                 return self._send(200, btaudio_status())
+            if path == "/api/tuner":
+                return self._send(200, TUNER.read())
             if path == "/api/board":
                 snap = BOARD.snapshot()
                 with LOCK:
@@ -565,6 +627,12 @@ class Api(BaseHTTPRequestHandler):
             if path == "/api/btaudio":
                 body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
                 return self._send(200, btaudio_set({**q, **body}))
+            if path == "/api/tuner/start":
+                TUNER.start(q.get("ref"))
+                return self._send(200, TUNER.read())
+            if path == "/api/tuner/stop":
+                TUNER.stop()
+                return self._send(200, {"ok": True})
             if path == "/api/btaudio/pair":
                 return self._send(200, btaudio_pair())
             if path.startswith("/api/board/") or path.startswith("/api/scene/") or path == "/api/preset/save":
