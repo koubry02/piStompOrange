@@ -176,7 +176,7 @@ fi
 
 systemctl enable jack.service mod-host.service mod-ui.service browsepy.service \
 	pso-firstboot.service pso-tune.service pso-network.service pso-agent.service \
-	pso-latency.service avahi-daemon.service
+	pso-latency.service pso-console.service avahi-daemon.service
 # Bluetooth: shows up as a loudspeaker for phone audio, re-pairs without prompts.
 if [[ -f /etc/bluetooth/main.conf ]]; then
 	sed -i 's/^#\?\s*Class\s*=.*/Class = 0x240414/; s/^#\?\s*JustWorksRepairing\s*=.*/JustWorksRepairing = always/; s/^#\?\s*DiscoverableTimeout\s*=.*/DiscoverableTimeout = 0/' /etc/bluetooth/main.conf

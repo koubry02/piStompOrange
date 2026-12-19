@@ -1,0 +1,27 @@
+#!/bin/bash
+# The pedal's state on the HDMI screen (tty1), refreshed every 5 s, so a screen alone (no keyboard,
+# no network) shows what's wrong. Stop it with: systemctl stop pso-console
+set -u
+tty=/dev/tty1
+while true; do
+	{
+		printf '\033[H\033[J'
+		. /etc/pso/identity 2>/dev/null
+		echo "${PSO_NAME:-piStomp}   image $(cat /etc/pso/version 2>/dev/null) $(cat /etc/pso/variant 2>/dev/null)   kernel $(uname -r)   up $(uptime -p | sed 's/^up //')"
+		echo
+		echo "Network devices:"
+		nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device 2>&1 | grep -v '^lo:' | sed 's/^/  /'
+		echo "Addresses:"
+		ip -br -4 addr 2>&1 | grep -v '^lo ' | sed 's/^/  /'
+		echo "Bluetooth:"
+		{ bluetoothctl show 2>&1 | grep -E 'Controller|Powered|Discoverable|Pairable' || echo "no adapter"; } | sed 's/^/  /'
+		echo
+		failed=$(systemctl --failed --plain --no-legend 2>/dev/null | awk '{print $1}' | tr '\n' ' ')
+		echo "Failed: ${failed:-none}"
+		echo
+		echo "Latest log lines (Wi-Fi, Bluetooth, agent):"
+		journalctl -b -n 14 --no-pager -o short-monotonic -u aw859a-wifi -u aw859a-bluetooth -u pso-network -u pso-agent 2>&1 |
+			cut -c1-110 | sed 's/^/  /'
+	} > "$tty" 2>&1
+	sleep 5
+done

@@ -257,6 +257,13 @@ sheet's meters, and **Settings, Input level**: live bars with the target band (-
 level", which clears the highest peak, counts down 10 s while you play your loudest part, then says per input whether
 to turn the interface's gain knob up or down. The Scarlett has no software gain control, so the pedal can't set it.
 
+## Status on the HDMI screen
+
+`pso-console.service` writes the pedal's state to tty1 every 5 s: name, image, kernel, uptime; `nmcli` devices;
+IPv4 addresses; Bluetooth controller state; failed units; the last 14 lines of `aw859a-wifi`, `aw859a-bluetooth`,
+`pso-network` and `pso-agent`. For boards with a screen but no keyboard or network. `systemctl stop pso-console`
+gives the screen back.
+
 ## Security
 
 - **Wi-Fi**: the hotspot is WPA2 with AES (CCMP) only. The factory password `pistompwifi` is public, so the app shows

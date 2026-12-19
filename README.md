@@ -60,6 +60,10 @@ written without unpacking the image (see Flash). Otherwise plug in Ethernet, ope
 Developer) or connect a screen and keyboard, and send the output of `systemctl --failed` and
 `journalctl -b -u aw859a-wifi -u aw859a-bluetooth -u pso-network -u pso-agent`.
 
+**A screen helps:** with HDMI plugged in, the pedal shows its name, network devices and addresses, Bluetooth,
+anything that failed and the latest Wi-Fi, Bluetooth and agent log lines, refreshed every 5 seconds. A photo of it
+is the quickest way to report a problem.
+
 ### Other ways to connect
 
 - **Phone hotspot or home Wi-Fi:** set it in the app (Settings → Pedal Wi-Fi). The pedal

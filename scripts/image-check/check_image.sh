@@ -45,7 +45,7 @@ for m in unisocwifi/sprdwl_ng.ko tty-sdio/sprdbt_tty.ko unisocwcn/uwe5622_bsp_sd
 done
 dbg "cat /etc/modules" | grep -qx sprdbt_tty || bad "sprdbt_tty not in /etc/modules"
 wants=$(dbg "ls -p /etc/systemd/system/multi-user.target.wants" | cut -d/ -f6)
-for s in NetworkManager aw859a-wifi aw859a-bluetooth pso-firstboot pso-network pso-agent pso-tune jack mod-host mod-ui; do
+for s in NetworkManager aw859a-wifi aw859a-bluetooth pso-firstboot pso-network pso-agent pso-tune pso-console jack mod-host mod-ui; do
 	grep -qx "$s.service" <<< "$wants" || bad "$s.service not enabled"
 done
 # The pedal's own files under /home (Armbian drops /home unless INCLUDE_HOME_DIR=yes).
