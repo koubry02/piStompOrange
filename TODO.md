@@ -52,6 +52,8 @@
       - Ready-made setups for popular boards: XSONIC AIRSTEP (also the Kat editions for BOSS Katana; the owner
         has one), M-VAVE Chocolate, BOSS FS-1-WL and EV-1-WL, Paint Audio MIDI Captain, Morningstar,
         Line 6 FBV, Sonicake/Cuvave, and generic class-compliant ones
+      - Wireless first for the AIRSTEP (it has Bluetooth): the pedal connects to it as a Bluetooth MIDI device
+        while still serving the app over Bluetooth LE; check the UWE5622 does both at once, USB as the fallback
       - Find out what the AIRSTEP Kat sends (it is made to talk to a Katana over USB, and its MIDI may need
         switching on in the AIRSTEP app); if it only speaks the Katana's own messages, translate those
       - Bluetooth HID page turners (they act as a keyboard) work too
