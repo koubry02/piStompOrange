@@ -23,7 +23,7 @@ echo "deb [arch=arm64 trusted=yes] https://treefallsound.github.io/pi-gen-pistom
 apt-get update
 
 "${APT[@]}" install \
-	network-manager dnsmasq-base avahi-daemon libnss-mdns iptables \
+	network-manager dnsmasq-base hostapd avahi-daemon libnss-mdns iptables \
 	bluez rfkill python3 python3-dbus python3-gi python3-websocket \
 	alsa-utils usbutils iw git curl ca-certificates sudo psmisc htop rsync unzip file openssh-server \
 	jack-example-tools liblilv-0-0 rtirq-init \
@@ -155,13 +155,14 @@ printf '[Journal]\nStorage=volatile\nRuntimeMaxUse=24M\n' > /etc/systemd/journal
 
 # Things a pedal does not need. The second line is boot time: nothing here waits for the network to be
 # "online", there is no desktop, the console keeps the default keymap and font, and the journal (in RAM)
-# replaces rsyslog. Settings, Startup time in the app shows what is left.
+# replaces rsyslog. Settings, Startup time in the app shows what is left. hostapd.service: the hotspot
+# runs as pso-hotspot.service, started by pso-network.
 for s in unattended-upgrades.service apt-daily.timer apt-daily-upgrade.timer man-db.timer \
 	e2scrub_all.timer fstrim.timer armbian-firstrun-config.service motd-news.timer \
 	ModemManager.service wpa_supplicant@wlan0.service \
 	NetworkManager-wait-online.service systemd-networkd-wait-online.service rsyslog.service \
 	keyboard-setup.service console-setup.service armbian-desktop-switch.service armbian-firstrun-gui.service \
-	armbian-hardware-monitor.service e2scrub_reap.service; do
+	armbian-hardware-monitor.service e2scrub_reap.service hostapd.service; do
 	systemctl disable "$s" 2>/dev/null || true
 	systemctl mask "$s" 2>/dev/null || true
 done

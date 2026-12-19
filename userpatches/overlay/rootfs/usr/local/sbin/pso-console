@@ -20,7 +20,7 @@ while true; do
 		echo "Failed: ${failed:-none}"
 		echo
 		echo "Latest log lines (Wi-Fi, Bluetooth, agent):"
-		journalctl -b -n 14 --no-pager -o short-monotonic -u aw859a-wifi -u aw859a-bluetooth -u pso-network -u pso-agent 2>&1 |
+		journalctl -b -n 14 --no-pager -o short-monotonic -u aw859a-wifi -u aw859a-bluetooth -u pso-network -u pso-hotspot -u pso-agent 2>&1 |
 			cut -c1-110 | sed 's/^/  /'
 	} > "$tty" 2>&1
 	sleep 5

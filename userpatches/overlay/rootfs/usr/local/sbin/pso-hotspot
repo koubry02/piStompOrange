@@ -1,0 +1,68 @@
+#!/bin/bash
+# The pedal's own Wi-Fi hotspot: hostapd plus dnsmasq on wlan0, 10.42.0.1/24.
+# NetworkManager's own AP mode (through wpa_supplicant) comes up on the UWE5622 but phones
+# can't join it: the driver never passes their association up. hostapd works (tested on the
+# board), so NetworkManager lets go of wlan0 while the hotspot runs.
+# Run by pso-hotspot.service; "pso-hotspot stop" undoes it (ExecStopPost).
+set -u
+RUN=/run/pso
+PID=$RUN/hotspot-dnsmasq.pid
+log() { echo "pso-hotspot: $*"; }
+
+if [[ ${1:-} == stop ]]; then
+	[[ -s $PID ]] && kill "$(cat "$PID")" 2>/dev/null
+	rm -f "$PID"
+	ip addr flush dev wlan0 2>/dev/null
+	nmcli device set wlan0 managed yes 2>/dev/null
+	exit 0
+fi
+
+. /etc/pso/pso.conf 2>/dev/null || true
+. /etc/pso/identity 2>/dev/null || PSO_NAME=piStomp
+ssid="${PSO_AP_SSID:-$PSO_NAME}"
+psk="${PSO_AP_PSK:-pistompwifi}"
+[[ ${#psk} -lt 8 || ${#psk} -gt 63 || $psk == *[[:cntrl:]]* ]] && psk=pistompwifi
+channel="${PSO_AP_CHANNEL:-6}"
+[[ $channel =~ ^[0-9]+$ ]] || channel=6
+if [[ ${PSO_AP_BAND:-bg} == a ]]; then
+	hw=a
+	((channel < 36)) && channel=36
+else
+	hw=g
+	((channel < 1 || channel > 13)) && channel=6
+fi
+
+mkdir -p "$RUN"
+umask 077
+{
+	echo "interface=wlan0"
+	echo "driver=nl80211"
+	# ssid2 in hex: any name the app allows, no quoting problems.
+	echo "ssid2=$(printf %s "$ssid" | od -An -tx1 | tr -d ' \n')"
+	echo "hw_mode=$hw"
+	echo "channel=$channel"
+	[[ ${PSO_COUNTRY:-} =~ ^[A-Z]{2}$ ]] && printf 'country_code=%s\nieee80211d=1\n' "$PSO_COUNTRY"
+	echo "ieee80211n=1"
+	echo "wmm_enabled=1"
+	echo "auth_algs=1"
+	echo "wpa=2"
+	echo "wpa_key_mgmt=WPA-PSK"
+	echo "rsn_pairwise=CCMP"
+	echo "wpa_passphrase=$psk"
+	echo "ctrl_interface=$RUN/hostapd"
+} > "$RUN/hostapd.conf"
+
+nmcli device set wlan0 managed no 2>/dev/null
+sleep 1
+ip link set wlan0 up
+ip addr flush dev wlan0
+ip addr add 10.42.0.1/24 dev wlan0
+
+[[ -s $PID ]] && kill "$(cat "$PID")" 2>/dev/null
+dnsmasq --conf-file=/dev/null --interface=wlan0 --bind-interfaces --except-interface=lo \
+	--listen-address=10.42.0.1 --dhcp-range=10.42.0.10,10.42.0.254,1h \
+	--dhcp-leasefile="$RUN/hotspot.leases" --pid-file="$PID" ||
+	log "could not start the DHCP server"
+
+log "starting $ssid on channel $channel"
+exec /usr/sbin/hostapd "$RUN/hostapd.conf"

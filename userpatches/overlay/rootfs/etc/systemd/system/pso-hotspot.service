@@ -1,0 +1,11 @@
+[Unit]
+Description=piStompOrange hotspot (hostapd and dnsmasq on wlan0)
+After=NetworkManager.service aw859a-wifi.service
+# Started and stopped by pso-network.service, not at boot on its own.
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/pso-hotspot
+ExecStopPost=/usr/local/sbin/pso-hotspot stop
+Restart=on-failure
+RestartSec=5

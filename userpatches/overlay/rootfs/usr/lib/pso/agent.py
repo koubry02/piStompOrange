@@ -165,16 +165,27 @@ def read_temp():
 
 def wifi_info():
     mode, ssid, ip = "off", "", ""
+    if sh(["systemctl", "is-active", "pso-hotspot.service"]).strip() == "active":
+        mode = "hotspot"
+        try:
+            for line in open("/run/pso/hostapd.conf"):
+                if line.startswith("ssid2="):
+                    ssid = bytes.fromhex(line[6:].strip()).decode("utf-8", "replace")
+        except (OSError, ValueError):
+            pass
     out = sh(["nmcli", "-t", "-f", "NAME,DEVICE", "connection", "show", "--active"])
     for line in out.splitlines():
         name, _, dev = line.partition(":")
-        if dev == "wlan0":
-            mode = "hotspot" if name == "pso-ap" else "client"
+        if dev == "wlan0" and mode == "off":
+            mode = "client"
             ssid = sh(["nmcli", "-g", "802-11-wireless.ssid", "connection", "show", name])
-    for dev in ("wlan0", "eth0"):
-        m = re.search(r"inet (\d+\.\d+\.\d+\.\d+)", sh(["ip", "-4", "addr", "show", dev]))
-        if m:
-            ip = ip or m.group(1)
+    # wlan0 first, then the cable (end0 on the Zero 3) or anything else with an address.
+    addrs = {}
+    for line in sh(["ip", "-4", "-o", "addr", "show"]).splitlines():
+        m = re.match(r"\d+:\s+(\S+)\s+inet (\d+\.\d+\.\d+\.\d+)", line)
+        if m and m.group(1) != "lo":
+            addrs.setdefault(m.group(1), m.group(2))
+    ip = addrs.get("wlan0") or next(iter(addrs.values()), "")
     return mode, ssid, ip
 
 
@@ -338,7 +349,7 @@ def apply_buffer_now():
 
 def set_wifi(mode):
     if mode == "off":
-        subprocess.Popen(["nmcli", "radio", "wifi", "off"])
+        subprocess.Popen(["sh", "-c", "systemctl stop pso-hotspot.service; nmcli radio wifi off"])
     else:
         subprocess.Popen(["systemctl", "restart", "pso-network.service"])
     return True

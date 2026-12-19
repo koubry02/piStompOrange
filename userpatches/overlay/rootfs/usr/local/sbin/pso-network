@@ -1,14 +1,15 @@
 #!/bin/bash
-# Wi-Fi: join a known network (phone hotspot / home) if configured, else run the pedal's hotspot.
+# Wi-Fi: join a known network (phone hotspot / home) if configured, else run the pedal's hotspot
+# (pso-hotspot.service: hostapd, since phones can't join NetworkManager's AP on this chip).
 set -u
 . /etc/pso/pso.conf 2>/dev/null || true
 . /etc/pso/identity 2>/dev/null || PSO_NAME=piStomp
 mode="${PSO_WIFI_MODE:-auto}"
 ssid="${PSO_AP_SSID:-$PSO_NAME}"
-psk="${PSO_AP_PSK:-pistompwifi}"
-[[ ${#psk} -lt 8 ]] && psk=pistompwifi
 log() { echo "pso-network: $*"; }
 
+systemctl stop pso-hotspot.service 2>/dev/null
+nmcli connection delete pso-ap >/dev/null 2>&1   # the old NetworkManager hotspot (v0.2.11 and older)
 if [[ $mode == off ]]; then nmcli radio wifi off; log "Wi-Fi off"; exit 0; fi
 nmcli radio wifi on
 has_wlan() { nmcli -t -f DEVICE device | grep -qx wlan0; }
@@ -20,13 +21,6 @@ if ! has_wlan; then
 	for _ in $(seq 1 120); do has_wlan && break; sleep 0.5; done
 fi
 if ! has_wlan; then log "no wlan0 (driver not loaded?), trying again"; exit 1; fi
-
-nmcli connection delete pso-ap >/dev/null 2>&1
-nmcli connection add type wifi ifname wlan0 con-name pso-ap autoconnect no ssid "$ssid" \
-	802-11-wireless.mode ap 802-11-wireless.band "${PSO_AP_BAND:-bg}" 802-11-wireless.channel "${PSO_AP_CHANNEL:-6}" \
-	802-11-wireless.powersave 2 ipv4.method shared ipv4.addresses 10.42.0.1/24 ipv6.method disabled \
-	wifi-sec.key-mgmt wpa-psk wifi-sec.proto rsn wifi-sec.pairwise ccmp wifi-sec.group ccmp wifi-sec.psk "$psk" >/dev/null ||
-	log "could not make the hotspot connection"
 
 if [[ -n ${PSO_CLIENT_SSID:-} && $mode != ap ]]; then
 	nmcli connection delete pso-client >/dev/null 2>&1
@@ -45,9 +39,13 @@ if [[ -n ${PSO_CLIENT_SSID:-} && $mode != ap ]]; then
 	[[ $mode == client ]] && exit 1
 fi
 
+is_ap() { iw dev wlan0 info 2>/dev/null | grep -q "type AP"; }
 for _ in 1 2 3; do
-	if out=$(nmcli --wait 20 connection up pso-ap 2>&1); then log "hotspot $ssid up at 10.42.0.1"; exit 0; fi
-	log "hotspot: $(tail -1 <<< "$out")"
+	systemctl restart pso-hotspot.service
+	for _ in $(seq 1 30); do is_ap && break; sleep 0.5; done
+	if is_ap && systemctl -q is-active pso-hotspot.service; then log "hotspot $ssid up at 10.42.0.1"; exit 0; fi
+	log "hotspot: $(journalctl -u pso-hotspot -n 1 -o cat --no-pager 2>/dev/null)"
 	sleep 3
 done
+systemctl stop pso-hotspot.service
 log "hotspot failed"; exit 1

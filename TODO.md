@@ -46,6 +46,7 @@
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
+- [x] Hotspot: phones couldn't join NetworkManager's AP on the UWE5622; now hostapd plus dnsmasq (`pso-hotspot`), tested on the board. Agent reports it and the Ethernet (`end0`) address
 - [x] Image: `/home/pistomp` (plugins, pedalboards, user files) was left out of every image; file manager crashed (no Flask)
 - [x] Security: pso.conf values quoted and checked (no command injection), passwords not readable from the API, factory
       password warning and change from the app, Bluetooth commands and Wi-Fi password only for paired phones, pairing

@@ -215,13 +215,18 @@ itself checked out (bootloader at 8 KiB, root filesystem fine); EtchDroid doesn'
     zero load (two blinks every 1.27 s), so Linux runs but the system never got busy. Seen in the image: `/home`
     missing (above). The LED the owner sees as green follows the `red:status` heartbeat, so `leds.py` now maps green to `red:status`
     driven inverted (SPEC "Board LEDs"); the red LED's wiring is a guess until seen.
+    Over Ethernet (`end0`) the board was fine except the hotspot: NetworkManager's AP (wpa_supplicant) first timed
+    out ("Failed to initialize AP interface"), came up with PMF set to optional, and still no phone could join; nothing
+    reached wpa_supplicant. hostapd on the same chip works: the phone joined, finished the WPA2 handshake and got
+    10.42.0.225. The hotspot is now `pso-hotspot.service` (hostapd plus dnsmasq). Found by running Claude Code on the
+    board through Remote Control (`claude remote-control` in tmux, folder `/root/work`).
 16. "Do the API login token too": a key per pedal for the API off the hotspot, the editor and file manager behind
     a firewall, "Sign out other phones" (SPEC "Security").
 
 ## 8. Suggested next steps, in order
 
 0. Read Startup time on the board after the first boot trims and go after the slowest step (likely mod-ui).
-1. Flash the next Images build unpacked (it passed `check_image.sh`) and check hotspot and Bluetooth on both boards. If
+1. Flash the next Images build unpacked (v0.1.13 / v0.2.13 or later: the hostapd hotspot) (it passed `check_image.sh`) and check hotspot and Bluetooth on both boards. If
    either is still missing, get `systemctl --failed`, `journalctl -b -u aw859a-wifi -u aw859a-bluetooth -u
    bluetooth -u pso-network -u pso-agent` and `dmesg | grep -iE 'uwe|sprd|wcn|wlan|blue'` (Ethernet, then the app's
    Terminal; SSH from a computer takes keys only now).

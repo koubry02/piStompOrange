@@ -48,7 +48,7 @@ User `pistomp` (uid 1000) owns the data in `/home/pistomp/data`, as pi-Stomp exp
 5. `mod-host` (cores 1-3), `mod-ui` loads the last board (`last.json`, first boot: NAM).
 6. `aw859a-wifi` (Armbian) loads `sprdwl_ng`, which loads the UWE5622 firmware; `aw859a-bluetooth`
    attaches the controller on `/dev/ttyBT0` and, with our drop-in, retries every 5 s without a limit.
-7. `pso-network`: hotspot or client Wi-Fi (below). Without `wlan0` after 30 s it reloads `sprdwl_ng`; on
+7. `pso-network`: hotspot (`pso-hotspot`, hostapd) or client Wi-Fi (below). Without `wlan0` after 30 s it reloads `sprdwl_ng`; on
    failure systemd runs it again every 20 s.
 8. `pso-agent`: HTTP API, Bluetooth LE, dropout guard, board LEDs. Bluetooth LE starts once an adapter shows up and
    starts again when bluetoothd restarts.
@@ -106,8 +106,13 @@ journal in RAM, `vm.swappiness=1`, small dirty-page limits, unneeded timers mask
 | `PSO_AP_PSK` | `pistompwifi` | Hotspot password, 8 to 63 characters. The app warns while the factory one is in use |
 | `PSO_AP_BAND`, `PSO_AP_CHANNEL` | `bg`, `6` | 2.4 GHz for compatibility; `a` for 5 GHz |
 | `PSO_CLIENT_SSID`, `PSO_CLIENT_PSK` | empty | Network to join first in `auto` |
+| `PSO_COUNTRY` | empty | Two-letter Wi-Fi country (`NL`, `US` ...) for the hotspot; empty = world rules |
 
-Hotspot: NetworkManager `ipv4.method shared`, pedal at `10.42.0.1/24`, WPA2-CCMP, power save off.
+Hotspot: `pso-hotspot.service` (started by `pso-network`), hostapd plus dnsmasq on `wlan0`, pedal at
+`10.42.0.1/24`, DHCP 10.42.0.10 to .254, WPA2-CCMP, no PMF. NetworkManager lets go of `wlan0` while it runs and
+takes it back when it stops (client mode). NetworkManager's own AP mode (wpa_supplicant) comes up on the UWE5622,
+but the driver never passes a phone's join up to it, so no phone can connect; hostapd works (tested on the board).
+The driver refuses the WMM queue settings (`res=-95` in the log), which is harmless.
 `auto` tries the client network twice for 25 s, then starts the hotspot.
 
 `pso.conf` is a shell file that root's scripts load, so the agent writes every value in single quotes
