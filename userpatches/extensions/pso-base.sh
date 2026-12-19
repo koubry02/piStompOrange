@@ -16,3 +16,9 @@ function mainline_kernel_decide_version__600_pso_lock_kernel() {
 function extension_prepare_config__pso_bootdelay() {
 	declare -g BOOTDELAY=0
 }
+
+# Armbian leaves /home out of the image unless asked: that dropped /home/pistomp (plugins in ~/.lv2,
+# pedalboards, user files) from every image up to v0.1.11 / v0.2.11.
+function extension_prepare_config__pso_include_home() {
+	declare -g INCLUDE_HOME_DIR=yes
+}

@@ -39,7 +39,8 @@ for p in python3-lilv python3-liblo python3-rtmidi python3-mido libfftw3-single3
 	"${APT[@]}" install "$p" >/dev/null 2>&1 || echo "library package $p unavailable" >&2
 done
 
-"${APT[@]}" install jack2-pistomp hylia mod-host-pistomp mod-midi-merger mod-ui browsepy \
+# browsepy (file manager) needs Flask from Debian; unicategories is our stand-in in the overlay.
+"${APT[@]}" install jack2-pistomp hylia mod-host-pistomp mod-midi-merger mod-ui browsepy python3-flask \
 	cabsim-lv2 veja-1960-cab-lv2 veja-bass-cab-lv2
 
 # Optional extras: do not fail the image if one disappears upstream.

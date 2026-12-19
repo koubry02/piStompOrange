@@ -211,6 +211,10 @@ itself checked out (bootloader at 8 KiB, root filesystem fine); EtchDroid doesn'
     each input and output, root SSH from the app. "Cancel the LED build, we build when we're done and test all."
 15. "Keys only, and the possibility to change the Wi-Fi password in the app; it needs to be secure (Bluetooth and
     Wi-Fi)": SPEC "Security".
+17. v0.2.11 rt flashed unpacked: no Wi-Fi, Bluetooth or Ethernet. The board's LED showed the kernel heartbeat at
+    zero load (two blinks every 1.27 s), so Linux runs but the system never got busy. Seen in the image: `/home`
+    missing (above). The LED the owner sees as green follows the `red:status` heartbeat, so the LED colours in
+    `leds.py` may be swapped on this board: check before trusting them.
 16. "Do the API login token too": a key per pedal for the API off the hotspot, the editor and file manager behind
     a firewall, "Sign out other phones" (SPEC "Security").
 
@@ -230,6 +234,13 @@ itself checked out (bootloader at 8 KiB, root filesystem fine); EtchDroid doesn'
 6. The rest of TODO.md (looper, setlists, MIDI learn, OTA, read-only root).
 
 ## 9. Gotchas
+
+- Armbian leaves `/home/*` out of the image unless `INCLUDE_HOME_DIR=yes` (set in `pso-base`). Every image up to
+  v0.1.11 / v0.2.11 shipped without `/home/pistomp`: no plugins in `~/.lv2`, no pedalboards, no user files.
+  `check_image.sh` checks for them now.
+- Booting the image's root file system on a desktop: `qemu-system-aarch64 -M virt` with a Debian cloud arm64 kernel
+  and an initramfs made in a chroot of the image (the sunxi kernel has no virtio). That's how the missing `/home` and
+  browsepy's missing Flask showed up; Ethernet came up fine there.
 
 - Never change the JACK buffer while audio runs; buffer changes apply at the next audio start (`tune.py`).
 - Pedal requests must go through the pedal `Network` (`PedalLink`); TONE3000 through the phone's

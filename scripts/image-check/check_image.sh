@@ -48,6 +48,14 @@ wants=$(dbg "ls -p /etc/systemd/system/multi-user.target.wants" | cut -d/ -f6)
 for s in NetworkManager aw859a-wifi aw859a-bluetooth pso-firstboot pso-network pso-agent pso-tune jack mod-host mod-ui; do
 	grep -qx "$s.service" <<< "$wants" || bad "$s.service not enabled"
 done
+# The pedal's own files under /home (Armbian drops /home unless INCLUDE_HOME_DIR=yes).
+for p in /home/pistomp/data/.pedalboards /home/pistomp/data/user-files /home/pistomp/.lv2/pso-routing.lv2/pso-routing.so \
+	/usr/lib/python3/dist-packages/flask /usr/lib/python3/dist-packages/unicategories.py; do
+	exists "$p" || bad "missing $p"
+done
+[[ $(owner /home/pistomp) == 1000 ]] || bad "/home/pistomp not owned by pistomp"
+lv2=$(dbg "ls -p /home/pistomp/.lv2" | cut -d/ -f6 | grep -c '\.lv2$')
+((lv2 > 20)) || bad "only $lv2 plugin bundles in /home/pistomp/.lv2"
 dbg "cat /etc/netplan/01-pso.yaml" | grep -q 'renderer: NetworkManager' || bad "netplan does not hand the network to NetworkManager"
 
 if ((fails)); then echo "$fails problem(s) in $img"; exit 1; fi

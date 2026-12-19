@@ -46,6 +46,7 @@
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
+- [x] Image: `/home/pistomp` (plugins, pedalboards, user files) was left out of every image; file manager crashed (no Flask)
 - [x] Security: pso.conf values quoted and checked (no command injection), passwords not readable from the API, factory
       password warning and change from the app, Bluetooth commands and Wi-Fi password only for paired phones, pairing
       only 3 minutes after power-on, SSH keys only

@@ -25,7 +25,7 @@
 | Kernel v0.2 | Same, rebuilt with `PREEMPT_RT`, `HZ=1000` | `userpatches/extensions/pso-rt.sh` |
 | Audio server | jack2 1.9.22 (`jack2-pistomp`) | pi-Stomp apt repo (arm64, trixie) |
 | Plugin host | `mod-host-pistomp` | pi-Stomp |
-| Editor | `mod-ui` (port 80), browsepy file manager (port 8081) | pi-Stomp |
+| Editor | `mod-ui` (port 80), browsepy file manager (port 8081; Flask from Debian, `unicategories` is our stand-in in `/usr/lib/python3/dist-packages`) | pi-Stomp |
 | Plugins | pi-Stomp factory LV2 set, NAM LV2 (A1 + A2), cabsim | treefallsound.com, pi-Stomp |
 | Agent | `/usr/lib/pso/agent.py` (port 8090 + Bluetooth LE) | this repo |
 | Helpers | `pso-tuner`, `pso-meter`, `pso-click` (C JACK clients), `pso-routing.lv2` (Split, Mixer, In, Out) | this repo, built in the image |
