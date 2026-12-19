@@ -145,6 +145,18 @@ data class Metronome(val on: Boolean = false, val volume: Int = 50, val beats: I
     }
 }
 
+/** Peak level of one interface jack in dBFS: [db] since the last read, [hold] and [clip] since the last reset. */
+data class Level(val name: String, val db: Double, val hold: Double, val clip: Boolean)
+data class Levels(val inputs: List<Level> = emptyList(), val outputs: List<Level> = emptyList()) {
+    companion object {
+        private fun list(a: org.json.JSONArray?) = (0 until (a?.length() ?: 0)).map { i ->
+            val o = a!!.getJSONObject(i)
+            Level(o.optString("name"), o.optDouble("db", -90.0), o.optDouble("hold", -90.0), o.optBoolean("clip"))
+        }
+        fun from(o: JSONObject) = Levels(list(o.optJSONArray("in")), list(o.optJSONArray("out")))
+    }
+}
+
 /** When each part of the pedal was ready after power-on (seconds after Linux started), from /api/boot. */
 data class BootStep(val name: String, val s: Double?)
 data class BootRun(val at: Long, val version: String, val sound: Double?, val wifi: Double?, val bluetooth: Double?, val finished: Double?)

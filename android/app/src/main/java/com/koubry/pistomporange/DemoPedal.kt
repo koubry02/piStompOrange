@@ -98,11 +98,23 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
         .put("temp", 54.0).put("board", presets[current]).put("presets", presets.size).put("interface", "Scarlett Solo 4th Gen")
         .put("interface_ok", true).put("ble", true)
 
+    // Levels: a guitar on In 1 that swells and fades, the processed sound on Out 1/2.
+    private val hold = DoubleArray(4) { -90.0 }
+    private fun levels(): JSONObject {
+        val t = clock() / 1000.0
+        val dbs = listOf(-15.0 + 5.0 * kotlin.math.sin(t * 2.1), -90.0, -11.0 + 4.0 * kotlin.math.sin(t * 2.1 + 0.4), -11.5 + 4.0 * kotlin.math.sin(t * 2.1 + 0.5))
+        dbs.forEachIndexed { i, d -> hold[i] = maxOf(hold[i], d) }
+        fun l(i: Int, name: String) = JSONObject().put("name", name).put("db", dbs[i]).put("hold", hold[i]).put("clip", hold[i] >= -0.1)
+        return JSONObject().put("active", true).put("in", JSONArray().put(l(0, "In 1")).put(l(1, "In 2")))
+            .put("out", JSONArray().put(l(2, "Out 1")).put(l(3, "Out 2")))
+    }
+
     fun get(path: String): String {
         val p = path.substringBefore('?')
         val q = query(path)
         return when (p) {
             "/api/status" -> status().toString()
+            "/api/levels" -> levels().toString()
             "/api/boot" -> JSONObject()
                 .put("steps", JSONArray(listOf("Linux started" to 3.4, "Audio engine" to 9.8, "Sound (preset playing)" to 21.6,
                     "Wi-Fi" to 17.2, "Bluetooth" to 24.9, "Editor started" to 12.1, "Everything started" to 31.5)
@@ -181,6 +193,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                 version++
             }
             "/api/board/tempo" -> bpm = arg("bpm")?.toDoubleOrNull() ?: bpm
+            "/api/levels/reset" -> { hold.fill(-90.0); return levels() }
             "/api/preset/save" -> edited = false
             "/api/board/param" -> chain.firstOrNull { it.id == arg("id") }?.params?.firstOrNull { it.sym == arg("symbol") }
                 ?.let { it.value = arg("value")?.toDoubleOrNull() ?: it.value; edited = true }

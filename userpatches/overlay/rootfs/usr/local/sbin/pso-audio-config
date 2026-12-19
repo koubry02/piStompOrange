@@ -27,6 +27,14 @@ if [[ $dev == auto ]]; then
 	fi
 fi
 
+# The interface's direct monitoring mixes the dry guitar into its outputs under the pedal's sound.
+# Off at every audio start (PSO_DIRECT_MONITOR=keep leaves it alone). Scarlett Gen 3/4 (scarlett2 driver):
+# "Direct Monitor Playback Switch", a switch or Off/Mono/Stereo; 0 is off either way.
+if [[ ${PSO_DIRECT_MONITOR:-off} != keep && -e /proc/asound/$dev ]]; then
+	amixer -c "$dev" controls 2>/dev/null | grep -i "name='Direct Monitor Playback Switch'" | cut -d, -f1 |
+		while read -r id; do amixer -q -c "$dev" cset "$id" 0 && echo "pso-audio-config: direct monitor off ($id)"; done
+fi
+
 read -r period nperiods < <(python3 /usr/lib/pso/tune.py boot)
 cat > /etc/default/jack <<EOT
 JACK_SAMPLE_RATE="${PSO_SAMPLE_RATE:-48000}"

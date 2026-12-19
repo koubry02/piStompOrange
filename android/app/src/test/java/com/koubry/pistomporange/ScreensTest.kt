@@ -62,11 +62,13 @@ class ScreensTest(private val device: String) {
         vm = PedalViewModel(TestApp(paparazzi.context))
         vm.startDemo(poll = false, pedal = DemoPedal(clock = { 1_500L }))
         waitFor("demo pedal") { vm.linkState == Link.Wifi && vm.blocks.isNotEmpty() }
+        vm.watchLevels(true)  // levels in before the first frame, so the meters always look the same
+        waitFor("levels") { vm.levels.inputs.isNotEmpty() }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @After
-    fun tearDown() { vm.tunerOpen = false; Dispatchers.resetMain() }
+    fun tearDown() { vm.tunerOpen = false; vm.watchLevels(false); Dispatchers.resetMain() }
 
     private fun waitFor(what: String, cond: () -> Boolean) {
         val end = System.currentTimeMillis() + 5000
@@ -103,6 +105,7 @@ class ScreensTest(private val device: String) {
     @Test fun latency() = shot("settings-latency") { openPage("latency") }
     @Test fun phonePage() = shot("settings-phone") { openPage("phone") }
     @Test fun wifi() = shot("settings-wifi") { openPage("wifi") }
+    @Test fun inputLevel() = shot("settings-level") { openPage("level") }
     @Test fun startup() { vm.openPage("boot"); vm.loadBoot(); waitFor("startup time") { vm.boot != null }; shot("settings-boot") }
     @Test fun tuner() { vm.go(Screen.Gig); vm.openTuner(true); waitFor("tuner") { vm.tuner.hz > 0 }; shot("tuner") }
     @Test fun connect() = shot("connect") { disconnect() }

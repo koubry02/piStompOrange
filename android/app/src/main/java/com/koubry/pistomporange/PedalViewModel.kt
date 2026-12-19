@@ -784,6 +784,37 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---------------------------------------------------------------- signal levels
+    /** Latest levels; polled ten times a second while a screen that shows them is open. */
+    var levels by mutableStateOf(Levels())
+    private val clipUntil = mutableMapOf<String, Long>()
+    private var levelWatchers = 0
+    private var levelJob: Job? = null
+
+    /** A jack shows red for a moment after it clips, so a short peak is still seen. */
+    fun clipping(name: String) = (clipUntil[name] ?: 0L) > System.currentTimeMillis()
+
+    fun watchLevels(on: Boolean) {
+        levelWatchers = (levelWatchers + if (on) 1 else -1).coerceAtLeast(0)
+        if (levelWatchers == 0) { levelJob?.cancel(); levelJob = null; return }
+        if (levelJob?.isActive == true) return
+        levelJob = viewModelScope.launch {
+            while (isActive) {
+                if (linkState == Link.Wifi) runCatching {
+                    val l = Levels.from(JSONObject(link.getJson("/api/levels")))
+                    val now = System.currentTimeMillis()
+                    (l.inputs + l.outputs).forEach { if (it.db >= -0.5) clipUntil[it.name] = now + 1500 }
+                    levels = l
+                }
+                delay(100)
+            }
+        }
+    }
+
+    fun resetLevels() {
+        viewModelScope.launch { runCatching { levels = Levels.from(link.post("/api/levels/reset", ByteArray(0))) } }
+    }
+
     // ---------------------------------------------------------------- boot time
     var boot by mutableStateOf<BootInfo?>(null)
 

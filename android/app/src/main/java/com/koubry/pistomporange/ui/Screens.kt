@@ -269,6 +269,7 @@ fun SettingsScreen(vm: PedalViewModel) {
                 "tone3000" -> Tone3000Page(vm, back)
                 "phone" -> PhonePage(vm, back)
                 "boot" -> BootPage(vm, back)
+                "level" -> Page("Input level", back) { InputLevelPage(vm) }
                 else -> SettingsMain(vm, onPedal, connected)
             }
         }
@@ -306,6 +307,9 @@ private fun SettingsMain(vm: PedalViewModel, onPedal: Boolean, connected: Boolea
                 trailing = { Toggle(vm.keepScreenOn, { vm.changeKeepScreenOn(it) }) })
             if (onPedal) {
                 Group("Sound")
+                ListRow("Input level", detail = "Set the interface's gain knob so the pedal gets a strong, clean signal",
+                    chevron = true, onClick = { vm.settingsPage = "level" })
+                Hairline()
                 val b = vm.btAudio
                 ListRow("Play along", detail = "Music from your phone or tablet through the pedal",
                     value = when { b == null -> null; !b.enabled -> "Off"; b.device.isNotBlank() -> b.device; else -> "On" },

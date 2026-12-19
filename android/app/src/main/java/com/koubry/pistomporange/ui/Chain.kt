@@ -111,6 +111,7 @@ fun ChainView(vm: PedalViewModel, modifier: Modifier = Modifier, bottomPad: Dp =
     // Size of the chain at zoom z; the zoom that fits it on screen is the default.
     fun dims(z: Float) = ChainGeo(plan, base * z, (base + 20f) * z, 26f * z, (base + 44f) * z, 64f)
     val unit = dims(1f)
+    WatchLevels(vm)
     BoxWithConstraints(modifier.clipToBounds()) {
         val density = LocalDensity.current.density
         val fit = minOf(maxWidth.value / (unit.width + 8f), (maxHeight.value - 24f) / unit.height).coerceIn(0.7f, 1f)
@@ -198,7 +199,8 @@ fun ChainView(vm: PedalViewModel, modifier: Modifier = Modifier, bottomPad: Dp =
                 }
             }) {
                 plan.starts.forEach { st ->
-                    JackLabel(jackLabel(st.jacks, true), label, Modifier.offset(0.dp, g.top(st.row).dp).width(g.io.dp).height(s)) {
+                    JackLabel(jackLabel(st.jacks, true), label, Modifier.offset(0.dp, g.top(st.row).dp).width(g.io.dp).height(s),
+                        { jackMeter(vm, st.jacks, true) }) {
                         jackFor = JackTarget(true, st.block)
                     }
                 }
@@ -234,7 +236,8 @@ fun ChainView(vm: PedalViewModel, modifier: Modifier = Modifier, bottomPad: Dp =
                     }
                 }
                 plan.ends.forEach { e ->
-                    JackLabel(jackLabel(e.jacks, false), label, Modifier.offset(g.x(plan.cols + 1).dp, g.top(e.row).dp).width(g.io.dp).height(s)) {
+                    JackLabel(jackLabel(e.jacks, false), label, Modifier.offset(g.x(plan.cols + 1).dp, g.top(e.row).dp).width(g.io.dp).height(s),
+                        { jackMeter(vm, e.jacks, false) }) {
                         jackFor = JackTarget(false, e.block)
                     }
                 }
@@ -371,10 +374,24 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.panAndZo
 data class JackTarget(val input: Boolean, val block: String?, val empty: ChainPlan.EmptyLane? = null)
 
 @Composable
-private fun JackLabel(text: String, style: TextStyle, modifier: Modifier, onClick: () -> Unit) {
+private fun JackLabel(text: String, style: TextStyle, modifier: Modifier, readMeter: (() -> Pair<Double, Boolean>?)? = null, onClick: () -> Unit) {
+    val meter = readMeter?.invoke()  // read here, so only this socket redraws with the levels
     Box(modifier.clip(R4).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(text, style = style.copy(color = C.text), textAlign = TextAlign.Center, modifier = Modifier.background(C.bg).padding(2.dp))
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(text, style = style.copy(color = if (meter?.second == true) C.bad else C.text), textAlign = TextAlign.Center,
+                modifier = Modifier.background(C.bg).padding(2.dp))
+            if (meter != null) LevelBar(meter.first, Modifier.width(32.dp).padding(top = 2.dp), clip = meter.second, height = 3.dp)
+        }
     }
+}
+
+/** Level of the jacks a socket stands for: the loudest of them, and whether any just clipped. */
+private fun jackMeter(vm: PedalViewModel, ids: List<String>, input: Boolean): Pair<Double, Boolean>? {
+    val all = if (input) vm.levels.inputs else vm.levels.outputs
+    val names = ids.map { (if (input) "In " else "Out ") + jackNo(it) }
+    val mine = all.filter { it.name in names }
+    if (mine.isEmpty()) return null
+    return mine.maxOf { it.db } to mine.any { vm.clipping(it.name) }
 }
 
 @Composable

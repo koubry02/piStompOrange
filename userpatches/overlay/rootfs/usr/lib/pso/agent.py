@@ -530,6 +530,78 @@ class Tuner:
 TUNER = Tuner()
 
 
+class Meter:
+    """Signal levels from pso-meter, running only while the app reads them (stops 10 s after the last read).
+    Each read gives the highest peak since the previous read, so nothing between two polls is missed,
+    plus the highest peak and any clipping since the last reset (for setting the interface gain)."""
+
+    def __init__(self):
+        self.proc = None
+        self.polled = 0.0
+        self.lock = threading.Lock()
+        self.peak = {"in": [], "out": []}
+        self.hold = {"in": [], "out": []}
+        self.clip = {"in": [], "out": []}
+
+    def start(self):
+        self.polled = time.time()
+        if self.proc and self.proc.poll() is None:
+            return
+        env = dict(os.environ, JACK_PROMISCUOUS_SERVER="jack", JACK_NO_START_SERVER="1")
+        self.proc = subprocess.Popen(["taskset", "-c", "1-3", "nice", "-n", "10", "/usr/local/bin/pso-meter"],
+                                     stdout=subprocess.PIPE, text=True, env=env)
+        threading.Thread(target=self._read, args=(self.proc,), daemon=True).start()
+        threading.Thread(target=self._watchdog, daemon=True).start()
+
+    def _read(self, proc):
+        for line in proc.stdout:
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            with self.lock:
+                for side in ("in", "out"):
+                    lv, cl = d.get(side) or [], d.get(side + "clip") or []
+                    for store, fill in ((self.peak, -90.0), (self.hold, -90.0), (self.clip, False)):
+                        if len(store[side]) != len(lv):
+                            store[side] = [fill] * len(lv)
+                    for i, db in enumerate(lv):
+                        self.peak[side][i] = max(self.peak[side][i], db)
+                        self.hold[side][i] = max(self.hold[side][i], db)
+                        if i < len(cl) and cl[i]:
+                            self.clip[side][i] = True
+
+    def _watchdog(self):
+        while self.proc and self.proc.poll() is None:
+            time.sleep(2)
+            if time.time() - self.polled > 10:
+                self.stop()
+
+    def stop(self):
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+        self.proc = None
+
+    def reset(self):
+        with self.lock:
+            for side in ("in", "out"):
+                self.hold[side] = [-90.0] * len(self.hold[side])
+                self.clip[side] = [False] * len(self.clip[side])
+
+    def read(self):
+        self.start()
+        with self.lock:
+            out = {"active": bool(self.proc and self.proc.poll() is None)}
+            for side, label in (("in", "In"), ("out", "Out")):
+                out[side] = [{"name": "%s %d" % (label, i + 1), "db": round(db, 1), "hold": round(self.hold[side][i], 1),
+                              "clip": self.clip[side][i]} for i, db in enumerate(self.peak[side])]
+                self.peak[side] = [-90.0] * len(self.peak[side])
+        return out
+
+
+METER = Meter()
+
+
 class Metronome:
     """pso-click runs only while the metronome is on; it follows the board tempo (tap tempo included)."""
     PATH = "/var/lib/pso/metronome.json"
@@ -711,6 +783,8 @@ class Api(BaseHTTPRequestHandler):
                 return self._send(200, btaudio_status())
             if path == "/api/tuner":
                 return self._send(200, TUNER.read())
+            if path == "/api/levels":
+                return self._send(200, METER.read())
             if path == "/api/metronome":
                 return self._send(200, METRONOME.read())
             if path == "/api/board":
@@ -760,6 +834,9 @@ class Api(BaseHTTPRequestHandler):
             if path == "/api/tuner/start":
                 TUNER.start(q.get("ref"))
                 return self._send(200, TUNER.read())
+            if path == "/api/levels/reset":
+                METER.reset()
+                return self._send(200, METER.read())
             if path == "/api/tuner/stop":
                 TUNER.stop()
                 return self._send(200, {"ok": True})

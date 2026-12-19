@@ -104,6 +104,7 @@ missing=$(find "$HOME_DIR/.lv2" /usr/lib/lv2 -name '*.so' -exec ldd {} \; 2>/dev
 # Tuner and metronome: tiny JACK clients, compiled here (no compiler left in the image).
 "${APT[@]}" install gcc libc6-dev lv2-dev
 gcc -O2 -o /usr/local/bin/pso-tuner /usr/lib/pso/pso-tuner.c -ljack -lm
+gcc -O2 -o /usr/local/bin/pso-meter /usr/lib/pso/pso-meter.c -ljack -lm
 gcc -O2 -o /usr/local/bin/pso-click /usr/lib/pso/pso-click.c -ljack -lm
 # Split and Mixer blocks for parallel lanes (our own LV2 bundle, next to the other plugins).
 install -d "$HOME_DIR/.lv2/pso-routing.lv2"
