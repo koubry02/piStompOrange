@@ -115,9 +115,10 @@ class PedalLink(context: Context) {
         return c
     }
 
-    suspend fun getJson(path: String): String = withContext(Dispatchers.IO) {
+    suspend fun getJson(path: String, readTimeoutMs: Int = 20000): String = withContext(Dispatchers.IO) {
         demo?.let { return@withContext it.get(path) }
         val c = open(apiUrl + path)
+        c.readTimeout = readTimeoutMs
         try {
             if (c.responseCode == 401) throw NoKey()
             if (c.responseCode !in 200..299) throw Exception("HTTP ${c.responseCode}")

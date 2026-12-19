@@ -5,6 +5,7 @@ param_set / patch_set, HTTP add / remove / connect), so mod-ui, mod-host, a brow
 classic editor and the app all stay in step, and saving the board works as usual.
 """
 import json
+import os
 import re
 import threading
 import time
@@ -79,6 +80,10 @@ class Board:
         self.version = 0         # bumps on every structural change
         self.info_cache = {}
         self.plugin_list = None
+        self.plugin_lock = threading.Lock()
+        self.plugin_cache = None     # file the effect list is kept in between starts
+        self.plugin_dirs = []        # plugin folders; the cache is dropped when one changes
+        self.on_stereo_fixed = None  # called after a load when fix_stereo changed the board
 
     # ------------------------------------------------------------ websocket
     def start(self):
@@ -163,6 +168,7 @@ class Board:
                     self.version += 1
                 elif cmd == "loading_end":
                     self.loading = False; self.version += 1
+                    threading.Thread(target=self._after_load, daemon=True).start()
                 elif cmd == "pedalboard_edited":
                     self.edited = rest.strip() == "1"
                 elif cmd == "transport":
@@ -298,9 +304,32 @@ class Board:
         outs = [inst + "/" + p["symbol"] for p in ports.get("output", [])]
         return ins, outs
 
+    def _plugins_key(self):
+        """Changes when a plugin folder changes, so a cached effect list from an older image isn't used."""
+        key = []
+        for d in self.plugin_dirs:
+            try:
+                key.append([d, os.stat(d).st_mtime, len(os.listdir(d))])
+            except OSError:
+                key.append([d, 0, 0])
+        return key
+
     def list_plugins(self):
-        if self.plugin_list is None:
-            raw = http_json("/effect/list", timeout=60) or []
+        """The effect list. mod-ui takes a long while to build it on this CPU, so it is fetched once in the
+        background after start (prefetch_plugins) and kept on disk until the plugin folders change."""
+        with self.plugin_lock:
+            if self.plugin_list is not None:
+                return self.plugin_list
+            if self.plugin_cache:
+                try:
+                    with open(self.plugin_cache) as f:
+                        c = json.load(f)
+                    if c.get("key") == self._plugins_key() and c.get("plugins"):
+                        self.plugin_list = c["plugins"]
+                        return self.plugin_list
+                except (OSError, ValueError, AttributeError):
+                    pass
+            raw = http_json("/effect/list", timeout=120) or []
             out = []
             for p in raw:
                 aud = (p.get("ports") or {}).get("audio") or {}
@@ -312,8 +341,28 @@ class Board:
                             "brand": p.get("brand", ""), "category": category_of(p),
                             "tags": p.get("category") or []})
             out.sort(key=lambda p: (p["category"], (p["name"] or "").lower()))
-            self.plugin_list = out
-        return self.plugin_list
+            if out:
+                self.plugin_list = out
+                if self.plugin_cache:
+                    try:
+                        tmp = self.plugin_cache + ".tmp"
+                        with open(tmp, "w") as f:
+                            json.dump({"key": self._plugins_key(), "plugins": out}, f)
+                        os.replace(tmp, self.plugin_cache)
+                    except OSError:
+                        pass
+            return out
+
+    def prefetch_plugins(self):
+        """Have the effect list ready before anyone opens "Add effect"."""
+        while True:
+            if self.connected:
+                try:
+                    if self.list_plugins():
+                        return
+                except Exception as e:  # noqa: BLE001
+                    self.log("effect list: %s" % e)
+            time.sleep(5)
 
     # ------------------------------------------------------------ graph
     @staticmethod
@@ -563,22 +612,38 @@ class Board:
     def _ports_out(self, node):
         return [node] if self.is_hw(node) else self.audio_ports(node)[1]
 
-    def _wire(self, outs, ins, dual=False):
-        """Connect a group of outputs to a group of inputs. Mono to stereo fans out; stereo into mono
+    @staticmethod
+    def _pairs(outs, ins, dual=False):
+        """How a group of outputs meets a group of inputs. Mono to stereo fans out; stereo into mono
         sums, unless the stereo pair is dual-mono (a Split lane), where it takes the left only."""
         outs, ins = list(outs), list(ins)
         if not outs or not ins:
-            return
+            return []
         if len(outs) == len(ins):
-            pairs = list(zip(outs, ins))
-        elif len(outs) == 1:
-            pairs = [(outs[0], i) for i in ins]
-        elif len(ins) == 1:
-            pairs = [(outs[0], ins[0])] if dual else [(o, ins[0]) for o in outs]
-        else:
-            pairs = [(outs[min(i, len(outs) - 1)], d) for i, d in enumerate(ins)]
-        for a, b in pairs:
+            return list(zip(outs, ins))
+        if len(outs) == 1:
+            return [(outs[0], i) for i in ins]
+        if len(ins) == 1:
+            return [(outs[0], ins[0])] if dual else [(o, ins[0]) for o in outs]
+        return [(outs[min(i, len(outs) - 1)], d) for i, d in enumerate(ins)]
+
+    def _wire(self, outs, ins, dual=False):
+        for a, b in self._pairs(outs, ins, dual):
             self._connect(a, b)
+
+    def _rewire(self, old, new):
+        """Go from connections `old` to `new`, touching only what changes, and wait until mod-ui has them."""
+        old, new = set(old), set(new)
+        for a, b in sorted(old - new):
+            self._disconnect(a, b)
+        for a, b in sorted(new - old):
+            self._connect(a, b)
+        if not self._wait_for(lambda: new <= self.conns and not (old - new) & self.conns, 3.0):
+            with self.lock:
+                missing = new - self.conns
+            for a, b in sorted(missing):          # once more for anything mod-ui dropped
+                self._connect(a, b)
+            self._wait_for(lambda: new <= self.conns, 2.0)
 
     def _group(self, ports):
         """Ports grouped by node; interface jacks count as one group (a stereo pair is one destination)."""
@@ -590,6 +655,63 @@ class Board:
 
     def _settle(self):
         time.sleep(0.25)
+
+    # ------------------------------------------------------------ both sides
+    # Many factory boards play a stereo effect's left output only and send the dry signal to the right
+    # (or feed one input of a stereo effect), so through headphones an effect sits on one side. After a
+    # board loads, the unused side of each stereo pair gets the matching signal.
+    def stereo_fixes(self):
+        """[(disconnect pairs, connect pairs)] that make every stereo pair carry both sides."""
+        with self.lock:
+            conns = set(self.conns)
+            nodes = [n for n in self.plugins if self.kind(n) == "block"]
+        cut, add = set(), set()
+        srcs = lambda port: sorted(a for a, b in conns | add if b == port and (a, b) not in cut)
+        dsts = lambda port: sorted(b for a, b in conns | add if a == port and (a, b) not in cut)
+        ports = {}
+        for n in nodes:
+            try:
+                ports[n] = self.audio_ports(n)
+            except Exception:  # noqa: BLE001
+                continue
+        for n, (ins, outs) in ports.items():
+            if len(outs) != 2 or not dsts(outs[0]) or dsts(outs[1]):
+                continue
+            for d in dsts(outs[0]):          # left output used, right output unused
+                dn = self._node(d)
+                if dn in ports and len(ports[dn][0]) == 2 and d == ports[dn][0][0]:
+                    right = ports[dn][0][1]
+                    cut |= {(a, right) for a in srcs(right)}
+                    add.add((outs[1], right))
+                elif d.startswith("/graph/playback_") and self._jack_no(d) % 2:
+                    right = "/graph/playback_%d" % (self._jack_no(d) + 1)
+                    if right in self.hw_outs() and not srcs(right):
+                        add.add((outs[1], right))
+        for n, (ins, outs) in ports.items():
+            if len(ins) != 2:
+                continue
+            for k in (0, 1):                 # one input fed, the other not
+                if srcs(ins[k]) and not srcs(ins[1 - k]):
+                    add |= {(a, ins[1 - k]) for a in srcs(ins[k])}
+        return sorted(cut - add), sorted(add - conns)
+
+    def fix_stereo(self):
+        cut, add = self.stereo_fixes()
+        for a, b in cut:
+            self._disconnect(a, b)
+        for a, b in add:
+            self._connect(a, b)
+        if cut or add:
+            self._settle()
+        return len(cut) + len(add)
+
+    def _after_load(self):
+        time.sleep(1.0)
+        try:
+            if self.fix_stereo() and self.on_stereo_fixed:
+                self.on_stereo_fixed()
+        except Exception as e:  # noqa: BLE001
+            self.log("stereo fix: %s" % e)
 
     def detach(self, inst):
         """Take a block out of its lane and join the lane back up, channel by channel."""
@@ -705,18 +827,14 @@ class Board:
         ins, _ = self.audio_ports(node)
         with self.lock:
             old = [(a, b) for a, b in self.conns if b in ins and a.startswith("/graph/capture_")]
-        for a, b in old:
-            self._disconnect(a, b)
-        self._wire(sorted(inputs, key=self._jack_no), ins)
+        self._rewire(old, self._pairs(sorted(inputs, key=self._jack_no), ins))
 
     def set_output(self, node, outputs):
         """Which interface output(s) the lane ending at `node` plays to."""
         _, outs = self.audio_ports(node)
         with self.lock:
             old = [(a, b) for a, b in self.conns if a in outs and b.startswith("/graph/playback_")]
-        for a, b in old:
-            self._disconnect(a, b)
-        self._wire(outs, sorted(outputs, key=self._jack_no))
+        self._rewire(old, self._pairs(outs, sorted(outputs, key=self._jack_no)))
 
     def split(self, inst, lanes=2):
         """Make parallel lanes around `inst`: a Split before it, a Mixer after it. `inst` stays on lane A,
@@ -862,14 +980,43 @@ class Board:
             src = sorted({a for a, b in self.conns if self._node(b) == p})
         return self.insert_at(inst, src, only_node=p)
 
+    def _hop(self, cur, direction):
+        """The plain block right next to `cur` along its lane, or None (a Split, Mixer, jack or a fork)."""
+        if direction > 0:
+            n = [x for x in self._succ().get(cur, []) if not self.is_hw(x)]
+        else:
+            with self.lock:
+                n = sorted({self._node(a) for a, b in self.conns if self._node(b) == cur} - {cur})
+            if any(self.is_hw(x) for x in n):
+                return None
+        return n[0] if len(n) == 1 and self.kind(n[0]) == "block" else None
+
     def move_by(self, inst, steps):
-        """Drag and drop: step by step, waiting for mod-ui to confirm each one."""
+        """Drag and drop. Along a plain stretch of lane the block jumps in one go (taken out once, put in
+        once); past a Split or Mixer it goes on step by step."""
+        direction = 1 if steps > 0 else -1
+        left = abs(int(steps))
         moved = 0
-        for _ in range(abs(int(steps))):
+        if left and self.kind(inst) == "block":
+            target, cur = None, inst
+            while moved < left:
+                nxt = self._hop(cur, direction)
+                if nxt is None:
+                    break
+                target, cur = nxt, nxt
+                moved += 1
+            if target is not None:
+                self.detach(inst)
+                if direction > 0:
+                    self.insert_at(inst, self.audio_ports(target)[1])
+                else:
+                    with self.lock:
+                        src = sorted({a for a, b in self.conns if self._node(b) == target})
+                    self.insert_at(inst, src, only_node=target)
+        while moved < left:
             try:
-                self.move(inst, 1 if steps > 0 else -1)
+                self.move(inst, direction)
             except RuntimeError:
                 break
             moved += 1
-            time.sleep(0.15)
         return moved

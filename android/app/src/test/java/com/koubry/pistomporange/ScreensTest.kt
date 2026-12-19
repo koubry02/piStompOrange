@@ -145,6 +145,7 @@ class ScreensTest(private val device: String) {
     @Test fun latency() = shot("settings-latency") { openPage("latency") }
     @Test fun phonePage() = shot("settings-phone") { openPage("phone") }
     @Test fun wifi() = shot("settings-wifi") { openPage("wifi") }
+    @Test fun updates() { vm.openPage("updates"); vm.checkUpdates(); waitFor("updates") { vm.available != null }; shot("settings-updates") }
     @Test fun inputLevel() = shot("settings-level") { openPage("level") }
     @Test fun startup() { vm.openPage("boot"); vm.loadBoot(); waitFor("startup time") { vm.boot != null }; shot("settings-boot") }
     /** The top of the socket sheet (In/Out levels); the sheet itself is a popup Paparazzi doesn't draw. */

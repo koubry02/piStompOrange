@@ -30,31 +30,16 @@
 - [ ] Store-quality screenshots and a demo video
 - [ ] Test on the board: pso-click timing under load, lanes with real stereo plugins, drag moves of 3+ places, IR "Play it now"
 
-- [ ] Optimized NAM LV2 build for Cortex-A53 (gcc 14, `-mcpu=cortex-a53`, `WAVENET_FRAMES=128`, multiframe convolution); compare with ModelTest
-- [ ] AIDA-X amp captures next to NAM: the AIDA-X LV2 plugin (RTNeural LSTM/GRU models, `.json` / `.aidax`) in
-      the image, as a "Neural amp" choice in the app's add sheet and amp picker. Much lighter on the CPU than NAM
-      WaveNet, so more room for effects, lanes and a smaller buffer on the H618. Measure on the board: CPU and
-      dropouts at 64/128 frames, AIDA-X vs NAM A2-Lite, same amp. Models: bundled ones, file upload, and TONE3000
-      if it serves AIDA-X files; ready-to-play presets may use AIDA-X where it sounds as good
-- [ ] Factory "Orange" boards built around A2-Lite + cab IR + light effects
+- [ ] AIDA-X: measure on the board (CPU and dropouts at 64/128 frames, an AIDA-X model vs NAM A2-Lite, same amp);
+      the NAM block already plays AIDA-X `.json` / `.aidax` models. The separate AIDA-X plugin (DPF, OpenGL UI) only
+      if it sounds or runs better; TONE3000 AIDA-X files in the app if it serves them
+- [ ] NAM: compare the Cortex-A53 build with pi-Stomp's on the board (CPU per capture, A1 light and A2 at Quality
+      0.25 and 1.0); try `WAVENET_FRAMES` / multiframe settings with NeuralAudio's ModelTest
 - [ ] Snapshot buttons in Live
-- [ ] Good A2 amp captures in the image, A1 Standard ones out
-      - Today the bundled collection (pi-Stomp user files) has 259 captures: 222 A1 Standard, too heavy for this
-        board and only set aside, and 37 Lite/Feather that are nearly all pedals (Tube Screamer, SD-1, OD808, MXR
-        M77, boosts, HM-2). The default amp is a Friedman DSM power-amp-only capture: no full amp out of the box
-      - Ship a curated set of A2 full-amp captures from TONE3000 (clean, edge of breakup, crunch, plexi, high gain,
-        metal, bass), only ones whose licence allows redistribution, with credit to the creators in the image
-      - Delete the A1 Standard captures at build time instead of moving them aside; keep the light pedal ones
-      - Default amp: a good A2 crunch amp instead of the DSM power amp; the ready-to-play presets below use this set
-- [ ] Ready-to-play presets: 20 to 30 of our own in the image, so a new pedal is playable at once
-      - Clean, edge of breakup, crunch, classic rock, blues lead, 80s and modern high gain, metal, funk, country,
-        ambient (delay and reverb), shoegaze, acoustic sim, bass, and a few song-style ones
-      - Most built around a NAM amp (one per preset, A2-Lite) plus a cab IR, with effects around it; each picks
-        a fitting light capture (bundled, or a free TONE3000 one shipped in the image) and the app can swap the
-        amp for another from TONE3000. A few without NAM for the lowest CPU and latency
-      - Checked for dropouts on the board, sensible levels so switching between them doesn't jump in volume
-      - Named in plain words, first in the preset list, with scenes and stomps set up for live use
-      - Next to pi-Stomp's own 15 boards (already in the image)
+- [ ] Presets on the board: levels match when switching, no dropouts, scenes and stomps for live use; a few song-style
+      ones and some without NAM (lowest CPU); acoustic sim and bass
+- [ ] A2 amps in the image itself, if TONE3000 creators allow redistribution (credit in the image); until then
+      Starter amps in the app fetch them with the player's own TONE3000 account
 - [ ] Give the pedal your home Wi-Fi from the phone, without typing it
       - The network the phone is on is filled in (name; Android doesn't hand apps saved passwords)
       - Scan the QR code Android shows under Wi-Fi, Share (name and password in one go), or paste it
@@ -90,24 +75,13 @@
       - Import: open a zip (or a single preset) from the phone, a share or a download; see what's inside, choose
         what to add, and keep or rename on a name clash. Missing models or IRs are named, not silently skipped
       - Share from the app (Drive, mail, chat), and use it as a backup before updates or a reflash
-- [ ] Updates without reflashing the SD card, pulled from the GitHub `latest` release, and fast:
-      - Pedal: Settings, "Update the pedal". The phone downloads (the pedal's hotspot has no internet) and sends it
-        over the pedal's Wi-Fi; with Ethernet or home Wi-Fi the pedal pulls it itself
-      - Over home Wi-Fi: the pedal joins it (pso.conf client mode), checks the release itself, downloads in the
-        background and installs when told to (or at the next power-on if the user chose that); full updates
-        preferably this way, not over mobile data
-      - Small updates in seconds: a per-build tarball of the overlay (agent, scripts, services) plus changed
-        packages, applied and services restarted, no reboot when the kernel didn't change
-      - Full updates (kernel, base system): A/B root partitions (write the new image to the idle one, switch on
-        the next boot, fall back to the old one if it doesn't come up); settings, presets and keys kept
-      - Only builds whose checksum and signature match; never while audio runs unless the user asks
-      - A failed update never breaks the pedal: power cut, full SD card, bad download or an update that doesn't
-        boot leaves the old version running. Small updates go to a new folder and switch over in one step (old
-        one kept for "Go back"); full updates boot the new partition on trial and return to the old one by
-        themselves if the pedal isn't up and answering within a few minutes. The app says what happened in plain
-        words and offers "Try again" or "Go back to the previous version"
-      - App: checks the `latest` release on start, shows "Update available", downloads the APK and hands it to
-        Android's installer (one tap; Android asks once to allow installs from the app)
+- [ ] Updates, still open:
+      - On the board: update from the app, from home Wi-Fi, "Go back", the automatic return when the agent doesn't
+        answer, a power cut during an update
+      - Signed updates (today: SHA-256 from the same GitHub release, over HTTPS)
+      - New services in an update get enabled (today only pso-update-verify is)
+      - Full updates (kernel, packages, plugins, content): A/B root partitions, trial boot, automatic return
+      - App: say "Update available" on start, not only in Settings, Updates
 - [ ] Read-only root with a separate data partition (safe power pulls)
 
 ## Security, still open
@@ -117,6 +91,21 @@
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
+- [x] Tablet round (19 Dec): a lane set to Out 1 and back to Out 1/2 plays on both again (only changed connections
+      touched, then checked); effects stuck on one side in factory boards (AmpBud and others) play on both; the effect
+      list no longer hangs on "Loading effects" (fetched at start, kept on disk, Try again); a preset picked from
+      Presets returns to Board or Gig; dropped blocks land at once; scenes can be renamed and deleted; Save asks
+      (Save or Save as new); Restart audio, Restart pedal and Turn off in Pedal status; a switched-off pedal leaves
+      Pedals nearby
+- [x] Updates without reflashing: CI publishes `pso-update.tar.gz` (the pedal's own files) with its SHA-256; the app
+      downloads it over the phone's internet and sends it to the pedal, or the pedal fetches it on home Wi-Fi;
+      checked before anything is copied, old files kept for "Go back", automatic return if the pedal doesn't answer
+      within 3 minutes (also after a power cut); settings and name never touched. App updates: Settings, Updates
+      downloads the newer APK and opens Android's installer
+- [x] NAM built for the Cortex-A53 in CI (upstream neural-amp-modeler-lv2: NAM A2 captures, Quality knob, AIDA-X
+      models); the image keeps pi-Stomp's build if that job fails
+- [x] Content: A1 Standard captures deleted from the image; 14 ready-to-play Orange presets (30 boards in all),
+      Orange Crunch at power-on; Starter amps in the app (8 trending A2 amp captures from TONE3000 to the pedal)
 - [x] The first phone that connects replaces the factory hotspot password with a strong one (Settings shows it, paired phones get it over Bluetooth); Startup time shows the audio engine's first start and how often it started; no password-free sudo for `pistomp`, 5 GHz hotspot by default with 2.4 GHz fallback, Wi-Fi country from the phone; Bluetooth audio in comes back after every audio restart, its volume is set when a phone first plays, BlueALSA gets only codecs it has; no 8 s wait for a missing interface on audio restarts; the app shows the preset that plays (mod-ui answers `/pedalboard/current` with a bare path, which the agent took for broken JSON, so the preset, the chain snapshot and "Sound (preset playing)" stayed empty)
 - [x] CPU no longer capped at 480 MHz (cpufrequtils got a 0 limit), USB interrupts above JACK at every jack start, no tracebacks from dropped phone connections, status screen with CPU, dropouts and warnings only, `/api/diag`, mod-host and pso-btsink keep retrying at boot
 - [x] TONE3000 Play it now goes into the amp (or cab) block, with Stop and Keep; no re-download when playing a capture again

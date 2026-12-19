@@ -91,9 +91,49 @@ w = bd.new_lane('mono', ['/graph/capture_2'], ['/graph/playback_3', '/graph/play
 expect(not has('/graph/capture_2', '/graph/playback_3'), 'no dry path left once the lane has an effect')
 bd.empty_lane(['/graph/capture_1'], ['/graph/playback_4']); bd.empty_lane(['/graph/capture_1'], ['/graph/playback_4'], remove=True)
 expect(not has('/graph/capture_1', '/graph/playback_4'), 'empty lane removed')
+bd.set_output(rev, ['/graph/playback_1']); show('reverb lane to Out 1 only')
+expect(has(rev + '/out_l', '/graph/playback_1') and has(rev + '/out_r', '/graph/playback_1') and not has(rev + '/out_r', '/graph/playback_2'), 'Out 1 only: both sides summed into Out 1')
+bd.set_output(rev, ['/graph/playback_1', '/graph/playback_2']); show('reverb lane back to Out 1/2')
+expect(has(rev + '/out_l', '/graph/playback_1') and has(rev + '/out_r', '/graph/playback_2') and not has(rev + '/out_r', '/graph/playback_1'), 'back to Out 1/2: stereo again')
+expect(all(rev in o['prev'] for o in bd.snapshot()['outs'] if o['id'] in ('/graph/playback_1', '/graph/playback_2')), 'Out 1 and Out 2 show the reverb lane again')
 bd.remove('/graph/rev'); show('remove reverb')
 expect(all(b == '/graph/pso_in_1/in' for a, b in bd.raw if a == '/graph/capture_1'), 'after every edit In 1 only feeds its In block')
 expect(all(a.startswith('/graph/pso_out_1/') for a, b in bd.raw if b in ('/graph/playback_1', '/graph/playback_2')), 'after every edit Out 1/2 is only fed by its Out block')
 expect(not any(b.startswith('/graph/pso_') for _, b in bd.conns) and not any(a.startswith('/graph/pso_') for a, _ in bd.conns), 'the app never sees the In/Out blocks')
+
+# Drag and drop over two places: one jump, same chain as two steps.
+bd._on_message(None, 'remove :all')
+c1 = add('c1', 'mono'); c2 = add('c2', 'st'); c3 = add('c3', 'mono'); c4 = add('c4', 'st')
+for a, b in [('/graph/capture_1', c1 + '/in'), (c1 + '/out', c2 + '/in_l'), (c1 + '/out', c2 + '/in_r'), (c2 + '/out_l', c3 + '/in'),
+             (c2 + '/out_r', c3 + '/in'), (c3 + '/out', c4 + '/in_l'), (c3 + '/out', c4 + '/in_r'),
+             (c4 + '/out_l', '/graph/playback_1'), (c4 + '/out_r', '/graph/playback_2')]:
+    fake_http('/effect/connect%s,%s' % (a, b))
+calls = []
+real = B.http_json
+B.http_json = lambda path, *a, **k: (calls.append(path), real(path, *a, **k))[1]
+expect(bd.move_by(c1, 2) == 2, 'moved two places'); show('c1 dragged two places right')
+B.http_json = real
+expect(has('/graph/capture_1', c2 + '/in_l') and has(c3 + '/out', c1 + '/in') and has(c1 + '/out', c4 + '/in_r'), 'c1 now sits between c3 and c4')
+expect(len(calls) <= 12, 'one jump, not step by step (%d calls)' % len(calls))
+expect(bd.move_by(c1, -3) == 2, 'left until the input'); show('c1 dragged back to the start')
+expect(has('/graph/capture_1', c1 + '/in') and has(c1 + '/out', c2 + '/in_r'), 'c1 first again')
+
+# A factory board with the effect on the left and the dry signal on the right (AmpBud), and a stereo
+# fuzz fed on its left input only: after a load both sides carry the effect.
+bd._on_message(None, 'remove :all')
+ng = add('ng', 'mono'); pl = add('plate', 'm2s'); sg = add('sg', 'st'); fz = add('fz', 'st')
+for a, b in [('/graph/capture_1', ng + '/in'), (ng + '/out', pl + '/in'), (ng + '/out', sg + '/in_r'), (pl + '/out_l', sg + '/in_l'),
+             (sg + '/out_l', '/graph/playback_1'), (sg + '/out_r', '/graph/playback_2'),
+             ('/graph/capture_2', fz + '/in_l'), (fz + '/out_l', '/graph/playback_3')]:
+    fake_http('/effect/connect%s,%s' % (a, b))
+show('one-sided factory board')
+saved = []
+bd.on_stereo_fixed = lambda: saved.append(1)
+bd._after_load(); show('after the stereo fix')
+expect(has(pl + '/out_r', sg + '/in_r') and not has(ng + '/out', sg + '/in_r'), 'reverb right output replaces the dry right side')
+expect(has('/graph/capture_2', fz + '/in_r') and has(fz + '/out_r', '/graph/playback_4'), 'half-fed stereo effect gets both inputs and both outputs')
+expect(saved == [1], 'the fixed board is saved once')
+expect(bd.fix_stereo() == 0, 'a second pass changes nothing')
+
 print('ALL GOOD' if not fails else '%d FAILURES' % len(fails))
 sys.exit(1 if fails else 0)

@@ -100,7 +100,8 @@ follow the tempo.
 ## Editing the chain
 
 Tap a block to open its editor; close it with × or Back. Hold a block and drag it sideways to move
-it; hold and let go for its menu.
+it; hold and let go for its menu. Hold a scene to store, rename or delete it. Save asks whether to replace the preset
+or save as a new one. Pedal status (tap the latency) has Restart audio, Restart pedal and Turn off.
 
 Lanes: "Split into lanes here" puts a Split and a Mixer around a block. Up to four lanes, each a whole
 line of effects; the Split can be Y, A/B or a crossover, the Mixer has level, pan and polarity per lane.
@@ -121,6 +122,11 @@ turn a knob, its value shows large at the top of the editor, where your finger i
 Tones: TONE3000 captures grouped the way TONE3000 files them (amps, amp + cab, pedals, cab IRs,
 outboard), trending, newest or your favorites. Cab IRs go to the pedal's IR folder and load into the
 cab block.
+
+Presets: the pedal starts on **Orange Crunch**, one of 14 ready-made NAM presets (Clean, Glass, Edge, Crunch,
+Rhythm, Lead, High Gain, Doom, Blues, Funk, Ambient, Country, Plexi, Solo Boost) at the top of the list, next to
+pi-Stomp's factory boards. Tones → Starter amps fetches eight popular A2 amp captures from TONE3000 in one go
+(needs the phone on the internet). The NAM block also plays AIDA-X models (`.json`, `.aidax`).
 
 Settings, Screen: Full screen hides the status bar; Keep the screen on (on by default) stops the phone
 locking while the app is open. Settings, Startup time shows how long the pedal took to play after power-on,
@@ -171,6 +177,14 @@ comfortably. The key used is TONE3000's public community key unless you enter yo
 Scarlett Solo 4th Gen: guitar into the front **Input 1** jack with **Inst** on. The pedal turns the
 Scarlett's **Direct** monitoring **off** at every audio start, so you don't hear the dry guitar on top of
 the effects (`PSO_DIRECT_MONITOR=keep` in `/etc/pso/pso.conf` leaves it alone).
+
+## Updates without reflashing
+
+Settings → Updates shows the newest app and pedal software on GitHub. "Download and install" gets the new app and opens
+Android's installer. "Update the pedal" downloads the pedal update on the phone and sends it over the hotspot ("Let the
+pedal download it" when the pedal is on your home Wi-Fi). The pedal keeps the old files: if it doesn't answer within
+3 minutes it puts them back by itself, and "Go back to the previous version" does it by hand. Kernel and system packages still need a
+new image.
 
 ## Two boards
 

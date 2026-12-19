@@ -1,0 +1,107 @@
+package com.koubry.pistomporange
+
+import android.content.Context
+import android.content.Intent
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+
+/** What GitHub's rolling "latest" release offers: the pedal update and the newest app. */
+data class Available(
+    val pedalRun: Int = 0, val pedalSha: String = "", val pedalSize: Long = 0, val pedalUrl: String = "",
+    val appRun: Int = 0, val appUrl: String = "",
+)
+
+/** The pedal's answer to /api/update. */
+data class PedalUpdate(val version: String = "", val state: String = "", val detail: String = "", val canGoBack: Boolean = false) {
+    /** The run number in "v0.2.21". */
+    val run: Int get() = version.substringAfterLast('.').toIntOrNull() ?: 0
+
+    companion object {
+        fun from(o: JSONObject) = PedalUpdate(o.optString("version"), o.optString("state"), o.optString("detail"),
+            o.optBoolean("can_go_back"))
+    }
+}
+
+/**
+ * Updates without reflashing. Everything from GitHub goes over the phone's internet network, everything to the
+ * pedal over the pedal's network (as with TONE3000).
+ */
+class Updates(private val link: PedalLink, private val ctx: Context) {
+    private fun open(url: String): HttpURLConnection {
+        val u = URL(url)
+        val c = (link.internet()?.openConnection(u) ?: u.openConnection()) as HttpURLConnection
+        c.connectTimeout = 10000
+        c.readTimeout = 60000
+        c.instanceFollowRedirects = true
+        c.setRequestProperty("User-Agent", "piStompOrange")
+        return c
+    }
+
+    private fun fetch(url: String): ByteArray {
+        // GitHub sends release files through a redirect to another host; follow it by hand on the same network.
+        var u = url
+        repeat(5) {
+            val c = open(u)
+            c.instanceFollowRedirects = false
+            try {
+                when (c.responseCode) {
+                    in 200..299 -> return c.inputStream.readBytes()
+                    301, 302, 303, 307, 308 -> u = URL(URL(u), c.getHeaderField("Location")).toString()
+                    else -> throw Exception("GitHub answered ${c.responseCode}")
+                }
+            } finally { c.disconnect() }
+        }
+        throw Exception("Too many redirects from GitHub")
+    }
+
+    suspend fun available(): Available = withContext(Dispatchers.IO) {
+        val rel = JSONObject(String(fetch("$API/releases/tags/latest")))
+        val assets = rel.optJSONArray("assets")
+        var a = Available()
+        for (i in 0 until (assets?.length() ?: 0)) {
+            val o = assets!!.getJSONObject(i)
+            val name = o.optString("name")
+            val url = o.optString("browser_download_url")
+            Regex("""piStompOrange-app-(\d+)\.apk""").matchEntire(name)?.let { m ->
+                val run = m.groupValues[1].toInt()
+                if (run > a.appRun) a = a.copy(appRun = run, appUrl = url)
+            }
+            if (name == "pso-update.json") {
+                val j = JSONObject(String(fetch(url)))
+                a = a.copy(pedalRun = j.optInt("run"), pedalSha = j.optString("sha256"), pedalSize = j.optLong("size"))
+            }
+            if (name == "pso-update.tar.gz") a = a.copy(pedalUrl = url)
+        }
+        a
+    }
+
+    /** Downloads the pedal update and checks it against GitHub's checksum before it goes anywhere. */
+    suspend fun pedalUpdate(a: Available): ByteArray = withContext(Dispatchers.IO) {
+        val bytes = fetch(a.pedalUrl)
+        val sum = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        if (sum != a.pedalSha) throw Exception("The download is damaged. Try again.")
+        bytes
+    }
+
+    /** Downloads the newer app and hands it to Android's installer (Android asks once to allow it). */
+    suspend fun installApp(a: Available) {
+        val bytes = withContext(Dispatchers.IO) { fetch(a.appUrl) }
+        val dir = File(ctx.cacheDir, "updates").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        val f = File(dir, "piStompOrange-app-${a.appRun}.apk")
+        withContext(Dispatchers.IO) { f.writeBytes(bytes) }
+        val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".updates", f)
+        ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    companion object {
+        const val API = "https://api.github.com/repos/koubry02/pistomporange"
+    }
+}

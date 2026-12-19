@@ -15,6 +15,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
+/** A pedal not heard over Bluetooth for this long is taken off the list (it was switched off or carried away). */
+const val FORGET_PEDAL_MS = 15_000L
+
 enum class Screen { Pedals, Board, Gig, Presets, Amps, Settings, Classic }
 enum class Link { None, Connecting, Wifi, Bluetooth }
 
@@ -55,6 +58,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     val link = PedalLink(app)
     val ble = PedalBle(app)
     val t3k = Tone3000(prefs, link)
+    val updates = Updates(link, app)
 
     var screen by mutableStateOf(Screen.Pedals)
     var systemOpen by mutableStateOf(false)
@@ -62,6 +66,8 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     /** Settings sub-page ("wifi", "latency", "playalong", "tone3000", "phone"), and where Back returns to from it. */
     var settingsPage by mutableStateOf<String?>(null)
     private var pageFrom: Screen? = null
+    /** Board or Gig when Presets was opened from its preset name: picking a preset goes back there. */
+    private var presetsFrom: Screen? = null
     var adding by mutableStateOf(false)
 
     /** Open the effect browser for [target]. */
@@ -118,6 +124,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
 
     fun go(s: Screen) {
         if (s == Screen.Settings && screen != Screen.Settings) settingsPage = null
+        presetsFrom = if (s == Screen.Presets && (screen == Screen.Board || screen == Screen.Gig)) screen else null
         screen = s
         pageFrom = null
         if (s == Screen.Settings && linkState == Link.Wifi) loadConfig()
@@ -149,6 +156,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             s == Screen.Board && selected != null -> { select(null); return true }
             s == Screen.Classic -> { screen = Screen.Settings; return true }
             s == Screen.Amps && openTone != null -> { openTone = null; return true }
+            s == Screen.Presets && presetsFrom != null -> { go(presetsFrom!!); return true }
             s == Screen.Settings && !connected -> { screen = Screen.Pedals; return true }
             connected && s != home -> { screen = home; return true }
         }
@@ -156,6 +164,8 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------------------------------------------------------------- discovery
+    private var pruner: Job? = null
+
     fun startScan() {
         if (!ble.available) return
         ble.startScan { p ->
@@ -164,9 +174,18 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
                 if (i >= 0) found[i] = p else found.add(p)
             }
         }
+        // A pedal that was switched off stops advertising: drop it once it hasn't been heard for a while.
+        pruner?.cancel()
+        pruner = viewModelScope.launch {
+            while (isActive) {
+                delay(3000)
+                val cutoff = System.currentTimeMillis() - FORGET_PEDAL_MS
+                found.removeAll { it.seen < cutoff && it.address != ble.connectedAddress }
+            }
+        }
     }
 
-    fun stopScan() = ble.stopScan()
+    fun stopScan() { ble.stopScan(); pruner?.cancel() }
 
     // ---------------------------------------------------------------- connecting
     /** Wi-Fi via the SSID read over Bluetooth (falls back to the advertised name). */
@@ -344,7 +363,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             var n = 0
             while (isActive && linkState == Link.Wifi) {
                 if (n % 2 == 0) runCatching { refreshStatus() }
-                if (screen == Screen.Board || screen == Screen.Gig) runCatching { refreshBoard() }
+                if ((screen == Screen.Board || screen == Screen.Gig) && boardCalls == 0) runCatching { refreshBoard() }
                 if (n % 6 == 0) runCatching { refreshPresets(); refreshScenes() }.onFailure {
                     // The pedal got a new key from another phone: this one has to meet it again.
                     if (it is NoKey) { message = it.message; disconnect() }
@@ -401,6 +420,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         currentIndex = p.i
         selected = null; detail = null; autoSelected = false; undo.clear()
         command("load:${p.i}")
+        presetsFrom?.let { if (screen == Screen.Presets) { screen = it; presetsFrom = null } }
     }
 
     fun stageMode(on: Boolean) {
@@ -468,7 +488,9 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     fun power(action: String) {
         viewModelScope.launch {
             runCatching { link.post("/api/power?action=$action", ByteArray(0)) }
+            val gone = selectedPedal?.address
             disconnect()
+            if (gone != null) found.removeAll { it.address == gone }  // it shows up again once it's back
             message = if (action == "reboot") "Rebooting (about 40 s)" else "Shutting down. Unplug when the LED stops blinking."
         }
     }
@@ -623,6 +645,118 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         message = "Kept ${t.model.name}. Save the preset to keep it"
     }
 
+    // ---------------------------------------------------------------- updates (no reflashing)
+    var available by mutableStateOf<Available?>(null)
+        private set
+    var pedalUpdate by mutableStateOf<PedalUpdate?>(null)
+        private set
+    var updateError by mutableStateOf<String?>(null)
+        private set
+
+    /** What GitHub has (over the phone's internet) and where the pedal is (over its own network). */
+    fun checkUpdates() {
+        viewModelScope.launch {
+            updateError = null
+            if (linkState == Link.Wifi && !demo) runCatching { pedalUpdate = PedalUpdate.from(JSONObject(link.getJson("/api/update"))) }
+            if (demo) { available = Available(appRun = BuildConfig.VERSION_CODE); return@launch }
+            runCatching { available = updates.available() }.onFailure { updateError = "Couldn't reach GitHub: ${it.message}" }
+        }
+    }
+
+    /** The phone downloads the pedal update, checks it, and sends it to the pedal, which installs it and checks itself. */
+    fun updatePedal() {
+        val a = available ?: return
+        viewModelScope.launch {
+            runCatching {
+                busy = "Downloading the pedal update…"
+                val bytes = updates.pedalUpdate(a)
+                busy = "Sending it to the pedal…"
+                link.post("/api/update?sha256=${a.pedalSha}", bytes, "application/octet-stream", 120_000)
+                followUpdate()
+            }.onFailure { message = it.message; busy = null }
+        }
+    }
+
+    /** The pedal downloads the update itself (when it's on your home Wi-Fi or a cable). */
+    fun pedalFetchesUpdate() {
+        viewModelScope.launch {
+            runCatching { link.post("/api/update/fetch", ByteArray(0)); followUpdate() }.onFailure { message = it.message; busy = null }
+        }
+    }
+
+    fun pedalGoBack() {
+        viewModelScope.launch {
+            runCatching { link.post("/api/update/rollback", ByteArray(0)); followUpdate(back = true) }
+                .onFailure { message = it.message; busy = null }
+        }
+    }
+
+    /** Waits while the pedal installs (its app link restarts on the way) and says how it went. */
+    private suspend fun followUpdate(back: Boolean = false) {
+        busy = if (back) "Going back to the previous version…" else "The pedal is installing the update…"
+        var last: PedalUpdate? = null
+        repeat(60) {
+            delay(3000)
+            runCatching { PedalUpdate.from(JSONObject(link.getJson("/api/update"))) }.getOrNull()?.let { u ->
+                last = u
+                if (u.state in listOf("trial", "done", "failed", "rolled_back")) {
+                    pedalUpdate = u
+                    busy = null
+                    message = when (u.state) {
+                        "failed" -> "The update didn't go in (${u.detail}). The pedal is as it was."
+                        "rolled_back" -> "Back on ${u.version}."
+                        else -> "The pedal is on ${u.version}. It checks itself for 3 minutes and goes back by itself if something's wrong."
+                    }
+                    runCatching { refreshStatus() }
+                    return
+                }
+            }
+        }
+        busy = null
+        pedalUpdate = last
+        message = "The pedal didn't say how the update went. Check Settings, Updates in a minute."
+    }
+
+    fun installApp() {
+        val a = available ?: return
+        viewModelScope.launch {
+            busy = "Downloading the app…"
+            runCatching { updates.installApp(a) }.onFailure { message = "The app update didn't download: ${it.message}" }
+            busy = null
+        }
+    }
+
+    var starterAmps by mutableStateOf(prefs.starterAmps)
+        private set
+
+    /**
+     * Starter amps: the image carries no full amp captures (the A1 Standard ones are too heavy for this CPU, and
+     * TONE3000's A2 captures belong to their makers), so the first amps come from TONE3000 with your account:
+     * the trending amps that have an A2 capture, one capture each, saved under NAM Models/Tone3000.
+     */
+    fun getStarterAmps(count: Int = 8) {
+        viewModelScope.launch {
+            if (linkState != Link.Wifi) { message = "Connect to the pedal over Wi-Fi first"; return@launch }
+            runCatching {
+                busy = "Finding popular amps on TONE3000…"
+                val tones = (t3k.browse(ToneGroup.Amps, "trending") + t3k.browse(ToneGroup.Amps, "trending", page = 2))
+                    .filter { it.a2 > 0 }.distinctBy { it.id }.take(count)
+                var n = 0
+                tones.forEachIndexed { i, t ->
+                    val m = t3k.models(t.id).firstOrNull { it.arch == "2" } ?: return@forEachIndexed
+                    busy = "Starter amps: ${i + 1} of ${tones.size}, ${t.title}…"
+                    val bytes = t3k.download(m)
+                    val name = (t.title + " - " + m.name.removeSuffix(".nam")).take(90) + ".nam"
+                    if (link.uploadModel(name, bytes, false).optString("path").isNotBlank()) n++
+                }
+                if (n > 0) { prefs.starterAmps = true; starterAmps = true }
+                message = if (n == 0) "No A2 amp captures found on TONE3000 right now. Try again later."
+                else "$n amps saved on the pedal (NAM Models, Tone3000). Pick one in your amp capture block."
+            }.onFailure { message = it.message }
+            busy = null
+        }
+    }
+
     fun saveModel(m: T3kModel) {
         viewModelScope.launch {
             if (linkState != Link.Wifi) { message = "Connect to the pedal over Wi-Fi first"; return@launch }
@@ -770,7 +904,11 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     /** Drag and drop in the chain: move [steps] places left (negative) or right. */
     fun moveBy(id: String, steps: Int) {
         if (steps == 0) return
-        busy = "Moving block…"
+        val local = movedLocally(blocks.toList(), ins.toList(), id, steps)
+        if (local != null) {   // show it where it was dropped straight away; the pedal catches up
+            blocks.clear(); blocks.addAll(local.first)
+            ins.clear(); ins.addAll(local.second)
+        } else busy = "Moving block…"
         boardCall("/api/board/moveby", JSONObject().put("id", id).put("steps", steps))
     }
 
@@ -863,16 +1001,38 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { runCatching { refreshScenes() } }
     }
 
+    fun renameScene(s: Scene, name: String) = boardCall("/api/scene/rename", JSONObject().put("i", s.i).put("title", name)) {
+        if (currentScene == s.name) currentScene = name
+        viewModelScope.launch { runCatching { refreshScenes() } }
+    }
+
+    fun deleteScene(s: Scene) = boardCall("/api/scene/remove", JSONObject().put("i", s.i), okMessage = "${s.name} deleted") {
+        if (currentScene == s.name) currentScene = null
+        viewModelScope.launch { runCatching { refreshScenes() } }
+    }
+
     fun savePreset(title: String, asNew: Boolean) = boardCall("/api/preset/save",
         JSONObject().put("title", title).put("asNew", if (asNew) 1 else 0), okMessage = if (asNew) "Saved as $title" else "Preset saved")
 
+    /** Null while the effect list loads, or why it didn't come. */
+    var pluginsError by mutableStateOf<String?>(null)
+    private var pluginsJob: kotlinx.coroutines.Job? = null
+
     fun loadPlugins() {
-        if (plugins.isNotEmpty()) return
-        viewModelScope.launch {
-            runCatching {
-                val a = org.json.JSONArray(link.getJson("/api/plugins"))
-                plugins.addAll((0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let(PluginEntry::from) })
-            }.onFailure { message = "Couldn't list effects: ${it.message}" }
+        if (plugins.isNotEmpty() || pluginsJob?.isActive == true) return
+        pluginsError = null
+        pluginsJob = viewModelScope.launch {
+            // The pedal builds the list once after it starts, which can take a minute on its CPU.
+            repeat(3) { attempt ->
+                runCatching {
+                    val a = org.json.JSONArray(link.getJson("/api/plugins", 90000))
+                    val list = (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let(PluginEntry::from) }
+                    if (list.isEmpty()) throw Exception("the pedal has no effects listed yet")
+                    plugins.clear(); plugins.addAll(list)
+                }.onSuccess { return@launch }
+                    .onFailure { if (attempt == 2) pluginsError = "The pedal didn't send its effects (${it.message ?: "no answer"})." }
+                delay(2000)
+            }
         }
     }
 
@@ -888,9 +1048,14 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Board edits on their way to the pedal; the poller leaves the Board alone until they're done. */
+    private var boardCalls = 0
+
     private fun boardCall(path: String, body: JSONObject, okMessage: String? = null, then: ((JSONObject) -> Unit)? = null) {
         viewModelScope.launch {
+            boardCalls++
             runCatching { link.post(path, body.toString().toByteArray(), "application/json", 45000) }
+                .also { boardCalls-- }
                 .onSuccess { r ->
                     busy = null
                     okMessage?.let { message = it }

@@ -453,7 +453,8 @@ def check_config(updates):
 def safe_name(name):
     name = os.path.basename(name or "model.nam")
     name = re.sub(r"[^A-Za-z0-9 ._()+-]", "_", name).strip() or "model.nam"
-    return name if name.lower().endswith((".nam", ".wav")) else name + ".nam"
+    # .aidax / .json: AIDA-X (RTNeural) models, which the NAM block plays too.
+    return name if name.lower().endswith((".nam", ".wav", ".aidax", ".json")) else name + ".nam"
 
 
 def set_current_model(path):
@@ -821,6 +822,11 @@ def board_action(path, body, q):
         return {"ok": True, "res": modui_get("/snapshot/saveas?title=" + urllib.parse.quote(p.get("title", "Scene")))}
     if path == "/api/scene/rename":
         return {"ok": True, "res": modui_get("/snapshot/rename?id=%d&title=%s" % (int(p["i"]), urllib.parse.quote(p.get("title", ""))))}
+    if path == "/api/scene/remove":
+        ok = modui_get("/snapshot/remove?id=%d" % int(p["i"]))
+        if ok is False:
+            raise RuntimeError("a preset keeps at least one scene")
+        return {"ok": True}
     if path == "/api/preset/save":
         res = modui_post("/pedalboard/save", {"title": p.get("title") or STATE["board"] or "Preset",
                                                "asNew": "1" if str(p.get("asNew")) in ("1", "true") else "0"})
@@ -912,6 +918,8 @@ class Api(BaseHTTPRequestHandler):
                 return self._send(200, boot_info())
             if path == "/api/diag":
                 return self._send(200, diag())
+            if path == "/api/update":
+                return self._send(200, update_status())
             if path == "/api/dev":
                 return self._send(200, dev_status())
             if path == "/api/tune":
@@ -984,6 +992,34 @@ class Api(BaseHTTPRequestHandler):
             if path.startswith("/api/board/") or path.startswith("/api/scene/") or path == "/api/preset/save":
                 body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
                 return self._send(200, board_action(path, body, q))
+            if path == "/api/update":
+                # An update tarball from the app (which downloaded it from GitHub). ?sha256=...
+                if length <= 0 or length > 100 * 1024 * 1024:
+                    return self._send(400, {"error": "bad size"})
+                if not re.fullmatch(r"[0-9a-f]{64}", q.get("sha256") or ""):
+                    return self._send(400, {"error": "no checksum"})
+                os.makedirs(UPDATE_DIR, exist_ok=True)
+                dest = os.path.join(UPDATE_DIR, "incoming.tar.gz")
+                remaining = length
+                with open(dest + ".part", "wb") as f:
+                    while remaining > 0:
+                        chunk = self.rfile.read(min(65536, remaining))
+                        if not chunk:
+                            break
+                        f.write(chunk)
+                        remaining -= len(chunk)
+                if remaining:
+                    return self._send(400, {"error": "upload cut short"})
+                os.replace(dest + ".part", dest)
+                run_update("apply", dest, q["sha256"])
+                return self._send(202, {"ok": True})
+            if path == "/api/update/fetch":
+                # The pedal downloads the latest update itself (it needs internet: home Wi-Fi or Ethernet).
+                run_update("fetch")
+                return self._send(202, {"ok": True})
+            if path == "/api/update/rollback":
+                run_update("rollback")
+                return self._send(202, {"ok": True})
             if path == "/api/models":
                 # Raw upload from the app (TONE3000 download): .nam captures, or .wav cab IRs. ?name=...&default=1
                 if length <= 0 or length > 50 * 1024 * 1024:
@@ -1539,6 +1575,29 @@ def mark(name):
 STARTED_ID = "39f53479d3a045ac8e11786248231fbf"   # systemd's "Started <unit>" journal message
 
 
+UPDATE_DIR = "/var/lib/pso/update"
+
+
+def update_status():
+    """Version, the last update's state (installing, trial, done, failed, rolled_back) and whether "Go back" can."""
+    st = {}
+    try:
+        st = json.load(open(os.path.join(UPDATE_DIR, "state")))
+    except (OSError, ValueError):
+        pass
+    running = sh(["systemctl", "is-active", "pso-update-run.service"]).strip() in ("active", "activating")
+    return {"version": open("/etc/pso/version").read().strip() if os.path.exists("/etc/pso/version") else "dev",
+            "state": "running" if running else st.get("state", ""), "detail": st.get("detail", ""),
+            "at": st.get("at"), "can_go_back": os.path.isdir(os.path.join(UPDATE_DIR, "backup", "files"))}
+
+
+def run_update(*args):
+    """pso-update in its own unit: it restarts this agent, so it can't be a child of it."""
+    sh(["systemctl", "reset-failed", "pso-update-run.service"])
+    subprocess.Popen(["systemd-run", "--quiet", "--unit=pso-update-run", "--collect",
+                      "/usr/local/sbin/pso-update", *args])
+
+
 def unit_starts(unit):
     """Seconds after the kernel started at which a unit started, each time on this boot (from the journal)."""
     out = []
@@ -1664,13 +1723,29 @@ def led_loop():
         time.sleep(1)
 
 
+def save_stereo_fix():
+    """A board that played an effect on one side only was rewired to both: keep it that way."""
+    current_board()
+    with LOCK:
+        title = STATE["board"]
+    try:
+        modui_post("/pedalboard/save", {"title": title or "Preset", "asNew": "0"})
+        log("board %s: stereo effects now play on both sides" % title)
+    except Exception as e:  # noqa: BLE001
+        log("stereo fix not saved:", e)
+
+
 def main():
     global BOARD
     load_marks()
     api_token()
     web_firewall()
     BOARD = Board(log)
+    BOARD.on_stereo_fixed = save_stereo_fix
+    BOARD.plugin_cache = "/var/lib/pso/plugins.json"
+    BOARD.plugin_dirs = [HOME + "/.lv2", "/usr/lib/lv2", "/usr/local/lib/lv2"]
     BOARD.start()
+    threading.Thread(target=BOARD.prefetch_plugins, daemon=True).start()
     for target in (http_server, cpu_sampler, guard, board_poller, led_loop, boot_recorder):
         threading.Thread(target=target, daemon=True).start()
     log("API on port %d" % API_PORT)

@@ -162,16 +162,9 @@ private fun PedalRow(vm: PedalViewModel, p: FoundPedal) {
 fun PresetsScreen(vm: PedalViewModel) {
     var q by remember { mutableStateOf("") }
     var saveAs by remember { mutableStateOf(false) }
-    var menu by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Header("Presets") {
-            SmallButton("Save", primary = vm.boardEdited) { vm.savePreset(vm.status.board, false) }
-            Box {
-                IconBtn(Icons.Outlined.MoreVert, "More", { menu = true })
-                DropdownMenu(menu, { menu = false }, containerColor = C.raised) {
-                    MenuItem("Save as new preset") { menu = false; saveAs = true }
-                }
-            }
+            SmallButton("Save", primary = vm.boardEdited) { saveAs = true }
         }
         SearchField(q, { q = it }, "Search presets", Modifier.padding(horizontal = 16.dp))
         Spacer(Modifier.height(8.dp))
@@ -186,7 +179,7 @@ fun PresetsScreen(vm: PedalViewModel) {
             items(shown, key = { it.i }) { p -> PresetRow(vm, p, Modifier.background(if (p.i == vm.currentIndex) C.raised else C.bg), 64.dp) }
         }
     }
-    if (saveAs) NameDialog("Save as new preset", vm.status.board, "Save", onDismiss = { saveAs = false }) { vm.savePreset(it, true) }
+    if (saveAs) SaveDialog(vm) { saveAs = false }
 }
 
 @Composable
@@ -245,6 +238,15 @@ fun AmpsScreen(vm: PedalViewModel) {
             }
         }
         LazyColumn(Modifier.fillMaxSize().padding(top = 8.dp)) {
+            if (!vm.starterAmps && vm.toneGroup == ToneGroup.Amps && vm.linkState == Link.Wifi) item("starter") {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text("Starter amps", style = T.heading)
+                    Text("Eight popular amps from TONE3000, saved on the pedal in one go. A2 captures, light enough for " +
+                        "this pedal.", style = T.body2, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
+                    Btn("Get starter amps", { vm.getStarterAmps() }, kind = Kind.Primary)
+                }
+                Hairline(Modifier.padding(horizontal = 16.dp))
+            }
             items(vm.tones, key = { it.id }) { t ->
                 ToneRow(vm, t)
                 Hairline(Modifier.padding(horizontal = 16.dp))
@@ -413,6 +415,7 @@ fun SettingsScreen(vm: PedalViewModel) {
                 "tone3000" -> Tone3000Page(vm, back)
                 "phone" -> PhonePage(vm, back)
                 "boot" -> BootPage(vm, back)
+                "updates" -> UpdatesPage(vm, onPedal, back)
                 "level" -> Page("Input level", back) { InputLevelPage(vm) }
                 "terminal" -> TerminalPage(vm, back)
                 else -> SettingsMain(vm, onPedal, connected)
@@ -496,6 +499,9 @@ private fun SettingsMain(vm: PedalViewModel, onPedal: Boolean, connected: Boolea
                 ListRow("Terminal", detail = "A root shell on the pedal, for logs and fixing things by hand",
                     value = if (vm.devOn == true) "On" else "Off", chevron = true, onClick = { vm.settingsPage = "terminal" })
             }
+            Group("Updates")
+            ListRow("Updates", detail = "New versions of the app and the pedal, without reflashing", chevron = true,
+                onClick = { vm.settingsPage = "updates" })
             if (connected) {
                 Group("More")
                 if (onPedal) { ListRow("Classic editor", detail = "MOD's full web editor: cables, every setting, MIDI", chevron = true,
@@ -643,6 +649,50 @@ private fun BootPage(vm: PedalViewModel, onBack: () -> Unit) = Page("Startup tim
 }
 
 @Composable
+private fun UpdatesPage(vm: PedalViewModel, onPedal: Boolean, onBack: () -> Unit) = Page("Updates", onBack) {
+    LaunchedEffect(onPedal) { vm.checkUpdates() }
+    val a = vm.available
+    val p = vm.pedalUpdate
+    val appRun = com.koubry.pistomporange.BuildConfig.VERSION_CODE
+    vm.updateError?.let { Text(it, style = T.body2, modifier = Modifier.padding(bottom = 8.dp)) }
+    SectionHeader("App")
+    ListRow("This app", value = "Build $appRun")
+    if (a != null) {
+        Hairline()
+        if (a.appRun > appRun) {
+            ListRow("Newer app", value = "Build ${a.appRun}")
+            Btn("Download and install", { vm.installApp() }, Modifier.fillMaxWidth().padding(top = 8.dp), kind = Kind.Primary)
+            Text("Android asks once to allow installs from this app. Your settings stay.", style = T.small,
+                modifier = Modifier.padding(top = 8.dp))
+        } else ListRow("Newest on GitHub", value = if (a.appRun > 0) "Build ${a.appRun}, you have it" else "Not found")
+    }
+    SectionHeader("Pedal")
+    if (!onPedal) {
+        Text("Connect to the pedal over Wi-Fi to update it.", style = T.body2)
+        return@Page
+    }
+    ListRow("The pedal", value = p?.version ?: vm.status.version.ifBlank { "Asking…" })
+    if (a != null && p != null) {
+        Hairline()
+        if (a.pedalRun > p.run && a.pedalUrl.isNotBlank()) {
+            ListRow("Newer pedal software", value = "Build ${a.pedalRun}")
+            Btn("Update the pedal", { vm.updatePedal() }, Modifier.fillMaxWidth().padding(top = 8.dp), kind = Kind.Primary)
+            if (vm.status.wifi == "client") Btn("Let the pedal download it", { vm.pedalFetchesUpdate() },
+                Modifier.fillMaxWidth().padding(top = 8.dp))
+            Text("Scripts, services and the app link update in place; the sound doesn't stop. If the pedal doesn't " +
+                "answer afterwards, it goes back to this version by itself. Kernel, plugins and presets come with a new " +
+                "image.", style = T.small, modifier = Modifier.padding(top = 8.dp))
+        } else ListRow("Newest on GitHub", value = if (a.pedalRun > 0) "Build ${a.pedalRun}, the pedal has it" else "Not found")
+    }
+    if (p?.canGoBack == true) {
+        Btn("Go back to the previous version", { vm.pedalGoBack() }, Modifier.fillMaxWidth().padding(top = 16.dp))
+    }
+    if (p?.state == "failed") Text("The last update didn't go in: ${p.detail}", style = T.body2, modifier = Modifier.padding(top = 8.dp))
+    if (p?.state == "rolled_back") Text("The pedal went back: ${p.detail}", style = T.body2, modifier = Modifier.padding(top = 8.dp))
+    Btn("Check again", { vm.checkUpdates() }, Modifier.fillMaxWidth().padding(top = 20.dp))
+}
+
+@Composable
 private fun PhonePage(vm: PedalViewModel, onBack: () -> Unit) = Page("Hotspot password", onBack) {
     val onPedal = vm.linkState == Link.Wifi && !vm.demo
     var psk by remember { mutableStateOf(if (onPedal) "" else vm.prefs.hotspotPassword) }
@@ -716,7 +766,22 @@ fun SystemSheet(vm: PedalViewModel) {
             ).forEach { (k, v, col) -> ListRow(k, value = v, valueColor = col); Hairline() }
             if (s.pending) Btn("Use the safer buffer (%.1f ms)".format(s.pendingLatency ?: 0.0), { vm.command("apply") },
                 Modifier.fillMaxWidth().padding(top = 12.dp), kind = Kind.Primary)
+            var ask by remember { mutableStateOf<String?>(null) }
+            if (vm.linkState == Link.Wifi || vm.demo) {
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Btn("Restart audio", { vm.command("apply"); vm.message = "Audio restarting, about 5 s of silence" }, Modifier.weight(1f))
+                    Btn("Restart pedal", { ask = "reboot" }, Modifier.weight(1f))
+                    Btn("Turn off", { ask = "poweroff" }, Modifier.weight(1f))
+                }
+            }
             Btn("Disconnect", { vm.systemOpen = false; vm.disconnect() }, Modifier.fillMaxWidth().padding(top = 12.dp), kind = Kind.Danger)
+            ask?.let { a ->
+                Confirm(if (a == "reboot") "Restart the pedal?" else "Turn the pedal off?",
+                    if (a == "reboot") "The sound stops for about 40 s. Connect again once it's back."
+                    else "The sound stops. Unplug the power once the light stops blinking; plug it back in to start it.",
+                    if (a == "reboot") "Restart" else "Turn off",
+                    onConfirm = { vm.systemOpen = false; vm.power(a) }, onDismiss = { ask = null }, danger = a == "poweroff")
+            }
         }
     }
 }

@@ -39,6 +39,11 @@ class Prefs(context: Context) {
         sp.edit().putString("pedal_keys", o.put(name, key).toString()).apply()
     }
 
+    /** The pedal got its Starter amps (popular A2 amp captures from TONE3000) from this phone. */
+    var starterAmps: Boolean
+        get() = sp.getBoolean("starter_amps", false)
+        set(v) = sp.edit().putBoolean("starter_amps", v).apply()
+
     var hotspotPassword: String
         get() = sp.getString("hotspot_psk", DEFAULT_PSK) ?: DEFAULT_PSK
         set(v) = sp.edit().putString("hotspot_psk", v).apply()

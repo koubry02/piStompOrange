@@ -1,0 +1,162 @@
+#!/bin/bash
+# Updates the pedal's own software (scripts, services, agent, settings screens) without reflashing.
+# The kernel, the audio packages, the plugins and the factory content only change with a new image.
+#
+#   pso-update apply FILE SHA256   check and install an update tarball (from the app or "fetch")
+#   pso-update fetch               download the latest update from GitHub (pedal on home Wi-Fi or Ethernet)
+#   pso-update rollback            go back to what was there before the last update
+#   pso-update verify              after an update: if the agent doesn't answer, go back by itself
+#
+# An update tarball holds rootfs/ (the files, as in userpatches/overlay/rootfs) and VERSION (CI run number).
+# Safe against a bad download (checksum, every script checked before anything is copied), a broken update
+# (the agent must answer within 3 minutes, also after a power cut, or the old files come back) and a power cut
+# while copying (each file is replaced in one step; the old ones are kept until the next update).
+# Never touched: pso.conf, the board's name, keys, presets, captures.
+set -u
+DIR=/var/lib/pso/update
+NEW=$DIR/new
+BACKUP=$DIR/backup
+STATE=$DIR/state
+URL=https://github.com/koubry02/pistomporange/releases/download/latest
+log() { echo "pso-update: $*"; logger -t pso-update -- "$*" 2>/dev/null || true; }
+fail() { echo "<3>pso-update: $*" >&2; logger -p user.err -t pso-update -- "$*" 2>/dev/null || true; set_state failed "$*"; exit 1; }
+set_state() {
+	mkdir -p "$DIR"
+	printf '{"state": "%s", "detail": "%s", "at": %s, "version": "%s", "previous": "%s"}\n' \
+		"$1" "${2//\"/\'}" "$(date +%s)" "$(cat /etc/pso/version 2>/dev/null)" "$(cat "$BACKUP/VERSION_BEFORE" 2>/dev/null)" \
+		> "$STATE.tmp" && mv -f "$STATE.tmp" "$STATE"
+}
+state() { sed -n 's/.*"state": "\([a-z]*\)".*/\1/p' "$STATE" 2>/dev/null; }
+
+# Files an update never replaces: the pedal's settings and identity.
+keep() {
+	case "$1" in
+		etc/pso/pso.conf | etc/pso/identity | etc/pso/version | etc/pso/variant) return 0 ;;
+	esac
+	return 1
+}
+
+restart_services() {
+	systemctl daemon-reload
+	# Pedals flashed before updates existed don't have the boot-time check switched on yet.
+	systemctl enable pso-update-verify.service 2>/dev/null || true
+	# Not the audio (jack, mod-host, mod-ui): the new scripts are used from its next start.
+	# The agent last: it may be the one that asked for this update.
+	systemctl try-restart pso-console.service pso-tune.service 2>/dev/null
+	systemctl try-restart pso-agent.service 2>/dev/null
+}
+
+apply() {
+	local file=$1 sum=$2
+	[[ -r $file ]] || fail "no update file"
+	[[ $sum =~ ^[0-9a-f]{64}$ ]] || fail "no checksum"
+	[[ $(sha256sum "$file" | cut -d' ' -f1) == "$sum" ]] || fail "the download is damaged (checksum differs); nothing changed"
+	(($(df --output=avail -k /var/lib | tail -1) > 51200)) || fail "the SD card is full; nothing changed"
+	rm -rf "$NEW" && mkdir -p "$NEW"
+	tar -xzf "$file" -C "$NEW" --no-same-owner --no-same-permissions 2>/dev/null || fail "the update can't be unpacked; nothing changed"
+	[[ -f $NEW/rootfs/usr/lib/pso/agent.py && -s $NEW/VERSION ]] || fail "not a piStompOrange update; nothing changed"
+	local run
+	run=$(tr -dc 0-9 < "$NEW/VERSION")
+	[[ -n $run ]] || fail "the update has no version; nothing changed"
+	# Everything checked before anything is copied.
+	local f
+	while IFS= read -r -d '' f; do
+		if head -c 2 "$f" | grep -q '#!' && head -1 "$f" | grep -q bash; then
+			bash -n "$f" 2>/dev/null || fail "a script in the update is broken ($(basename "$f")); nothing changed"
+		fi
+		if [[ $f == *.py ]]; then
+			python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' "$f" 2>/dev/null ||
+				fail "a program in the update is broken ($(basename "$f")); nothing changed"
+		fi
+	done < <(find "$NEW/rootfs" -type f -print0)
+
+	# The files this update replaces, kept for "Go back"; the ones it adds, listed to remove them.
+	rm -rf "$BACKUP" && mkdir -p "$BACKUP/files"
+	cat /etc/pso/version > "$BACKUP/VERSION_BEFORE" 2>/dev/null
+	: > "$BACKUP/added"
+	(cd "$NEW/rootfs" && find . -type f -printf '%P\n') | while IFS= read -r f; do
+		keep "$f" && continue
+		if [[ -e /$f ]]; then
+			mkdir -p "$BACKUP/files/$(dirname "$f")"
+			cp -a "/$f" "$BACKUP/files/$f"
+		else
+			echo "$f" >> "$BACKUP/added"
+		fi
+	done
+	set_state installing "version $run"
+	(cd "$NEW/rootfs" && find . -type f -printf '%P\n') | while IFS= read -r f; do
+		keep "$f" && continue
+		mkdir -p "/$(dirname "$f")"
+		# Root-owned, and replaced in one step (rename), so a power cut never leaves half a file.
+		install -o root -g root -m "$(mode_of "$f")" "$NEW/rootfs/$f" "/$f.pso-new" && mv -f "/$f.pso-new" "/$f"
+	done
+	local variant
+	variant=$(sed -n 's/^v0\.\([0-9]*\)\..*/\1/p' /etc/pso/version 2>/dev/null)
+	echo "v0.${variant:-2}.$run" > /etc/pso/version.tmp && mv -f /etc/pso/version.tmp /etc/pso/version
+	sync
+	set_state trial "version $run"
+	log "installed update $run; checking that the pedal answers"
+	restart_services
+	systemd-run --quiet --unit=pso-update-verify-$$ --on-active=180 /usr/local/sbin/pso-update verify 2>/dev/null || true
+}
+
+# What permissions a file gets, as in the image (customize-image.sh).
+mode_of() {
+	case "$1" in
+		usr/local/sbin/* | usr/local/bin/* | usr/lib/pso/*.py) echo 755 ;;
+		etc/sudoers.d/*) echo 440 ;;
+		etc/netplan/*) echo 600 ;;
+		*) echo 644 ;;
+	esac
+}
+
+rollback() {
+	[[ -d $BACKUP/files ]] || fail "there is no earlier version to go back to"
+	(cd "$BACKUP/files" && find . -type f -printf '%P\n') | while IFS= read -r f; do
+		mkdir -p "/$(dirname "$f")"
+		cp -a "$BACKUP/files/$f" "/$f.pso-new" && mv -f "/$f.pso-new" "/$f"
+	done
+	while IFS= read -r f; do [[ -n $f ]] && rm -f "/$f"; done < "$BACKUP/added"
+	[[ -s $BACKUP/VERSION_BEFORE ]] && cp "$BACKUP/VERSION_BEFORE" /etc/pso/version
+	sync
+	rm -rf "$BACKUP"
+	set_state rolled_back "${1:-asked from the app}"
+	log "went back to $(cat /etc/pso/version 2>/dev/null) (${1:-asked from the app})"
+	restart_services
+}
+
+verify() {
+	[[ $(state) == trial ]] || exit 0
+	# At boot the agent needs a moment; give it up to 3 minutes.
+	for _ in $(seq 1 36); do
+		if curl -fs -m 4 http://127.0.0.1:8090/api/ping >/dev/null 2>&1 ||
+			curl -s -m 4 -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/api/status 2>/dev/null | grep -q '^[24]'; then
+			set_state done "$(cat /etc/pso/version 2>/dev/null)"
+			log "update works: $(cat /etc/pso/version 2>/dev/null)"
+			exit 0
+		fi
+		sleep 5
+	done
+	rollback "the pedal didn't answer after the update"
+}
+
+fetch() {
+	local tmp=$DIR/download
+	mkdir -p "$tmp"
+	curl -fsSL -m 60 -o "$tmp/pso-update.json" "$URL/pso-update.json" || fail "can't reach GitHub (is the pedal on a network with internet?)"
+	local sum
+	sum=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["sha256"])' "$tmp/pso-update.json" 2>/dev/null) ||
+		fail "the update list from GitHub can't be read"
+	curl -fsSL -m 600 -o "$tmp/pso-update.tar.gz" "$URL/pso-update.tar.gz" || fail "the download stopped; nothing changed"
+	apply "$tmp/pso-update.tar.gz" "$sum"
+	rm -rf "$tmp"
+}
+
+mkdir -p "$DIR"
+case "${1:-}" in
+	apply) apply "${2:-}" "${3:-}" ;;
+	fetch) fetch ;;
+	rollback) rollback "${2:-}" ;;
+	verify) verify ;;
+	*) echo "usage: pso-update apply FILE SHA256 | fetch | rollback | verify" >&2; exit 2 ;;
+esac

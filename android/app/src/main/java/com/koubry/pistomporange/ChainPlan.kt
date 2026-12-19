@@ -195,3 +195,28 @@ object ChainMath {
         else -> cur
     }
 }
+
+/**
+ * What a drag and drop will look like, shown at once while the pedal rewires: [id] moved [steps] places
+ * along its lane. Only for a plain lane (blocks one after another, no Split or Mixer on the way); null
+ * otherwise, and the Board waits for the pedal.
+ */
+fun movedLocally(blocks: List<Block>, ins: List<Jack>, id: String, steps: Int): Pair<List<Block>, List<Jack>>? {
+    val b = blocks.firstOrNull { it.id == id } ?: return null
+    val row = blocks.filter { it.row == b.row }.sortedBy { it.col }
+    if (row.any { it.isSplit || it.isMixer }) return null
+    val ids = row.map { it.id }.toSet()
+    // One block after another: each feeds the next one and nothing else in the row.
+    for (i in 0 until row.size - 1) if (row[i].next != listOf(row[i + 1].id)) return null
+    if (row.last().next.any { it in ids }) return null
+    val from = row.indexOfFirst { it.id == id }
+    val to = (from + steps).coerceIn(0, row.size - 1)
+    if (to == from) return null
+    val order = row.toMutableList().apply { add(to, removeAt(from)) }
+    val moved = order.mapIndexed { i, x ->
+        x.copy(col = row[i].col, next = if (i < order.size - 1) listOf(order[i + 1].id) else row.last().next)
+    }.associateBy { it.id }
+    val first = row.first().id
+    val newIns = ins.map { j -> if (first in j.links) j.copy(links = j.links.map { if (it == first) order.first().id else it }) else j }
+    return blocks.map { moved[it.id] ?: it } to newIns
+}

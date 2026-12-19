@@ -90,10 +90,21 @@ journal in RAM, `vm.swappiness=1`, small dirty-page limits, unneeded timers mask
 
 ## NAM
 
+- The NAM plugin is upstream neural-amp-modeler-lv2 (`NAM_REF` in `image.yml`), built in CI on a native arm64
+  runner in Debian trixie with `-mcpu=cortex-a53`, `DEFAULT_QUALITY_SCALE=0.25` and the static LSTM models: NAM A1
+  and A2 captures and AIDA-X (RTNeural `.json` / `.aidax`) models in the same block. Same plugin URI as pi-Stomp's
+  older build (no A2), which the image keeps if the CI job fails (`pso-build.txt` in the bundle says which).
 - NAM LV2 `quality_scale` default patched from 1.0 to 0.25 → A2 files run as A2-Lite.
   Saved `quality_scale` values in factory boards set to 0.25 too.
 - Bundled A1 captures classified at build time: WaveNet with 16+ channels (or LSTM with
-  hidden size > 20) is "standard" and moves to `NAM Models/A1 Standard - too heavy for this board`.
+  hidden size > 20) is "standard", too heavy for this CPU, and deleted (about 100 MB).
+- 14 ready-to-play "Orange" presets made at build time (`prepare_content.py`) from pi-Stomp's NAM board
+  (CollisionDrive, NAM, Eq10, cabsim, a-reverb, stereo gain), each with its own drive, NAM levels, EQ, cab and
+  reverb: Clean, Glass, Edge, Crunch, Rhythm, Lead, High Gain, Doom, Blues, Funk, Ambient, Country, Plexi, Solo
+  Boost. They come first in the bank; Orange Crunch loads at power-on. 30 boards in all.
+- Starter amps (app, Tones, Amps): the 8 trending TONE3000 amps that have an A2 capture, one capture each,
+  downloaded with the player's own account and saved under `NAM Models/Tone3000`. The image ships no TONE3000
+  captures (each belongs to its maker).
 - Factory boards with NAM point at `NAM Models/Tone3000/_current.nam` (a symlink), via a
   `default.nam` symlink in each effect folder. Initial target: a light bundled capture,
   amp names preferred.
@@ -142,7 +153,11 @@ are written but never read back over the network.
 | POST | `/api/dev/key` / `/api/dev/off` | `{key}` | adds (replaces) / removes the app's SSH key; only from the hotspot (10.42.0.x reaching 10.42.0.1) |
 | GET | `/api/models` | | NAM files and the current default |
 | POST | `/api/command` | text: `load:N`, `next`, `prev`, `snap:N`, `wifi:on`, `wifi:off`, `apply`, `tune:reset` | `{ok}` |
-| POST | `/api/models` | raw `.nam`, `?name=…&default=1` | saves to `NAM Models/Tone3000/` |
+| POST | `/api/models` | raw `.nam` (or `.aidax` / `.json`, `.wav` IR), `?name=…&default=1` | saves to `NAM Models/Tone3000/` |
+| GET | `/api/update` | | `{version, state, detail, at, can_go_back}`; state: running, installing, trial, done, failed, rolled_back |
+| POST | `/api/update` | raw `pso-update.tar.gz`, `?sha256=` | 202; `pso-update apply` in its own unit |
+| POST | `/api/update/fetch` | | 202; the pedal downloads the latest update from GitHub itself |
+| POST | `/api/update/rollback` | | 202; back to the files before the last update |
 | POST | `/api/models/default` | `?path=` relative to `NAM Models` | sets `_current.nam` |
 | POST | `/api/config` | JSON of keys | checks and writes pso.conf (an empty password keeps the current one), restarts Wi-Fi if needed |
 | POST | `/api/power` | `?action=reboot|poweroff` | |
@@ -166,25 +181,25 @@ through mod-ui, so the classic editor, mod-host and the app stay in sync.
 |---|---|---|---|
 | GET | `/api/board` | | blocks with `col`/`row`/`next` (and `lanes`, `mixer` on a Split), `ins` (with `next` blocks, `direct` outputs and `gain`), `outs` (with `level`, `pan`, `mute`), `edited`, `bpm` |
 | GET | `/api/block?id=` | | controls (range, default, unit, toggle, enum, log) and file parameters |
-| GET | `/api/plugins` | | audio effects by category |
+| GET | `/api/plugins` | | audio effects by category; fetched once in the background after start and kept in `/var/lib/pso/plugins.json` until a plugin folder changes (mod-ui needs up to a minute to build it) |
 | GET | `/api/files?types=` | | NAM models / IRs from user files |
 | POST | `/api/board/param` | `{id, symbol, value}` | websocket `param_set` |
 | POST | `/api/board/bypass` | `{id, on}` | |
 | POST | `/api/board/file` | `{id, uri, path}` | websocket `patch_set` (NAM model, IR) |
 | POST | `/api/board/remove` / `move` | `{id}` / `{id, dir}` | reconnects around / swaps neighbours |
-| POST | `/api/board/moveby` | `{id, steps}` | drag and drop: repeated swaps |
+| POST | `/api/board/moveby` | `{id, steps}` | drag and drop: along a plain stretch of lane one jump (taken out once, put in once); past a Split or Mixer step by step |
 | POST | `/api/board/add` | `{uri, after, lane?}` | after a block, an interface input, or on one lane of a Split |
 | POST | `/api/board/split` | `{id, lanes}` | Split before the block, Mixer after it; the block stays on lane A, other lanes start empty |
 | POST | `/api/board/addlane` / `removelane` | `{id}` / `{id, lane}` | lanes B to D (four at most) |
 | POST | `/api/board/tolane` | `{id, split, lane}` | move a block to the end of another lane |
 | POST | `/api/board/newlane` | `{uri, inputs[], outputs[]}` | a lane of its own from interface input(s) to output(s); replaces an empty lane on the same jacks |
 | POST | `/api/board/emptylane` | `{inputs[], outputs[], remove?}` | a lane with no blocks: inputs wired straight to outputs (plays dry); `remove` takes it away |
-| POST | `/api/board/input` / `output` | `{id, inputs[]}` / `{id, outputs[]}` | which jacks a lane starts or ends at |
+| POST | `/api/board/input` / `output` | `{id, inputs[]}` / `{id, outputs[]}` | which jacks a lane starts or ends at; only the connections that change are touched, then checked (once more for any mod-ui dropped) |
 | POST | `/api/board/io` | `{jack, gain}` or `{jack, level, pan, mute}` | input trim (-24 to +24 dB); output pair level (-60 to +12 dB), balance, mute |
 | GET/POST | `/api/metronome` | `{on, volume, beats, accent, sound}` | click track, follows the board tempo |
 | POST | `/api/btaudio/forget` | `{address}` | unpair a phone or tablet |
 | POST | `/api/board/tempo` | `{bpm}` | websocket `transport-bpm` |
-| GET/POST | `/api/scenes`, `/api/scene/load|save|saveas|rename` | | mod-ui snapshots |
+| GET/POST | `/api/scenes`, `/api/scene/load|save|saveas|rename|remove` | | mod-ui snapshots (a preset keeps at least one) |
 | POST | `/api/preset/save` | `{title, asNew}` | |
 | POST | `/api/tuner/start?ref=` / GET `/api/tuner` / POST `/api/tuner/stop` | | note, cents, Hz, input dB |
 | GET/POST | `/api/btaudio`, POST `/api/btaudio/pair` | `{enabled, mode, volume, pan}` | |
@@ -247,6 +262,15 @@ snapshot gives every block its `col`, `row` and `next`; a Split adds `lanes [{la
 and its `mixer`; `ins` and `outs` list every interface jack with the row it starts or ends and the
 blocks on it. Interface jacks come from mod-ui (`add_hw_port`), so a bigger interface shows more.
 
+### Both sides of a stereo effect
+
+Many factory boards play a stereo effect's left output only and send the dry signal to the right, or feed one input
+of a stereo effect; through headphones the effect then sits on one side. One second after every board load,
+`board.py` (`stereo_fixes`) gives each stereo pair both sides: a stereo effect whose right output is unused takes over
+the right input of the stereo effect after it (the dry feed there goes), or the free right jack after Out 1/3/…; a
+stereo effect fed on one input gets the same signal on the other. A board that changed is saved once, so it loads
+right from then on. Mono effects and lanes set to a single output are left alone.
+
 ## In and Out (trim, level, balance, mute)
 
 `pso-routing.lv2` also has **In** (mono, `gain` -24 to +24 dB) and **Out** (stereo, `level` -60 to +12 dB, `pan`
@@ -268,6 +292,27 @@ In the app: a small meter under each In and Out label on the Board (label red fo
 sheet's meters, and **Settings, Input level**: live bars with the target band (-12 to -6 dBFS peaks), and "Check my
 level", which clears the highest peak, counts down 10 s while you play your loudest part, then says per input whether
 to turn the interface's gain knob up or down. The Scarlett has no software gain control, so the pedal can't set it.
+
+## Updates without reflashing
+
+CI (`image.yml`, job `update`) packs `userpatches/overlay/rootfs` with the run number as `pso-update.tar.gz` and
+`pso-update.json` (`run`, `sha256`, `size`) on the `latest` release, after `bash -n` and `py_compile` on every file.
+`pso-update` on the pedal:
+
+- `apply FILE SHA256`: checksum, 50 MB free, unpack to `/var/lib/pso/update/new`, `bash -n` / Python parse of every
+  file before anything is copied. Replaced files go to `update/backup` (and added ones are listed) for "Go back".
+  Each file is installed root-owned to `FILE.pso-new` and renamed over the old one. Never touched: `pso.conf`,
+  `identity`, `version`, `variant`. `/etc/pso/version` becomes `v0.<variant>.<run>`. systemd reloads, pso-console,
+  pso-tune and pso-agent restart; the audio doesn't (its new scripts apply at its next start).
+- Trial: 3 minutes later (`systemd-run --on-active=180`), and at every boot while the state is `trial`
+  (`pso-update-verify.service`), the agent must answer on `127.0.0.1:8090`, or `rollback` runs by itself.
+- `fetch`: the same, downloaded by the pedal (home Wi-Fi or Ethernet).
+- Kernel, packages, plugins and factory content still need a new image.
+
+The app (Settings, Updates) reads GitHub's `latest` release over the phone's internet network: a newer
+`piStompOrange-app-N.apk` is downloaded and handed to Android's installer (FileProvider, `REQUEST_INSTALL_PACKAGES`);
+a newer pedal update is downloaded, checked against its SHA-256, and posted to `/api/update` over the pedal's
+network. "Let the pedal download it" when the pedal is on a normal network; "Go back to the previous version".
 
 ## Status on the HDMI screen
 
@@ -394,7 +439,10 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
   TONE3000 requests go through the phone's internet network.
 - **Board**: chain, block editor, scenes, tempo, tuner. The block editor's size is the player's: drag the bar on
   its top edge (portrait) or left edge (landscape), 25 to 90 % of the board, kept for next time; dragging it
-  nearly shut closes the block. Tapping the preset name opens Presets, on the Board and in Gig. On a phone held
+  nearly shut closes the block. Tapping the preset name opens Presets, on the Board and in Gig; picking a preset there
+  goes back to where you came from. Save asks first: Save (this preset) or Save as new (under the name typed). A block
+  dropped somewhere along a plain lane shows there at once while the pedal rewires (`movedLocally`). Scenes: hold one
+  for Store, Save as new, Rename and Delete. The effect list shows why it didn't load, with Try again. On a phone held
   upright a long plain lane (no Split, nothing else on its row) wraps onto rows of as many blocks as fit at 85 %
   size or more; its cable turns down to the next row and a held block can be dragged across rows (`wrapped()` in
   `ChainPlan.kt`, checked by scripts/chain-test). **Gig**: preset, scenes, stomps, tempo, tuner, backing track; the
@@ -403,7 +451,10 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
   TONE3000, classic editor, power). Phone portrait, landscape and tablet layouts (≥ 720 dp: side by side).
   Demo mode runs every screen against an in-app pretend pedal (`DemoPedal.kt`).
 - **Pedal status** (sheet from the Board's latency chip or Settings): latency, CPU, temperature,
-  dropouts, pending buffer change with Apply. Works over Wi-Fi, or over Bluetooth when Wi-Fi is off.
+  dropouts, pending buffer change with Apply; Restart audio, Restart pedal and Turn off (both asked first). Works over
+  Wi-Fi, or over Bluetooth when Wi-Fi is off.
+- **Pedals nearby**: a pedal not heard over Bluetooth for 15 s leaves the list (switched off); one restarted or turned
+  off from the app leaves it at once.
 - **Classic editor**: mod-ui in a WebView bound to the pedal network (Board ⋮ or Settings, More).
 - **Tones (TONE3000)**: grouped by TONE3000's gear field: Amps (`amp`), Amp + cab (`amp-cab`, formerly
   `full-rig`), Pedals (`pedal`), Cab IRs (format `ir`), Outboard (`outboard`); Trending and Newest use

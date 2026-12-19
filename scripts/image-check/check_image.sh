@@ -58,6 +58,11 @@ done
 lv2=$(dbg "ls -p /home/pistomp/.lv2" | cut -d/ -f6 | grep -c '\.lv2$')
 ((lv2 > 20)) || bad "only $lv2 plugin bundles in /home/pistomp/.lv2"
 dbg "cat /etc/default/cpufrequtils" | grep -qE '^(MIN|MAX)_SPEED=0' && bad "cpufrequtils caps the CPU (a 0 limit means the lowest speed)"
+# Ready-to-play presets (pi-Stomp's boards plus the Orange ones).
+pbs=$(dbg "ls -p /home/pistomp/data/.pedalboards" | cut -d/ -f6 | grep -c '\.pedalboard$')
+((pbs >= 25)) || bad "only $pbs presets"
+exists /home/pistomp/data/.pedalboards/Orange_Crunch.pedalboard/NAM.ttl || bad "no Orange presets"
+exists /home/pistomp/.lv2/neural_amp_modeler.lv2/pso-build.txt || echo "note: NAM is pi-Stomp's build, not the Cortex-A53 one"
 exists /etc/sudoers.d/010-pistomp && bad "pistomp still has password-free sudo"
 dbg "cat /etc/pso/pso.conf" | grep -q '^PSO_AP_BAND=a' || bad "hotspot not on 5 GHz by default"
 dbg "cat /etc/netplan/01-pso.yaml" | grep -q 'renderer: NetworkManager' || bad "netplan does not hand the network to NetworkManager"

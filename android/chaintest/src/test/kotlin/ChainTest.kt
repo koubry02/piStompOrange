@@ -183,6 +183,12 @@ class ChainTest {
         step("+ after the reverb on lane B", dir) { post("/api/board/add", "uri" to "demo:Plate Reverb", "after" to "/graph/reverb") }
         step("move the first split left", dir) { post("/api/board/move", "id" to "/graph/split", "dir" to -1) }
         step("move Octaver to lane A", dir) { post("/api/board/tolane", "id" to idOf("Octaver"), "split" to "/graph/split", "lane" to 0) }
+        step("new lane output: Out 1 only", dir) { post("/api/board/output", "id" to idOf("Big Muff"), "outputs" to listOf("/graph/playback_1")) }
+        step("new lane output: back to Out 1/2", dir) {
+            post("/api/board/output", "id" to idOf("Big Muff"), "outputs" to outs)
+            val end = planChain(board().first, board().second).ends.firstOrNull { it.block == idOf("Big Muff") }
+            if (end?.jacks != outs) { println("   FAIL back to Out 1/2 shows ${end?.jacks}"); failures++ }
+        }
         step("new lane output: Out 2 only", dir) { post("/api/board/output", "id" to idOf("Big Muff"), "outputs" to listOf("/graph/playback_2")) }
         step("remove lane B of the first split", dir) { post("/api/board/removelane", "id" to "/graph/split", "lane" to 1) }
         step("remove the second split (keep lane A)", dir) { post("/api/board/remove", "id" to board().first.filter { it.isSplit }.maxBy { it.row }.id) }
@@ -193,6 +199,16 @@ class ChainTest {
         step("remove the first split (keep lane A)", dir) { post("/api/board/remove", "id" to "/graph/split") }
         step("remove the other lanes", dir) {
             listOf("Auto Wah", "Compressor", "Big Muff").forEach { n -> board().first.firstOrNull { it.name == n }?.let { post("/api/board/remove", "id" to it.id) } }
+        }
+        step("drag the first block two places right: shown at once, same as the pedal does it", dir) {
+            val (b, i) = board()
+            val first = b.filter { it.row == 0 }.minBy { it.col }
+            val local = movedLocally(b, i, first.id, 2)
+            post("/api/board/moveby", "id" to first.id, "steps" to 2)
+            val order = { bs: List<Block> -> bs.filter { it.row == 0 }.sortedBy { it.col }.map { it.id } }
+            if (local == null || order(local.first) != order(board().first)) {
+                println("   FAIL drag preview ${local?.let { order(it.first) }} vs pedal ${order(board().first)}"); failures++
+            }
         }
         if (shot == 0 || failures > 0 || board().first.any { it.row != 0 }) println("   (the plain lane check did not run)")
         println(if (failures == 0) "ALL GOOD" else "$failures FAILURES")

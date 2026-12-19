@@ -16,10 +16,83 @@ concurrency:
 env:
   # Pinned Armbian build framework commit (reproducible builds). Bump deliberately.
   ARMBIAN_REF: b0900cf077f6563d66331d230f33b3911c12e27b
+  # Neural Amp Modeler LV2 (NeuralAudio inside: NAM A1 and A2, AIDA-X/RTNeural models). Bump deliberately.
+  NAM_REF: bbc0ac8b4be1c6723f8294a1d5cede70e5d017ef
 
 jobs:
+  # NAM built for the Cortex-A53 on a native arm64 runner, in Debian trixie (the image's libraries).
+  # Replaces pi-Stomp's older build (no A2). If it fails, the image keeps pi-Stomp's.
+  plugins:
+    name: NAM plugin (Cortex-A53)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - name: Cached build
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: out/pso-plugins.tar.gz
+          key: pso-plugins-v1-${{ env.NAM_REF }}
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p out
+          docker run --rm -e NAM_REF -v "$PWD/out:/out" debian:trixie bash -euxc '
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends git ca-certificates cmake make g++ binutils >/dev/null
+            git init -q /nam && cd /nam
+            git remote add origin https://github.com/mikeoliphant/neural-amp-modeler-lv2
+            git fetch -q --depth 1 origin "$NAM_REF" && git checkout -q FETCH_HEAD
+            git submodule update -q --init --recursive
+            flags="-mcpu=cortex-a53 -mtune=cortex-a53"
+            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="$flags" -DCMAKE_CXX_FLAGS="$flags" \
+              -DDEFAULT_QUALITY_SCALE=0.25 -DBUILD_INTERNAL_STATIC_LSTM=ON
+            cmake --build build -j"$(nproc)"
+            strip --strip-unneeded build/neural_amp_modeler.lv2/*.so
+            echo "neural-amp-modeler-lv2 $NAM_REF, -mcpu=cortex-a53" > build/neural_amp_modeler.lv2/pso-build.txt
+            tar -C build -czf /out/pso-plugins.tar.gz neural_amp_modeler.lv2
+          '
+          ls -lh out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pso-plugins
+          path: out/pso-plugins.tar.gz
+
+  # The pedal's own files as an update the app (or the pedal on home Wi-Fi) installs without reflashing:
+  # scripts, services, agent. Kernel, packages, plugins and factory content still need a new image.
+  update:
+    name: Pedal update (no reflash)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check and pack
+        run: |
+          find userpatches/overlay/rootfs -name __pycache__ -prune -exec rm -rf {} +
+          for f in $(grep -rlE '^#!/bin/bash' userpatches/overlay/rootfs); do bash -n "$f"; done
+          for f in $(find userpatches/overlay/rootfs -name '*.py'); do python3 -m py_compile "$f"; done
+          find userpatches/overlay/rootfs -name __pycache__ -prune -exec rm -rf {} +
+          mkdir -p out pack
+          cp -r userpatches/overlay/rootfs pack/rootfs
+          echo "${{ github.run_number }}" > pack/VERSION
+          tar --owner=0 --group=0 --sort=name -C pack -czf out/pso-update.tar.gz rootfs VERSION
+          sum=$(sha256sum out/pso-update.tar.gz | cut -d' ' -f1)
+          printf '{"run": %s, "sha256": "%s", "size": %s, "commit": "%s"}\n' "${{ github.run_number }}" "$sum" \
+            "$(stat -c %s out/pso-update.tar.gz)" "${GITHUB_SHA::7}" > out/pso-update.json
+          cat out/pso-update.json
+      - name: Publish to the "latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view latest >/dev/null 2>&1 ||
+            gh release create latest --title "Latest build" --notes "Rolling build from main." --prerelease ||
+            gh release view latest >/dev/null
+          gh release upload latest out/pso-update.tar.gz out/pso-update.json --clobber
+
   build:
     name: Image ${{ matrix.version }} (${{ matrix.variant }})
+    needs: plugins
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 340
     strategy:
@@ -61,6 +134,13 @@ jobs:
           gzip -t cache/lv2plugins.tar.gz
           ls -lh cache/lv2plugins.tar.gz
 
+      - name: NAM plugin (Cortex-A53 build)
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: pso-plugins
+          path: cache/pso-plugins
+
       - name: Get the Armbian build framework
         run: |
           git init -q armbian
@@ -71,6 +151,11 @@ jobs:
           echo "${{ matrix.variant }}" > armbian/userpatches/overlay/pso-variant
           echo "$PSO_VERSION" > armbian/userpatches/overlay/pso-version
           cp cache/lv2plugins.tar.gz armbian/userpatches/overlay/lv2plugins.tar.gz
+          if [ -f cache/pso-plugins/pso-plugins.tar.gz ]; then
+            cp cache/pso-plugins/pso-plugins.tar.gz armbian/userpatches/overlay/pso-plugins.tar.gz
+          else
+            echo "::warning::No Cortex-A53 NAM build; the image keeps pi-Stomp's NAM plugin"
+          fi
 
       # Armbian's built packages (the kernel above all: the rt kernel takes ~45 min to compile).
       # Armbian names them by a hash of their inputs, so a cached one is reused only when nothing

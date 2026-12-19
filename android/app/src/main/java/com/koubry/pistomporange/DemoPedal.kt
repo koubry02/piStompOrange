@@ -261,6 +261,14 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             }
             "/api/scene/load" -> scenes.getOrNull(arg("i")?.toIntOrNull() ?: -1)?.let { scene = it }
             "/api/scene/saveas" -> { scenes.add(arg("title") ?: "Scene"); scene = scenes.last() }
+            "/api/scene/rename" -> (arg("i")?.toIntOrNull())?.takeIf { it in scenes.indices }?.let { i ->
+                if (scene == scenes[i]) scene = arg("title") ?: scene
+                scenes[i] = arg("title") ?: scenes[i]
+            }
+            "/api/scene/remove" -> (arg("i")?.toIntOrNull())?.takeIf { it in scenes.indices }?.let { i ->
+                if (scene == scenes[i]) scene = ""
+                scenes.removeAt(i)
+            }
             "/api/btaudio" -> { listOf("enabled", "mode", "volume", "pan").forEach { k -> if (o.has(k)) bt.put(k, o.get(k)) } ; return bt }
             "/api/btaudio/pair" -> bt.put("pairing", true)
         }

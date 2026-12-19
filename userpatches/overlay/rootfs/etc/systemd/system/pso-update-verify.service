@@ -1,0 +1,11 @@
+[Unit]
+Description=piStompOrange: keep an update only if the pedal answers after it
+After=pso-agent.service
+ConditionPathExists=/var/lib/pso/update/state
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pso-update verify
+
+[Install]
+WantedBy=multi-user.target

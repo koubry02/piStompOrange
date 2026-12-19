@@ -211,12 +211,46 @@ fun PresetHeader(vm: PedalViewModel) {
             IconBtn(Icons.AutoMirrored.Outlined.Undo, "Undo", { vm.undoLast() }, enabled = vm.undo.isNotEmpty(), tint = C.text)
             Spacer(Modifier.weight(1f))
             HealthChip(vm)
-            SmallButton("Save", primary = vm.boardEdited) { vm.savePreset(vm.status.board, false) }
+            SmallButton("Save", primary = vm.boardEdited) { saveAs = true }
         }
         if (vm.status.pending) Notice("A safer buffer (%.1f ms) is ready.".format(vm.status.pendingLatency ?: 0.0), C.warn, "Use now") { vm.command("apply") }
         if (vm.linkStateWifi() && !vm.status.interfaceOk && !vm.demo) Notice("No audio interface. Plug it into the USB-A port.", C.bad)
     }
-    if (saveAs) NameDialog("Save as new preset", vm.status.board, "Save", onDismiss = { saveAs = false }) { vm.savePreset(it, true) }
+    if (saveAs) SaveDialog(vm) { saveAs = false }
+}
+
+/**
+ * Save asks first: keep the changes in this preset, or save them as a new one under the name typed here,
+ * which leaves the preset as it was.
+ */
+@Composable
+fun SaveDialog(vm: PedalViewModel, onDismiss: () -> Unit) {
+    val current = vm.status.board
+    var name by remember { mutableStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onDismiss, containerColor = C.raised, shape = R6,
+        title = { Text("Save preset", style = T.heading) },
+        text = {
+            Column {
+                OutlinedTextField(name, { name = it }, singleLine = true, textStyle = T.body, shape = R4, label = { Text("Name", style = T.small) },
+                    colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = C.line, focusedBorderColor = C.text2, cursorColor = C.accent))
+                Text(if (current.isBlank()) "Save as new keeps these settings as a new preset."
+                    else "Save replaces $current with what you hear now. Save as new keeps $current as it was.",
+                    style = T.body2, modifier = Modifier.padding(top = 10.dp))
+            }
+        },
+        confirmButton = {
+            Row {
+                TextButton(onClick = { onDismiss(); vm.savePreset(name.trim(), true) }, enabled = name.isNotBlank()) {
+                    Text("Save as new", style = T.button.copy(color = C.text))
+                }
+                if (current.isNotBlank()) TextButton(onClick = { onDismiss(); vm.savePreset(name.trim().ifBlank { current }, false) }) {
+                    Text("Save", style = T.button.copy(color = C.accent))
+                }
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", style = T.button.copy(color = C.text2)) } },
+    )
 }
 
 /** Latency in quiet grey; turns into a warning only when something is wrong. Opens the status sheet. */
@@ -269,6 +303,8 @@ fun TempoButton(vm: PedalViewModel) {
 fun ScenesRow(vm: PedalViewModel) {
     var naming by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<Scene?>(null) }
+    var renaming by remember { mutableStateOf<Scene?>(null) }
+    var deleting by remember { mutableStateOf<Scene?>(null) }
     val haptics = LocalHapticFeedback.current
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -286,6 +322,8 @@ fun ScenesRow(vm: PedalViewModel) {
                 DropdownMenu(menuFor == s, { menuFor = null }, containerColor = C.raised) {
                     if (on) MenuItem("Store current settings in ${('A' + i)}") { menuFor = null; vm.saveScene() }
                     MenuItem("Save as new scene") { menuFor = null; naming = true }
+                    MenuItem("Rename") { menuFor = null; renaming = s }
+                    MenuItem("Delete scene") { menuFor = null; deleting = s }
                 }
             }
         }
@@ -294,6 +332,11 @@ fun ScenesRow(vm: PedalViewModel) {
         }
     }
     if (naming) NameDialog("New scene from current settings", "Scene ${vm.scenes.size + 1}", "Add", onDismiss = { naming = false }) { vm.saveSceneAs(it) }
+    renaming?.let { sc -> NameDialog("Rename scene", sc.name, "Rename", onDismiss = { renaming = null }) { vm.renameScene(sc, it) } }
+    deleting?.let { sc ->
+        Confirm("Delete ${sc.name}?", "The scene goes from this preset. The other scenes and the preset stay as they are.", "Delete",
+            onConfirm = { vm.deleteScene(sc) }, onDismiss = { deleting = null }, danger = true)
+    }
 }
 
 /** The selected block's controls, laid out as a grid of cells. */
@@ -446,7 +489,13 @@ private fun AddBlockSheet(vm: PedalViewModel, onDismiss: () -> Unit) {
                 Box(Modifier.width(1.dp).fillMaxHeight().background(C.line))
                 val list = vm.plugins.filter { (cat == null || it.category == cat) && (q.isBlank() || it.name.contains(q, true) || it.brand.contains(q, true)) }
                 LazyColumn(Modifier.weight(1f).fillMaxHeight()) {
-                    if (vm.plugins.isEmpty()) item { Text("Loading effects", style = T.body2, modifier = Modifier.padding(16.dp)) }
+                    if (vm.plugins.isEmpty()) item {
+                        val err = vm.pluginsError
+                        Column(Modifier.padding(16.dp)) {
+                            Text(err ?: "Getting the pedal's effects. The first time after it starts can take up to a minute.", style = T.body2)
+                            if (err != null) Btn("Try again", { vm.loadPlugins() }, Modifier.padding(top = 12.dp))
+                        }
+                    }
                     items(list, key = { it.uri }) { p ->
                         Column(Modifier.fillMaxWidth().clickable {
                             onDismiss()

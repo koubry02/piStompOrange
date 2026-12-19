@@ -43,7 +43,8 @@ runs an HTTP agent on port 8090 that the app talks to. mod-ui stays available as
 ## 3. Where things are
 
 ```
-.github/workflows/image.yml     Images: matrix stable/rt, Armbian pinned at ARMBIAN_REF, release "latest"
+.github/workflows/image.yml     Images: matrix stable/rt, Armbian pinned at ARMBIAN_REF, release "latest";
+                                job plugins builds NAM (NAM_REF) for the A53, job update packs overlay/rootfs as pso-update.tar.gz
 .github/workflows/android.yml   App: lane check + Paparazzi verify, then APK to release "latest" (~3 min)
 userpatches/customize-image.sh  runs inside the image: packages, users, overlay, builds C tools and plugins
 userpatches/extensions/pso-rt.sh  PREEMPT_RT kernel config
@@ -264,6 +265,14 @@ again at full CPU speed.
   the chain snapshot and "Sound (preset playing)" stayed empty. Use `modui_text` for such calls.
 - Bluetooth audio in (`pso-btsink`) is `BindsTo=jack.service`: every audio restart stopped it for good until
   `jack.service` got `Wants=pso-btsink.service`. Debian's BlueALSA has no AAC; an unknown `--codec` stops the daemon.
+- Pedal updates (`pso-update`) replace only files from `overlay/rootfs` and keep `pso.conf`, the pedal identity and
+  the variant. The trial verify (`pso-update-verify`, 3 minutes after apply) rolls back if the agent doesn't answer.
+  Anything outside the overlay (packages, kernel, plugins built in `customize-image.sh`) needs a new image.
+- The NAM plugin is built in CI (`plugins` job, cached by `NAM_REF`); if that job fails the image keeps pi-Stomp's
+  older build (no A2) and the Images run shows a warning.
+- mod-ui answers `/effect/disconnect` before it drops the connection from its list, and factory pi-Stomp boards
+  often wire stereo effects to one side only (`stereo_fixes` in `board.py` repairs that after each load and saves the
+  board once). `set_output`/`set_input` change only the connections that differ and check them afterwards.
 - Never change the JACK buffer while audio runs; buffer changes apply at the next audio start (`tune.py`).
 - Pedal requests must go through the pedal `Network` (`PedalLink`); TONE3000 through the phone's
   internet network. Mixing them breaks one or the other.

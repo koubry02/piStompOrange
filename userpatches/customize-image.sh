@@ -100,6 +100,15 @@ done
 tar "${excl[@]}" -zxf /tmp/lv2plugins.tar.gz -C "$HOME_DIR"/
 rm -f /tmp/lv2plugins.tar.gz
 ln -sfn "$HOME_DIR/.lv2" "$DATA/.lv2"
+# Neural Amp Modeler built for the Cortex-A53 in CI (newer: NAM A2 captures, Quality knob). Same plugin URI,
+# so every board keeps working; without it the image keeps pi-Stomp's older build.
+if [[ -f $OVERLAY/pso-plugins.tar.gz ]] && gzip -t "$OVERLAY/pso-plugins.tar.gz"; then
+	rm -rf "$HOME_DIR/.lv2/neural_amp_modeler.lv2"
+	tar -zxf "$OVERLAY/pso-plugins.tar.gz" -C "$HOME_DIR/.lv2/" --no-same-owner
+	echo "NAM: $(cat "$HOME_DIR/.lv2/neural_amp_modeler.lv2/pso-build.txt" 2>/dev/null)"
+else
+	echo "NAM: pi-Stomp's build (no Cortex-A53 build in this image)"
+fi
 echo "LV2 bundles: $(ls "$HOME_DIR/.lv2" | wc -l)"
 missing=$(find "$HOME_DIR/.lv2" /usr/lib/lv2 -name '*.so' -exec ldd {} \; 2>/dev/null | awk '/not found/{print $1}' | sort -u)
 [[ -z $missing ]] && echo "All plugin libraries resolved" || { echo "PLUGIN LIBS NOT FOUND:"; echo "$missing"; }
@@ -179,7 +188,7 @@ fi
 
 systemctl enable jack.service mod-host.service mod-ui.service browsepy.service \
 	pso-firstboot.service pso-tune.service pso-network.service pso-agent.service \
-	pso-latency.service pso-console.service avahi-daemon.service
+	pso-latency.service pso-console.service pso-update-verify.service avahi-daemon.service
 # Bluetooth: shows up as a loudspeaker for phone audio, re-pairs without prompts.
 if [[ -f /etc/bluetooth/main.conf ]]; then
 	sed -i 's/^#\?\s*Class\s*=.*/Class = 0x240414/; s/^#\?\s*JustWorksRepairing\s*=.*/JustWorksRepairing = always/; s/^#\?\s*DiscoverableTimeout\s*=.*/DiscoverableTimeout = 0/' /etc/bluetooth/main.conf
