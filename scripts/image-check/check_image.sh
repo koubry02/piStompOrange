@@ -66,6 +66,17 @@ exists /home/pistomp/.lv2/neural_amp_modeler.lv2/pso-build.txt || echo "note: NA
 exists /etc/sudoers.d/010-pistomp && bad "pistomp still has password-free sudo"
 dbg "cat /etc/pso/pso.conf" | grep -q '^PSO_AP_BAND=a' || bad "hotspot not on 5 GHz by default"
 dbg "cat /etc/netplan/01-pso.yaml" | grep -q 'renderer: NetworkManager' || bad "netplan does not hand the network to NetworkManager"
+# Signed updates: the public key is in the image when CI had PSO_UPDATE_SECRET (PSO_EXPECT_SIGNED=1); the
+# private key never is.
+if exists /etc/pso/update-key.pem; then
+	dbg "cat /etc/pso/update-key.pem" | grep -q 'BEGIN PUBLIC KEY' || bad "update-key.pem is not a public key"
+	echo "note: takes signed updates only"
+else
+	[[ ${PSO_EXPECT_SIGNED:-} == 1 ]] && bad "no update key, but CI had the signing secret"
+	echo "note: no update key (updates checked by SHA-256 only)"
+fi
+dbg "ls -p /etc/pso" | grep -q '/key\.pem/' && bad "a private key in /etc/pso"
+dbg "cat /etc/pso/update-key.pem" 2>/dev/null | grep -q 'PRIVATE KEY' && bad "the update key in the image is a private key"
 
 if ((fails)); then echo "$fails problem(s) in $img"; exit 1; fi
 echo "image OK: $(basename "$img") (kernel $kver)"

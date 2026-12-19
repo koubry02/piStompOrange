@@ -577,7 +577,8 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
 - `scripts/image-check/check_image.sh IMAGE.img.xz` reads the built root filesystem with `debugfs` (no boot,
   no mount): system folders and every overlay file owned by root, the UWE5622 units, modules, firmware and
   attach helper, bluetoothd, NetworkManager, dnsmasq, netplan handing over to NetworkManager, and our
-  services enabled, `pso-tuner`, `pso-meter`, `pso-click` and `sshd` present. The Images workflow runs it on each
+  services enabled, `pso-tuner`, `pso-meter`, `pso-click` and `sshd` present, and the public update key when CI
+  had `PSO_UPDATE_SECRET` (never a private key). The Images workflow runs it on each
   image; a failing image is not released.
 - Flashing: write the unpacked `.img`. Tools that don't unpack `.xz` themselves (EtchDroid on Android) write the
   compressed bytes and the board doesn't start; unpack first (ZArchiver on Android).

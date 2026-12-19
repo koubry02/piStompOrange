@@ -209,8 +209,10 @@ jobs:
           (cd out && sha256sum "$name" > "$name.sha256")
           ls -lh out
 
-      - name: Check image (ownership, Wi-Fi, Bluetooth, services)
-        run: sudo TMPDIR="$RUNNER_TEMP" scripts/image-check/check_image.sh out/*.img.xz
+      - name: Check image (ownership, Wi-Fi, Bluetooth, services, update key)
+        env:
+          PSO_EXPECT_SIGNED: ${{ secrets.PSO_UPDATE_SECRET != '' && '1' || '' }}
+        run: sudo TMPDIR="$RUNNER_TEMP" PSO_EXPECT_SIGNED="$PSO_EXPECT_SIGNED" scripts/image-check/check_image.sh out/*.img.xz
 
       - name: Build logs
         if: always()
