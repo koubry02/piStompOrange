@@ -17,6 +17,9 @@
 - [ ] Measure real round-trip latency (loopback cable, `jack_iodelay`) for each rung
 
 ## Next (from REVIEW.md)
+- [ ] Developer terminal: shows no output and feels janky on the tablet (reported 19 Dec); fix output, typing,
+      scrolling and resizing. Add "Export as .txt": the whole session (what was typed and what came back) saved
+      or shared from the phone
 - [ ] Setlists per gig; spillover between presets; per-preset output level
 - [ ] Drag a block down onto another lane (now from its menu); lane tags (A to D) drawn on the chain
 - [ ] Renumber lanes after removing one in the middle (now A and C stay A and C)
