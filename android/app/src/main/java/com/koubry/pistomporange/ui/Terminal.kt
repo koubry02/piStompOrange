@@ -1,0 +1,123 @@
+package com.koubry.pistomporange.ui
+
+import android.annotation.SuppressLint
+import android.util.Base64
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.koubry.pistomporange.PedalViewModel
+
+/**
+ * Settings, Terminal: a root shell on the pedal for fixing things by hand. Off until turned on here;
+ * turning it on gives the pedal this phone's SSH key.
+ */
+@Composable
+fun TerminalPage(vm: PedalViewModel, onBack: () -> Unit) {
+    LaunchedEffect(Unit) { vm.loadDev() }
+    var confirmOff by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        Header("Terminal", onBack = onBack) {
+            if (vm.devOn == true && !vm.demo) Text("Turn off", style = T.button.copy(color = C.text2),
+                modifier = Modifier.clickable { confirmOff = true }.padding(horizontal = 16.dp, vertical = 12.dp))
+        }
+        when {
+            vm.demo -> Note("The demo pedal has no terminal. Connect to your pedal to use it.")
+            vm.devOn == null -> Note("Asking the pedal")
+            vm.devOn == false -> Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+                Text("A root shell on the pedal, for looking at logs and fixing things by hand. Commands run as root, " +
+                    "so a wrong one can stop the pedal from starting until you flash it again.", style = T.body2)
+                Text("Turning it on gives the pedal this phone's key. Only this phone can log in with it, and only " +
+                    "while it's on the pedal's own hotspot to turn it on. Anyone holding this phone unlocked can use it.",
+                    style = T.body2, modifier = Modifier.padding(top = 12.dp))
+                Btn(if (vm.devBusy) "Turning on" else "Turn on", { vm.devEnable() }, Modifier.fillMaxWidth().padding(top = 20.dp),
+                    kind = Kind.Primary, enabled = !vm.devBusy)
+            }
+            vm.termNewHostKey != null -> Column(Modifier.padding(horizontal = 16.dp)) {
+                Text("The pedal's SSH key is not the one this phone saw before. That's expected after flashing a new image. " +
+                    "If you didn't flash it, something else may be answering as the pedal.", style = T.body2)
+                Text(vm.termNewHostKey ?: "", style = T.small, modifier = Modifier.padding(top = 8.dp))
+                Btn("Trust the new key", { vm.trustNewHostKey() }, Modifier.fillMaxWidth().padding(top = 20.dp), kind = Kind.Primary)
+            }
+            else -> Shell(vm)
+        }
+    }
+    if (confirmOff) Confirm("Turn the terminal off?", "The pedal forgets this phone's key. Turning it on again makes a new one.",
+        "Turn off", { vm.devDisable() }, { confirmOff = false }, danger = true)
+}
+
+@Composable
+private fun Note(text: String) = Text(text, style = T.body2, modifier = Modifier.padding(horizontal = 16.dp))
+
+/** Keys a phone keyboard doesn't have. */
+private val extraKeys = listOf("Esc" to "\u001b", "Tab" to "\t", "Ctrl C" to "\u0003", "Ctrl D" to "\u0004",
+    "↑" to "\u001b[A", "↓" to "\u001b[B", "←" to "\u001b[D", "→" to "\u001b[C", "|" to "|", "~" to "~", "/" to "/", "-" to "-")
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun Shell(vm: PedalViewModel) {
+    var web by remember { mutableStateOf<WebView?>(null) }
+    var restart by remember { mutableStateOf(0) }
+    DisposableEffect(Unit) { onDispose { vm.stopTerminal() } }
+    Column(Modifier.fillMaxSize().imePadding()) {
+        val st = vm.termState
+        if (st != "open") Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(when (st) { "", "connecting" -> "Logging in"; "ended" -> "Logged out"; else -> st },
+                style = T.body2, modifier = Modifier.weight(1f))
+            if (st != "" && st != "connecting") Btn("Log in again", { web?.reload(); restart++ })
+        }
+        Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black)) {
+            AndroidView(factory = { ctx ->
+                WebView(ctx).apply {
+                    settings.javaScriptEnabled = true
+                    settings.allowFileAccess = false
+                    setBackgroundColor(android.graphics.Color.BLACK)
+                    addJavascriptInterface(object {
+                        @JavascriptInterface fun input(d: String) = vm.terminalInput(d.toByteArray())
+                        @JavascriptInterface fun resize(c: Int, r: Int) = vm.terminalResize(c, r)
+                        @JavascriptInterface fun ready(c: Int, r: Int) {
+                            vm.startTerminal(c, r) { bytes ->
+                                val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                                post { evaluateJavascript("w('$b64')", null) }
+                            }
+                        }
+                    }, "Pso")
+                    loadUrl("file:///android_asset/term/term.html")
+                    web = this
+                }
+            }, modifier = Modifier.fillMaxSize())
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).background(C.cell).navigationBarsPadding()) {
+            extraKeys.forEach { (label, seq) ->
+                Text(label, style = T.button, modifier = Modifier.heightIn(min = 48.dp).clickable {
+                    web?.evaluateJavascript("key(${org.json.JSONObject.quote(seq)})", null)
+                }.padding(horizontal = 16.dp, vertical = 14.dp))
+            }
+        }
+    }
+}

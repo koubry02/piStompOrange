@@ -36,7 +36,7 @@ done
 for p in /usr/lib/systemd/system/aw859a-wifi.service /usr/lib/systemd/system/aw859a-bluetooth.service \
 	/usr/sbin/aw859a-bt-attach /usr/libexec/bluetooth/bluetoothd /usr/sbin/NetworkManager /usr/sbin/dnsmasq \
 	/lib/firmware/uwe5622/wcnmodem.bin /etc/systemd/system/dbus-org.bluez.service /etc/pso/variant /etc/pso/version \
-	/usr/local/bin/pso-tuner /usr/local/bin/pso-meter /usr/local/bin/pso-click; do
+	/usr/local/bin/pso-tuner /usr/local/bin/pso-meter /usr/local/bin/pso-click /usr/sbin/sshd; do
 	exists "$p" || bad "missing $p"
 done
 kver=$(dbg "ls -p /lib/modules" | cut -d/ -f6 | grep -v '^\.' | head -1)

@@ -16,6 +16,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("keep_screen_on", true)
         set(v) = sp.edit().putBoolean("keep_screen_on", v).apply()
 
+    /** The pedal's SSH host key the terminal trusted the first time (fingerprint). */
+    var sshHostKey: String
+        get() = sp.getString("ssh_host_key", "") ?: ""
+        set(v) = sp.edit().putString("ssh_host_key", v).apply()
+
     var hotspotPassword: String
         get() = sp.getString("hotspot_psk", DEFAULT_PSK) ?: DEFAULT_PSK
         set(v) = sp.edit().putString("hotspot_psk", v).apply()

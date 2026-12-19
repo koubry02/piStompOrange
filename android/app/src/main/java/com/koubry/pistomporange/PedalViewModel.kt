@@ -7,7 +7,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -855,6 +857,76 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     fun loadBoot() {
         viewModelScope.launch { runCatching { boot = BootInfo.from(JSONObject(link.getJson("/api/boot"))) } }
     }
+
+    // ---------------------------------------------------------------- developer terminal
+    val terminal = DevTerminal(app.filesDir)
+    /** null = not asked yet; true = the pedal has this phone's key. */
+    var devOn by mutableStateOf<Boolean?>(null)
+    var devBusy by mutableStateOf(false)
+    /** "", "connecting", "open", "ended", or what went wrong. */
+    var termState by mutableStateOf("")
+    /** The pedal's new SSH key fingerprint, when it no longer matches the one trusted before. */
+    var termNewHostKey by mutableStateOf<String?>(null)
+    private var termJob: Job? = null
+
+    fun loadDev() {
+        viewModelScope.launch { devOn = runCatching { JSONObject(link.getJson("/api/dev")).optBoolean("on") }.getOrNull() }
+    }
+
+    fun devEnable() {
+        devBusy = true
+        viewModelScope.launch {
+            runCatching {
+                val key = withContext(Dispatchers.Default) { terminal.publicKey() }
+                devOn = link.post("/api/dev/key", JSONObject().put("key", key).toString().toByteArray(), "application/json").optBoolean("on")
+            }.onFailure { message = it.message ?: "The pedal refused that" }
+            devBusy = false
+        }
+    }
+
+    fun devDisable() {
+        stopTerminal()
+        devBusy = true
+        viewModelScope.launch {
+            runCatching {
+                devOn = link.post("/api/dev/off", ByteArray(0), "application/json").optBoolean("on")
+                terminal.forgetKey()
+            }.onFailure { message = it.message ?: "The pedal refused that" }
+            devBusy = false
+        }
+    }
+
+    /** Start the root shell; [onOutput] runs on a background thread with what the pedal prints. */
+    fun startTerminal(cols: Int, rows: Int, onOutput: (ByteArray) -> Unit) {
+        if (termJob?.isActive == true || demo) return
+        termState = "connecting"; termNewHostKey = null
+        val host = link.baseUrl.substringAfter("://").substringBefore('/').substringBefore(':')
+        termJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                terminal.publicKey()
+                terminal.run(host, link.network, prefs.sshHostKey, { prefs.sshHostKey = it }, cols, rows) { b ->
+                    if (termState != "open") termState = "open"
+                    onOutput(b)
+                }
+                termState = "ended"
+            } catch (e: DevTerminal.HostKeyChanged) {
+                termNewHostKey = e.fingerprint; termState = "The pedal's SSH key changed"
+            } catch (e: Exception) {
+                termState = when {
+                    e.message?.contains("Auth", true) == true -> "The pedal didn't take this phone's key. Turn the terminal off and on again."
+                    e.message?.contains("refused", true) == true -> "The pedal's SSH server isn't running"
+                    else -> e.message ?: "Couldn't reach the pedal"
+                }
+            }
+        }
+    }
+
+    /** After a reflash the pedal has a new SSH key: trust it and connect again. */
+    fun trustNewHostKey() { termNewHostKey?.let { prefs.sshHostKey = it }; termNewHostKey = null; termState = "" }
+
+    fun terminalInput(bytes: ByteArray) { viewModelScope.launch(Dispatchers.IO) { terminal.write(bytes) } }
+    fun terminalResize(cols: Int, rows: Int) { viewModelScope.launch(Dispatchers.IO) { terminal.resize(cols, rows) } }
+    fun stopTerminal() { termJob?.cancel(); terminal.close(); termJob = null; if (termState == "open" || termState == "connecting") termState = "" }
 
     // ---------------------------------------------------------------- metronome
     var metronome by mutableStateOf(Metronome())

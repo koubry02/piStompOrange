@@ -803,6 +803,8 @@ class Api(BaseHTTPRequestHandler):
                 return self._send(200, http_json("/files/list?types=" + urllib.parse.quote(self._query().get("types", "nammodel,cabsim"))))
             if path == "/api/boot":
                 return self._send(200, boot_info())
+            if path == "/api/dev":
+                return self._send(200, dev_status())
             if path == "/api/tune":
                 return self._send(200, tune.load())
             if path == "/api/config":
@@ -839,6 +841,11 @@ class Api(BaseHTTPRequestHandler):
             if path == "/api/levels/reset":
                 METER.reset()
                 return self._send(200, METER.read())
+            if path in ("/api/dev/key", "/api/dev/off"):
+                if not dev_allowed(self.client_address[0]):
+                    return self._send(403, {"error": "Join the pedal's own hotspot to turn the terminal on or off"})
+                body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
+                return self._send(200, dev_set_key(body.get("key", "") if path == "/api/dev/key" else None))
             if path == "/api/tuner/stop":
                 TUNER.stop()
                 return self._send(200, {"ok": True})
@@ -1193,6 +1200,50 @@ def uptime():
         return float(open("/proc/uptime").read().split()[0])
     except (OSError, ValueError, IndexError):
         return 0.0
+
+
+# ------------------------------------------------------------------ developer terminal
+# The app's root terminal logs in over SSH with a key it makes itself. Only a phone on the pedal's own
+# hotspot may hand the pedal that key: someone on a shared Wi-Fi the pedal joined can't.
+ROOT_KEYS = "/root/.ssh/authorized_keys"
+APP_TAG = "pso-app"
+KEY_RE = re.compile(r"^(ssh-rsa|ssh-ed25519|ecdsa-sha2-nistp256) [A-Za-z0-9+/=]{60,8192}$")
+
+
+def dev_allowed(addr):
+    return addr.startswith("10.42.0.") or addr in ("127.0.0.1", "::1")
+
+
+def dev_keys():
+    try:
+        with open(ROOT_KEYS) as f:
+            return f.read().splitlines()
+    except OSError:
+        return []
+
+
+def dev_status():
+    return {"on": any(l.endswith(" " + APP_TAG) for l in dev_keys()),
+            "ssh": subprocess.run(["systemctl", "is-active", "--quiet", "ssh"]).returncode == 0}
+
+
+def dev_set_key(key):
+    """Put the app's key in root's authorized_keys (replacing an older one of the app's); None takes it out."""
+    if key is not None:
+        key = " ".join(key.strip().split()[:2])
+        if not KEY_RE.match(key):
+            raise ValueError("that is not an SSH public key")
+    lines = [l for l in dev_keys() if not l.endswith(" " + APP_TAG)]
+    if key:
+        lines.append(key + " " + APP_TAG)
+    os.makedirs("/root/.ssh", mode=0o700, exist_ok=True)
+    tmp = ROOT_KEYS + ".part"
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        f.write("".join(l + "\n" for l in lines))
+    os.replace(tmp, ROOT_KEYS)
+    if key:
+        subprocess.run(["systemctl", "enable", "--now", "ssh"], check=False, timeout=20)
+    return dev_status()
 
 
 # ------------------------------------------------------------------ boot time

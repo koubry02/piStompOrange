@@ -258,7 +258,7 @@ fun AmpsScreen(vm: PedalViewModel) {
 fun SettingsScreen(vm: PedalViewModel) {
     val onPedal = vm.linkState == Link.Wifi
     val connected = vm.linkState == Link.Wifi || vm.linkState == Link.Bluetooth
-    LaunchedEffect(onPedal) { if (onPedal) { vm.loadConfig(); vm.loadBtAudio(); vm.loadMetronome(); vm.loadBoot() } }
+    LaunchedEffect(onPedal) { if (onPedal) { vm.loadConfig(); vm.loadBtAudio(); vm.loadMetronome(); vm.loadBoot(); vm.loadDev() } }
     val back = { vm.back(); Unit }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Box(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
@@ -270,6 +270,7 @@ fun SettingsScreen(vm: PedalViewModel) {
                 "phone" -> PhonePage(vm, back)
                 "boot" -> BootPage(vm, back)
                 "level" -> Page("Input level", back) { InputLevelPage(vm) }
+                "terminal" -> TerminalPage(vm, back)
                 else -> SettingsMain(vm, onPedal, connected)
             }
         }
@@ -333,6 +334,11 @@ private fun SettingsMain(vm: PedalViewModel, onPedal: Boolean, connected: Boolea
             ListRow("TONE3000", detail = "Browse NAM captures and send them to the pedal",
                 value = if (vm.t3kSignedIn) "Connected" else if (vm.prefs.t3kEnabled) "Not connected" else "Off",
                 chevron = true, onClick = { vm.settingsPage = "tone3000" })
+            if (onPedal) {
+                Group("Developer")
+                ListRow("Terminal", detail = "A root shell on the pedal, for logs and fixing things by hand",
+                    value = if (vm.devOn == true) "On" else "Off", chevron = true, onClick = { vm.settingsPage = "terminal" })
+            }
             if (connected) {
                 Group("More")
                 if (onPedal) { ListRow("Classic editor", detail = "MOD's full web editor: cables, every setting, MIDI", chevron = true,

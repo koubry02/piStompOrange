@@ -23,6 +23,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
     private var scene = "Crunch"
     private var version = 1
     private var edited = false
+    private var devOn = false
     private var bpm = 120.0
     private var bt = JSONObject().put("enabled", true).put("mode", "balanced").put("volume", 72).put("pan", 0)
         .put("device", "Galaxy Tab S6 Lite").put("codec", "SBC-XQ").put("pairing", false)
@@ -115,6 +116,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
         return when (p) {
             "/api/status" -> status().toString()
             "/api/levels" -> levels().toString()
+            "/api/dev" -> JSONObject().put("on", devOn).put("ssh", true).toString()
             "/api/boot" -> JSONObject()
                 .put("steps", JSONArray(listOf("Linux started" to 3.4, "Audio engine" to 9.8, "Sound (preset playing)" to 21.6,
                     "Wi-Fi" to 17.2, "Bluetooth" to 24.9, "Editor started" to 12.1, "Everything started" to 31.5)
@@ -235,6 +237,8 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             "/api/board/emptylane" -> { g.emptyLane(list(o, "inputs"), list(o, "outputs"), o.optBoolean("remove")); version++; edited = true }
             "/api/board/input" -> { g.setInput(arg("id") ?: "", list(o, "inputs")); version++; edited = true }
             "/api/board/output" -> { g.setOutput(arg("id") ?: "", list(o, "outputs")); version++; edited = true }
+            "/api/dev/key" -> { devOn = true; return JSONObject().put("on", true).put("ssh", true) }
+            "/api/dev/off" -> { devOn = false; return JSONObject().put("on", false).put("ssh", true) }
             "/api/board/io" -> { val v = g.setIo(arg("jack") ?: "", o); version++; edited = true; return v.put("ok", true) }
             "/api/metronome" -> {
                 listOf("on", "volume", "beats", "accent", "sound").forEach { k -> if (o.has(k)) metro.put(k, o.get(k)) }
