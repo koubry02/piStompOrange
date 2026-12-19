@@ -19,6 +19,9 @@ CAPTURES = ["/graph/capture_1", "/graph/capture_2"]     # at least these; more c
 PLAYBACKS = ["/graph/playback_1", "/graph/playback_2"]
 SPLIT_URI = "https://github.com/koubry02/piStompOrange#split"
 MIXER_URI = "https://github.com/koubry02/piStompOrange#merge"
+IN_URI = "https://github.com/koubry02/piStompOrange#in"      # one interface input's trim
+OUT_URI = "https://github.com/koubry02/piStompOrange#out"    # level, balance, mute of an output pair
+IO_URIS = (IN_URI, OUT_URI)
 LANES = 4
 
 CATEGORY_MAP = [
@@ -63,7 +66,9 @@ class Board:
         self.plugins = {}        # instance -> {uri, x, y, bypassed, label}
         self.params = {}         # instance -> {symbol: value}
         self.patches = {}        # instance -> {param uri: value}
-        self.conns = set()       # (source port, target port)
+        self.conns = set()       # (source port, target port), as the app sees it (In/Out folded away)
+        self.raw = set()         # the connections mod-ui really has
+        self.io = {}             # In/Out instances -> uri; they sit on the jacks, not in the chain
         self.hw_in = set(CAPTURES)
         self.hw_out = set(PLAYBACKS)
         self.loading = False
@@ -93,7 +98,7 @@ class Board:
 
     def _on_open(self, ws):
         with self.lock:
-            self.plugins.clear(); self.params.clear(); self.patches.clear(); self.conns.clear()
+            self._clear()
             self.connected = True
             self.version += 1
 
@@ -122,16 +127,22 @@ class Board:
                 elif cmd == "add":
                     d = rest.split(" ", 10)
                     inst = d[0]
+                    if d[1] in IO_URIS:
+                        self.io[inst] = d[1]
+                        self._relink(); self.version += 1
+                        return
                     self.plugins[inst] = {"uri": d[1], "x": float(d[2]), "y": float(d[3]),
                                           "bypassed": int(d[4]) != 0,
                                           "label": d[7].replace("_", " ") if len(d) > 7 else ""}
                     self.version += 1
                 elif cmd == "remove":
                     if rest == ":all":
-                        self.plugins.clear(); self.params.clear(); self.patches.clear(); self.conns.clear()
+                        self._clear()
                     else:
                         self.plugins.pop(rest, None); self.params.pop(rest, None); self.patches.pop(rest, None)
-                        self.conns = {c for c in self.conns if not (c[0].startswith(rest + "/") or c[1].startswith(rest + "/"))}
+                        self.io.pop(rest, None)
+                        self.raw = {c for c in self.raw if not (c[0].startswith(rest + "/") or c[1].startswith(rest + "/"))}
+                        self._relink()
                     self.version += 1
                 elif cmd == "add_hw_port":
                     port = rest.split(" ", 1)[0]
@@ -142,13 +153,13 @@ class Board:
                             self.hw_out.add(port)
                 elif cmd == "connect":
                     a, b = rest.split(" ", 1)
-                    self.conns.add((a, b)); self.version += 1
+                    self.raw.add((a, b)); self._relink(); self.version += 1
                 elif cmd == "disconnect":
                     a, b = rest.split(" ", 1)
-                    self.conns.discard((a, b)); self.version += 1
+                    self.raw.discard((a, b)); self._relink(); self.version += 1
                 elif cmd == "loading_start":
                     self.loading = True
-                    self.plugins.clear(); self.params.clear(); self.patches.clear(); self.conns.clear()
+                    self._clear()
                     self.version += 1
                 elif cmd == "loading_end":
                     self.loading = False; self.version += 1
@@ -163,6 +174,106 @@ class Board:
                     self.cpu, self.xruns = float(c), int(x)
         except (ValueError, IndexError):
             pass
+
+    def _clear(self):
+        self.plugins.clear(); self.params.clear(); self.patches.clear()
+        self.conns.clear(); self.raw.clear(); self.io.clear()
+
+    # ------------------------------------------------------------ In / Out on the jacks
+    # An In block sits between an interface input and what it feeds, an Out block between a lane and a
+    # pair of interface outputs. They are named after their jack, so the app never sees them as blocks:
+    # the graph it gets has them folded away, and every connect/disconnect is mapped onto them.
+    @staticmethod
+    def in_inst(cap):
+        return "/graph/pso_in_%d" % Board._jack_no(cap)
+
+    @staticmethod
+    def out_inst(pb):
+        """(Out instance for this jack's pair, side 0 = left / 1 = right). Pairs are 1+2, 3+4, ..."""
+        j = Board._jack_no(pb)
+        first = j if j % 2 else j - 1
+        return "/graph/pso_out_%d" % first, j - first
+
+    def _relink(self):
+        conns = set()
+        for a, b in self.raw:
+            na, nb = self._node(a), self._node(b)
+            if self.io.get(nb) == IN_URI or self.io.get(na) == OUT_URI:
+                continue                         # jack -> In, Out -> jack: inside the socket
+            if self.io.get(na) == IN_URI:
+                a = "/graph/capture_" + na.rsplit("_", 1)[1]
+            if self.io.get(nb) == OUT_URI:
+                b = "/graph/playback_%d" % (int(nb.rsplit("_", 1)[1]) + (1 if b.endswith("_r") else 0))
+            conns.add((a, b))
+        self.conns = conns
+
+    def _real(self, a, b):
+        """A connection as the app names it -> the ports mod-ui has to connect."""
+        if a.startswith("/graph/capture_") and self.in_inst(a) in self.io:
+            a = self.in_inst(a) + "/out"
+        if b.startswith("/graph/playback_"):
+            inst, side = self.out_inst(b)
+            if inst in self.io:
+                b = inst + ("/in_r" if side else "/in_l")
+        return a, b
+
+    def _ensure_io(self, jack):
+        """The In or Out block for a jack, made the first time its level is changed."""
+        is_in = jack.startswith("/graph/capture_")
+        inst = self.in_inst(jack) if is_in else self.out_inst(jack)[0]
+        if inst in self.io:
+            return inst
+        uri = IN_URI if is_in else OUT_URI
+        y = 100.0 * self._jack_no(jack)
+        res = http_json("/effect/add%s?uri=%s&x=%f&y=%f" % (inst, urllib.parse.quote(uri, safe=""),
+                                                            -400.0 if is_in else 4000.0, y), timeout=30)
+        if res is False or res is None or not self._wait_for(lambda: inst in self.io):
+            raise RuntimeError("the pedal could not add the level control")
+        if is_in:
+            http_json("/effect/connect%s,%s" % (jack, inst + "/in"))
+            with self.lock:
+                old = [(a, b) for a, b in self.raw if a == jack and b != inst + "/in"]
+            for a, b in old:                      # each one moves over: a few ms of silence, no jump
+                http_json("/effect/disconnect%s,%s" % (a, b))
+                http_json("/effect/connect%s,%s" % (inst + "/out", b))
+        else:
+            first = int(inst.rsplit("_", 1)[1])
+            pair = ["/graph/playback_%d" % first, "/graph/playback_%d" % (first + 1)]
+            for k, pb in enumerate(pair):
+                if pb in self.hw_outs():
+                    http_json("/effect/connect%s,%s" % (inst + ("/out_r" if k else "/out_l"), pb))
+            with self.lock:
+                old = [(a, b) for a, b in self.raw if b in pair and self._node(a) != inst]
+            for a, b in old:
+                http_json("/effect/disconnect%s,%s" % (a, b))
+                http_json("/effect/connect%s,%s" % (a, inst + ("/in_r" if b == pair[1] else "/in_l")))
+        self._settle()
+        return inst
+
+    def io_values(self, jack):
+        if jack.startswith("/graph/capture_"):
+            return {"gain": self.params.get(self.in_inst(jack), {}).get("gain", 0.0)}
+        v = self.params.get(self.out_inst(jack)[0], {})
+        return {"level": v.get("level", 0.0), "pan": v.get("pan", 0.0), "mute": v.get("mute", 0.0) > 0.5}
+
+    def set_io(self, jack, values):
+        """Input trim (gain, dB) or output level (dB), balance (-100..100) and mute."""
+        if not (jack.startswith("/graph/capture_") or jack.startswith("/graph/playback_")):
+            raise KeyError(jack)
+        limits = {"gain": (-24.0, 24.0), "level": (-60.0, 12.0), "pan": (-100.0, 100.0), "mute": (0.0, 1.0)}
+        allowed = ("gain",) if jack.startswith("/graph/capture_") else ("level", "pan", "mute")
+        todo = {}
+        for k in allowed:
+            if k in values:
+                v = values[k]
+                v = (1.0 if v else 0.0) if isinstance(v, bool) else float(v)
+                todo[k] = max(limits[k][0], min(limits[k][1], v))
+        if not todo:
+            return self.io_values(jack)
+        inst = self._ensure_io(jack)
+        for k, v in todo.items():
+            self.set_param(inst, k, v)
+        return self.io_values(jack)
 
     def send(self, text):
         if not (self.ws and self.connected):
@@ -195,7 +306,7 @@ class Board:
                 aud = (p.get("ports") or {}).get("audio") or {}
                 if not aud.get("input") or not aud.get("output"):
                     continue  # only audio effects belong in a guitar chain
-                if p.get("uri") in (SPLIT_URI, MIXER_URI):
+                if p.get("uri") in (SPLIT_URI, MIXER_URI) + IO_URIS:
                     continue  # lanes are made with "Split into lanes", not from the effect list
                 out.append({"uri": p.get("uri"), "name": p.get("name") or p.get("label"),
                             "brand": p.get("brand", ""), "category": category_of(p),
@@ -369,7 +480,8 @@ class Board:
                     b["mixer"] = self.mixer_of(inst)
                 blocks.append(b)
             ins = [{"id": c, "label": "In %d" % self._jack_no(c), "next": [n for n in succ.get(c, []) if n in self.plugins],
-                    "direct": sorted((n for n in succ.get(c, []) if n.startswith("/graph/playback_")), key=self._jack_no)}
+                    "direct": sorted((n for n in succ.get(c, []) if n.startswith("/graph/playback_")), key=self._jack_no),
+                    **self.io_values(c)}
                    for c in self.hw_ins()]
             for i in ins:
                 i["row"] = min((row_of.get(n, 0) for n in i["next"]), default=None)
@@ -377,7 +489,7 @@ class Board:
             for pb in self.hw_outs():
                 prev = sorted({self._node(a) for a, b in self.conns if b == pb and self._node(a) in self.plugins})
                 outs.append({"id": pb, "label": "Out %d" % self._jack_no(pb), "prev": prev,
-                             "row": min((row_of.get(n, 0) for n in prev), default=None)})
+                             "row": min((row_of.get(n, 0) for n in prev), default=None), **self.io_values(pb)})
             return {"version": self.version, "loading": self.loading, "connected": self.connected,
                     "edited": self.edited, "bpm": self.bpm, "cpu": self.cpu, "xruns": self.xruns,
                     "blocks": blocks, "ins": ins, "outs": outs}
@@ -440,10 +552,10 @@ class Board:
     # Every edit works on ports, so stereo stays stereo: a block taken out of the chain hands each of
     # its outputs' destinations the signal that fed the matching input channel, and so on.
     def _connect(self, a, b):
-        return http_json("/effect/connect%s,%s" % (a, b))
+        return http_json("/effect/connect%s,%s" % self._real(a, b))
 
     def _disconnect(self, a, b):
-        return http_json("/effect/disconnect%s,%s" % (a, b))
+        return http_json("/effect/disconnect%s,%s" % self._real(a, b))
 
     def _ports_in(self, node):
         return [node] if self.is_hw(node) else self.audio_ports(node)[0]

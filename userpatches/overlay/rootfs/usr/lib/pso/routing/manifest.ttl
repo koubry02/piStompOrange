@@ -10,3 +10,13 @@
     a lv2:Plugin ;
     lv2:binary <pso-routing.so> ;
     rdfs:seeAlso <pso-routing.ttl> .
+
+<https://github.com/koubry02/piStompOrange#in>
+    a lv2:Plugin ;
+    lv2:binary <pso-routing.so> ;
+    rdfs:seeAlso <pso-routing.ttl> .
+
+<https://github.com/koubry02/piStompOrange#out>
+    a lv2:Plugin ;
+    lv2:binary <pso-routing.so> ;
+    rdfs:seeAlso <pso-routing.ttl> .

@@ -521,8 +521,9 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         val ia = o.optJSONArray("ins"); val oa = o.optJSONArray("outs")
         val inList = (0 until (ia?.length() ?: 0)).mapNotNull { i -> ia?.optJSONObject(i)?.let { Jack.from(it, "next") } }
         val outList = (0 until (oa?.length() ?: 0)).mapNotNull { i -> oa?.optJSONObject(i)?.let { Jack.from(it, "prev") } }
-        if (inList != ins.toList()) { ins.clear(); ins.addAll(inList) }
-        if (outList != outs.toList()) { outs.clear(); outs.addAll(outList) }
+        val ioSettled = System.currentTimeMillis() - ioTouchedAt > 1500  // don't snap a slider back mid-drag
+        if (ioSettled && inList != ins.toList()) { ins.clear(); ins.addAll(inList) }
+        if (ioSettled && outList != outs.toList()) { outs.clear(); outs.addAll(outList) }
         if (v != boardVersion || list != blocks.toList()) {
             boardVersion = v
             blocks.clear(); blocks.addAll(list)
@@ -640,6 +641,39 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
                 if (newIns.isNotEmpty() && newOuts.isNotEmpty()) link.post("/api/board/emptylane", body(newIns, newOuts, false), "application/json", 45000)
             }.onFailure { message = it.message ?: "The pedal refused that" }
             runCatching { refreshBoard() }
+        }
+    }
+
+    // ---------------------------------------------------------------- In/Out levels
+    private val pendingIo = LinkedHashMap<String, JSONObject>()
+    private var ioJob: Job? = null
+    private var ioTouchedAt = 0L
+
+    /**
+     * An input's trim ("gain", dB) or an output pair's "level" (dB), "pan" (-100..100) or "mute".
+     * Shown at once and sent like knob turns: the latest value every 40 ms.
+     */
+    fun setIo(jack: String, key: String, value: Any) {
+        ioTouchedAt = System.currentTimeMillis()
+        val f = (value as? Number)?.toFloat() ?: 0f
+        fun upd(j: Jack) = when (key) {
+            "gain" -> j.copy(gain = f); "level" -> j.copy(level = f); "pan" -> j.copy(pan = f)
+            else -> j.copy(mute = value == true)
+        }
+        val ii = ins.indexOfFirst { it.id == jack }
+        if (ii >= 0) ins[ii] = upd(ins[ii])
+        val pair = outs.firstOrNull { it.id == jack }?.pairLabel
+        outs.indices.filter { outs[it].pairLabel == pair && pair != null }.forEach { outs[it] = upd(outs[it]) }
+        synchronized(pendingIo) { pendingIo.getOrPut(jack) { JSONObject().put("jack", jack) }.put(key, if (value is Boolean) value else f.toDouble()) }
+        if (ioJob?.isActive == true) return
+        ioJob = viewModelScope.launch {
+            while (true) {
+                val batch = synchronized(pendingIo) { val b = pendingIo.values.toList(); pendingIo.clear(); b }
+                if (batch.isEmpty()) break
+                for (o in batch) runCatching { link.post("/api/board/io", o.toString().toByteArray(), "application/json", 45000) }
+                    .onFailure { message = it.message ?: "The pedal refused that" }
+                delay(40)
+            }
         }
     }
 

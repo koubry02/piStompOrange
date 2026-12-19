@@ -235,6 +235,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             "/api/board/emptylane" -> { g.emptyLane(list(o, "inputs"), list(o, "outputs"), o.optBoolean("remove")); version++; edited = true }
             "/api/board/input" -> { g.setInput(arg("id") ?: "", list(o, "inputs")); version++; edited = true }
             "/api/board/output" -> { g.setOutput(arg("id") ?: "", list(o, "outputs")); version++; edited = true }
+            "/api/board/io" -> { val v = g.setIo(arg("jack") ?: "", o); version++; edited = true; return v.put("ok", true) }
             "/api/metronome" -> {
                 listOf("on", "volume", "beats", "accent", "sound").forEach { k -> if (o.has(k)) metro.put(k, o.get(k)) }
                 return JSONObject(metro.toString()).put("bpm", bpm)

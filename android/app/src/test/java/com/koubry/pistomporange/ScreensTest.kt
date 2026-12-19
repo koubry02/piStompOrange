@@ -5,7 +5,10 @@ import android.content.Context
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -107,6 +110,16 @@ class ScreensTest(private val device: String) {
     @Test fun wifi() = shot("settings-wifi") { openPage("wifi") }
     @Test fun inputLevel() = shot("settings-level") { openPage("level") }
     @Test fun startup() { vm.openPage("boot"); vm.loadBoot(); waitFor("startup time") { vm.boot != null }; shot("settings-boot") }
+    /** The top of the socket sheet (In/Out levels); the sheet itself is a popup Paparazzi doesn't draw. */
+    @Test fun jackLevels() {
+        vm.setIo("/graph/capture_1", "gain", 3.5f); vm.setIo("/graph/playback_1", "pan", -20f)
+        paparazzi.snapshot("jack-levels") { Host {
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.background(com.koubry.pistomporange.ui.C.cell).padding(16.dp)) {
+                com.koubry.pistomporange.ui.JackLevels(vm, listOf("/graph/capture_1"), true)
+                com.koubry.pistomporange.ui.JackLevels(vm, listOf("/graph/playback_1", "/graph/playback_2"), false)
+            }
+        } }
+    }
     @Test fun tuner() { vm.go(Screen.Gig); vm.openTuner(true); waitFor("tuner") { vm.tuner.hz > 0 }; shot("tuner") }
     @Test fun connect() = shot("connect") { disconnect() }
 }

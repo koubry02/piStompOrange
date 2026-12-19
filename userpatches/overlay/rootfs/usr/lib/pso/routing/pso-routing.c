@@ -8,6 +8,8 @@
  *   Lanes C and D always get the full signal.
  * Mixer: up to four lanes in, stereo out, with level, pan and polarity for each lane and an output
  * level. Gains are smoothed so moving a control never clicks.
+ * In: one interface input's trim (mono). Out: level, balance and mute for a pair of interface outputs.
+ * The app keeps In and Out out of the chain view and shows them on the In/Out sockets instead.
  */
 #include <lv2/core/lv2.h>
 #include <math.h>
@@ -16,6 +18,8 @@
 
 #define SPLIT_URI "https://github.com/koubry02/piStompOrange#split"
 #define MERGE_URI "https://github.com/koubry02/piStompOrange#merge"
+#define IN_URI    "https://github.com/koubry02/piStompOrange#in"
+#define OUT_URI   "https://github.com/koubry02/piStompOrange#out"
 
 static inline float db2g(float db) { return db <= -59.9f ? 0.f : powf(10.f, db / 20.f); }
 
@@ -126,11 +130,49 @@ static void merge_run(LV2_Handle h, uint32_t n) {
     }
 }
 
+/* --------------------------------------------------------------- in / out */
+/* In: in, out, gain (dB). Out: in L/R, out L/R, level (dB), balance, mute. */
+enum { I_IN, I_OUT, I_GAIN, I_NPORTS };
+enum { O_IN_L, O_IN_R, O_OUT_L, O_OUT_R, O_LEVEL, O_PAN, O_MUTE, O_NPORTS };
+
+typedef struct { float *p[O_NPORTS]; float g[2]; } Io;
+
+static LV2_Handle io_new(const LV2_Descriptor *d, double fs, const char *path, const LV2_Feature *const *f) {
+    (void)d; (void)fs; (void)path; (void)f;
+    Io *io = calloc(1, sizeof(Io));
+    io->g[0] = io->g[1] = 1.f;
+    return io;
+}
+
+static void io_connect(LV2_Handle h, uint32_t port, void *data) { if (port < O_NPORTS) ((Io *)h)->p[port] = data; }
+
+static void in_run(LV2_Handle h, uint32_t n) {
+    Io *io = h;
+    float t = db2g(*io->p[I_GAIN]), *x = io->p[I_IN], *y = io->p[I_OUT];
+    for (uint32_t i = 0; i < n; i++) { io->g[0] += 0.002f * (t - io->g[0]); y[i] = x[i] * io->g[0]; }
+}
+
+static void out_run(LV2_Handle h, uint32_t n) {
+    Io *io = h;
+    float g = *io->p[O_MUTE] > 0.5f ? 0.f : db2g(*io->p[O_LEVEL]), l, r;
+    pan(*io->p[O_PAN], &l, &r);
+    float tl = g * l, tr = g * r;
+    for (uint32_t i = 0; i < n; i++) {
+        io->g[0] += 0.002f * (tl - io->g[0]);
+        io->g[1] += 0.002f * (tr - io->g[1]);
+        io->p[O_OUT_L][i] = io->p[O_IN_L][i] * io->g[0];
+        io->p[O_OUT_R][i] = io->p[O_IN_R][i] * io->g[1];
+    }
+}
+
 static void cleanup(LV2_Handle h) { free(h); }
 
 static const LV2_Descriptor split_desc = { SPLIT_URI, split_new, split_connect, NULL, split_run, NULL, cleanup, NULL };
 static const LV2_Descriptor merge_desc = { MERGE_URI, merge_new, merge_connect, NULL, merge_run, NULL, cleanup, NULL };
+static const LV2_Descriptor in_desc = { IN_URI, io_new, io_connect, NULL, in_run, NULL, cleanup, NULL };
+static const LV2_Descriptor out_desc = { OUT_URI, io_new, io_connect, NULL, out_run, NULL, cleanup, NULL };
 
 LV2_SYMBOL_EXPORT const LV2_Descriptor *lv2_descriptor(uint32_t i) {
-    return i == 0 ? &split_desc : i == 1 ? &merge_desc : NULL;
+    static const LV2_Descriptor *all[] = { &split_desc, &merge_desc, &in_desc, &out_desc };
+    return i < 4 ? all[i] : NULL;
 }

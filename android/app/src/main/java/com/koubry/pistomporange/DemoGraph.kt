@@ -16,6 +16,29 @@ class DemoGraph {
     val hwIn = listOf("/graph/capture_1", "/graph/capture_2")
     val hwOut = listOf("/graph/playback_1", "/graph/playback_2")
 
+    /** In/Out on the jacks (board.py's In and Out blocks): trim per input, level/balance/mute per output pair. */
+    private val inGain = HashMap<String, Double>()
+    private val outPair = HashMap<Int, JSONObject>()
+    private fun pairOf(p: String) = jackNo(p).let { if (it % 2 == 1) it else it - 1 }
+
+    fun ioValues(jack: String): JSONObject =
+        if (jack.startsWith("/graph/capture_")) JSONObject().put("gain", inGain[jack] ?: 0.0)
+        else (outPair[pairOf(jack)] ?: JSONObject()).let {
+            JSONObject().put("level", it.optDouble("level", 0.0)).put("pan", it.optDouble("pan", 0.0)).put("mute", it.optBoolean("mute"))
+        }
+
+    fun setIo(jack: String, o: JSONObject): JSONObject {
+        if (jack.startsWith("/graph/capture_")) {
+            if (o.has("gain")) inGain[jack] = o.getDouble("gain").coerceIn(-24.0, 24.0)
+        } else if (jack.startsWith("/graph/playback_")) {
+            val v = outPair.getOrPut(pairOf(jack)) { JSONObject() }
+            if (o.has("level")) v.put("level", o.getDouble("level").coerceIn(-60.0, 12.0))
+            if (o.has("pan")) v.put("pan", o.getDouble("pan").coerceIn(-100.0, 100.0))
+            if (o.has("mute")) v.put("mute", o.optBoolean("mute"))
+        }
+        return ioValues(jack)
+    }
+
     fun add(id: String, kind: String, ins: Int, outs: Int, y: Double = 0.0): String {
         fun names(n: Int, pre: String) = if (n == 1) listOf("$id/${pre}") else (0 until n).map { "$id/${pre}_${it + 1}" }
         val i = if (kind == "split") listOf("$id/in_l", "$id/in_r") else if (kind == "mixer") "abcd".flatMap { listOf("$id/${it}_l", "$id/${it}_r") } else names(ins, "in")
@@ -122,12 +145,14 @@ class DemoGraph {
             val next = (s[c] ?: emptyList()).filter { it in nodes }
             val direct = (s[c] ?: emptyList()).filter { it.startsWith("/graph/playback_") }.sortedBy { jackNo(it) }
             ins.put(JSONObject().put("id", c).put("label", "In ${jackNo(c)}").put("next", JSONArray(next)).put("direct", JSONArray(direct))
-                .put("row", next.minOfOrNull { rowOf[it] ?: 0 } ?: JSONObject.NULL))
+                .put("row", next.minOfOrNull { rowOf[it] ?: 0 } ?: JSONObject.NULL).put("gain", inGain[c] ?: 0.0))
         }
         hwOut.forEach { p ->
             val prev = conns.filter { it.second == p && node(it.first) in nodes }.map { node(it.first) }.distinct().sorted()
+            val v = ioValues(p)
             outs.put(JSONObject().put("id", p).put("label", "Out ${jackNo(p)}").put("prev", JSONArray(prev))
-                .put("row", prev.minOfOrNull { rowOf[it] ?: 0 } ?: JSONObject.NULL))
+                .put("row", prev.minOfOrNull { rowOf[it] ?: 0 } ?: JSONObject.NULL)
+                .put("level", v.getDouble("level")).put("pan", v.getDouble("pan")).put("mute", v.getBoolean("mute")))
         }
         return ins to outs
     }

@@ -10,10 +10,12 @@ PORTS = {
   'mono': (['in'], ['out']), 'st': (['in_l','in_r'], ['out_l','out_r']), 'm2s': (['in'], ['out_l','out_r']),
   B.SPLIT_URI: (['in_l','in_r'], ['a_l','a_r','b_l','b_r','c_l','c_r','d_l','d_r']),
   B.MIXER_URI: (['a_l','a_r','b_l','b_r','c_l','c_r','d_l','d_r'], ['out_l','out_r']),
+  B.IN_URI: (['in'], ['out']), B.OUT_URI: (['in_l','in_r'], ['out_l','out_r']),
 }
 bd = B.Board(print)
 bd.plugins = {}; bd.params = {}; bd.patches = {}; bd.conns = set(); bd.version = 0
 bd.info_cache = {}
+bd.send = lambda text: None
 def fake_http(path, data=None, timeout=15):
     if path.startswith('/effect/get?uri='):
         uri = urllib.parse.unquote(path.split('=',1)[1])
@@ -55,6 +57,14 @@ fake_http('/effect/connect/graph/capture_1,/graph/amp/in'); fake_http('/effect/c
 fake_http('/effect/connect/graph/rev/out_l,/graph/playback_1'); fake_http('/effect/connect/graph/rev/out_r,/graph/playback_2')
 bd.hw_in.update(['/graph/capture_1', '/graph/capture_2']); bd.hw_out.update(['/graph/playback_%d' % i for i in range(1, 5)])
 show('start')
+bd.set_io('/graph/capture_1', {'gain': 6}); bd.set_io('/graph/playback_2', {'level': -3, 'pan': 20, 'mute': False})
+show('In 1 trim and Out 1/2 level')
+expect(('/graph/capture_1', '/graph/pso_in_1/in') in bd.raw and ('/graph/pso_in_1/out', '/graph/amp/in') in bd.raw, 'In 1 block sits between the jack and the amp')
+expect(('/graph/rev/out_r', '/graph/pso_out_1/in_r') in bd.raw and ('/graph/pso_out_1/out_l', '/graph/playback_1') in bd.raw, 'Out 1/2 block sits before the jacks')
+expect(has('/graph/capture_1', '/graph/amp/in') and has('/graph/rev/out_l', '/graph/playback_1'), 'the app still sees In 1 -> amp, reverb -> Out 1')
+snap = bd.snapshot()
+expect(snap['ins'][0]['gain'] == 6 and [o['level'] for o in snap['outs']][:2] == [-3, -3] and snap['outs'][0]['pan'] == 20, 'snapshot carries trim, level and balance')
+expect(all('pso_' not in b['id'] for b in snap['blocks']), 'In/Out blocks stay out of the chain')
 sp = bd.split(rev); show('split around reverb')
 mx = bd.mixer_of(sp)
 expect(mx is not None, 'split has a mixer')
@@ -82,5 +92,8 @@ expect(not has('/graph/capture_2', '/graph/playback_3'), 'no dry path left once 
 bd.empty_lane(['/graph/capture_1'], ['/graph/playback_4']); bd.empty_lane(['/graph/capture_1'], ['/graph/playback_4'], remove=True)
 expect(not has('/graph/capture_1', '/graph/playback_4'), 'empty lane removed')
 bd.remove('/graph/rev'); show('remove reverb')
+expect(all(b == '/graph/pso_in_1/in' for a, b in bd.raw if a == '/graph/capture_1'), 'after every edit In 1 only feeds its In block')
+expect(all(a.startswith('/graph/pso_out_1/') for a, b in bd.raw if b in ('/graph/playback_1', '/graph/playback_2')), 'after every edit Out 1/2 is only fed by its Out block')
+expect(not any(b.startswith('/graph/pso_') for _, b in bd.conns) and not any(a.startswith('/graph/pso_') for a, _ in bd.conns), 'the app never sees the In/Out blocks')
 print('ALL GOOD' if not fails else '%d FAILURES' % len(fails))
 sys.exit(1 if fails else 0)

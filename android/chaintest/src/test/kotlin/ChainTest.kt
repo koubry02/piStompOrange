@@ -136,6 +136,14 @@ class ChainTest {
         val dir = File(System.getProperty("chain.out") ?: "build/chain").apply { mkdirs() }
         val ins = listOf("/graph/capture_2"); val outs = listOf("/graph/playback_1", "/graph/playback_2")
         step("demo preset", dir) {}
+        step("In 1 trim +6, Out 2 level -3 (the chain stays as it is)", dir) {
+            post("/api/board/io", "jack" to "/graph/capture_1", "gain" to 6.0)
+            post("/api/board/io", "jack" to "/graph/playback_2", "level" to -3.0, "pan" to 20.0, "mute" to false)
+            val o = JSONObject(demo.get("/api/board"))
+            val in1 = o.getJSONArray("ins").getJSONObject(0); val outs = o.getJSONArray("outs")
+            if (in1.optDouble("gain") != 6.0) { println("   FAIL In 1 trim is ${in1.optDouble("gain")}"); failures++ }
+            if ((0..1).any { outs.getJSONObject(it).optDouble("level") != -3.0 }) { println("   FAIL Out 1 and 2 don't share the level"); failures++ }
+        }
         step("empty lane In 2 -> Out 1/2", dir) { post("/api/board/emptylane", "inputs" to ins, "outputs" to outs) }
         step("empty lane moved to Out 2", dir) {
             post("/api/board/emptylane", "inputs" to ins, "outputs" to outs, "remove" to true)

@@ -29,12 +29,23 @@ data class Block(
     }
 }
 
-/** An interface jack: "In 1", "Out 2". [row] is the lane it starts or ends; [links] the blocks on it. */
-/** An interface jack; [direct] = outputs an input is wired to with no blocks between (an empty lane). */
-data class Jack(val id: String, val label: String, val row: Int?, val links: List<String>, val direct: List<String> = emptyList()) {
+/** An interface jack: "In 1", "Out 2". [row] is the lane it starts or ends; [links] the blocks on it;
+ *  [direct] = outputs an input is wired to with no blocks between (an empty lane).
+ *  [gain] is an input's trim; [level], [pan] and [mute] belong to an output's pair (Out 1+2, Out 3+4). */
+data class Jack(
+    val id: String, val label: String, val row: Int?, val links: List<String>, val direct: List<String> = emptyList(),
+    val gain: Float = 0f, val level: Float = 0f, val pan: Float = 0f, val mute: Boolean = false,
+) {
+    val isInput get() = id.startsWith("/graph/capture_")
+    val number get() = id.substringAfterLast('_').toIntOrNull() ?: 0
+    /** "Out 1 and 2": the pair an output's level and balance apply to. */
+    val pairLabel get() = (if (number % 2 == 1) number else number - 1).let { "Out $it and ${it + 1}" }
+
     companion object {
         fun from(o: JSONObject, links: String) = Jack(o.optString("id"), o.optString("label"),
-            if (o.isNull("row") || !o.has("row")) null else o.optInt("row"), o.strings(links), o.strings("direct"))
+            if (o.isNull("row") || !o.has("row")) null else o.optInt("row"), o.strings(links), o.strings("direct"),
+            o.optDouble("gain", 0.0).toFloat(), o.optDouble("level", 0.0).toFloat(), o.optDouble("pan", 0.0).toFloat(),
+            o.optBoolean("mute"))
     }
 }
 

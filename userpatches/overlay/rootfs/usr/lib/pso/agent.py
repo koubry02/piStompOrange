@@ -723,6 +723,8 @@ def board_action(path, body, q):
     if path == "/api/board/move":
         BOARD.move(p["id"], int(p.get("dir", 1)))
         return {"ok": True}
+    if path == "/api/board/io":
+        return {"ok": True, **BOARD.set_io(p["jack"], p)}
     if path == "/api/scene/load":
         return {"ok": bool(modui_get("/snapshot/load?id=%d" % int(p["i"]), timeout=15))}
     if path == "/api/scene/save":

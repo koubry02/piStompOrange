@@ -39,6 +39,7 @@ import com.koubry.pistomporange.ChainPlan
 import com.koubry.pistomporange.planChain
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -488,6 +489,54 @@ fun BlockMenu(vm: PedalViewModel, b: Block, close: () -> Unit) {
     }
 }
 
+private fun dbText(v: Float) = when { v == 0f -> "0 dB"; v <= -60f -> "Off"; else -> "%+.1f".format(v) }
+
+/** Snap near the middle, so 0 dB and centre are easy to land on with a thumb. */
+private fun snap(v: Float, step: Float, zone: Float) = if (kotlin.math.abs(v) < zone) 0f else (v / step).roundToInt() * step
+
+/**
+ * The In/Out levels of the jacks on this end of a lane, with their meter: trim for each input, and level,
+ * balance and mute for each output pair. These act on the jack, so they're the same for every lane on it.
+ */
+@Composable
+internal fun JackLevels(vm: PedalViewModel, ids: List<String>, input: Boolean) {
+    if (ids.isEmpty()) return
+    if (input) {
+        vm.ins.filter { it.id in ids }.sortedBy { it.number }.forEach { j ->
+            val m = vm.levels.inputs.firstOrNull { it.name == j.label }
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(j.label, style = T.label, modifier = Modifier.width(72.dp))
+                LevelBar(m?.db ?: -90.0, Modifier.weight(1f), clip = vm.clipping(j.label), height = 6.dp)
+                Text(m?.let { if (it.db <= -89.0) "No signal" else "%.0f dB".format(it.db) } ?: "", style = T.body2,
+                    modifier = Modifier.width(78.dp).padding(start = 10.dp), maxLines = 1)
+            }
+            LevelSlider(if (ids.size > 1) "Trim ${j.number}" else "Trim", j.gain, -24f..24f, dbText(j.gain)) { vm.setIo(j.id, "gain", snap(it, 0.5f, 0.4f)) }
+        }
+        Text("Trim evens out a quiet or hot input after the interface. The interface's gain knob comes first: see Settings, Input level.",
+            style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
+    } else {
+        vm.outs.filter { it.id in ids }.distinctBy { it.pairLabel }.sortedBy { it.number }.forEach { j ->
+            val pair = vm.outs.filter { it.pairLabel == j.pairLabel }
+            val m = vm.levels.outputs.filter { l -> pair.any { it.label == l.name } }
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (pair.size > 1) j.pairLabel.removePrefix("Out ").replace(" and ", "+").let { "Out $it" } else j.label,
+                    style = T.label, modifier = Modifier.width(72.dp))
+                LevelBar(m.maxOfOrNull { it.db } ?: -90.0, Modifier.weight(1f), clip = pair.any { vm.clipping(it.label) }, height = 6.dp)
+                Text(if (j.mute) "Muted" else m.maxOfOrNull { it.db }?.let { if (it <= -89.0) "No signal" else "%.0f dB".format(it) } ?: "",
+                    style = T.body2, modifier = Modifier.width(78.dp).padding(start = 10.dp), maxLines = 1)
+            }
+            LevelSlider("Level", j.level, -60f..12f, dbText(j.level)) { vm.setIo(j.id, "level", snap(it, 0.5f, 0.4f)) }
+            if (pair.size > 1) LevelSlider("Balance", j.pan, -100f..100f, panLabel(j.pan.roundToInt())) { vm.setIo(j.id, "pan", snap(it, 5f, 4f)) }
+            Row(Modifier.fillMaxWidth().height(52.dp).clickable { vm.setIo(j.id, "mute", !j.mute) }, verticalAlignment = Alignment.CenterVertically) {
+                Text("Mute", style = T.label, modifier = Modifier.weight(1f))
+                Toggle(j.mute, { vm.setIo(j.id, "mute", it) })
+            }
+        }
+        Text("Level, balance and mute act on the jacks, so every lane that plays there follows them.", style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
+    }
+    Hairline(Modifier.padding(top = 4.dp, bottom = 4.dp))
+}
+
 /**
  * Interface jacks for a lane: which input(s) feed it, or which output(s) it plays to. With no block it
  * starts a new lane: pick an input and outputs, then the first effect.
@@ -527,8 +576,9 @@ private fun JackSheet(vm: PedalViewModel, t: JackTarget, onDismiss: () -> Unit) 
                 input -> "Which interface input feeds this lane. Picking two mixes them together."
                 else -> "Which interface outputs this lane plays to. A pair plays in stereo."
             }, style = T.body2, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
+            if (!newLane) JackLevels(vm, if (input) curIn else curOut, input)
             if (newLane || input) {
-                if (newLane) Text("Input", style = T.label, modifier = Modifier.padding(top = 8.dp))
+                if (newLane || curIn.isNotEmpty()) Text("Input", style = T.label, modifier = Modifier.padding(top = 8.dp))
                 inChoices.forEach { c ->
                     val on = if (newLane) c == pickIn else curIn == c.sorted()
                     ListRow(jackLabel(c, true), titleColor = if (on) C.accent else C.text,
@@ -537,7 +587,7 @@ private fun JackSheet(vm: PedalViewModel, t: JackTarget, onDismiss: () -> Unit) 
                 }
             }
             if (newLane || !input) {
-                if (newLane) Text("Output", style = T.label, modifier = Modifier.padding(top = 16.dp))
+                if (newLane || curOut.isNotEmpty()) Text("Output", style = T.label, modifier = Modifier.padding(top = 16.dp))
                 outChoices.forEach { c ->
                     val on = if (newLane) c == pickOut else curOut == c.sorted()
                     ListRow(jackLabel(c, false), detail = if (c.size == 2) "Stereo" else "Mono", titleColor = if (on) C.accent else C.text,
