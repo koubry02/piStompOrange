@@ -6,9 +6,11 @@
   preset changes and Wi-Fi on/off with Wi-Fi switched off ("stage mode").
 * Dropout guard: watches JACK for xruns and feeds the self-tuning buffer (tune.py).
 """
+import hmac
 import json
 import os
 import re
+import secrets
 import shlex
 import shutil
 import subprocess
@@ -801,12 +803,31 @@ class Api(BaseHTTPRequestHandler):
         if self.client_address[0] not in ("127.0.0.1", "::1"):
             STATE["last_client"] = time.time()
 
+    def _hotspot(self):
+        return on_hotspot(self.client_address[0], self.connection.getsockname()[0])
+
+    def _allowed(self):
+        """Loopback, a phone on the pedal's hotspot, or the pedal's key."""
+        return (self.client_address[0] in ("127.0.0.1", "::1") or self._hotspot()
+                or token_ok(self.headers.get("Authorization")))
+
+    def _refuse(self):
+        return self._send(401, {"error": "This phone doesn't have the pedal's key yet. Connect once through "
+                                         "the pedal's own Wi-Fi, or pair over Bluetooth."})
+
     def do_GET(self):
         self._seen()
         path = urllib.parse.urlparse(self.path).path
         try:
             if path == "/api/status":
                 return self._send(200, status())
+            if path == "/api/token":
+                # Only handed out on the hotspot (the Wi-Fi password is the gate there).
+                if not self._hotspot():
+                    return self._send(403, {"error": "Join the pedal's own Wi-Fi to get its key"})
+                return self._send(200, {"token": api_token()})
+            if not self._allowed():
+                return self._refuse()
             if path == "/api/presets":
                 with LOCK:
                     return self._send(200, {"current": STATE["board_path"], "presets": STATE["presets"]})
@@ -868,6 +889,19 @@ class Api(BaseHTTPRequestHandler):
         q = self._query()
         length = int(self.headers.get("Content-Length") or 0)
         try:
+            if not self._allowed():
+                return self._refuse()
+            if path == "/api/web/allow":
+                # Opens the MOD editor and file manager to this phone's address until the pedal restarts.
+                web_allow(self.client_address[0])
+                return self._send(200, {"ok": True})
+            if path == "/api/token/new":
+                # Signs every other phone out: they need the hotspot or Bluetooth once more.
+                t = api_token(new=True)
+                web_firewall()
+                if not self._hotspot():
+                    web_allow(self.client_address[0])
+                return self._send(200, {"token": t})
             if path == "/api/command":
                 body = self.rfile.read(length).decode() if length else q.get("cmd", "")
                 return self._send(200, {"ok": command(body or q.get("cmd", ""))})
@@ -881,7 +915,7 @@ class Api(BaseHTTPRequestHandler):
                 METER.reset()
                 return self._send(200, METER.read())
             if path in ("/api/dev/key", "/api/dev/off"):
-                if not dev_allowed(self.client_address[0]):
+                if not dev_allowed(self.client_address[0], self.connection.getsockname()[0]):
                     return self._send(403, {"error": "Join the pedal's own hotspot to turn the terminal on or off"})
                 body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
                 return self._send(200, dev_set_key(body.get("key", "") if path == "/api/dev/key" else None))
@@ -1081,11 +1115,12 @@ def run_ble():
             return json.dumps({"c": cur, "p": items}, separators=(",", ":")).encode()
 
     class WifiChar(Characteristic):
-        """The hotspot's name and password, so a paired phone can always join (even after a change)."""
+        """The hotspot's name and password, so a paired phone can always join (even after a change), and the
+        API key, so it can also reach the pedal on other networks."""
         def value(self):
             c = tune.read_conf()
             return json.dumps({"s": c.get("PSO_AP_SSID") or identity(), "p": c.get("PSO_AP_PSK") or FACTORY_PSK,
-                               "m": c.get("PSO_WIFI_MODE", "auto")}, separators=(",", ":")).encode()
+                               "m": c.get("PSO_WIFI_MODE", "auto"), "k": api_token()}, separators=(",", ":")).encode()
 
     class CommandChar(Characteristic):
         def WriteValue(self, value, options):
@@ -1262,6 +1297,89 @@ def uptime():
         return 0.0
 
 
+# ------------------------------------------------------------------ API key
+# On the pedal's own hotspot the Wi-Fi password already keeps strangers out. Anywhere else (home Wi-Fi,
+# Ethernet, a phone's hotspot) every API call needs the pedal's key. A phone gets the key once: over the
+# pedal's hotspot, or over Bluetooth after pairing. The MOD editor (80) and file manager (8081) can't take
+# a key, so a firewall lets them answer only the hotspot and phones that have shown the key.
+HOTSPOT_IP = "10.42.0.1"
+TOKEN_FILE = "/var/lib/pso/api-token"
+WEB_PORTS = ("80", "8081")
+WEB_MAX = 16
+WEB_ALLOWED = []
+_TOKEN = None
+_TOKEN_LOCK = threading.Lock()
+
+
+def on_hotspot(addr, local):
+    """A phone on the pedal's own hotspot: it came in on 10.42.0.1 from 10.42.0.x."""
+    return local == HOTSPOT_IP and addr.startswith("10.42.0.") and addr != HOTSPOT_IP
+
+
+def api_token(new=False):
+    global _TOKEN
+    with _TOKEN_LOCK:
+        if _TOKEN and not new:
+            return _TOKEN
+        if not new:
+            try:
+                with open(TOKEN_FILE) as f:
+                    t = f.read().strip()
+                if re.fullmatch(r"[0-9a-f]{48}", t):
+                    _TOKEN = t
+                    return t
+            except OSError:
+                pass
+        t = secrets.token_hex(24)
+        os.makedirs(os.path.dirname(TOKEN_FILE), exist_ok=True)
+        tmp = TOKEN_FILE + ".part"
+        with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            f.write(t + "\n")
+        os.replace(tmp, TOKEN_FILE)
+        _TOKEN = t
+        return t
+
+
+def token_ok(header):
+    if not header or not header.startswith("Bearer "):
+        return False
+    return hmac.compare_digest(header[7:].strip().encode(), api_token().encode())
+
+
+def ipt(*args):
+    try:
+        r = subprocess.run(["iptables", "-w", "5"] + list(args), capture_output=True, text=True, timeout=10)
+        return r.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def web_firewall():
+    """Editor and file manager: only loopback, the hotspot, and phones that showed the key."""
+    ipt("-N", "PSO_WEB")
+    ipt("-F", "PSO_WEB")
+    for rule in (["-i", "lo", "-j", "ACCEPT"],
+                 ["-s", "10.42.0.0/24", "-d", HOTSPOT_IP, "-j", "ACCEPT"],
+                 ["-p", "tcp", "-j", "REJECT", "--reject-with", "tcp-reset"]):
+        ipt("-A", "PSO_WEB", *rule)
+    for port in WEB_PORTS:
+        for _ in range(8):  # drop the jump from an earlier start of the agent
+            if not ipt("-D", "INPUT", "-p", "tcp", "--dport", port, "-j", "PSO_WEB"):
+                break
+        if not ipt("-I", "INPUT", "-p", "tcp", "--dport", port, "-j", "PSO_WEB"):
+            log("firewall: could not guard port", port)
+    del WEB_ALLOWED[:]
+
+
+def web_allow(addr):
+    if addr in WEB_ALLOWED or ":" in addr:
+        return
+    if len(WEB_ALLOWED) >= WEB_MAX:
+        ipt("-D", "PSO_WEB", "-s", WEB_ALLOWED.pop(0), "-j", "ACCEPT")
+    if ipt("-I", "PSO_WEB", "1", "-s", addr, "-j", "ACCEPT"):
+        WEB_ALLOWED.append(addr)
+
+
 # ------------------------------------------------------------------ developer terminal
 # The app's root terminal logs in over SSH with a key it makes itself. Only a phone on the pedal's own
 # hotspot may hand the pedal that key: someone on a shared Wi-Fi the pedal joined can't.
@@ -1270,8 +1388,8 @@ APP_TAG = "pso-app"
 KEY_RE = re.compile(r"^(ssh-rsa|ssh-ed25519|ecdsa-sha2-nistp256) [A-Za-z0-9+/=]{60,8192}$")
 
 
-def dev_allowed(addr):
-    return addr.startswith("10.42.0.") or addr in ("127.0.0.1", "::1")
+def dev_allowed(addr, local):
+    return on_hotspot(addr, local) or addr in ("127.0.0.1", "::1")
 
 
 def dev_keys():
@@ -1440,6 +1558,8 @@ def led_loop():
 def main():
     global BOARD
     load_marks()
+    api_token()
+    web_firewall()
     BOARD = Board(log)
     BOARD.start()
     for target in (http_server, cpu_sampler, guard, board_poller, led_loop, boot_recorder):

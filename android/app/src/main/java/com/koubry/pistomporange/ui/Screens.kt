@@ -283,6 +283,7 @@ private fun Group(title: String) = Text(title, style = T.label.copy(color = C.te
 @Composable
 private fun SettingsMain(vm: PedalViewModel, onPedal: Boolean, connected: Boolean) {
     var confirmPower by remember { mutableStateOf<String?>(null) }
+    var confirmSignOut by remember { mutableStateOf(false) }
     val s = vm.status
     Column(Modifier.fillMaxSize()) {
         Header("Settings", onBack = if (!connected) ({ vm.go(Screen.Pedals) }) else null)
@@ -337,6 +338,11 @@ private fun SettingsMain(vm: PedalViewModel, onPedal: Boolean, connected: Boolea
             }
             ListRow("Hotspot password", detail = if (onPedal) "Change the password of the pedal's own hotspot" else "What this phone uses to join the pedal's own hotspot", chevron = true,
                 onClick = { vm.settingsPage = "phone" })
+            if (onPedal) {
+                Hairline()
+                ListRow("Sign out other phones", detail = "If a phone is lost or sold",
+                    onClick = { confirmSignOut = true })
+            }
             Group("Amp captures")
             ListRow("TONE3000", detail = "Browse NAM captures and send them to the pedal",
                 value = if (vm.t3kSignedIn) "Connected" else if (vm.prefs.t3kEnabled) "Not connected" else "Off",
@@ -362,6 +368,11 @@ private fun SettingsMain(vm: PedalViewModel, onPedal: Boolean, connected: Boolea
         Confirm(if (a == "reboot") "Restart the pedal?" else "Shut the pedal down?",
             if (a == "reboot") "Sound stops for about 40 seconds." else "Sound stops. Unplug the power when the light stops blinking.",
             if (a == "reboot") "Restart" else "Shut down", { vm.power(a) }, { confirmPower = null }, danger = a != "reboot")
+    }
+    if (confirmSignOut) {
+        Confirm("Sign out other phones?",
+            "Phones on your home network can't reach the pedal until they connect once through its own Wi-Fi or Bluetooth. This phone stays in.",
+            "Sign out", { vm.renewKey() }, { confirmSignOut = false }, danger = true)
     }
 }
 
@@ -574,6 +585,9 @@ fun ClassicEditor(vm: PedalViewModel) {
     }
     var web by remember { mutableStateOf<WebView?>(null) }
     var canBack by remember { mutableStateOf(false) }
+    // Off the pedal's hotspot the editor only answers phones that showed the pedal's key, so ask first.
+    var ready by remember { mutableStateOf(vm.demo) }
+    LaunchedEffect(Unit) { vm.openWeb(); ready = true }
     // Back walks the editor's own history first, then returns to Settings.
     BackHandler(enabled = canBack) { web?.goBack() }
     Column(Modifier.fillMaxSize()) {
@@ -582,6 +596,7 @@ fun ClassicEditor(vm: PedalViewModel) {
             Text("The classic editor runs on the pedal. Connect a real pedal to open it.", style = T.body2, modifier = Modifier.padding(16.dp))
             return@Column
         }
+        if (!ready) return@Column
         AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
             WebView(ctx).apply {
                 settings.javaScriptEnabled = true

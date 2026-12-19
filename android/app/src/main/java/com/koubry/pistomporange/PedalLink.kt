@@ -28,6 +28,8 @@ class PedalLink(context: Context) {
         private set
     @Volatile var bound = false
         private set
+    /** The pedal's API key; sent with every call (the pedal ignores it on its own hotspot). */
+    @Volatile var key: String = ""
     /** Demo mode: a pretend pedal inside the app answers every API call. */
     @Volatile var demo: DemoPedal? = null
 
@@ -107,6 +109,7 @@ class PedalLink(context: Context) {
         val c = (network?.openConnection(u) ?: u.openConnection()) as HttpURLConnection
         c.connectTimeout = 4000
         c.readTimeout = 20000
+        if (key.isNotEmpty() && url.startsWith(apiUrl)) c.setRequestProperty("Authorization", "Bearer $key")
         return c
     }
 
@@ -114,6 +117,7 @@ class PedalLink(context: Context) {
         demo?.let { return@withContext it.get(path) }
         val c = open(apiUrl + path)
         try {
+            if (c.responseCode == 401) throw NoKey()
             if (c.responseCode !in 200..299) throw Exception("HTTP ${c.responseCode}")
             c.inputStream.bufferedReader().readText()
         } finally { c.disconnect() }
@@ -132,6 +136,7 @@ class PedalLink(context: Context) {
                 c.outputStream.use { it.write(body) }
                 val text = (if (c.responseCode in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: "{}"
                 val obj = runCatching { JSONObject(text) }.getOrDefault(JSONObject())
+                if (c.responseCode == 401) throw NoKey()
                 if (c.responseCode !in 200..299) throw Exception(obj.optString("error", "HTTP ${c.responseCode}"))
                 obj
             } finally { c.disconnect() }
@@ -143,3 +148,6 @@ class PedalLink(context: Context) {
         post("/api/models?name=" + URLEncoder.encode(name, "UTF-8") + if (makeDefault) "&default=1" else "",
             bytes, "application/octet-stream", 60000)
 }
+
+/** The pedal wants its API key and this phone doesn't have it (or it was renewed). */
+class NoKey : Exception("This phone doesn't have the pedal's key yet. Connect once through the pedal's own Wi-Fi, or pair over Bluetooth.")

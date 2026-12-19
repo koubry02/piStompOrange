@@ -178,8 +178,8 @@ UWE5622 Wi-Fi driver.
 
 ### 19 Dec 2026: on the claude branch, not yet on main or built
 
-Pushed to `claude/gracious-mayer-n737yg` only (a push to main starts the image and app builds; the owner asked for
-no builds until everything is done and tested): kernel locked to v6.18.68 (`pso-base`, the LED build failed on
+All of it is on main since 3c3c1e9 (the owner asked for no builds until everything was done; that push started
+them): kernel locked to v6.18.68 (`pso-base`, the LED build failed on
 6.18.69's patches), Startup time page, level meters and Input level, Direct Monitor off, In/Out trim and levels,
 developer terminal, the security work (SPEC "Security"). v0.1.11 / v0.2.11 (ownership fix) were flashed with
 EtchDroid straight from the `.img.xz`: the board didn't start at all, not even an address over Ethernet. The image
@@ -211,6 +211,8 @@ itself checked out (bootloader at 8 KiB, root filesystem fine); EtchDroid doesn'
     each input and output, root SSH from the app. "Cancel the LED build, we build when we're done and test all."
 15. "Keys only, and the possibility to change the Wi-Fi password in the app; it needs to be secure (Bluetooth and
     Wi-Fi)": SPEC "Security".
+16. "Do the API login token too": a key per pedal for the API off the hotspot, the editor and file manager behind
+    a firewall, "Sign out other phones" (SPEC "Security").
 
 ## 8. Suggested next steps, in order
 

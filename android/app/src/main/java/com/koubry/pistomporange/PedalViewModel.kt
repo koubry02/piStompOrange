@@ -220,6 +220,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         if (!ble.bonded()) busy = "Pairing with the pedal…"
         val w = ble.readWifi() ?: return null
         w.optString("p").takeIf { it.length >= 8 }?.let { prefs.hotspotPassword = it }
+        prefs.setPedalKey(status.optString("n"), w.optString("k"))
         return w
     }
 
@@ -281,8 +282,15 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun onConnected() {
         busy = "Talking to the pedal…"
         for (attempt in 1..10) {
-            val ok = runCatching { refreshStatus(); refreshPresets() }.isSuccess
-            if (ok) {
+            val r = runCatching { refreshStatus(); useKey(); refreshPresets() }
+            if (r.exceptionOrNull() is NoKey) {
+                busy = null
+                linkState = Link.None
+                link.leave()
+                message = r.exceptionOrNull()?.message
+                return
+            }
+            if (r.isSuccess) {
                 linkState = Link.Wifi
                 busy = null
                 screen = Screen.Board
@@ -294,6 +302,29 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         busy = null
         linkState = Link.None
         message = "Joined the Wi-Fi but the pedal did not answer. Is it still booting?"
+    }
+
+    /**
+     * The pedal's API key: what this phone already has for it, refreshed from the pedal when we're on its own
+     * hotspot (the pedal only hands it out there), so the phone can reach it on other networks later.
+     */
+    private suspend fun useKey() {
+        val name = status.name
+        link.key = prefs.pedalKey(name)
+        runCatching { JSONObject(link.getJson("/api/token")).optString("token") }.getOrNull()
+            ?.takeIf { it.isNotBlank() }?.let { prefs.setPedalKey(name, it); link.key = it }
+    }
+
+    /** Lets the MOD editor and file manager answer this phone (off the hotspot they only answer phones with the key). */
+    suspend fun openWeb() {
+        runCatching { link.post("/api/web/allow", ByteArray(0)) }
+    }
+
+    /** A new pedal key: every other phone has to connect once through the pedal's Wi-Fi or Bluetooth again. */
+    fun renewKey() = viewModelScope.launch {
+        runCatching { link.post("/api/token/new", ByteArray(0)).optString("token") }
+            .onSuccess { if (it.isNotBlank()) { prefs.setPedalKey(status.name, it); link.key = it; message = "Other phones are signed out" } }
+            .onFailure { message = it.message ?: "Could not reach the pedal" }
     }
 
     fun disconnect() {
@@ -314,7 +345,10 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             while (isActive && linkState == Link.Wifi) {
                 if (n % 2 == 0) runCatching { refreshStatus() }
                 if (screen == Screen.Board || screen == Screen.Gig) runCatching { refreshBoard() }
-                if (n % 6 == 0) runCatching { refreshPresets(); refreshScenes() }
+                if (n % 6 == 0) runCatching { refreshPresets(); refreshScenes() }.onFailure {
+                    // The pedal got a new key from another phone: this one has to meet it again.
+                    if (it is NoKey) { message = it.message; disconnect() }
+                }
                 if (n % 6 == 3) { loadBtAudio(); loadMetronome() }
                 n++
                 delay(1000)

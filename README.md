@@ -66,6 +66,11 @@ Developer) or connect a screen and keyboard, and send the output of `systemctl -
   tries that network first and falls back to its own hotspot if it isn't in range.
 - **Ethernet:** plug a cable in; the pedal takes an address by DHCP and answers on
   `http://pistomp-xxxx.local`.
+- **Off the pedal's own hotspot** (home Wi-Fi, Ethernet, a phone's hotspot) the pedal only answers phones that
+  have its key. A phone gets the key by connecting once through the pedal's hotspot, or by pairing over Bluetooth.
+  The MOD editor and file manager answer only the hotspot and phones that opened the Classic editor in the app;
+  a computer can join the pedal's hotspot and open `http://10.42.0.1`. Lost a phone? Settings, "Sign out other
+  phones".
 - **Terminal in the app:** Settings → Developer → Terminal → Turn on (from the pedal's hotspot). A root shell
   for logs and fixes; Turn off removes its key again.
 - **SSH from a computer:** keys only, no passwords. Put your computer's public key in

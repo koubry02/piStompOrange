@@ -153,7 +153,7 @@ Amp + cab, Pedals, Cab IRs, Outboard), Trending / Newest / Favorites, search wit
 opens its captures with a back arrow; Play it now / Save to pedal.
 Settings is a short list in groups, each row opening its own page with a back arrow:
 **Pedal** (status, Startup time), **Screen**, **Sound** (Input level, Play along, Tempo and metronome, Latency), **Connection**
-(Pedal Wi-Fi, Hotspot password), **Amp captures** (TONE3000), **Developer** (Terminal), **More** (Classic editor, Restart,
+(Pedal Wi-Fi, Hotspot password, Sign out other phones), **Amp captures** (TONE3000), **Developer** (Terminal), **More** (Classic editor, Restart,
 Shut down, Disconnect). Each row shows its current value on the right. Restart and Shut down ask first.
 **Screen** has Full screen and Keep the screen on (on by default: while the app is open, the phone doesn't lock).
 

@@ -21,6 +21,16 @@ class Prefs(context: Context) {
         get() = sp.getString("ssh_host_key", "") ?: ""
         set(v) = sp.edit().putString("ssh_host_key", v).apply()
 
+    /** Each pedal's API key (by pedal name), needed to reach it on networks other than its own hotspot. */
+    fun pedalKey(name: String): String =
+        runCatching { org.json.JSONObject(sp.getString("pedal_keys", "{}") ?: "{}").optString(name) }.getOrDefault("")
+
+    fun setPedalKey(name: String, key: String) {
+        if (name.isBlank() || key.isBlank()) return
+        val o = runCatching { org.json.JSONObject(sp.getString("pedal_keys", "{}") ?: "{}") }.getOrDefault(org.json.JSONObject())
+        sp.edit().putString("pedal_keys", o.put(name, key).toString()).apply()
+    }
+
     var hotspotPassword: String
         get() = sp.getString("hotspot_psk", DEFAULT_PSK) ?: DEFAULT_PSK
         set(v) = sp.edit().putString("hotspot_psk", v).apply()

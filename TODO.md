@@ -36,7 +36,7 @@
 - [ ] Read-only root with a separate data partition (safe power pulls)
 
 ## Security, still open
-- [ ] Login for the HTTP API and mod-ui on networks the pedal joins (token from a paired phone; mod-ui behind it)
+- [ ] On the board: key works over home Wi-Fi, 401 without it, editor blocked from a laptop on the home network until "Classic editor" is opened from the app, "Sign out other phones"
 - [ ] `pistomp` without password-free sudo, once it's clear what pi-Stomp's packages call
 - [ ] Per-pedal random hotspot password at first boot (paired phones read it over Bluetooth), once pairing is proven on the board
 

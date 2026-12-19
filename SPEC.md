@@ -127,7 +127,7 @@ are written but never read back over the network.
 | POST | `/api/levels/reset` | | clears the highest peak and the clip counts |
 | GET | `/api/boot` | | startup steps, slowest units, earlier boots |
 | GET | `/api/dev` | | `{on, ssh}`: whether the app's terminal key is in root's `authorized_keys` |
-| POST | `/api/dev/key` / `/api/dev/off` | `{key}` | adds (replaces) / removes the app's SSH key; only from the hotspot (10.42.0.0/24) |
+| POST | `/api/dev/key` / `/api/dev/off` | `{key}` | adds (replaces) / removes the app's SSH key; only from the hotspot (10.42.0.x reaching 10.42.0.1) |
 | GET | `/api/models` | | NAM files and the current default |
 | POST | `/api/command` | text: `load:N`, `next`, `prev`, `snap:N`, `wifi:on`, `wifi:off`, `apply`, `tune:reset` | `{ok}` |
 | POST | `/api/models` | raw `.nam`, `?name=…&default=1` | saves to `NAM Models/Tone3000/` |
@@ -135,8 +135,15 @@ are written but never read back over the network.
 | POST | `/api/config` | JSON of keys | checks and writes pso.conf (an empty password keeps the current one), restarts Wi-Fi if needed |
 | POST | `/api/power` | `?action=reboot|poweroff` | |
 
-No login: the API trusts whoever can reach it, which is the pedal's WPA2 hotspot or the network the pedal
-joined. See Security.
+Login: on the pedal's own hotspot (a phone at 10.42.0.x that reached 10.42.0.1) and from the pedal itself, no key is
+needed: the WPA2 password is the gate. Anywhere else every call except `GET /api/status` needs
+`Authorization: Bearer <key>`, or it gets 401. See Security.
+
+| Method | Path | Body / query | Notes |
+|---|---|---|---|
+| GET | `/api/token` | | `{token}`; only on the pedal's hotspot (403 elsewhere) |
+| POST | `/api/token/new` | | a new key, `{token}`; every other phone has to fetch it again; also clears the web allow list |
+| POST | `/api/web/allow` | | lets the caller's IPv4 address reach mod-ui (80) and the file manager (8081) until the pedal restarts (16 at most, oldest dropped) |
 
 ## Board editing API (port 8090)
 
@@ -262,9 +269,19 @@ to turn the interface's gain knob up or down. The Scarlett has no software gain 
   A paired phone reads the hotspot password when it connects, so it keeps working after the password changes.
 - **SSH**: keys only, for every user (`/etc/ssh/sshd_config.d/pso.conf`). The app's terminal adds its own key for
   root, and only from the hotspot.
-- **Not covered yet**: the HTTP API (8090) and mod-ui (80) have no login. On the pedal's hotspot the Wi-Fi password is
-  the gate; on a network the pedal joins (`client`, or `auto` in range), everyone on that network can use them. User
-  `pistomp` keeps `sudo` without a password (pi-Stomp's packages expect it); with SSH keys-only it can't log in remotely.
+- **API key**: the agent makes a random key at first start (`secrets.token_hex(24)`, `/var/lib/pso/api-token`, mode
+  600). On the hotspot no key is needed. On any other network (home Wi-Fi, Ethernet, a phone's hotspot) every API
+  call but `GET /api/status` needs `Authorization: Bearer <key>` (checked with `hmac.compare_digest`). A phone gets
+  the key over the hotspot (`GET /api/token`, which the app calls on every connect) or over Bluetooth from a paired
+  phone (`k` in the Wi-Fi characteristic). The app keeps one key per pedal name and sends it on every call. Settings,
+  "Sign out other phones" makes a new key (`POST /api/token/new`): other phones then need the hotspot or Bluetooth
+  once more. If the key stops working mid-session, the app disconnects and says so.
+- **Editor and file manager**: mod-ui (80) and browsepy (8081) can't check a key, so an iptables chain `PSO_WEB`
+  (set up by the agent at start) lets in only loopback, the hotspot (10.42.0.0/24 to 10.42.0.1), and addresses that
+  called `POST /api/web/allow` with the key; everything else gets a TCP reset. The app calls it before opening the
+  Classic editor. A computer on the home network can't open the editor; it can join the pedal's hotspot instead.
+- **Not covered yet**: user `pistomp` keeps `sudo` without a password (pi-Stomp's packages expect it); with SSH
+  keys-only it can't log in remotely.
 
 ## Developer terminal
 
@@ -326,7 +343,7 @@ Advertises the board name and service `7a3b0001-5d1e-4c8e-9b3a-2f0c1d5e7a10`.
 | `0002` | Status | read, notify (2 s) | JSON `{n,v,w,s,ip,l,b,x,c,t,pb,i,p}` |
 | `0003` | Presets | read (long) | JSON `{c: current, p: [[i, title], …]}` |
 | `0004` | Command | encrypted write (paired phones) | `load:N`, `next`, `prev`, `snap:N`, `wifi:on|off|restart`, `apply`, `btpair` |
-| `0005` | Wi-Fi | encrypted read (paired phones) | JSON `{s: hotspot name, p: password, m: mode}` |
+| `0005` | Wi-Fi | encrypted read (paired phones) | JSON `{s: hotspot name, p: password, m: mode, k: API key}` |
 
 Status carries `pw: true` while pairing is open. Bluetooth cannot reboot or change settings. See Security.
 Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
@@ -368,7 +385,7 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
 - **Keep the screen on** (Settings, Screen, on by default): the screen stays on while the app is open.
 - **Settings**: Pedal (status, Startup time); Screen (Full screen, Keep the screen on); Sound (Input level, Play
   along, Tempo and metronome, Latency); Connection (Pedal Wi-Fi, Hotspot password: on the pedal it changes the
-  pedal's password, otherwise the one this phone uses); Amp captures (TONE3000); Developer (Terminal); More
+  pedal's password, otherwise the one this phone uses; Sign out other phones); Amp captures (TONE3000); Developer (Terminal); More
   (Classic editor, Restart, Shut down, Disconnect). Settings is a tab in the main app, not only on the pedal list.
 - **Bluetooth pairing**: when the pedal's pairing is open (or the phone is already paired), connecting reads the
   hotspot password over the encrypted link and saves it. Android asks once to pair.
