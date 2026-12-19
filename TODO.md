@@ -40,6 +40,11 @@
       - Full updates (kernel, base system): A/B root partitions (write the new image to the idle one, switch on
         the next boot, fall back to the old one if it doesn't come up); settings, presets and keys kept
       - Only builds whose checksum and signature match; never while audio runs unless the user asks
+      - A failed update never breaks the pedal: power cut, full SD card, bad download or an update that doesn't
+        boot leaves the old version running. Small updates go to a new folder and switch over in one step (old
+        one kept for "Go back"); full updates boot the new partition on trial and return to the old one by
+        themselves if the pedal isn't up and answering within a few minutes. The app says what happened in plain
+        words and offers "Try again" or "Go back to the previous version"
       - App: checks the `latest` release on start, shows "Update available", downloads the APK and hands it to
         Android's installer (one tap; Android asks once to allow installs from the app)
 - [ ] Read-only root with a separate data partition (safe power pulls)
