@@ -25,7 +25,8 @@ nmcli connection delete pso-ap >/dev/null 2>&1
 nmcli connection add type wifi ifname wlan0 con-name pso-ap autoconnect no ssid "$ssid" \
 	802-11-wireless.mode ap 802-11-wireless.band "${PSO_AP_BAND:-bg}" 802-11-wireless.channel "${PSO_AP_CHANNEL:-6}" \
 	802-11-wireless.powersave 2 ipv4.method shared ipv4.addresses 10.42.0.1/24 ipv6.method disabled \
-	wifi-sec.key-mgmt wpa-psk wifi-sec.proto rsn wifi-sec.pairwise ccmp wifi-sec.group ccmp wifi-sec.psk "$psk" >/dev/null
+	wifi-sec.key-mgmt wpa-psk wifi-sec.proto rsn wifi-sec.pairwise ccmp wifi-sec.group ccmp wifi-sec.psk "$psk" >/dev/null ||
+	log "could not make the hotspot connection"
 
 if [[ -n ${PSO_CLIENT_SSID:-} && $mode != ap ]]; then
 	nmcli connection delete pso-client >/dev/null 2>&1
@@ -37,14 +38,16 @@ if [[ -n ${PSO_CLIENT_SSID:-} && $mode != ap ]]; then
 			802-11-wireless.powersave 2 >/dev/null
 	fi
 	for _ in 1 2; do
-		if nmcli --wait 25 connection up pso-client >/dev/null 2>&1; then log "joined $PSO_CLIENT_SSID"; exit 0; fi
+		if out=$(nmcli --wait 25 connection up pso-client 2>&1); then log "joined $PSO_CLIENT_SSID"; exit 0; fi
+		log "joining $PSO_CLIENT_SSID: $(tail -1 <<< "$out")"
 	done
 	log "could not join $PSO_CLIENT_SSID"
 	[[ $mode == client ]] && exit 1
 fi
 
 for _ in 1 2 3; do
-	if nmcli --wait 20 connection up pso-ap >/dev/null 2>&1; then log "hotspot $ssid up at 10.42.0.1"; exit 0; fi
+	if out=$(nmcli --wait 20 connection up pso-ap 2>&1); then log "hotspot $ssid up at 10.42.0.1"; exit 0; fi
+	log "hotspot: $(tail -1 <<< "$out")"
 	sleep 3
 done
 log "hotspot failed"; exit 1
