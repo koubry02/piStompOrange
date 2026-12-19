@@ -13,6 +13,7 @@ import re
 import secrets
 import shlex
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -89,6 +90,16 @@ def sh(cmd, timeout=10):
 def modui_get(path, timeout=5):
     with urllib.request.urlopen(MODUI + path, timeout=timeout) as r:
         return json.loads(r.read().decode() or "null")
+
+
+def plain_error(e):
+    """What the app shows when an action fails: words for the usual cases, not Python's."""
+    r = getattr(e, "reason", e)
+    if isinstance(r, ConnectionRefusedError):
+        return "The pedal's sound engine isn't running. Wait a minute, or restart the pedal."
+    if isinstance(r, (TimeoutError, socket.timeout)):
+        return "The pedal's sound engine didn't answer in time. Try again."
+    return str(e)
 
 
 def modui_post(path, fields, timeout=30):
@@ -892,7 +903,7 @@ class Api(BaseHTTPRequestHandler):
                                         "models": sorted(items)})
             return self._send(404, {"error": "not found"})
         except Exception as e:  # noqa: BLE001
-            return self._send(500, {"error": str(e)})
+            return self._send(500, {"error": plain_error(e)})
 
     def do_POST(self):
         self._seen()
@@ -991,7 +1002,7 @@ class Api(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "action"})
             return self._send(404, {"error": "not found"})
         except Exception as e:  # noqa: BLE001
-            return self._send(500, {"error": str(e)})
+            return self._send(500, {"error": plain_error(e)})
 
 
 def http_server():
