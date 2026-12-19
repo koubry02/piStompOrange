@@ -14,8 +14,7 @@
 - [ ] Measure real round-trip latency (loopback cable, `jack_iodelay`) for each rung
 
 ## Next (from REVIEW.md)
-- [ ] Looper; setlists per gig; spillover between presets; per-preset output level
-- [ ] MIDI footswitch learn from the app; Bluetooth MIDI footswitches
+- [ ] Setlists per gig; spillover between presets; per-preset output level
 - [ ] Drag a block down onto another lane (now from its menu); lane tags (A to D) drawn on the chain
 - [ ] Renumber lanes after removing one in the middle (now A and C stay A and C)
 - [ ] Snapshots of the sheets (effect browser, tempo, jacks, pedal status): Paparazzi doesn't draw bottom sheets, so split their content into composables it can render
@@ -31,7 +30,6 @@
 - [ ] Optimized NAM LV2 build for Cortex-A53 (gcc 14, `-mcpu=cortex-a53`, `WAVENET_FRAMES=128`, multiframe convolution); compare with ModelTest
 - [ ] Factory "Orange" boards built around A2-Lite + cab IR + light effects
 - [ ] Snapshot buttons in Live
-- [ ] Expression pedal / MIDI footswitch mapping from the app
 - [ ] Ready-to-play presets: 20 to 30 of our own in the image, so a new pedal is playable at once
       - Clean, edge of breakup, crunch, classic rock, blues lead, 80s and modern high gain, metal, funk, country,
         ambient (delay and reverb), shoegaze, acoustic sim, bass, and a few song-style ones
@@ -41,6 +39,23 @@
       - Checked for dropouts on the board, sensible levels so switching between them doesn't jump in volume
       - Named in plain words, first in the preset list, with scenes and stomps set up for live use
       - Next to pi-Stomp's own 15 boards (already in the image)
+- [ ] A full looper
+      - Record, overdub, play, stop, undo and redo, clear; from footswitches, MIDI and the app
+      - Several layers and tracks; half speed, reverse, fade out; record before or after the effects; tempo
+        sync with the metronome and a count-in; quantized start and stop; loop length shown in the app
+      - Keeps playing across preset changes; save and load loops; export a loop as a WAV to the phone
+      - Within this CPU and RAM (the loop lives in memory; how long a loop fits is shown)
+- [ ] MIDI control over USB and Bluetooth, for every common foot controller
+      - USB MIDI and Bluetooth MIDI (BLE) controllers and expression pedals; several at once
+      - Learn from the app: press a switch, pick what it does (preset, scene, stomp on/off, tap tempo, tuner,
+        looper, a knob for an expression pedal); ranges and curves; saved per preset or for all
+      - Ready-made setups for popular boards: XSONIC AIRSTEP (also the Kat editions for BOSS Katana; the owner
+        has one), M-VAVE Chocolate, BOSS FS-1-WL and EV-1-WL, Paint Audio MIDI Captain, Morningstar,
+        Line 6 FBV, Sonicake/Cuvave, and generic class-compliant ones
+      - Find out what the AIRSTEP Kat sends (it is made to talk to a Katana over USB, and its MIDI may need
+        switching on in the AIRSTEP app); if it only speaks the Katana's own messages, translate those
+      - Bluetooth HID page turners (they act as a keyboard) work too
+      - MIDI out (program change, clock) to drive other gear in sync
 - [ ] Import and export presets and scenes, one at a time or in bulk as a zip
       - Export: pick one, several or all; the zip carries the presets, their scenes and stomps, and the NAM
         models and IRs they use, so it plays the same on another pedal
@@ -71,7 +86,6 @@
 
 ## Ideas
 - [ ] 5 GHz hotspot by default once tested with Bluetooth coexistence
-- [ ] Bluetooth MIDI for wireless footswitches
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
