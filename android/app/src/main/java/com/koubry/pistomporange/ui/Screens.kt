@@ -59,6 +59,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.koubry.pistomporange.FoundPedal
 import com.koubry.pistomporange.Link
+import com.koubry.pistomporange.Prefs
+import com.koubry.pistomporange.strongPassword
 import com.koubry.pistomporange.PedalViewModel
 import com.koubry.pistomporange.R
 import com.koubry.pistomporange.Screen
@@ -618,6 +620,9 @@ private fun BootPage(vm: PedalViewModel, onBack: () -> Unit) = Page("Startup tim
         if (i > 0) Hairline()
         ListRow(s.name, value = secs(s.s), valueColor = if (s.name.startsWith("Sound")) C.text else C.text2)
     }
+    if (b.audioStarts > 1) Text("The audio engine has started ${b.audioStarts} times since the pedal was switched on " +
+        "(buffer changes, interface plugged in, or it stopped). Times above are its first start.",
+        style = T.body2, modifier = Modifier.padding(top = 8.dp))
     if (b.slowest.isNotEmpty()) {
         SectionHeader("Slowest parts")
         b.slowest.forEachIndexed { i, s ->
@@ -642,9 +647,11 @@ private fun PhonePage(vm: PedalViewModel, onBack: () -> Unit) = Page("Hotspot pa
     val onPedal = vm.linkState == Link.Wifi && !vm.demo
     var psk by remember { mutableStateOf(if (onPedal) "" else vm.prefs.hotspotPassword) }
     if (onPedal) {
-        Text("The password for the pedal's own hotspot. Anyone who has it can join and change your sounds, so don't keep the " +
-            "factory one. Phones paired with the pedal over Bluetooth pick up the new password by themselves.",
+        Text("The password for the pedal's own hotspot. Anyone who has it can join and change your sounds. Phones paired " +
+            "with the pedal over Bluetooth pick up a new password by themselves; tell it to anyone else.",
             style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
+        if (vm.prefs.hotspotPassword != Prefs.DEFAULT_PSK && vm.config["PSO_AP_PSK_DEFAULT"] != "1")
+            ListRow("Current password", value = vm.prefs.hotspotPassword)
         Field("New password, 8 to 63 characters", psk, { psk = it })
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Btn("Make a strong one", { psk = strongPassword() }, Modifier.weight(1f))
@@ -656,20 +663,14 @@ private fun PhonePage(vm: PedalViewModel, onBack: () -> Unit) = Page("Hotspot pa
         Text("The pedal restarts its hotspot and this phone joins it again with the new password.", style = T.small,
             modifier = Modifier.padding(top = 8.dp))
     } else {
-        Text("Each pedal makes its own hotspot password the first time it starts, and shows it on its HDMI screen. Phones " +
-            "paired with the pedal get it over Bluetooth by themselves; type it here only for a phone that isn't paired.",
+        Text("The app gives each pedal its own hotspot password the first time it connects. Phones paired with the pedal " +
+            "get it over Bluetooth by themselves; type it here only for a phone that isn't paired (another phone with the " +
+            "app shows it under Settings, Hotspot password).",
             style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
         Field("Pedal hotspot password", psk, { psk = it }, secret = true)
         Btn("Save", { if (psk.length in 8..63) { vm.prefs.hotspotPassword = psk; vm.message = "Saved" } else vm.message = "Use 8 to 63 characters" },
             Modifier.fillMaxWidth().padding(top = 8.dp), kind = Kind.Primary)
     }
-}
-
-/** 14 characters from letters and digits that can't be mixed up when read out (no 0/O, 1/l/I). */
-private fun strongPassword(): String {
-    val abc = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-    val r = java.security.SecureRandom()
-    return (1..14).map { abc[r.nextInt(abc.length)] }.joinToString("")
 }
 
 @Composable

@@ -1536,8 +1536,27 @@ def mark(name):
         pass
 
 
+STARTED_ID = "39f53479d3a045ac8e11786248231fbf"   # systemd's "Started <unit>" journal message
+
+
+def unit_starts(unit):
+    """Seconds after the kernel started at which a unit started, each time on this boot (from the journal)."""
+    out = []
+    for line in sh(["journalctl", "-b", "-o", "json", "--no-pager", "--output-fields=__MONOTONIC_TIMESTAMP",
+                    "MESSAGE_ID=" + STARTED_ID, "UNIT=" + unit]).splitlines():
+        try:
+            out.append(round(int(json.loads(line)["__MONOTONIC_TIMESTAMP"]) / 1e6, 1))
+        except (ValueError, KeyError, TypeError):
+            pass
+    return sorted(out)
+
+
 def unit_ready_s(unit):
-    """Seconds after the kernel started at which a unit became active (None if it never did)."""
+    """Seconds after the kernel started at which a unit first became active on this boot (None if it never did).
+    systemd's ActiveEnterTimestamp is the latest start: after an audio restart it said JACK took minutes."""
+    starts = unit_starts(unit)
+    if starts:
+        return starts[0]
     v = sh(["systemctl", "show", "-p", "ActiveEnterTimestampMonotonic", "--value", unit]).strip()
     return round(int(v) / 1e6, 1) if v.isdigit() and int(v) > 0 else None
 
@@ -1564,6 +1583,7 @@ def boot_info():
             sec = float(m.group(2)) / (1000 if m.group(3) == "ms" else 1) + 60 * int(m.group(1) or 0)
             slow.append({"name": m.group(4), "s": round(sec, 1)})
     info = {"steps": [{"name": n, "s": t} for n, t in steps], "slowest": slow,
+            "audio_starts": len(unit_starts("jack.service")),
             "before_linux": "U-Boot, about 2 s, not measured", "history": boot_history()}
     return info
 

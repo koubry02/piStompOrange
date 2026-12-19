@@ -109,7 +109,7 @@ journal in RAM, `vm.swappiness=1`, small dirty-page limits, unneeded timers mask
 |---|---|---|
 | `PSO_WIFI_MODE` | `auto` | `auto` / `ap` / `client` / `off` |
 | `PSO_AP_SSID` | empty = board name | Hotspot name |
-| `PSO_AP_PSK` | made at first boot | Hotspot password, 8 to 63 characters. `pso-firstboot` replaces the factory `pistompwifi` with 12 random letters and digits (`xxxx-xxxx-xxxx`, no 0/o or 1/l/i) once; the app warns while the factory one is in use |
+| `PSO_AP_PSK` | `pistompwifi` | Hotspot password, 8 to 63 characters. The first phone that connects replaces the factory one with 14 random letters and digits (no 0/O, 1/l/I) and keeps it; Settings, Hotspot password shows it there. The pedal is headless, so nothing is made up on the pedal itself |
 | `PSO_AP_BAND`, `PSO_AP_CHANNEL` | `a`, `36` | 5 GHz (out of Bluetooth's way). If hostapd can't start it (no country, chip refuses), `pso-hotspot` starts 2.4 GHz channel 6 instead and warns; `/api/status` `band` says which runs. `bg` for 2.4 GHz |
 | `PSO_CLIENT_SSID`, `PSO_CLIENT_PSK` | empty | Network to join first in `auto` |
 | `PSO_COUNTRY` | empty | Two-letter Wi-Fi country (`NL`, `US` ...) for the hotspot (`iw reg set` and hostapd `country_code`); empty = world rules, where 5 GHz usually can't start. The app fills it from the phone (mobile network, SIM, then language settings) when empty; no Wi-Fi restart, used from the next start |
@@ -280,10 +280,11 @@ gives the screen back.
 
 ## Security
 
-- **Wi-Fi**: the hotspot is WPA2 with AES (CCMP) only. Each pedal makes its own password at first boot and shows it on
-  the HDMI screen; paired phones read it over Bluetooth, an unpaired one can type it (Settings, This phone). The app
-  still warns if the factory `pistompwifi` is in use (an older image), and "Hotspot password" changes it (with "Make a
-  strong one", 14 random letters and digits). Passwords are never sent back by the API.
+- **Wi-Fi**: the hotspot is WPA2 with AES (CCMP) only. The factory password `pistompwifi` is public: the first phone
+  that connects gives the pedal a strong one (14 random letters and digits) and keeps it, then reconnects with it.
+  Settings, Hotspot password shows it on that phone; paired phones read it over Bluetooth; an unpaired one can type it
+  there. Lost it: switch the pedal off and on and pair within 3 minutes, or use Ethernet. "Hotspot password" changes it.
+  Passwords are never sent back by the HTTP API.
 - **sudo**: `pistomp` has no password-free sudo (nothing installed calls sudo: mod-ui runs as root, the rest as `jack`
   or `pistomp`; pi-Stomp's `pistomp-audio`, whose IRQ helper uses sudo, isn't installed). SSH takes keys only.
 - **Bluetooth LE**: Status and Presets are readable by anyone nearby (nothing secret in them). Commands

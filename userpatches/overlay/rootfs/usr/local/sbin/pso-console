@@ -17,6 +17,7 @@ cpu_line() {
 }
 
 # The pedal's hotspot and its password, like the sticker on a router: whoever sees this screen holds the pedal.
+# (Most pedals run without a screen: the app keeps the password and paired phones read it over Bluetooth.)
 hotspot_line() {
 	local PSO_AP_SSID="" PSO_AP_PSK=""
 	. /etc/pso/pso.conf 2>/dev/null

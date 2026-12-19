@@ -14,14 +14,4 @@ if [[ $(hostname) != "$host" ]]; then
 	hostnamectl set-hostname "$host" 2>/dev/null || echo "$host" > /etc/hostname
 	sed -i "/127.0.1.1/d" /etc/hosts; echo "127.0.1.1 $host" >> /etc/hosts
 fi
-# A hotspot password for this pedal only, once: the factory one is the same on every pedal.
-# Shown on the HDMI screen; paired phones read it over Bluetooth. No 0/o, 1/l/i: easy to type.
-conf=/etc/pso/pso.conf
-if [[ ! -e /var/lib/pso/firstboot.done && -w $conf ]] && grep -qE '^PSO_AP_PSK="?(pistompwifi)?"?([[:space:]]|$)' "$conf"; then
-	psk=$(tr -dc 'abcdefghjkmnpqrstuvwxyz23456789' < /dev/urandom | head -c 12)
-	if ((${#psk} == 12)); then
-		psk="${psk:0:4}-${psk:4:4}-${psk:8:4}"
-		sed -i "s/^PSO_AP_PSK=.*/PSO_AP_PSK=\"$psk\"   # made for this pedal at first boot; 8 to 63 characters/" "$conf"
-	fi
-fi
 mkdir -p /var/lib/pso && touch /var/lib/pso/firstboot.done

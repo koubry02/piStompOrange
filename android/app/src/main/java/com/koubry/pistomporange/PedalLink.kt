@@ -60,9 +60,9 @@ class PedalLink(context: Context) {
                 onState(null, "Pedal Wi-Fi lost")
             }
             override fun onUnavailable() {
-                onState(null, "Couldn't join the pedal's Wi-Fi. Each pedal has its own password: it's on the pedal's HDMI " +
-                    "screen, or switch the pedal off and on and connect within 3 minutes so this phone pairs and takes it. " +
-                    "You can also type it in Settings, This phone.")
+                onState(null, "Couldn't join the pedal's Wi-Fi. Switch the pedal off and on and connect within 3 minutes: " +
+                    "this phone pairs and gets the password. Or type it in Settings, Hotspot password (a phone that " +
+                    "already connects shows it there).")
             }
         }
         callback = cb

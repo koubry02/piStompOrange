@@ -36,8 +36,8 @@ Two image variants, built side by side:
 | v0.1 stable | Armbian 6.18 low-latency | 128 x 3 |
 | v0.2 rt | same kernel rebuilt PREEMPT_RT (extension `pso-rt`) | 128 x 2, self-tunes |
 
-The pedal makes its own Wi-Fi hotspot `piStomp-XXXX` on 5 GHz (falls back to 2.4 GHz; password made per pedal at
-first boot, shown on the HDMI screen, read by paired phones over BLE), advertises over BLE, and
+The pedal makes its own Wi-Fi hotspot `piStomp-XXXX` on 5 GHz (falls back to 2.4 GHz; factory password `pistompwifi`, which the first
+phone that connects replaces with a strong one; paired phones read it over BLE; the pedal is headless), advertises over BLE, and
 runs an HTTP agent on port 8090 that the app talks to. mod-ui stays available as the "Classic editor".
 
 ## 3. Where things are

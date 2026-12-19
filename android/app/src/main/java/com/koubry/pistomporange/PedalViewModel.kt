@@ -422,6 +422,18 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             runCatching {
                 val o = JSONObject(link.getJson("/api/config"))
                 config = o.keys().asSequence().associateWith { o.optString(it) }
+                // Every pedal leaves the factory with the same public hotspot password. The first phone that connects
+                // gives it a strong one and keeps it (paired phones read it over Bluetooth; Settings, Hotspot
+                // password shows it). Headless pedals have no screen to show a made-up one on.
+                if (config["PSO_AP_PSK_DEFAULT"] == "1" && !demo && !securing) {
+                    securing = true
+                    val psk = strongPassword()
+                    link.post("/api/config", JSONObject(mapOf("PSO_AP_PSK" to psk)).toString().toByteArray(), "application/json")
+                    prefs.hotspotPassword = psk
+                    config = config + ("PSO_AP_PSK_DEFAULT" to "")
+                    message = "The pedal had the factory Wi-Fi password; it now has its own (Settings, Hotspot password shows " +
+                        "it). Its Wi-Fi restarts: tap the pedal to connect again."
+                }
                 // The pedal's 5 GHz hotspot needs the Wi-Fi country; a new pedal takes the phone's (no Wi-Fi
                 // restart, used from the pedal's next start).
                 if (config["PSO_COUNTRY"] == "" && !demo) phoneCountry()?.let { cc ->
@@ -431,6 +443,8 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    private var securing = false
 
     private fun phoneCountry(): String? {
         val tm = getApplication<Application>().getSystemService(android.telephony.TelephonyManager::class.java)
@@ -1106,4 +1120,11 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         ble.stopScan(); ble.disconnect(); link.leave()
         super.onCleared()
     }
+}
+
+/** 14 characters from letters and digits that can't be mixed up when read out (no 0/O, 1/l/I). */
+fun strongPassword(): String {
+    val abc = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    val r = java.security.SecureRandom()
+    return (1..14).map { abc[r.nextInt(abc.length)] }.joinToString("")
 }
