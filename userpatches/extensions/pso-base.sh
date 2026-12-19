@@ -10,3 +10,9 @@ function mainline_kernel_decide_version__600_pso_lock_kernel() {
 	declare -g KERNELBRANCH="tag:${PSO_KERNEL_TAG}"
 	display_alert "piStompOrange" "kernel locked to ${PSO_KERNEL_TAG}" "info"
 }
+
+# U-Boot waits 1 s for a key by default. 0 still lets a key on the serial console stop it
+# (Armbian adds CONFIG_ZERO_BOOTDELAY_CHECK), and BOOTDELAY is part of U-Boot's cache key.
+function extension_prepare_config__pso_bootdelay() {
+	declare -g BOOTDELAY=0
+}

@@ -1,6 +1,7 @@
 [Unit]
 Description=piStompOrange agent (app API, Bluetooth, dropout guard)
-After=pso-firstboot.service bluetooth.service mod-ui.service
+# Not after mod-ui: Bluetooth and the app link come up while the editor is still starting (board.py retries).
+After=pso-firstboot.service bluetooth.service
 Wants=bluetooth.service
 
 [Service]

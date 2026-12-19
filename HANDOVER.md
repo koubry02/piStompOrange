@@ -214,7 +214,7 @@ itself checked out (bootloader at 8 KiB, root filesystem fine); EtchDroid doesn'
 
 ## 8. Suggested next steps, in order
 
-0. Finish boot trimming, then push everything to main once (Images + App builds) and watch `check_image.sh`.
+0. Read Startup time on the board after the first boot trims and go after the slowest step (likely mod-ui).
 1. Flash the next Images build unpacked (it passed `check_image.sh`) and check hotspot and Bluetooth on both boards. If
    either is still missing, get `systemctl --failed`, `journalctl -b -u aw859a-wifi -u aw859a-bluetooth -u
    bluetooth -u pso-network -u pso-agent` and `dmesg | grep -iE 'uwe|sprd|wcn|wlan|blue'` (Ethernet, then the app's

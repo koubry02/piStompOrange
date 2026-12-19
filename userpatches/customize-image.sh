@@ -152,10 +152,15 @@ EOF
 mkdir -p /etc/systemd/journald.conf.d
 printf '[Journal]\nStorage=volatile\nRuntimeMaxUse=24M\n' > /etc/systemd/journald.conf.d/pso.conf
 
-# Things a pedal does not need.
+# Things a pedal does not need. The second line is boot time: nothing here waits for the network to be
+# "online", there is no desktop, the console keeps the default keymap and font, and the journal (in RAM)
+# replaces rsyslog. Settings, Startup time in the app shows what is left.
 for s in unattended-upgrades.service apt-daily.timer apt-daily-upgrade.timer man-db.timer \
 	e2scrub_all.timer fstrim.timer armbian-firstrun-config.service motd-news.timer \
-	ModemManager.service wpa_supplicant@wlan0.service; do
+	ModemManager.service wpa_supplicant@wlan0.service \
+	NetworkManager-wait-online.service systemd-networkd-wait-online.service rsyslog.service \
+	keyboard-setup.service console-setup.service armbian-desktop-switch.service armbian-firstrun-gui.service \
+	armbian-hardware-monitor.service e2scrub_reap.service; do
 	systemctl disable "$s" 2>/dev/null || true
 	systemctl mask "$s" 2>/dev/null || true
 done

@@ -8,7 +8,8 @@
       (mod-ui loads `pso_in_N` / `pso_out_N`, presets save and load them), Startup time numbers
 - [ ] On the phone: developer terminal (key, host key, xterm.js keyboard, extra keys), Android's pairing prompt when
       reading the Wi-Fi characteristic, reconnect after changing the hotspot password
-- [ ] Boot trimming: target 5 s to sound, 10 s at most (BOOTDELAY=0, mask what we don't need, start JACK earlier)
+- [ ] Boot time on the board (Settings, Startup time) after the first trims (no U-Boot delay, masked units, agent not
+      waiting for mod-ui); next candidates: mod-ui's start and first board load, no initrd (root by PARTUUID), armbian-ramlog
 - [ ] 3-hour soak test on each image at its settled buffer: zero dropouts
 - [ ] Measure real round-trip latency (loopback cable, `jack_iodelay`) for each rung
 

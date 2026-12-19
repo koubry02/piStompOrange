@@ -53,6 +53,12 @@ User `pistomp` (uid 1000) owns the data in `/home/pistomp/data`, as pi-Stomp exp
 8. `pso-agent`: HTTP API, Bluetooth LE, dropout guard, board LEDs. Bluetooth LE starts once an adapter shows up and
    starts again when bluetoothd restarts.
 
+Boot trims: U-Boot doesn't wait for a key (`BOOTDELAY=0` in `pso-base.sh`; a key on the serial console still
+stops it); masked: NetworkManager-wait-online, systemd-networkd-wait-online, rsyslog (the journal is in RAM),
+keyboard-setup, console-setup, Armbian's desktop and hardware-monitor units, e2scrub_reap, ModemManager; the agent
+no longer waits for mod-ui, so Bluetooth and the app link come up while the editor starts. Target: sound in 5 s,
+10 s at most. What's left is measured on the board (Startup time).
+
 The kernel is locked to one tag (`pso-base.sh`, hook `mainline_kernel_decide_version`): Armbian's 6.18 branch
 moves on, and our board patches (for example `axp313a-dcdc-ramp-delay`) stop applying when it does.
 
