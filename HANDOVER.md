@@ -75,6 +75,7 @@ android/app/src/main/java/com/koubry/pistomporange/
 android/chaintest/    off-phone check of lanes and the board camera (JVM module compiling the app's plain files); scripts/chain-test/run.sh runs it
 android/app/src/test/ ScreensTest.kt (Paparazzi): every screen x 4 devices; PNGs in android/app/src/test/snapshots/images
 scripts/board-test/   board.py against a fake mod-ui
+scripts/led-test/     test_leds.py: board LED patterns (leds.py) against a fake /sys/class/leds
 scripts/image-check/  check_image.sh: a built .img.xz read with debugfs (ownership, Wi-Fi and Bluetooth pieces, services); CI runs it before release
 docs/UX-AUDIT.md      research on the big modelers, AI tells, Back rules, every control and what it does
 docs/app-design.pdf   older design PDF made from real screens (predates lanes; regenerate when needed)
@@ -126,6 +127,7 @@ Fast, local, no phone or emulator (in `android/` unless noted):
 ./gradlew :app:verifyPaparazziDebug          # every screen vs the recorded snapshots (about 20 s)
 ./gradlew :app:recordPaparazziDebug          # re-record after a deliberate change, then look at the PNGs
 python3 ../scripts/board-test/test_board.py  # board.py against a fake mod-ui
+python3 ../scripts/led-test/test_leds.py      # board LED patterns
 # image scripts (repo root)
 bash -n userpatches/customize-image.sh; python3 -m py_compile userpatches/overlay/rootfs/usr/lib/pso/*.py
 scripts/image-check/check_image.sh piStompOrange-v0.1.N-stable-orangepizero3.img.xz  # a built image, no boot
@@ -193,6 +195,8 @@ UWE5622 Wi-Fi driver.
     research best practices and books on touch UX": done (docs/UX-AUDIT.md, REVIEW.md section 5).
 12. "I flashed both images, the app shows nothing, no Bluetooth no Wi-Fi": root ownership fix, retries, image
     check (section 6). "The Wi-Fi and Bluetooth need to work." Work directly on main.
+13. "Can we control the LED to show ready to pair, paired, error": green/red patterns from the agent
+    (SPEC "Board LEDs"). Not yet seen on the board.
 
 ## 8. Suggested next steps, in order
 

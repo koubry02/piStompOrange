@@ -20,6 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, "/usr/lib/pso")
 import tune  # noqa: E402
+import leds  # noqa: E402
 from board import Board, http_json  # noqa: E402
 
 API_PORT = 8090
@@ -31,7 +32,7 @@ T3K_DIR = USER_FILES + "/NAM Models/Tone3000"
 T3K_IR_DIR = USER_FILES + "/Speaker Cabinets IRs/Tone3000"
 CONF = "/etc/pso/pso.conf"
 EDITABLE = {"PSO_WIFI_MODE", "PSO_AP_SSID", "PSO_AP_PSK", "PSO_AP_BAND", "PSO_AP_CHANNEL",
-            "PSO_CLIENT_SSID", "PSO_CLIENT_PSK", "PSO_BUFFER", "PSO_AUDIO_DEVICE"}
+            "PSO_CLIENT_SSID", "PSO_CLIENT_PSK", "PSO_BUFFER", "PSO_AUDIO_DEVICE", "PSO_LEDS"}
 
 SERVICE_UUID = "7a3b0001-5d1e-4c8e-9b3a-2f0c1d5e7a10"
 STATUS_UUID = "7a3b0002-5d1e-4c8e-9b3a-2f0c1d5e7a10"
@@ -47,8 +48,10 @@ FAIL_COUNT = 3               # dropouts in the window -> step to a safer buffer
 LOCK = threading.Lock()
 BOARD = None
 PAIR_UNTIL = 0.0          # Bluetooth pairing window (phone audio), set from the app
+LEDS = None
 STATE = {"xruns_total": 0, "xruns_window": [], "cpu": 0.0, "temp": 0.0, "board": "",
-         "board_path": "", "last_load": 0.0, "presets": [], "ble": False}
+         "board_path": "", "last_load": 0.0, "presets": [], "ble": False,
+         "last_client": 0.0, "ble_client": False}
 
 
 def log(*a):
@@ -299,6 +302,8 @@ def guard():
                                 ts - STATE["last_load"] < GRACE_AFTER_LOAD)
                     if not in_grace:
                         STATE["xruns_window"].append(ts)
+                if LEDS:
+                    LEDS.flash()
         if time.time() - last_tick >= 30:
             tick()
 
@@ -680,7 +685,12 @@ class Api(BaseHTTPRequestHandler):
     def _query(self):
         return dict(urllib.parse.parse_qsl(urllib.parse.urlparse(self.path).query))
 
+    def _seen(self):
+        if self.client_address[0] not in ("127.0.0.1", "::1"):
+            STATE["last_client"] = time.time()
+
     def do_GET(self):
+        self._seen()
         path = urllib.parse.urlparse(self.path).path
         try:
             if path == "/api/status":
@@ -733,6 +743,7 @@ class Api(BaseHTTPRequestHandler):
             return self._send(500, {"error": str(e)})
 
     def do_POST(self):
+        self._seen()
         path = urllib.parse.urlparse(self.path).path
         q = self._query()
         length = int(self.headers.get("Content-Length") or 0)
@@ -919,10 +930,12 @@ def run_ble():
         @dbus.service.method("org.bluez.GattCharacteristic1")
         def StartNotify(self):
             self.notifying = True
+            STATE["ble_client"] = True
 
         @dbus.service.method("org.bluez.GattCharacteristic1")
         def StopNotify(self):
             self.notifying = False
+            STATE["ble_client"] = False
 
         def notify(self):
             if self.notifying:
@@ -1092,11 +1105,47 @@ def run_ble():
     loop.run()
 
 
+def uptime():
+    try:
+        return float(open("/proc/uptime").read().split()[0])
+    except (OSError, ValueError, IndexError):
+        return 0.0
+
+
+def led_loop():
+    """Board LEDs follow the pedal's state (see leds.py)."""
+    global LEDS
+    LEDS = leds.Leds()
+    wifi, wifi_at = "off", 0.0
+    while True:
+        try:
+            now = time.time()
+            conf = tune.read_conf()
+            if conf.get("PSO_LEDS", "on").lower() == "off":
+                LEDS.show(leds.OFF, leds.OFF)
+                time.sleep(2)
+                continue
+            if now - wifi_at > 5:
+                wifi, wifi_at = wifi_info()[0], now
+            booting = uptime() < 120
+            ble = STATE["ble"]
+            ready = ble or wifi != "off"
+            connected = now - STATE["last_client"] < 8 or STATE["ble_client"]
+            ab = audio_backend()
+            interface_ok = ab.get("BACKEND", "alsa") == "alsa" and bool(ab.get("CARD_ID"))
+            wifi_wanted = conf.get("PSO_WIFI_MODE", "auto") != "off"
+            problem = not booting and (not interface_ok or (wifi_wanted and wifi == "off") or not ble)
+            LEDS.show(*leds.pattern(booting, ready, connected, now < PAIR_UNTIL, problem))
+        except Exception as e:  # noqa: BLE001
+            log("leds:", e)
+        time.sleep(1)
+
+
 def main():
     global BOARD
     BOARD = Board(log)
     BOARD.start()
-    for target in (http_server, cpu_sampler, guard, board_poller):
+    for target in (http_server, cpu_sampler, guard, board_poller, led_loop):
         threading.Thread(target=target, daemon=True).start()
     log("API on port %d" % API_PORT)
     try:
@@ -1106,6 +1155,7 @@ def main():
     with LOCK:
         was_up = STATE["ble"]
         STATE["ble"] = False
+        STATE["ble_client"] = False
     if was_up or os.path.exists("/sys/class/bluetooth/hci0"):
         # Adapter exists but registration broke: start again shortly (systemd restarts us).
         time.sleep(10)

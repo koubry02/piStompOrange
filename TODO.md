@@ -2,7 +2,7 @@
 
 ## Now
 - [x] Images with the lanes work (v0.1.10, v0.2.10): flashed, no Bluetooth and no hotspot; fixed (root ownership)
-- [ ] Flash the next build on both boards; check boot, hotspot, Bluetooth, Scarlett detection, sound
+- [ ] Flash the next build on both boards; check boot, hotspot, Bluetooth, LEDs, Scarlett detection, sound
 - [ ] 3-hour soak test on each image at its settled buffer: zero dropouts
 - [ ] Measure real round-trip latency (loopback cable, `jack_iodelay`) for each rung
 
@@ -34,6 +34,8 @@
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
+- [x] Board LEDs show the pedal's state: green ready / connected / pairing, red problem or dropout (`PSO_LEDS`); check the colours on the board
+- [x] Images: root ownership fix (no Bluetooth, no hotspot before), image check in CI, Wi-Fi and Bluetooth retries
 - [x] Local build (Gradle wrapper 8.11.1), Paparazzi snapshots of every screen on phone and tablet both ways, lane check as a Gradle module; CI runs both, emulator job dropped
 - [x] Touch pass (docs/UX-AUDIT.md): one-finger pan both ways with fling, pinch around the fingers, double-tap fit/100 %, scroll bars, selected and new blocks scroll into view, bigger block targets, editor scroll bar, value shown in the editor header while dragging, switch-style on/off cells, tap tempo on touch-down, keep the screen on
 - [x] Redesign after research (docs/UX-AUDIT.md): true black, Barlow, cell editor, footswitch gig view, AI tells removed

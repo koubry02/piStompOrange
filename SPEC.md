@@ -48,7 +48,7 @@ User `pistomp` (uid 1000) owns the data in `/home/pistomp/data`, as pi-Stomp exp
    attaches the controller on `/dev/ttyBT0` and, with our drop-in, retries every 5 s without a limit.
 7. `pso-network`: hotspot or client Wi-Fi (below). Without `wlan0` after 30 s it reloads `sprdwl_ng`; on
    failure systemd runs it again every 20 s.
-8. `pso-agent`: HTTP API, Bluetooth LE, dropout guard. Bluetooth LE starts once an adapter shows up and
+8. `pso-agent`: HTTP API, Bluetooth LE, dropout guard, board LEDs. Bluetooth LE starts once an adapter shows up and
    starts again when bluetoothd restarts.
 
 ## Audio tuning
@@ -224,6 +224,23 @@ Phone or tablet → A2DP → BlueALSA (`pso-bluealsa`, sink role) → `bluealsa-
 A2DP itself adds about 150 to 250 ms; it is for backing tracks, not for monitoring.
 `/api/btaudio` also lists paired devices (`devices: [{address, name, connected}]`). Pairing opens for 2 minutes from the app (Just Works, auto-trusted); outside that window the
 agent rejects new devices. Device class: audio / loudspeaker.
+
+## Board LEDs
+
+`pso-agent` drives the two LEDs (`green:power`, `red:status`) through `/sys/class/leds` (`leds.py`), writing only
+when the pattern changes. "Booting" lasts until something is up, at most 120 s of uptime.
+
+| State | Green (power LED) | Red (status LED) |
+|---|---|---|
+| Booting | off | heartbeat |
+| Ready, waiting for the app (Bluetooth LE or Wi-Fi up) | slow blink (1 s) | off |
+| App connected (Wi-Fi request in the last 8 s, or Bluetooth status subscribed) | steady | off |
+| Play along pairing window open | fast blink | off |
+| Problem after boot: no audio interface, no Wi-Fi (unless turned off) or no Bluetooth | as above | fast blink |
+| Audio dropout | as above | one 150 ms flash |
+
+`PSO_LEDS=off` in `pso.conf` (also settable with `POST /api/config`) keeps both dark. Armbian's LED save/restore (`armbian-led-state`) is disabled so the
+last pattern doesn't come back at boot.
 
 ## Bluetooth LE
 

@@ -178,6 +178,10 @@ fi
 systemctl disable bluealsa.service bluealsa-aplay.service bluealsad.service 2>/dev/null || true
 systemctl enable pso-bluealsa.service pso-btsink.service
 systemctl enable aw859a-wifi.service aw859a-bluetooth.service bluetooth.service 2>/dev/null || true
+# The board LEDs show the pedal's state (pso-agent, leds.py). Armbian's save/restore of LED triggers
+# would bring back the last pattern at the next boot, before the agent knows anything.
+systemctl disable armbian-led-state.service 2>/dev/null || true
+rm -f /etc/armbian-leds.conf
 
 # ---------------------------------------------------------------- cleanup
 apt-get clean
