@@ -151,11 +151,11 @@ Never asks about unsaved edits: on stage, switching wins.
 Presets: tap loads (asks about unsaved edits outside Gig); Save; ⋮ Save as. Tones: group chips (Amps,
 Amp + cab, Pedals, Cab IRs, Outboard), Trending / Newest / Favorites, search within the group; a tone
 opens its captures with a back arrow; Play it now / Save to pedal.
-Settings is a short list in four groups, each row opening its own page with a back arrow:
-**Pedal** (status), **Sound** (Play along, Tempo and metronome, Latency), **Connection**
-(Pedal Wi-Fi, This phone), **Amp captures** (TONE3000), **More** (Classic editor, Restart,
+Settings is a short list in groups, each row opening its own page with a back arrow:
+**Pedal** (status, Startup time), **Screen**, **Sound** (Input level, Play along, Tempo and metronome, Latency), **Connection**
+(Pedal Wi-Fi, Hotspot password), **Amp captures** (TONE3000), **Developer** (Terminal), **More** (Classic editor, Restart,
 Shut down, Disconnect). Each row shows its current value on the right. Restart and Shut down ask first.
-This phone has Full screen and Keep the screen on (on by default: while connected, the phone doesn't lock).
+**Screen** has Full screen and Keep the screen on (on by default: while the app is open, the phone doesn't lock).
 
 ### TONE3000 sign-in (was: a dialog you couldn't close, and the browser opened at the same time)
 
@@ -231,7 +231,7 @@ screen (Paparazzi, phone portrait and landscape, Tab S6 Lite both ways).
 | The finger covers the value of the knob it is turning | While dragging, the editor header shows the parameter and value in large type |
 | On/off cells were a flat grey bar that read as a disabled field, and on/off showed by colour only | A small switch whose thumb sits left (off) or right (on) |
 | Tap tempo counted on release, adding the length of each tap to the timing | Counts when the finger lands |
-| The phone could lock in the middle of a song | Keep the screen on while connected (This phone; on by default) |
+| The phone could lock in the middle of a song | Keep the screen on while the app is open (Settings, Screen; on by default) |
 | "Fit" was a 32 dp target | 48 dp tall |
 
 Kept on purpose: vertical drag on knob cells (the convention players know from hardware editors and

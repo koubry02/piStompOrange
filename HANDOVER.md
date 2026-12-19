@@ -176,6 +176,15 @@ pso-routing.lv2 loading in mod-ui from `~/.lv2/pso-routing.lv2`, lane edits with
 CPU with four lanes and NAM, IR "Play it now", Bluetooth sink latency modes, the RT kernel with the
 UWE5622 Wi-Fi driver.
 
+### 19 Dec 2026: on the claude branch, not yet on main or built
+
+Pushed to `claude/gracious-mayer-n737yg` only (a push to main starts the image and app builds; the owner asked for
+no builds until everything is done and tested): kernel locked to v6.18.68 (`pso-base`, the LED build failed on
+6.18.69's patches), Startup time page, level meters and Input level, Direct Monitor off, In/Out trim and levels,
+developer terminal, the security work (SPEC "Security"). v0.1.11 / v0.2.11 (ownership fix) were flashed with
+EtchDroid straight from the `.img.xz`: the board didn't start at all, not even an address over Ethernet. The image
+itself checked out (bootloader at 8 KiB, root filesystem fine); EtchDroid doesn't unpack `.xz`. Next flash: unpacked.
+
 ## 7. What he asked for most recently (keep these working)
 
 1. "Parallel? I meant whole lines in parallel, merge and split (mix and pan them)": lanes, Split, Mixer.
@@ -197,13 +206,19 @@ UWE5622 Wi-Fi driver.
     check (section 6). "The Wi-Fi and Bluetooth need to work." Work directly on main.
 13. "Can we control the LED to show ready to pair, paired, error": green/red patterns from the agent
     (SPEC "Board LEDs"). Not yet seen on the board.
+14. "Do all": boot time shown in Settings (target 5 s, 10 s at most, trimming still to do), Settings reachable from
+    the main app, keep awake that works, signal levels and a way to find the right interface level, gain and pan for
+    each input and output, root SSH from the app. "Cancel the LED build, we build when we're done and test all."
+15. "Keys only, and the possibility to change the Wi-Fi password in the app; it needs to be secure (Bluetooth and
+    Wi-Fi)": SPEC "Security".
 
 ## 8. Suggested next steps, in order
 
-1. Flash the next Images build (it passed `check_image.sh`) and check hotspot and Bluetooth on both boards. If
+0. Finish boot trimming, then push everything to main once (Images + App builds) and watch `check_image.sh`.
+1. Flash the next Images build unpacked (it passed `check_image.sh`) and check hotspot and Bluetooth on both boards. If
    either is still missing, get `systemctl --failed`, `journalctl -b -u aw859a-wifi -u aw859a-bluetooth -u
-   bluetooth -u pso-network -u pso-agent` and `dmesg | grep -iE 'uwe|sprd|wcn|wlan|blue'` (Ethernet:
-   `ssh pistomp@pistomp-xxxx.local`).
+   bluetooth -u pso-network -u pso-agent` and `dmesg | grep -iE 'uwe|sprd|wcn|wlan|blue'` (Ethernet, then the app's
+   Terminal; SSH from a computer takes keys only now).
 2. Get feedback on the touch pass from the phone and tablet (fling speed, pinch feel, double-tap).
 3. Lane polish: renumber lanes after removal, drag a block down to another lane, lane letters on the
    chain, remove an empty lane by long-press.
@@ -219,7 +234,13 @@ UWE5622 Wi-Fi driver.
   internet network. Mixing them breaks one or the other.
 - `board.py` is fed by mod-ui's websocket; edit through mod-ui's HTTP API (`/effect/add|connect|...`),
   never straight to mod-host, or the classic editor and the app drift apart.
-- `list_plugins` hides the Split and Mixer; they are added only through the lane actions.
+- `list_plugins` hides the Split, Mixer, In and Out; Split/Mixer come from the lane actions, In/Out from the jack levels.
+- `board.py` has two graphs: `raw` (what mod-ui has) and `conns` (In/Out folded away). Read `conns`, connect and
+  disconnect through `_connect`/`_disconnect` (they map jacks onto In/Out); only `_ensure_io` touches raw ports.
+- `pso.conf` is loaded by root's shell scripts: write it only through `write_conf` (single quotes), never with
+  string formatting.
+- Bluetooth commands need a paired phone, and the pedal pairs only for 3 minutes after power-on. A phone that
+  forgot the pairing needs the pedal switched off and on.
 - Demo mode is also the test fixture: keep `DemoPedal` answering every endpoint the app calls.
 - Images: everything that ends up in the image lives in `userpatches/`; `bash -n` and `py_compile` must
   pass. Don't commit `__pycache__`.

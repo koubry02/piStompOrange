@@ -2,7 +2,13 @@
 
 ## Now
 - [x] Images with the lanes work (v0.1.10, v0.2.10): flashed, no Bluetooth and no hotspot; fixed (root ownership)
-- [ ] Flash the next build on both boards; check boot, hotspot, Bluetooth, LEDs, Scarlett detection, sound
+- [ ] Flash the next build on both boards (unpacked `.img` with EtchDroid); check boot, hotspot, Bluetooth pairing in the
+      3-minute window, LEDs, Scarlett detection, sound
+- [ ] On the board: meters and Input level against the Scarlett, Direct Monitor really off, In/Out trim and level
+      (mod-ui loads `pso_in_N` / `pso_out_N`, presets save and load them), Startup time numbers
+- [ ] On the phone: developer terminal (key, host key, xterm.js keyboard, extra keys), Android's pairing prompt when
+      reading the Wi-Fi characteristic, reconnect after changing the hotspot password
+- [ ] Boot trimming: target 5 s to sound, 10 s at most (BOOTDELAY=0, mask what we don't need, start JACK earlier)
 - [ ] 3-hour soak test on each image at its settled buffer: zero dropouts
 - [ ] Measure real round-trip latency (loopback cable, `jack_iodelay`) for each rung
 
@@ -28,12 +34,25 @@
 - [ ] OTA updates: pull new agent/app files and pi-Stomp packages from the app
 - [ ] Read-only root with a separate data partition (safe power pulls)
 
+## Security, still open
+- [ ] Login for the HTTP API and mod-ui on networks the pedal joins (token from a paired phone; mod-ui behind it)
+- [ ] `pistomp` without password-free sudo, once it's clear what pi-Stomp's packages call
+- [ ] Per-pedal random hotspot password at first boot (paired phones read it over Bluetooth), once pairing is proven on the board
+
 ## Ideas
 - [ ] 5 GHz hotspot by default once tested with Bluetooth coexistence
 - [ ] Bluetooth MIDI for wireless footswitches
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
+- [x] Security: pso.conf values quoted and checked (no command injection), passwords not readable from the API, factory
+      password warning and change from the app, Bluetooth commands and Wi-Fi password only for paired phones, pairing
+      only 3 minutes after power-on, SSH keys only
+- [x] Developer terminal: root shell in the app (JSch + xterm.js), key added only from the hotspot
+- [x] In/Out on the jacks: trim per input, level/balance/mute per output pair (In and Out plugins folded out of the graph)
+- [x] Level meters on the sockets, Settings → Input level with a 10 s check, Scarlett Direct Monitor off at audio start
+- [x] Startup time in Settings (per step, slowest units, last 10 boots); kernel locked to v6.18.68 (pso-base)
+- [x] Settings reachable from the main app; Keep the screen on works whenever the app is open
 - [x] Board LEDs show the pedal's state: green ready / connected / pairing, red problem or dropout (`PSO_LEDS`); check the colours on the board
 - [x] Images: root ownership fix (no Bluetooth, no hotspot before), image check in CI, Wi-Fi and Bluetooth retries
 - [x] Local build (Gradle wrapper 8.11.1), Paparazzi snapshots of every screen on phone and tablet both ways, lane check as a Gradle module; CI runs both, emulator job dropped

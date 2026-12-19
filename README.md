@@ -27,8 +27,10 @@ Releases → [latest](../../releases/tag/latest):
 ## Flash
 
 1. Flash the `.img.xz` to a microSD card (16 GB or more, A1/A2 class) with
-   [balenaEtcher](https://etcher.balena.io/) or Raspberry Pi Imager ("Use custom").
-   No need to unpack it first.
+   [balenaEtcher](https://etcher.balena.io/) or Raspberry Pi Imager ("Use custom"); both unpack it for you.
+   From an Android phone with EtchDroid: unpack it first (ZArchiver, "Extract here", about 4.7 GB) and flash
+   the `.img`. EtchDroid writes an `.xz` as it is, and the board then doesn't start at all (no light pattern,
+   no network). EtchDroid needs a USB card reader, not the phone's own card slot.
 2. Put the card in the Orange Pi, plug in the Scarlett on the USB-A port and power the
    board from a solid **5 V / 3 A** USB-C supply.
 3. First boot takes about 2 minutes (it expands the filesystem and names the board).
@@ -38,20 +40,25 @@ Releases → [latest](../../releases/tag/latest):
 1. Install the APK on your phone and open it.
 2. Your pedal appears as **piStomp-XXXX** (each board has its own name, so two pedals
    never clash). Tap it.
-3. Android asks to join the pedal's Wi-Fi once; accept. The default password is
-   `pistompwifi` (change it in the app's settings). Your phone keeps mobile data.
-4. **Board** shows the chain of the current preset; **Gig** is the stage view with big switches;
+3. Android asks to pair with the pedal (Bluetooth) and to join its Wi-Fi; accept both. The pedal only pairs
+   with a new phone in the **first 3 minutes after you switch it on** (green light blinking fast); a paired
+   phone learns the Wi-Fi password by itself. Your phone keeps mobile data.
+4. The factory Wi-Fi password is `pistompwifi`, which anyone can read here: Settings shows a warning until you
+   change it (Settings, Hotspot password, "Make a strong one"). Paired phones pick up the new one by themselves.
+5. **Board** shows the chain of the current preset; **Gig** is the stage view with big switches;
    **Presets**, **Tones** (TONE3000) and **Settings** are in the bottom bar (the side rail on a tablet).
 
 Without the app: join Wi-Fi `piStomp-XXXX` and open `http://10.42.0.1` in a browser.
 
 Board lights: green blinks slowly when the pedal is ready, stays on while the app is connected and blinks
-fast during Play along pairing. Red blinks fast when something is wrong (no audio interface, Wi-Fi or
+fast while the pedal accepts a new phone (3 minutes after power-on, or Play along pairing). Red blinks fast when something is wrong (no audio interface, Wi-Fi or
 Bluetooth) and flashes once on an audio dropout. `PSO_LEDS=off` in `/etc/pso/pso.conf` turns them off.
 
 Pedal not showing up after 3 minutes? Images up to v0.1.10 / v0.2.10 had no Bluetooth and no hotspot (fixed in
-the next build). Otherwise plug in Ethernet, `ssh pistomp@pistomp-xxxx.local` and send the output of
-`systemctl --failed` and `journalctl -b -u aw859a-wifi -u aw859a-bluetooth -u pso-network -u pso-agent`.
+the next build). No light pattern and no address on your router even with Ethernet: the card was probably
+written without unpacking the image (see Flash). Otherwise plug in Ethernet, open the app's Terminal (Settings,
+Developer) or connect a screen and keyboard, and send the output of `systemctl --failed` and
+`journalctl -b -u aw859a-wifi -u aw859a-bluetooth -u pso-network -u pso-agent`.
 
 ### Other ways to connect
 
@@ -59,7 +66,11 @@ the next build). Otherwise plug in Ethernet, `ssh pistomp@pistomp-xxxx.local` an
   tries that network first and falls back to its own hotspot if it isn't in range.
 - **Ethernet:** plug a cable in; the pedal takes an address by DHCP and answers on
   `http://pistomp-xxxx.local`.
-- **SSH:** `ssh pistomp@10.42.0.1`, password `pistomp` (change it with `passwd`).
+- **Terminal in the app:** Settings → Developer → Terminal → Turn on (from the pedal's hotspot). A root shell
+  for logs and fixes; Turn off removes its key again.
+- **SSH from a computer:** keys only, no passwords. Put your computer's public key in
+  `/home/pistomp/.ssh/authorized_keys` (or `/root/.ssh/authorized_keys`) from the app's terminal, then
+  `ssh pistomp@10.42.0.1`. A screen and keyboard on the board still log in with `pistomp` / `pistomp`.
 
 ## Play along
 
@@ -86,6 +97,11 @@ Each lane starts at an interface input and ends at outputs you can pick (tap In 
 right after its last block. The "+" under all the lanes adds a new lane, for example for a second
 instrument on input 2: it starts empty and plays the input as it is until you add an effect.
 
+Levels: a small meter sits under each In and Out on the board (the label turns red when it clips). Tap an In for
+its trim (-24 to +24 dB) and an Out for the level, balance and mute of that pair of outputs, with a live meter;
+they're saved with the preset. Settings → Input level helps set the interface's gain knob: play your loudest part
+for 10 seconds and it says turn up, turn down or good (peaks between -12 and -6 dB).
+
 Moving around the board: drag it with one finger (any direction), pinch to zoom where your fingers are,
 double-tap an empty spot for full size or back to fitting the screen ("Fit" does that too). Scroll bars
 show when the board is bigger than the screen, and a block you select or add scrolls into view. While you
@@ -95,8 +111,9 @@ Tones: TONE3000 captures grouped the way TONE3000 files them (amps, amp + cab, p
 outboard), trending, newest or your favorites. Cab IRs go to the pedal's IR folder and load into the
 cab block.
 
-Settings, This phone: Full screen hides the status bar; Keep the screen on (on by default) stops the phone
-locking while it's connected to the pedal.
+Settings, Screen: Full screen hides the status bar; Keep the screen on (on by default) stops the phone
+locking while the app is open. Settings, Startup time shows how long the pedal took to play after power-on,
+step by step, with the slowest parts and earlier starts.
 
 ## Checks without a phone
 
@@ -140,8 +157,9 @@ comfortably. The key used is TONE3000's public community key unless you enter yo
   silence).
 - Fixed buffer instead: Settings → Audio buffer (64x3 … 256x3).
 
-Scarlett Solo 4th Gen: guitar into the front **Input 1** jack with **Inst** on. Keep
-**Direct** monitoring **off**, or you hear your dry guitar on top of the effects.
+Scarlett Solo 4th Gen: guitar into the front **Input 1** jack with **Inst** on. The pedal turns the
+Scarlett's **Direct** monitoring **off** at every audio start, so you don't hear the dry guitar on top of
+the effects (`PSO_DIRECT_MONITOR=keep` in `/etc/pso/pso.conf` leaves it alone).
 
 ## Two boards
 
@@ -159,7 +177,8 @@ git clone https://github.com/armbian/build armbian && cd armbian
 git checkout <ARMBIAN_REF from .github/workflows/image.yml>
 cp -r ../userpatches . && echo rt > userpatches/overlay/pso-variant
 ./compile.sh build BOARD=orangepizero3 BRANCH=current RELEASE=trixie BUILD_MINIMAL=yes \
-  BUILD_DESKTOP=no KERNEL_CONFIGURE=no EXPERT=yes ENABLE_EXTENSIONS=pso-rt
+  BUILD_DESKTOP=no KERNEL_CONFIGURE=no EXPERT=yes ENABLE_EXTENSIONS=pso-base,pso-rt
+# stable: echo stable > userpatches/overlay/pso-variant and ENABLE_EXTENSIONS=pso-base
 ```
 
 App signing: add the repository secrets `ANDROID_KEYSTORE_B64` (base64 of a `.jks`),

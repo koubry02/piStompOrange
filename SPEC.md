@@ -21,13 +21,14 @@
 
 | Layer | Component | Source |
 |---|---|---|
-| OS | Armbian minimal, Debian 13 (trixie), kernel 6.18 `current` | Armbian build framework, pinned commit |
+| OS | Armbian minimal, Debian 13 (trixie), kernel 6.18 `current`, locked to tag `v6.18.68` | Armbian build framework, pinned commit; `userpatches/extensions/pso-base.sh` |
 | Kernel v0.2 | Same, rebuilt with `PREEMPT_RT`, `HZ=1000` | `userpatches/extensions/pso-rt.sh` |
 | Audio server | jack2 1.9.22 (`jack2-pistomp`) | pi-Stomp apt repo (arm64, trixie) |
 | Plugin host | `mod-host-pistomp` | pi-Stomp |
 | Editor | `mod-ui` (port 80), browsepy file manager (port 8081) | pi-Stomp |
 | Plugins | pi-Stomp factory LV2 set, NAM LV2 (A1 + A2), cabsim | treefallsound.com, pi-Stomp |
 | Agent | `/usr/lib/pso/agent.py` (port 8090 + Bluetooth LE) | this repo |
+| Helpers | `pso-tuner`, `pso-meter`, `pso-click` (C JACK clients), `pso-routing.lv2` (Split, Mixer, In, Out) | this repo, built in the image |
 | App | Android, Kotlin + Jetpack Compose | `android/` |
 
 User `pistomp` (uid 1000) owns the data in `/home/pistomp/data`, as pi-Stomp expects.
@@ -39,7 +40,8 @@ User `pistomp` (uid 1000) owns the data in `/home/pistomp/data`, as pi-Stomp exp
 3. `pso-latency`: holds `/dev/cpu_dma_latency` at 0 (no deep idle states).
 4. `jack.service` (pi-Stomp unit) with our drop-in:
    - `pso-audio-config` picks the first USB card with capture (waits up to 8 s), reads the
-     buffer from `tune.py boot`, writes `/etc/default/jack`.
+     buffer from `tune.py boot`, writes `/etc/default/jack`. It turns the interface's "Direct Monitor"
+     off (Scarlett), so the dry guitar doesn't mix with the pedal's sound (`PSO_DIRECT_MONITOR=keep` leaves it).
    - pi-Stomp's `jack-prep` falls back to a loopback card if the interface is missing,
      so the editor still runs. A udev rule restarts the chain when the interface appears.
    - `CPUAffinity=1 2 3`. Everything else is limited to core 0 (`system.conf.d`).
@@ -50,6 +52,15 @@ User `pistomp` (uid 1000) owns the data in `/home/pistomp/data`, as pi-Stomp exp
    failure systemd runs it again every 20 s.
 8. `pso-agent`: HTTP API, Bluetooth LE, dropout guard, board LEDs. Bluetooth LE starts once an adapter shows up and
    starts again when bluetoothd restarts.
+
+The kernel is locked to one tag (`pso-base.sh`, hook `mainline_kernel_decide_version`): Armbian's 6.18 branch
+moves on, and our board patches (for example `axp313a-dcdc-ramp-delay`) stop applying when it does.
+
+**Startup time** (`GET /api/boot`, Settings, Startup time): from systemd's monotonic timestamps, per boot. Steps:
+Linux started (userspace), Audio engine (`jack.service` ready), Sound (first board playing, marked by the agent),
+Wi-Fi (`pso-network`), Bluetooth (LE registered), Editor (`mod-ui`), Everything started. Also the eight slowest
+units (`systemd-analyze blame`) and the last 10 boots (`/var/lib/pso/boots.json`). U-Boot's time before Linux
+(about 2 s) is not measured.
 
 ## Audio tuning
 
@@ -86,12 +97,16 @@ journal in RAM, `vm.swappiness=1`, small dirty-page limits, unneeded timers mask
 |---|---|---|
 | `PSO_WIFI_MODE` | `auto` | `auto` / `ap` / `client` / `off` |
 | `PSO_AP_SSID` | empty = board name | Hotspot name |
-| `PSO_AP_PSK` | `pistompwifi` | Hotspot password (8+ chars) |
+| `PSO_AP_PSK` | `pistompwifi` | Hotspot password, 8 to 63 characters. The app warns while the factory one is in use |
 | `PSO_AP_BAND`, `PSO_AP_CHANNEL` | `bg`, `6` | 2.4 GHz for compatibility; `a` for 5 GHz |
 | `PSO_CLIENT_SSID`, `PSO_CLIENT_PSK` | empty | Network to join first in `auto` |
 
 Hotspot: NetworkManager `ipv4.method shared`, pedal at `10.42.0.1/24`, WPA2-CCMP, power save off.
 `auto` tries the client network twice for 25 s, then starts the hotspot.
+
+`pso.conf` is a shell file that root's scripts load, so the agent writes every value in single quotes
+(`shlex.quote`) and rejects control characters: nothing typed in the app can run as a command. Passwords
+are written but never read back over the network.
 
 ## Agent HTTP API (port 8090)
 
@@ -101,15 +116,21 @@ Hotspot: NetworkManager `ipv4.method shared`, pedal at `10.42.0.1/24`, WPA2-CCMP
 | GET | `/api/presets` | | `{current, presets: [{i, title, bundle}]}` (bank order, then the rest) |
 | GET | `/api/snapshots` | | mod-ui snapshot list |
 | GET | `/api/tune` | | tuning state |
-| GET | `/api/config` | | editable keys of pso.conf |
+| GET | `/api/config` | | editable keys of pso.conf; passwords come back empty, `PSO_AP_PSK_DEFAULT` = `1` while the factory hotspot password is in use |
+| GET | `/api/levels` | | `{active, in: [{name, db, hold, clip}], out: [...]}`: peak dBFS since the last read, highest peak and clip count since the last reset. Starts `pso-meter`, which stops 10 s after the last read |
+| POST | `/api/levels/reset` | | clears the highest peak and the clip counts |
+| GET | `/api/boot` | | startup steps, slowest units, earlier boots |
+| GET | `/api/dev` | | `{on, ssh}`: whether the app's terminal key is in root's `authorized_keys` |
+| POST | `/api/dev/key` / `/api/dev/off` | `{key}` | adds (replaces) / removes the app's SSH key; only from the hotspot (10.42.0.0/24) |
 | GET | `/api/models` | | NAM files and the current default |
 | POST | `/api/command` | text: `load:N`, `next`, `prev`, `snap:N`, `wifi:on`, `wifi:off`, `apply`, `tune:reset` | `{ok}` |
 | POST | `/api/models` | raw `.nam`, `?name=…&default=1` | saves to `NAM Models/Tone3000/` |
 | POST | `/api/models/default` | `?path=` relative to `NAM Models` | sets `_current.nam` |
-| POST | `/api/config` | JSON of keys | writes pso.conf, restarts Wi-Fi if needed |
+| POST | `/api/config` | JSON of keys | checks and writes pso.conf (an empty password keeps the current one), restarts Wi-Fi if needed |
 | POST | `/api/power` | `?action=reboot|poweroff` | |
 
-No authentication: it is reachable only on the pedal's WPA2 hotspot or your own network.
+No login: the API trusts whoever can reach it, which is the pedal's WPA2 hotspot or the network the pedal
+joined. See Security.
 
 ## Board editing API (port 8090)
 
@@ -118,7 +139,7 @@ through mod-ui, so the classic editor, mod-host and the app stay in sync.
 
 | Method | Path | Body | |
 |---|---|---|---|
-| GET | `/api/board` | | blocks with `col`/`row`/`next` (and `lanes`, `mixer` on a Split), `ins` (with `next` blocks and `direct` outputs), `outs`, `edited`, `bpm` |
+| GET | `/api/board` | | blocks with `col`/`row`/`next` (and `lanes`, `mixer` on a Split), `ins` (with `next` blocks, `direct` outputs and `gain`), `outs` (with `level`, `pan`, `mute`), `edited`, `bpm` |
 | GET | `/api/block?id=` | | controls (range, default, unit, toggle, enum, log) and file parameters |
 | GET | `/api/plugins` | | audio effects by category |
 | GET | `/api/files?types=` | | NAM models / IRs from user files |
@@ -134,6 +155,7 @@ through mod-ui, so the classic editor, mod-host and the app stay in sync.
 | POST | `/api/board/newlane` | `{uri, inputs[], outputs[]}` | a lane of its own from interface input(s) to output(s); replaces an empty lane on the same jacks |
 | POST | `/api/board/emptylane` | `{inputs[], outputs[], remove?}` | a lane with no blocks: inputs wired straight to outputs (plays dry); `remove` takes it away |
 | POST | `/api/board/input` / `output` | `{id, inputs[]}` / `{id, outputs[]}` | which jacks a lane starts or ends at |
+| POST | `/api/board/io` | `{jack, gain}` or `{jack, level, pan, mute}` | input trim (-24 to +24 dB); output pair level (-60 to +12 dB), balance, mute |
 | GET/POST | `/api/metronome` | `{on, volume, beats, accent, sound}` | click track, follows the board tempo |
 | POST | `/api/btaudio/forget` | `{address}` | unpair a phone or tablet |
 | POST | `/api/board/tempo` | `{bpm}` | websocket `transport-bpm` |
@@ -200,6 +222,53 @@ snapshot gives every block its `col`, `row` and `next`; a Split adds `lanes [{la
 and its `mixer`; `ins` and `outs` list every interface jack with the row it starts or ends and the
 blocks on it. Interface jacks come from mod-ui (`add_hw_port`), so a bigger interface shows more.
 
+## In and Out (trim, level, balance, mute)
+
+`pso-routing.lv2` also has **In** (mono, `gain` -24 to +24 dB) and **Out** (stereo, `level` -60 to +12 dB, `pan`
+balance, `mute`), smoothed so nothing clicks. `board.py` puts them on the jacks the first time a level is changed,
+named after the jack: `/graph/pso_in_N` between `capture_N` and what it fed, `/graph/pso_out_N` before the pair
+`playback_N` + `playback_N+1` (pairs 1+2, 3+4). They are saved with the preset. `board.py` keeps two views:
+`raw`, what mod-ui has, and `conns`, the same graph with In/Out folded away, which the layout, the app and every lane
+edit use; each connect or disconnect on a jack is mapped onto the In/Out block (`_real`). Their URIs are kept out of
+the effect list. The app shows them at the top of the socket sheet (tap an In or Out label) with a live meter. The
+demo pedal (`DemoGraph.kt`) keeps the same values per jack; both checks have a step for them.
+
+## Levels
+
+`pso-meter` (C, built in the image): JACK client with `in_N` ports fed by `system:capture_N` and `out_N` ports that
+follow every source of `system:playback_N` (checked each second). Every 50 ms it prints peak dBFS per port (floor
+-90) and clip counts (|x| ≥ 0.9886). Runs only while the app reads `/api/levels`.
+
+In the app: a small meter under each In and Out label on the Board (label red for 1.5 s after a clip), the socket
+sheet's meters, and **Settings, Input level**: live bars with the target band (-12 to -6 dBFS peaks), and "Check my
+level", which clears the highest peak, counts down 10 s while you play your loudest part, then says per input whether
+to turn the interface's gain knob up or down. The Scarlett has no software gain control, so the pedal can't set it.
+
+## Security
+
+- **Wi-Fi**: the hotspot is WPA2 with AES (CCMP) only. The factory password `pistompwifi` is public, so the app shows
+  a warning in Settings until it's changed, and "Hotspot password" changes it (with "Make a strong one", 14 random
+  letters and digits). Passwords are never sent back by the API.
+- **Bluetooth LE**: Status and Presets are readable by anyone nearby (nothing secret in them). Commands
+  (`encrypt-write`) and the hotspot name and password (`encrypt-read`) need an encrypted link, which needs a paired
+  phone. The pedal pairs (Just Works) only in the 3 minutes after Bluetooth comes up at power-on, or in the play-along
+  window opened from the app; the adapter isn't pairable outside them. The green LED blinks fast while pairing is open.
+  A paired phone reads the hotspot password when it connects, so it keeps working after the password changes.
+- **SSH**: keys only, for every user (`/etc/ssh/sshd_config.d/pso.conf`). The app's terminal adds its own key for
+  root, and only from the hotspot.
+- **Not covered yet**: the HTTP API (8090) and mod-ui (80) have no login. On the pedal's hotspot the Wi-Fi password is
+  the gate; on a network the pedal joins (`client`, or `auto` in range), everyone on that network can use them. User
+  `pistomp` keeps `sudo` without a password (pi-Stomp's packages expect it); with SSH keys-only it can't log in remotely.
+
+## Developer terminal
+
+Settings, Developer, Terminal: a root shell in the app. Turning it on makes an RSA 3072 key in the app's private
+storage (JSch) and sends the public half to `POST /api/dev/key`, which writes it to `/root/.ssh/authorized_keys`
+tagged `pso-app` and starts `ssh`. The terminal is xterm.js (bundled in `assets/term`) in a WebView, talking to a JSch
+shell channel (`xterm-256color`) over the pedal network. The pedal's host key is trusted the first time and checked
+after that; after a reflash the app asks before trusting the new one. Extra keys row: Esc, Tab, Ctrl C, Ctrl D,
+arrows. "Turn off" removes the key from the pedal and the phone.
+
 ## Metronome
 
 `pso-click` (C, built in the image) is a JACK client playing a click into `system:playback_1/2`,
@@ -235,7 +304,7 @@ when the pattern changes. "Booting" lasts until something is up, at most 120 s o
 | Booting | off | heartbeat |
 | Ready, waiting for the app (Bluetooth LE or Wi-Fi up) | slow blink (1 s) | off |
 | App connected (Wi-Fi request in the last 8 s, or Bluetooth status subscribed) | steady | off |
-| Play along pairing window open | fast blink | off |
+| Pairing open (3 minutes after power-on, or play along) | fast blink | off |
 | Problem after boot: no audio interface, no Wi-Fi (unless turned off) or no Bluetooth | as above | fast blink |
 | Audio dropout | as above | one 150 ms flash |
 
@@ -250,9 +319,10 @@ Advertises the board name and service `7a3b0001-5d1e-4c8e-9b3a-2f0c1d5e7a10`.
 |---|---|---|---|
 | `0002` | Status | read, notify (2 s) | JSON `{n,v,w,s,ip,l,b,x,c,t,pb,i,p}` |
 | `0003` | Presets | read (long) | JSON `{c: current, p: [[i, title], …]}` |
-| `0004` | Command | write | `load:N`, `next`, `prev`, `snap:N`, `wifi:on|off|restart`, `apply` |
+| `0004` | Command | encrypted write (paired phones) | `load:N`, `next`, `prev`, `snap:N`, `wifi:on|off|restart`, `apply`, `btpair` |
+| `0005` | Wi-Fi | encrypted read (paired phones) | JSON `{s: hotspot name, p: password, m: mode}` |
 
-Bluetooth never carries the hotspot password and cannot reboot or change settings.
+Status carries `pw: true` while pairing is open. Bluetooth cannot reboot or change settings. See Security.
 Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
 
 ## Android app
@@ -289,10 +359,13 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
   the editor header shows the parameter and value in large type during a drag, where the finger doesn't cover
   it. A long editor scrolls with a bar on its right that you can drag or tap.
 - **Tap tempo** counts the moment the finger lands.
-- **Keep the screen on** (This phone, on by default): the screen stays on while connected to a pedal.
-- **Settings**: pages for Pedal status; Sound (Play along, Tempo and metronome, Latency); Connection
-  (Pedal Wi-Fi, This phone: full screen, keep the screen on, hotspot password); Amp captures (TONE3000); More (Classic
-  editor, Restart, Shut down, Disconnect).
+- **Keep the screen on** (Settings, Screen, on by default): the screen stays on while the app is open.
+- **Settings**: Pedal (status, Startup time); Screen (Full screen, Keep the screen on); Sound (Input level, Play
+  along, Tempo and metronome, Latency); Connection (Pedal Wi-Fi, Hotspot password: on the pedal it changes the
+  pedal's password, otherwise the one this phone uses); Amp captures (TONE3000); Developer (Terminal); More
+  (Classic editor, Restart, Shut down, Disconnect). Settings is a tab in the main app, not only on the pedal list.
+- **Bluetooth pairing**: when the pedal's pairing is open (or the phone is already paired), connecting reads the
+  hotspot password over the encrypted link and saves it. Android asks once to pair.
 
 ## Build
 
@@ -313,7 +386,10 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
 - `scripts/image-check/check_image.sh IMAGE.img.xz` reads the built root filesystem with `debugfs` (no boot,
   no mount): system folders and every overlay file owned by root, the UWE5622 units, modules, firmware and
   attach helper, bluetoothd, NetworkManager, dnsmasq, netplan handing over to NetworkManager, and our
-  services enabled. The Images workflow runs it on each image; a failing image is not released.
+  services enabled, `pso-tuner`, `pso-meter`, `pso-click` and `sshd` present. The Images workflow runs it on each
+  image; a failing image is not released.
+- Flashing: write the unpacked `.img`. Tools that don't unpack `.xz` themselves (EtchDroid on Android) write the
+  compressed bytes and the board doesn't start; unpack first (ZArchiver on Android).
 
 ## Known limits
 
