@@ -258,7 +258,7 @@ fun AmpsScreen(vm: PedalViewModel) {
 fun SettingsScreen(vm: PedalViewModel) {
     val onPedal = vm.linkState == Link.Wifi
     val connected = vm.linkState == Link.Wifi || vm.linkState == Link.Bluetooth
-    LaunchedEffect(onPedal) { if (onPedal) { vm.loadConfig(); vm.loadBtAudio(); vm.loadMetronome() } }
+    LaunchedEffect(onPedal) { if (onPedal) { vm.loadConfig(); vm.loadBtAudio(); vm.loadMetronome(); vm.loadBoot() } }
     val back = { vm.back(); Unit }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Box(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
@@ -268,6 +268,7 @@ fun SettingsScreen(vm: PedalViewModel) {
                 "playalong" -> PlayAlongPage(vm, back)
                 "tone3000" -> Tone3000Page(vm, back)
                 "phone" -> PhonePage(vm, back)
+                "boot" -> BootPage(vm, back)
                 else -> SettingsMain(vm, onPedal, connected)
             }
         }
@@ -293,6 +294,17 @@ private fun SettingsMain(vm: PedalViewModel, onPedal: Boolean, connected: Boolea
                 }, value = "Status", chevron = true, onClick = { vm.systemOpen = true })
             }
             if (onPedal) {
+                Hairline()
+                ListRow("Startup time", detail = "How long the pedal takes to play after you plug it in",
+                    value = vm.boot?.sound?.let { "%.1f s".format(it) }, chevron = true, onClick = { vm.settingsPage = "boot" })
+            }
+            Group("Screen")
+            ListRow("Full screen", detail = "Hides the status bar. Swipe down from the top to see it.",
+                trailing = { Toggle(vm.fullScreen, { vm.changeFullScreen(it) }) })
+            Hairline()
+            ListRow("Keep the screen on", detail = "While the app is open, so the phone doesn't lock mid-song.",
+                trailing = { Toggle(vm.keepScreenOn, { vm.changeKeepScreenOn(it) }) })
+            if (onPedal) {
                 Group("Sound")
                 val b = vm.btAudio
                 ListRow("Play along", detail = "Music from your phone or tablet through the pedal",
@@ -311,7 +323,8 @@ private fun SettingsMain(vm: PedalViewModel, onPedal: Boolean, connected: Boolea
                     "ap" -> "Own hotspot"; "client" -> "Joins a network"; else -> "Automatic" }, chevron = true, onClick = { vm.settingsPage = "wifi" })
                 Hairline()
             }
-            ListRow("This phone", detail = "Screen, hotspot password", chevron = true, onClick = { vm.settingsPage = "phone" })
+            ListRow("Hotspot password", detail = "What this phone uses to join the pedal's own hotspot", chevron = true,
+                onClick = { vm.settingsPage = "phone" })
             Group("Amp captures")
             ListRow("TONE3000", detail = "Browse NAM captures and send them to the pedal",
                 value = if (vm.t3kSignedIn) "Connected" else if (vm.prefs.t3kEnabled) "Not connected" else "Off",
@@ -409,15 +422,50 @@ private fun LatencyPage(vm: PedalViewModel, onBack: () -> Unit) = Page("Latency"
     Text("Restarting the audio silences the pedal for about two seconds.", style = T.small, modifier = Modifier.padding(top = 8.dp))
 }
 
+/** Plain names for the services that show up as slow at startup. */
+private fun serviceName(unit: String) = mapOf(
+    "mod-ui.service" to "Editor (mod-ui)", "mod-host.service" to "Effects host (mod-host)", "jack.service" to "Audio engine (JACK)",
+    "aw859a-wifi.service" to "Wi-Fi chip firmware", "aw859a-bluetooth.service" to "Bluetooth chip", "bluetooth.service" to "Bluetooth",
+    "NetworkManager.service" to "Network manager", "pso-network.service" to "Pedal Wi-Fi", "pso-agent.service" to "App link",
+    "armbian-ramlog.service" to "Log folder in memory", "armbian-zram-config.service" to "Compressed memory",
+    "armbian-resize-filesystem.service" to "SD card expand (first start)", "pso-firstboot.service" to "Board name",
+).getOrElse(unit) { unit.removeSuffix(".service") }
+
+private fun secs(s: Double?) = s?.let { "%.1f s".format(it) } ?: "Not yet"
+
 @Composable
-private fun PhonePage(vm: PedalViewModel, onBack: () -> Unit) = Page("This phone", onBack) {
-    ListRow("Full screen", detail = "Hides the status bar. Swipe down from the top to see it.",
-        trailing = { Toggle(vm.fullScreen, { vm.changeFullScreen(it) }) })
-    Hairline()
-    ListRow("Keep the screen on", detail = "While connected to a pedal, so the phone doesn't lock mid-song.",
-        trailing = { Toggle(vm.keepScreenOn, { vm.changeKeepScreenOn(it) }) })
-    Hairline()
-    SectionHeader("Pedal hotspot")
+private fun BootPage(vm: PedalViewModel, onBack: () -> Unit) = Page("Startup time", onBack) {
+    LaunchedEffect(Unit) { vm.loadBoot() }
+    val b = vm.boot
+    if (b == null) { Text("Asking the pedal...", style = T.body2, modifier = Modifier.padding(top = 16.dp)); return@Page }
+    Text("Times count from when Linux starts. ${b.beforeLinux.replaceFirstChar { it.uppercase() }}.",
+        style = T.body2, modifier = Modifier.padding(top = 8.dp))
+    SectionHeader("This start")
+    b.steps.sortedBy { it.s ?: Double.MAX_VALUE }.forEachIndexed { i, s ->
+        if (i > 0) Hairline()
+        ListRow(s.name, value = secs(s.s), valueColor = if (s.name.startsWith("Sound")) C.text else C.text2)
+    }
+    if (b.slowest.isNotEmpty()) {
+        SectionHeader("Slowest parts")
+        b.slowest.forEachIndexed { i, s ->
+            if (i > 0) Hairline()
+            ListRow(serviceName(s.name), detail = s.name.takeIf { serviceName(it) != it.removeSuffix(".service") }, value = secs(s.s))
+        }
+    }
+    if (b.history.isNotEmpty()) {
+        SectionHeader("Earlier starts")
+        val fmt = java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault())
+        b.history.forEachIndexed { i, r ->
+            if (i > 0) Hairline()
+            ListRow(fmt.format(java.util.Date(r.at * 1000)), detail = r.version.ifBlank { null },
+                value = r.sound?.let { "Sound at %.1f s".format(it) } ?: "No sound")
+        }
+    }
+    Btn("Check again", { vm.loadBoot() }, Modifier.fillMaxWidth().padding(top = 20.dp))
+}
+
+@Composable
+private fun PhonePage(vm: PedalViewModel, onBack: () -> Unit) = Page("Hotspot password", onBack) {
     var psk by remember { mutableStateOf(vm.prefs.hotspotPassword) }
     Text("When the pedal makes its own hotspot, the app joins it with this password. Change it here if you changed it on the pedal.",
         style = T.body2, modifier = Modifier.padding(bottom = 8.dp))

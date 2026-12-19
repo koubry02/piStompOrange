@@ -145,6 +145,27 @@ data class Metronome(val on: Boolean = false, val volume: Int = 50, val beats: I
     }
 }
 
+/** When each part of the pedal was ready after power-on (seconds after Linux started), from /api/boot. */
+data class BootStep(val name: String, val s: Double?)
+data class BootRun(val at: Long, val version: String, val sound: Double?, val wifi: Double?, val bluetooth: Double?, val finished: Double?)
+data class BootInfo(val steps: List<BootStep> = emptyList(), val slowest: List<BootStep> = emptyList(),
+                    val beforeLinux: String = "", val history: List<BootRun> = emptyList()) {
+    val sound: Double? get() = steps.firstOrNull { it.name.startsWith("Sound") }?.s
+
+    companion object {
+        private fun num(o: JSONObject, k: String) = if (o.isNull(k) || !o.has(k)) null else o.optDouble(k)
+        private fun steps(a: org.json.JSONArray?) = (0 until (a?.length() ?: 0)).map { i ->
+            val s = a!!.getJSONObject(i); BootStep(s.optString("name"), num(s, "s")) }
+        fun from(o: JSONObject): BootInfo {
+            val h = o.optJSONArray("history")
+            return BootInfo(steps(o.optJSONArray("steps")), steps(o.optJSONArray("slowest")), o.optString("before_linux"),
+                (0 until (h?.length() ?: 0)).map { i -> val r = h!!.getJSONObject(i)
+                    BootRun(r.optLong("at"), r.optString("version"), num(r, "sound"), num(r, "wifi"), num(r, "bluetooth"), num(r, "finished")) }
+                    .reversed())
+        }
+    }
+}
+
 data class TunerReading(val active: Boolean = false, val hz: Double = 0.0, val note: String = "", val octave: Int = 0,
                         val cents: Double = 0.0, val db: Double = -120.0) {
     companion object {

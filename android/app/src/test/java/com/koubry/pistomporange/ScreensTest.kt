@@ -103,6 +103,7 @@ class ScreensTest(private val device: String) {
     @Test fun latency() = shot("settings-latency") { openPage("latency") }
     @Test fun phonePage() = shot("settings-phone") { openPage("phone") }
     @Test fun wifi() = shot("settings-wifi") { openPage("wifi") }
+    @Test fun startup() { vm.openPage("boot"); vm.loadBoot(); waitFor("startup time") { vm.boot != null }; shot("settings-boot") }
     @Test fun tuner() { vm.go(Screen.Gig); vm.openTuner(true); waitFor("tuner") { vm.tuner.hz > 0 }; shot("tuner") }
     @Test fun connect() = shot("connect") { disconnect() }
 }

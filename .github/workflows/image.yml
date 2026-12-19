@@ -28,10 +28,10 @@ jobs:
         include:
           - variant: stable
             version: "0.1"
-            extensions: ""
+            extensions: "ENABLE_EXTENSIONS=pso-base"
           - variant: rt
             version: "0.2"
-            extensions: "ENABLE_EXTENSIONS=pso-rt"
+            extensions: "ENABLE_EXTENSIONS=pso-base,pso-rt"
     env:
       PSO_VERSION: v${{ matrix.version }}.${{ github.run_number }}
     steps:

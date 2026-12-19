@@ -103,6 +103,16 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
         val q = query(path)
         return when (p) {
             "/api/status" -> status().toString()
+            "/api/boot" -> JSONObject()
+                .put("steps", JSONArray(listOf("Linux started" to 3.4, "Audio engine" to 9.8, "Sound (preset playing)" to 21.6,
+                    "Wi-Fi" to 17.2, "Bluetooth" to 24.9, "Editor started" to 12.1, "Everything started" to 31.5)
+                    .map { (n, s) -> JSONObject().put("name", n).put("s", s) }))
+                .put("slowest", JSONArray(listOf("mod-ui.service" to 8.4, "armbian-ramlog.service" to 3.9, "aw859a-wifi.service" to 3.1,
+                    "NetworkManager.service" to 1.6, "jack.service" to 1.2).map { (n, s) -> JSONObject().put("name", n).put("s", s) }))
+                .put("before_linux", "U-Boot, about 2 s, not measured")
+                .put("history", JSONArray(listOf(1797800000L to 23.0, 1797900000L to 21.6).map { (at, s) ->
+                    JSONObject().put("at", at).put("version", "v0.2.demo").put("sound", s).put("wifi", 17.0).put("bluetooth", 25.0).put("finished", 31.0) }))
+                .toString()
             "/api/presets" -> JSONObject().put("current", "/demo/$current").put("presets", JSONArray().apply {
                 presets.forEachIndexed { i, t -> put(JSONObject().put("i", i).put("title", t).put("bundle", "/demo/$i")) }
             }).toString()

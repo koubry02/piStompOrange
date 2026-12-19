@@ -116,6 +116,7 @@ def current_board():
         if path and path != STATE["board_path"]:
             STATE["board_path"] = path
             STATE["last_load"] = time.time()
+            mark("t_sound")  # first preset playing after boot
         title = next((p["title"] for p in STATE["presets"] if p["bundle"] == path), None)
         STATE["board"] = title or (os.path.basename(path or "").replace(".pedalboard", ""))
 
@@ -724,6 +725,8 @@ class Api(BaseHTTPRequestHandler):
                 return self._send(200, BOARD.list_plugins())
             if path == "/api/files":
                 return self._send(200, http_json("/files/list?types=" + urllib.parse.quote(self._query().get("types", "nammodel,cabsim"))))
+            if path == "/api/boot":
+                return self._send(200, boot_info())
             if path == "/api/tune":
                 return self._send(200, tune.load())
             if path == "/api/config":
@@ -1083,6 +1086,7 @@ def run_ble():
     def ok(*_):
         with LOCK:
             STATE["ble"] = True
+            mark("t_ble")
         log("Bluetooth LE ready on", adapter)
 
     def err(e):
@@ -1110,6 +1114,108 @@ def uptime():
         return float(open("/proc/uptime").read().split()[0])
     except (OSError, ValueError, IndexError):
         return 0.0
+
+
+# ------------------------------------------------------------------ boot time
+BOOTS = "/var/lib/pso/boots.json"
+MARKS = "/run/pso/boot-marks.json"  # survives agent restarts, not reboots
+
+
+def load_marks():
+    try:
+        with open(MARKS) as f:
+            STATE.update({k: v for k, v in json.load(f).items() if k in ("t_sound", "t_ble")})
+    except (OSError, ValueError):
+        pass
+
+
+def mark(name):
+    """Remember when something was first ready on this boot (call with LOCK held)."""
+    if STATE.get(name) is not None:
+        return
+    STATE[name] = round(uptime(), 1)
+    try:
+        os.makedirs(os.path.dirname(MARKS), exist_ok=True)
+        with open(MARKS, "w") as f:
+            json.dump({k: STATE.get(k) for k in ("t_sound", "t_ble")}, f)
+    except OSError:
+        pass
+
+
+def unit_ready_s(unit):
+    """Seconds after the kernel started at which a unit became active (None if it never did)."""
+    v = sh(["systemctl", "show", "-p", "ActiveEnterTimestampMonotonic", "--value", unit]).strip()
+    return round(int(v) / 1e6, 1) if v.isdigit() and int(v) > 0 else None
+
+
+def boot_info():
+    """When each part of the pedal was ready on this boot, the slowest services, and earlier boots."""
+    mgr = {}
+    for line in sh(["systemctl", "show", "-p", "UserspaceTimestampMonotonic", "-p", "FinishTimestampMonotonic"]).splitlines():
+        k, _, v = line.partition("=")
+        mgr[k] = round(int(v) / 1e6, 1) if v.isdigit() and int(v) > 0 else None
+    with LOCK:
+        t_sound, t_ble = STATE.get("t_sound"), STATE.get("t_ble")
+    steps = [("Linux started", mgr.get("UserspaceTimestampMonotonic")),
+             ("Audio engine", unit_ready_s("jack.service")),
+             ("Sound (preset playing)", t_sound),
+             ("Wi-Fi", unit_ready_s("pso-network.service")),
+             ("Bluetooth", t_ble),
+             ("Editor started", unit_ready_s("mod-ui.service")),
+             ("Everything started", mgr.get("FinishTimestampMonotonic"))]
+    slow = []
+    for line in sh(["systemd-analyze", "blame", "--no-pager"]).splitlines()[:8]:
+        m = re.match(r"\s*(?:(\d+)min )?([\d.]+)(ms|s) (\S+)", line)
+        if m:
+            sec = float(m.group(2)) / (1000 if m.group(3) == "ms" else 1) + 60 * int(m.group(1) or 0)
+            slow.append({"name": m.group(4), "s": round(sec, 1)})
+    info = {"steps": [{"name": n, "s": t} for n, t in steps], "slowest": slow,
+            "before_linux": "U-Boot, about 2 s, not measured", "history": boot_history()}
+    return info
+
+
+def boot_history():
+    try:
+        with open(BOOTS) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return []
+
+
+def boot_recorder():
+    """Adds this boot to the history once sound and the app links are up (or after 3 minutes)."""
+    try:
+        boot_id = open("/proc/sys/kernel/random/boot_id").read().strip()
+    except OSError:
+        return
+    if any(b.get("id") == boot_id for b in boot_history()):
+        return
+    while True:
+        with LOCK:
+            done = STATE.get("t_sound") is not None and STATE.get("t_ble") is not None
+        if done or uptime() > 180:
+            break
+        time.sleep(5)
+    time.sleep(10)  # let pso-network finish
+    steps = {s["name"]: s["s"] for s in boot_info()["steps"]}
+    entry = {"id": boot_id, "at": int(time.time() - uptime()), "version": read_text("/etc/pso/version"),
+             "sound": steps.get("Sound (preset playing)"), "wifi": steps.get("Wi-Fi"),
+             "bluetooth": steps.get("Bluetooth"), "finished": steps.get("Everything started")}
+    hist = (boot_history() + [entry])[-10:]
+    try:
+        os.makedirs(os.path.dirname(BOOTS), exist_ok=True)
+        with open(BOOTS + ".tmp", "w") as f:
+            json.dump(hist, f)
+        os.replace(BOOTS + ".tmp", BOOTS)
+    except OSError as e:
+        log("boot history:", e)
+
+
+def read_text(path):
+    try:
+        return open(path).read().strip()
+    except OSError:
+        return ""
 
 
 def led_loop():
@@ -1143,9 +1249,10 @@ def led_loop():
 
 def main():
     global BOARD
+    load_marks()
     BOARD = Board(log)
     BOARD.start()
-    for target in (http_server, cpu_sampler, guard, board_poller, led_loop):
+    for target in (http_server, cpu_sampler, guard, board_poller, led_loop, boot_recorder):
         threading.Thread(target=target, daemon=True).start()
     log("API on port %d" % API_PORT)
     try:

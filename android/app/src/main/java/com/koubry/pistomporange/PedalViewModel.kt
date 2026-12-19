@@ -784,6 +784,13 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---------------------------------------------------------------- boot time
+    var boot by mutableStateOf<BootInfo?>(null)
+
+    fun loadBoot() {
+        viewModelScope.launch { runCatching { boot = BootInfo.from(JSONObject(link.getJson("/api/boot"))) } }
+    }
+
     // ---------------------------------------------------------------- metronome
     var metronome by mutableStateOf(Metronome())
 

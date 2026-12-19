@@ -44,7 +44,7 @@ class MainActivity : ComponentActivity() {
                     if (full) hide(WindowInsetsCompat.Type.statusBars()) else show(WindowInsetsCompat.Type.statusBars())
                 }
             }
-            val awake = vm.keepScreenOn && (vm.linkState == Link.Wifi || vm.linkState == Link.Bluetooth)
+            val awake = vm.keepScreenOn  // whole time the app is open: the flag only acts while it's on screen
             LaunchedEffect(awake) {
                 if (awake) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
