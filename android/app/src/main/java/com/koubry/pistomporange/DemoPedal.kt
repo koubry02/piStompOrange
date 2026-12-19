@@ -14,7 +14,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                          val options: List<Pair<String, Double>> = emptyList(), val log: Boolean = false)
 
     private data class B(val id: String, val uri: String, var name: String, val plugin: String, val brand: String,
-                         val category: String, var bypassed: Boolean, val params: List<P>, val file: Pair<String, String>? = null)
+                         val category: String, var bypassed: Boolean, val params: List<P>, var file: Pair<String, String>? = null)
 
     private val presets = listOf("Friedman Crunch", "Clean Machine", "Plexi Lead", "Ambient Swells", "Modern Metal",
         "Blues Breaker", "Funk Comp", "Shoegaze Wall", "Acoustic Sim", "Edge Delay", "Djent Tight", "Jazz Box")
@@ -253,7 +253,12 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                 if (bt.optJSONArray("devices")?.length() == 0) bt.put("device", "").put("codec", "")
                 return bt
             }
-            "/api/board/file" -> Unit
+            "/api/board/file" -> chain.firstOrNull { it.id == arg("id") }?.let { b -> b.file?.let { b.file = it.first to (arg("path") ?: it.second); version++; edited = true } }
+            "/api/models" -> {
+                val name = q["name"] ?: "model.nam"
+                val folder = if (name.endsWith(".wav", true)) "Speaker Cabinets IRs" else "NAM Models"
+                return JSONObject().put("ok", true).put("path", "/home/pistomp/data/user-files/$folder/Tone3000/$name")
+            }
             "/api/scene/load" -> scenes.getOrNull(arg("i")?.toIntOrNull() ?: -1)?.let { scene = it }
             "/api/scene/saveas" -> { scenes.add(arg("title") ?: "Scene"); scene = scenes.last() }
             "/api/btaudio" -> { listOf("enabled", "mode", "volume", "pan").forEach { k -> if (o.has(k)) bt.put(k, o.get(k)) } ; return bt }

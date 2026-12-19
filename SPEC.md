@@ -92,8 +92,9 @@ journal in RAM, `vm.swappiness=1`, small dirty-page limits, unneeded timers mask
 - Factory boards with NAM point at `NAM Models/Tone3000/_current.nam` (a symlink), via a
   `default.nam` symlink in each effect folder. Initial target: a light bundled capture,
   amp names preferred.
-- The app replaces `_current.nam` when you choose "Send and use"; the agent reloads the
-  current board if it uses it.
+- `POST /api/models?default=1` replaces `_current.nam` and the agent reloads the current board if it uses it.
+  The app's "Play it now" no longer relies on that (most boards name their own capture file): it uploads
+  without `default` and sets the file of the board's amp capture block itself.
 
 ## Wi-Fi
 
@@ -390,6 +391,12 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
   `full-rig`), Pedals (`pedal`), Cab IRs (format `ir`), Outboard (`outboard`); Trending and Newest use
   `/tones/search?sort=…&gears=…&format=…`, Favorites `/tones/favorited?gear=…`. Uploads ending in `.wav` go
   to `Speaker Cabinets IRs/Tone3000` and "Play it now" loads them into the board's first cab block.
+  "Play it now" puts the capture straight into the board's amp capture block (an IR into its cab block) with
+  `/api/board/file`, so it plays through your own chain at once; a bar at the bottom of the tone page says what is
+  playing, with Stop (back to the amp you had before the first capture you tried) and Keep (leave it in; saving the
+  preset keeps it there). Each file is downloaded and sent once per session; playing it again only switches the
+  block. "Save to pedal" only stores it. A capture can't be streamed or paused: it is the amp itself, a small file
+  the pedal must have to play through it. The demo pedal takes uploads and file changes too.
   Each tone shows what TONE3000 has on it: pictures (`images`), the creator (display name or username, avatar,
   verified), description, gear type, makes, capture counts (A2, A1, custom, IRs), sizes, downloads, favorites,
   license, publish date, tags and links, with "Add to favorites" (`PUT`/`DELETE /tones/{id}/favorite`) and "Open on

@@ -251,6 +251,18 @@ fun AmpsScreen(vm: PedalViewModel) {
     }
 }
 
+/** What you're trying from TONE3000, while you scroll: Stop goes back to your own amp, Keep leaves it in. */
+@Composable
+private fun TrialBar(vm: PedalViewModel, t: PedalViewModel.Trial) {
+    Hairline()
+    Row(Modifier.fillMaxWidth().background(C.bg).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Playing ${t.model.name}", style = T.heading, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 12.dp))
+        Btn("Stop", { vm.stopTrial() }, kind = Kind.Primary)
+        Spacer(Modifier.width(8.dp))
+        Btn("Keep", { vm.keepTrial() })
+    }
+}
+
 /** A TONE3000 picture or avatar; a plain tile until it has loaded. */
 @Composable
 private fun RemoteImage(vm: PedalViewModel, url: String?, px: Int, modifier: Modifier) {
@@ -305,7 +317,7 @@ private fun ToneDetail(vm: PedalViewModel, tone: Tone) {
     var more by remember(tone.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Header(tone.title, onBack = { vm.openTone = null })
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.weight(1f)) {
             if (tone.images.isNotEmpty()) item("pics") {
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(tone.images) { url ->
@@ -361,15 +373,21 @@ private fun ToneDetail(vm: PedalViewModel, tone: Tone) {
                         else if (tone.isIr) "Cab IR, loads into the cab block"
                         else m.kind,
                         style = T.body2.copy(color = if (heavy) C.bad else C.text2))
-                    if (!heavy) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Btn("Play it now", { vm.sendModel(m, true) }, Modifier.weight(1f), kind = Kind.Primary)
-                        Btn("Save to pedal", { vm.sendModel(m, false) }, Modifier.weight(1f))
+                    if (!heavy) Row(Modifier.padding(top = 10.dp).widthIn(max = 520.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (vm.trial?.model?.id == m.id) {
+                            Btn("Stop", { vm.stopTrial() }, Modifier.weight(1f), kind = Kind.Primary)
+                            Btn("Keep", { vm.keepTrial() }, Modifier.weight(1f))
+                        } else {
+                            Btn("Play it now", { vm.playModel(m) }, Modifier.weight(1f), kind = Kind.Primary)
+                            Btn("Save to pedal", { vm.saveModel(m) }, Modifier.weight(1f))
+                        }
                     }
                 }
                 Hairline(Modifier.padding(horizontal = 16.dp))
             }
             item("end") { Spacer(Modifier.height(24.dp)) }
         }
+        vm.trial?.let { t -> TrialBar(vm, t) }
     }
 }
 

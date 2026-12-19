@@ -157,7 +157,9 @@ columns, so a whole set is visible at once. Tones: group chips (Amps,
 Amp + cab, Pedals, Cab IRs, Outboard), Trending / Newest / Favorites, search within the group; each tone
 has its first picture beside it; a tone opens with its pictures, creator, description, what it captures, sizes,
 downloads, favorites, license, tags and links, Add to favorites, Open on TONE3000, then its captures with Play it
-now / Save to pedal.
+now / Save to pedal. Play it now puts the capture in your amp block (an IR in your cab block); while you try
+captures a bar at the bottom says "Playing ..." with Stop (your own amp back) and Keep, and that capture's own
+buttons turn into Stop and Keep.
 Settings is a short list in groups, each row opening its own page with a back arrow:
 **Pedal** (status, Startup time), **Screen**, **Sound** (Input level, Play along, Tempo and metronome, Latency), **Connection**
 (Pedal Wi-Fi, Hotspot password, Sign out other phones), **Amp captures** (TONE3000), **Developer** (Terminal), **More** (Classic editor, Restart,

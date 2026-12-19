@@ -114,6 +114,32 @@ class ScreensTest(private val device: String) {
         toneModels.addAll(listOf(T3kModel(1, "BE-100 Clean", "standard", "2", "u"), T3kModel(2, "BE-100 Gain 7", "lite", "2", "u"),
             T3kModel(3, "BE-100 Gain 7 A1", "standard", "1", "u")))
     }
+    /** Play it now, Stop and Keep on the demo pedal: the amp block takes the capture, Stop puts the old one back. */
+    @Test fun tryCapture() {
+        val amp = "/graph/nam"
+        fun model() = kotlinx.coroutines.runBlocking { BlockDetail.from(org.json.JSONObject(DemoPedalProbe.get(vm, "/api/block?id=$amp"))).files.first().value }
+        val old = model()
+        val m = T3kModel(7, "Leviathan Tight", "standard", "2", "u")
+        val path = "/home/pistomp/data/user-files/NAM Models/Tone3000/Leviathan - Tight.nam"
+        kotlinx.coroutines.runBlocking { vm.playFile(m, path, false) }
+        check(model() == path) { "the amp block did not take the capture: ${model()}" }
+        check(vm.trial?.before == old) { "Stop would not go back to $old" }
+        val m2 = T3kModel(8, "Leviathan Clean", "standard", "2", "u")
+        kotlinx.coroutines.runBlocking { vm.playFile(m2, path.replace("Tight", "Clean"), false) }
+        check(vm.trial?.before == old) { "after a second capture Stop should still go back to $old" }
+        shot("tone-trying") {
+            t3kSignedIn = true; go(Screen.Amps)
+            openTone = Tone(125035, "Redseven Leviathan", gear = "amp", creator = "ultimatemetalguitartones", models = 2, a2 = 2)
+            toneModels.addAll(listOf(m, m2))
+        }
+        val v = vm.boardVersion
+        vm.stopTrial(); waitFor("old amp back") { model() == old && vm.boardVersion != v && vm.busy == null }
+        Thread.sleep(100) // let the board refresh that Stop started finish before the next test swaps Dispatchers.Main
+        check(vm.trial == null)
+        kotlinx.coroutines.runBlocking { vm.playFile(m, path, false) }
+        vm.keepTrial()
+        check(vm.trial == null && model() == path) { "Keep should leave the capture in" }
+    }
     @Test fun settings() = shot("settings") { go(Screen.Settings) }
     @Test fun playAlong() = shot("settings-playalong") { openPage("playalong") }
     @Test fun latency() = shot("settings-latency") { openPage("latency") }
@@ -136,6 +162,11 @@ class ScreensTest(private val device: String) {
 }
 
 /** An Application on top of Paparazzi's context, for the AndroidViewModel. No Bluetooth or Wi-Fi here. */
+/** Reads the demo pedal the way the app does. */
+internal object DemoPedalProbe {
+    suspend fun get(vm: PedalViewModel, path: String): String = vm.link.getJson(path).toString()
+}
+
 internal class TestApp(base: Context) : Application() {
     init { attachBaseContext(base) }
     override fun getSystemService(name: String): Any? = try { super.getSystemService(name) } catch (_: Throwable) { null }

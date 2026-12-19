@@ -528,36 +528,86 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     fun cachedToneImage(url: String, px: Int) = if (!loadImages) null else t3k.cachedImage(url, px)
     fun toneImageError(url: String): String? = t3k.imageErrors[url]
 
-    fun sendModel(m: T3kModel, makeDefault: Boolean) {
+    /**
+     * A capture or IR being tried from TONE3000: it plays in [block] (the board's amp capture or cab block)
+     * instead of [before], which Stop puts back.
+     */
+    data class Trial(val model: T3kModel, val block: String, val blockName: String, val uri: String, val before: String)
+    var trial by mutableStateOf<Trial?>(null)
+        private set
+    /** TONE3000 files already on the pedal this session (model id → path there), so playing one again is instant. */
+    private val onPedal = HashMap<Long, String>()
+
+    /** Downloads [m] once and stores it on the pedal; its path there. */
+    private suspend fun toPedal(m: T3kModel, ir: Boolean): String {
+        onPedal[m.id]?.let { return it }
+        busy = "Downloading ${m.name}…"
+        val bytes = t3k.download(m)
+        busy = "Sending to the pedal…"
+        val title = openTone?.title ?: "tone"
+        val name = (title + " - " + m.name.removeSuffix(".wav").removeSuffix(".nam")).take(90) + if (ir) ".wav" else ".nam"
+        val path = link.uploadModel(name, bytes, false).optString("path")
+        if (path.isBlank()) throw Exception("The pedal didn't keep the file. Try again.")
+        onPedal[m.id] = path
+        return path
+    }
+
+    /**
+     * "Play it now": the capture goes straight into the board's amp capture block (an IR into its cab block), so
+     * you hear it at once through your own chain. Stop puts back what was there; Keep leaves it in.
+     */
+    fun playModel(m: T3kModel) {
         viewModelScope.launch {
             if (linkState != Link.Wifi) { message = "Connect to the pedal over Wi-Fi first"; return@launch }
-            busy = "Downloading ${m.name}…"
+            val ir = openTone?.isIr == true
+            runCatching { playFile(m, toPedal(m, ir), ir) }.onFailure { message = it.message }
+            busy = null
+        }
+    }
+
+    /** Puts a file that is on the pedal into the board's amp capture block (cab block for an IR), remembering the old one. */
+    internal suspend fun playFile(m: T3kModel, path: String, ir: Boolean) {
+        val target = (if (ir) blocks.firstOrNull { it.category == "cab" } else blocks.firstOrNull { it.category == "nam" })
+            ?: throw Exception(if (ir) "Saved on the pedal. Add a cab block to hear it" else "Saved on the pedal. Add an amp capture block to hear it")
+        val d = BlockDetail.from(JSONObject(link.getJson("/api/block?id=" + java.net.URLEncoder.encode(target.id, "UTF-8"))))
+        val f = d.files.firstOrNull() ?: throw Exception("Saved on the pedal. ${target.name} takes no file")
+        // Trying one capture after another: Stop still goes back to the amp you had before the first.
+        val before = trial?.takeIf { it.block == target.id }?.before ?: f.value
+        busy = "Loading ${m.name}…"
+        link.post("/api/board/file", JSONObject().put("id", target.id).put("uri", f.uri).put("path", path).toString().toByteArray(),
+            "application/json", 45000)
+        trial = Trial(m, target.id, target.name, f.uri, before)
+        busy = null
+        runCatching { refreshBoard() }
+    }
+
+    /** Back to the amp (or cab) you had before trying captures. */
+    fun stopTrial() {
+        val t = trial ?: return
+        trial = null
+        setFile(t.block, t.uri, t.before)
+        message = "Back to your ${if (t.blockName.isBlank()) "amp" else t.blockName}"
+    }
+
+    /** The capture you're trying stays in; saving the preset keeps it there. */
+    fun keepTrial() {
+        val t = trial ?: return
+        trial = null
+        message = "Kept ${t.model.name}. Save the preset to keep it"
+    }
+
+    fun saveModel(m: T3kModel) {
+        viewModelScope.launch {
+            if (linkState != Link.Wifi) { message = "Connect to the pedal over Wi-Fi first"; return@launch }
+            val ir = openTone?.isIr == true
             runCatching {
-                val bytes = t3k.download(m)
-                busy = "Sending to the pedal…"
-                val title = openTone?.title ?: "tone"
-                val ir = openTone?.isIr == true
-                val name = (title + " - " + m.name.removeSuffix(".wav").removeSuffix(".nam")).take(90) + if (ir) ".wav" else ".nam"
-                val res = link.uploadModel(name, bytes, makeDefault && !ir)
-                if (ir && makeDefault) loadIrIntoCab(res.optString("path"))
-                message = when {
-                    makeDefault -> "Now playing: ${m.name}"
-                    ir -> "Saved on the pedal: Speaker Cabinets IRs/Tone3000"
-                    else -> "Saved on the pedal: NAM Models/Tone3000"
-                }
+                toPedal(m, ir)
+                message = if (ir) "Saved on the pedal: Speaker Cabinets IRs/Tone3000" else "Saved on the pedal: NAM Models/Tone3000"
             }.onFailure { message = it.message }
             busy = null
         }
     }
 
-
-    /** Puts an IR into the board's first cab block (or says there is none). */
-    private suspend fun loadIrIntoCab(path: String) {
-        val cab = blocks.firstOrNull { it.category == "cab" } ?: throw Exception("Saved. Add a cab block to play it")
-        val d = BlockDetail.from(JSONObject(link.getJson("/api/block?id=" + java.net.URLEncoder.encode(cab.id, "UTF-8"))))
-        val f = d.files.firstOrNull() ?: throw Exception("Saved. ${cab.name} takes no IR file")
-        setFile(cab.id, f.uri, path)
-    }
 
     // ---------------------------------------------------------------- board editor
     val blocks = mutableStateListOf<Block>()
