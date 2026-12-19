@@ -35,6 +35,14 @@
       if it serves AIDA-X files; ready-to-play presets may use AIDA-X where it sounds as good
 - [ ] Factory "Orange" boards built around A2-Lite + cab IR + light effects
 - [ ] Snapshot buttons in Live
+- [ ] Good A2 amp captures in the image, A1 Standard ones out
+      - Today the bundled collection (pi-Stomp user files) has 259 captures: 222 A1 Standard, too heavy for this
+        board and only set aside, and 37 Lite/Feather that are nearly all pedals (Tube Screamer, SD-1, OD808, MXR
+        M77, boosts, HM-2). The default amp is a Friedman DSM power-amp-only capture: no full amp out of the box
+      - Ship a curated set of A2 full-amp captures from TONE3000 (clean, edge of breakup, crunch, plexi, high gain,
+        metal, bass), only ones whose licence allows redistribution, with credit to the creators in the image
+      - Delete the A1 Standard captures at build time instead of moving them aside; keep the light pedal ones
+      - Default amp: a good A2 crunch amp instead of the DSM power amp; the ready-to-play presets below use this set
 - [ ] Ready-to-play presets: 20 to 30 of our own in the image, so a new pedal is playable at once
       - Clean, edge of breakup, crunch, classic rock, blues lead, 80s and modern high gain, metal, funk, country,
         ambient (delay and reverb), shoegaze, acoustic sim, bass, and a few song-style ones
