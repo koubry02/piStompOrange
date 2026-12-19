@@ -177,7 +177,8 @@ Flash v0.1 on one and v0.2 on the other to compare them side by side.
 
 ## Build it yourself
 
-GitHub Actions builds both images (on changes in `userpatches/`) and the APK (on changes in `android/`)
+GitHub Actions builds both images (on changes in `userpatches/`; stable first, about 20 minutes, rt after it,
+faster once its kernel is cached) and the APK (on changes in `android/`)
 ([Images](.github/workflows/image.yml), [App](.github/workflows/android.yml)).
 Locally, on Ubuntu 24.04 with Docker:
 

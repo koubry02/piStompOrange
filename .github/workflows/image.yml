@@ -72,13 +72,28 @@ jobs:
           echo "$PSO_VERSION" > armbian/userpatches/overlay/pso-version
           cp cache/lv2plugins.tar.gz armbian/userpatches/overlay/lv2plugins.tar.gz
 
+      # Armbian's built packages (the kernel above all: the rt kernel takes ~45 min to compile).
+      # Armbian names them by a hash of their inputs, so a cached one is reused only when nothing
+      # that goes into it changed. A new cache is saved after every build; stale files are pruned.
+      - name: Armbian packages (cached)
+        uses: actions/cache@v4
+        with:
+          path: armbian/output/packages-hashed
+          key: armbian-pkgs-${{ matrix.variant }}-${{ env.ARMBIAN_REF }}-${{ github.run_id }}
+          restore-keys: armbian-pkgs-${{ matrix.variant }}-${{ env.ARMBIAN_REF }}-
+
       - name: Build image
         working-directory: armbian
         run: |
+          ls -la output/packages-hashed 2>/dev/null | head -20 || true
           ./compile.sh build BOARD=orangepizero3 BRANCH=current RELEASE=trixie \
             BUILD_MINIMAL=yes BUILD_DESKTOP=no KERNEL_CONFIGURE=no EXPERT=yes \
             COMPRESS_OUTPUTIMAGE=sha,xz IMAGE_XZ_COMPRESSION_RATIO=6 \
-            SHARE_LOG=no ${{ matrix.extensions }}
+            KEEP_HASHED_DEB_ARTIFACTS=yes SHARE_LOG=no ${{ matrix.extensions }}
+          # Keep only what this build used (Armbian touches each package it uses).
+          sudo find output/packages-hashed -type f -mmin +400 -delete 2>/dev/null || true
+          sudo chmod -R a+rX output/packages-hashed 2>/dev/null || true
+          du -sh output/packages-hashed 2>/dev/null || true
 
       - name: Collect image
         run: |
@@ -100,27 +115,15 @@ jobs:
           path: armbian/output/logs/
           if-no-files-found: ignore
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: image-${{ matrix.variant }}
-          path: out/
-          compression-level: 0
-
-  release:
-    needs: build
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: image-*
-          path: out
-          merge-multiple: true
+      # Each image goes up as soon as it is ready: stable doesn't wait for the slower rt build.
       - name: Publish to the "latest" release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view latest >/dev/null 2>&1 || gh release create latest --title "Latest build" --notes "Rolling build from main." --prerelease
-          # Keep only the newest images on the release.
-          for a in $(gh release view latest --json assets -q '.assets[].name' | grep -E '\.img\.xz'); do gh release delete-asset latest "$a" -y; done
+          gh release view latest >/dev/null 2>&1 ||
+            gh release create latest --title "Latest build" --notes "Rolling build from main." --prerelease ||
+            gh release view latest >/dev/null
+          for a in $(gh release view latest --json assets -q '.assets[].name' | grep -E -- '-${{ matrix.variant }}-orangepizero3\.img\.xz'); do
+            gh release delete-asset latest "$a" -y
+          done
           gh release upload latest out/* --clobber

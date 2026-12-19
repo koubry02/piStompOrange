@@ -409,7 +409,11 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
 ## Build
 
 - `.github/workflows/image.yml`: matrix stable/rt on `ubuntu-24.04`, Armbian `compile.sh`
-  with `userpatches/`, `.img.xz` + sha256 to the `latest` release.
+  with `userpatches/`, `.img.xz` + sha256 to the `latest` release. Each image is published as soon as it is
+  built (stable in about 20 minutes, rt after it). Armbian's built packages (`output/packages-hashed`, mostly the
+  kernel) are cached per variant with `KEEP_HASHED_DEB_ARTIFACTS=yes`; Armbian names them by a hash of their
+  inputs, so a cached kernel is reused only when its config and patches are unchanged. Without the cache the rt
+  kernel compile alone takes about 45 minutes.
 - `.github/workflows/android.yml`: the lane check (`:chaintest:test`), the screen snapshots
   (`:app:verifyPaparazziDebug`; differences uploaded as `snapshot-failures`), then the APK (about 3 minutes in
   all) to the `latest` release.
