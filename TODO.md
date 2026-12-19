@@ -41,6 +41,12 @@
       - Checked for dropouts on the board, sensible levels so switching between them doesn't jump in volume
       - Named in plain words, first in the preset list, with scenes and stomps set up for live use
       - Next to pi-Stomp's own 15 boards (already in the image)
+- [ ] Import and export presets and scenes, one at a time or in bulk as a zip
+      - Export: pick one, several or all; the zip carries the presets, their scenes and stomps, and the NAM
+        models and IRs they use, so it plays the same on another pedal
+      - Import: open a zip (or a single preset) from the phone, a share or a download; see what's inside, choose
+        what to add, and keep or rename on a name clash. Missing models or IRs are named, not silently skipped
+      - Share from the app (Drive, mail, chat), and use it as a backup before updates or a reflash
 - [ ] Updates without reflashing the SD card, pulled from the GitHub `latest` release, and fast:
       - Pedal: Settings, "Update the pedal". The phone downloads (the pedal's hotspot has no internet) and sends it
         over the pedal's Wi-Fi; with Ethernet or home Wi-Fi the pedal pulls it itself
