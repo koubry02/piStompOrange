@@ -287,6 +287,13 @@ private fun SettingsMain(vm: PedalViewModel, onPedal: Boolean, connected: Boolea
     Column(Modifier.fillMaxSize()) {
         Header("Settings", onBack = if (!connected) ({ vm.go(Screen.Pedals) }) else null)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            if (onPedal && vm.config["PSO_AP_PSK_DEFAULT"] == "1") {
+                Box(Modifier.padding(top = 12.dp)) {
+                    Notice("The pedal still has the factory hotspot password, which anyone can look up.", C.warn, "Change it") {
+                        vm.settingsPage = "phone"
+                    }
+                }
+            }
             if (connected) {
                 Group("Pedal")
                 ListRow(s.name.ifBlank { "piStomp" }, detail = when {
@@ -328,7 +335,7 @@ private fun SettingsMain(vm: PedalViewModel, onPedal: Boolean, connected: Boolea
                     "ap" -> "Own hotspot"; "client" -> "Joins a network"; else -> "Automatic" }, chevron = true, onClick = { vm.settingsPage = "wifi" })
                 Hairline()
             }
-            ListRow("Hotspot password", detail = "What this phone uses to join the pedal's own hotspot", chevron = true,
+            ListRow("Hotspot password", detail = if (onPedal) "Change the password of the pedal's own hotspot" else "What this phone uses to join the pedal's own hotspot", chevron = true,
                 onClick = { vm.settingsPage = "phone" })
             Group("Amp captures")
             ListRow("TONE3000", detail = "Browse NAM captures and send them to the pedal",
@@ -390,7 +397,7 @@ private fun WifiPage(vm: PedalViewModel, onBack: () -> Unit) = Page("Pedal Wi-Fi
     if (mode != "client") {
         SectionHeader("Pedal hotspot")
         Field("Name (leave empty for ${vm.status.name})", apSsid, { apSsid = it })
-        Field("Password, 8 characters or more", apPsk, { apPsk = it }, secret = true)
+        Field("New password (empty keeps the current one)", apPsk, { apPsk = it }, secret = true)
         Text("Band", style = T.label, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
         Segmented(listOf("2.4 GHz", "5 GHz"), if (band == "a") 1 else 0, { band = if (it == 1) "a" else "bg" })
         Text("5 GHz keeps Wi-Fi out of Bluetooth's way when you play along.", style = T.body2, modifier = Modifier.padding(top = 8.dp))
@@ -398,10 +405,10 @@ private fun WifiPage(vm: PedalViewModel, onBack: () -> Unit) = Page("Pedal Wi-Fi
     if (mode != "ap") {
         SectionHeader("Network to join")
         Field("Network name", cSsid, { cSsid = it })
-        Field("Password", cPsk, { cPsk = it }, secret = true)
+        Field("Password (empty keeps the current one)", cPsk, { cPsk = it }, secret = true)
     }
     Btn("Save and restart Wi-Fi", {
-        if (mode != "client" && apPsk.length < 8) vm.message = "The hotspot password needs 8 or more characters"
+        if (apPsk.isNotEmpty() && apPsk.length !in 8..63) vm.message = "The hotspot password needs 8 to 63 characters"
         else vm.saveConfig(mapOf("PSO_WIFI_MODE" to mode, "PSO_AP_SSID" to apSsid, "PSO_AP_PSK" to apPsk, "PSO_AP_BAND" to band,
             "PSO_AP_CHANNEL" to (if (band == "a") "36" else "6"), "PSO_CLIENT_SSID" to cSsid, "PSO_CLIENT_PSK" to cPsk))
     }, Modifier.fillMaxWidth().padding(top = 20.dp), kind = Kind.Primary)
@@ -476,12 +483,37 @@ private fun BootPage(vm: PedalViewModel, onBack: () -> Unit) = Page("Startup tim
 
 @Composable
 private fun PhonePage(vm: PedalViewModel, onBack: () -> Unit) = Page("Hotspot password", onBack) {
-    var psk by remember { mutableStateOf(vm.prefs.hotspotPassword) }
-    Text("When the pedal makes its own hotspot, the app joins it with this password. Change it here if you changed it on the pedal.",
-        style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
-    Field("Pedal hotspot password", psk, { psk = it }, secret = true)
-    Btn("Save", { if (psk.length >= 8) { vm.prefs.hotspotPassword = psk; vm.message = "Saved" } else vm.message = "Use 8 or more characters" },
-        Modifier.fillMaxWidth().padding(top = 8.dp), kind = Kind.Primary)
+    val onPedal = vm.linkState == Link.Wifi && !vm.demo
+    var psk by remember { mutableStateOf(if (onPedal) "" else vm.prefs.hotspotPassword) }
+    if (onPedal) {
+        Text("The password for the pedal's own hotspot. Anyone who has it can join and change your sounds, so don't keep the " +
+            "factory one. Phones paired with the pedal over Bluetooth pick up the new password by themselves.",
+            style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
+        Field("New password, 8 to 63 characters", psk, { psk = it })
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Btn("Make a strong one", { psk = strongPassword() }, Modifier.weight(1f))
+            Btn("Change it", {
+                if (psk.length !in 8..63) vm.message = "Use 8 to 63 characters"
+                else vm.saveConfig(mapOf("PSO_AP_PSK" to psk))
+            }, Modifier.weight(1f), kind = Kind.Primary)
+        }
+        Text("The pedal restarts its hotspot and this phone joins it again with the new password.", style = T.small,
+            modifier = Modifier.padding(top = 8.dp))
+    } else {
+        Text("When the pedal makes its own hotspot, the app joins it with this password. Phones paired with the pedal get it " +
+            "over Bluetooth by themselves; type it here only for a phone that isn't paired.",
+            style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
+        Field("Pedal hotspot password", psk, { psk = it }, secret = true)
+        Btn("Save", { if (psk.length in 8..63) { vm.prefs.hotspotPassword = psk; vm.message = "Saved" } else vm.message = "Use 8 to 63 characters" },
+            Modifier.fillMaxWidth().padding(top = 8.dp), kind = Kind.Primary)
+    }
+}
+
+/** 14 characters from letters and digits that can't be mixed up when read out (no 0/O, 1/l/I). */
+private fun strongPassword(): String {
+    val abc = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    val r = java.security.SecureRandom()
+    return (1..14).map { abc[r.nextInt(abc.length)] }.joinToString("")
 }
 
 @Composable

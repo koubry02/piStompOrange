@@ -180,7 +180,9 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
                 ble.read(PedalBle.STATUS)?.let { t ->
                     runCatching { JSONObject(t) }.getOrNull()?.let { o ->
                         status = PedalStatus.fromBle(o)
+                        pairForWifi(o)?.let { w -> ssid = w.optString("s").ifBlank { ssid } }
                         if (o.optString("w") == "off") {
+                            if (!ble.bonded()) { notPaired(); linkState = Link.None; busy = null; return@launch }
                             busy = "Turning the pedal's Wi-Fi on…"
                             ble.command("wifi:on")
                             delay(12_000)
@@ -209,6 +211,22 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Pair with the pedal if it's in its pairing window (or already paired) and take its hotspot password, so
+     * the phone always has the current one. Returns {s, p, m} or null.
+     */
+    private suspend fun pairForWifi(status: JSONObject): JSONObject? {
+        if (!ble.bonded() && !status.optBoolean("pw")) return null
+        if (!ble.bonded()) busy = "Pairing with the pedal…"
+        val w = ble.readWifi() ?: return null
+        w.optString("p").takeIf { it.length >= 8 }?.let { prefs.hotspotPassword = it }
+        return w
+    }
+
+    private fun notPaired() {
+        message = "This phone isn't paired with the pedal. Switch the pedal off and on, then connect within 3 minutes."
+    }
+
     fun connectAddress(address: String) {
         prefs.manualAddress = address
         link.useAddress(address)
@@ -223,6 +241,8 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         busy = "Connecting over Bluetooth…"
         viewModelScope.launch {
             if (!ble.connect(p.address)) { busy = null; linkState = Link.None; message = "Bluetooth connection failed"; return@launch }
+            ble.read(PedalBle.STATUS)?.let { t -> runCatching { JSONObject(t) }.getOrNull()?.let { pairForWifi(it) } }
+            if (!ble.bonded()) notPaired()
             linkState = Link.Bluetooth
             busy = null
             refreshBlePresets()
@@ -378,7 +398,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
                 link.post("/api/config", JSONObject(updates).toString().toByteArray(), "application/json")
                 message = if (updates.keys.any { it.startsWith("PSO_AP") || it.startsWith("PSO_CLIENT") || it == "PSO_WIFI_MODE" })
                     "Saved. The pedal restarts its Wi-Fi; reconnect in a few seconds." else "Saved. Applies at the next audio start."
-                updates["PSO_AP_PSK"]?.let { prefs.hotspotPassword = it }
+                updates["PSO_AP_PSK"]?.takeIf { it.length >= 8 }?.let { prefs.hotspotPassword = it }
                 loadConfig()
             }.onFailure { message = it.message }
         }
@@ -859,7 +879,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------------------------------------------------------------- developer terminal
-    val terminal = DevTerminal(app.filesDir)
+    val terminal = DevTerminal { getApplication<Application>().filesDir }
     /** null = not asked yet; true = the pedal has this phone's key. */
     var devOn by mutableStateOf<Boolean?>(null)
     var devBusy by mutableStateOf(false)

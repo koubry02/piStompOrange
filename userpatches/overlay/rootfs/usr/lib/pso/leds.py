@@ -4,7 +4,7 @@ Green (power LED)                    Red (status LED)
   off          booting                 heartbeat  booting (kernel default)
   slow blink   ready, waiting for app  off        all fine
   steady       app connected           fast blink problem: no audio interface, no Wi-Fi, no Bluetooth
-  fast blink   Play along pairing      one flash  an audio dropout
+  fast blink   Pairing open            one flash  an audio dropout
 
 PSO_LEDS=off in /etc/pso/pso.conf keeps both dark (stage).
 """

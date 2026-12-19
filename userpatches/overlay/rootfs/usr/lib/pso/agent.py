@@ -9,6 +9,7 @@
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -38,6 +39,8 @@ SERVICE_UUID = "7a3b0001-5d1e-4c8e-9b3a-2f0c1d5e7a10"
 STATUS_UUID = "7a3b0002-5d1e-4c8e-9b3a-2f0c1d5e7a10"
 PRESETS_UUID = "7a3b0003-5d1e-4c8e-9b3a-2f0c1d5e7a10"
 COMMAND_UUID = "7a3b0004-5d1e-4c8e-9b3a-2f0c1d5e7a10"
+WIFI_UUID = "7a3b0005-5d1e-4c8e-9b3a-2f0c1d5e7a10"      # hotspot name and password, paired phones only
+BLE_PAIR_SECONDS = 180    # a new phone can pair only this long after the pedal is switched on
 
 XRUN_RE = re.compile(r"xrun|was not finished|Process error", re.I)
 GRACE_AFTER_START = 90       # s: start-up and board-load dropouts are expected
@@ -48,6 +51,11 @@ FAIL_COUNT = 3               # dropouts in the window -> step to a safer buffer
 LOCK = threading.Lock()
 BOARD = None
 PAIR_UNTIL = 0.0          # Bluetooth pairing window (phone audio), set from the app
+BLE_PAIR_UNTIL = 0.0      # pairing window for the app after power-on (needs someone at the pedal)
+
+
+def pairing_open():
+    return time.time() < max(PAIR_UNTIL, BLE_PAIR_UNTIL)
 LEDS = None
 STATE = {"xruns_total": 0, "xruns_window": [], "cpu": 0.0, "temp": 0.0, "board": "",
          "board_path": "", "last_load": 0.0, "presets": [], "ble": False,
@@ -214,7 +222,7 @@ def compact_status():
     return {"n": s["name"], "v": s["variant"], "w": s["wifi"], "s": s["ssid"], "ip": s["ip"],
             "l": s["latency_ms"], "b": "%dx%d" % (s["period"], s["nperiods"]), "x": s["xruns_15m"],
             "c": s["cpu"], "t": s["temp"], "pb": s["board"][:24], "i": 1 if s["interface_ok"] else 0,
-            "p": s["pending"] is not None}
+            "p": s["pending"] is not None, "pw": pairing_open()}
 
 
 # ------------------------------------------------------------------ guard
@@ -342,24 +350,53 @@ def read_conf_lines():
 
 
 def write_conf(updates):
+    """Values go in single quotes: pso.conf is read by root's shell scripts, so nothing in a value
+    (a Wi-Fi password with $ or `) may ever run as a command. Callers reject control characters."""
     lines = read_conf_lines()
     seen = set()
     for i, line in enumerate(lines):
-        m = re.match(r"\s*([A-Z_]+)=", line)
+        m = re.match(r"""\s*([A-Z_][A-Z0-9_]*)=(?:"[^"]*"|'[^']*'|[^\s#]*)\s*(#.*)?$""", line)
         if m and m.group(1) in updates:
             k = m.group(1)
-            comment = ""
-            if "#" in line.split("=", 1)[1]:
-                comment = "  #" + line.split("#", 1)[1]
-            lines[i] = '%s="%s"%s' % (k, updates[k].replace('"', ""), comment)
+            comment = "  " + m.group(2) if m.group(2) else ""
+            lines[i] = "%s=%s%s" % (k, shlex.quote(updates[k]), comment)
             seen.add(k)
     for k, v in updates.items():
         if k not in seen:
-            lines.append('%s="%s"' % (k, v.replace('"', "")))
+            lines.append("%s=%s" % (k, shlex.quote(v)))
     tmp = CONF + ".tmp"
     with open(tmp, "w") as f:
         f.write("\n".join(lines) + "\n")
     os.replace(tmp, CONF)
+
+
+SECRETS = ("PSO_AP_PSK", "PSO_CLIENT_PSK")
+FACTORY_PSK = "pistompwifi"
+
+
+def default_psk():
+    return tune.read_conf().get("PSO_AP_PSK", "") in ("", FACTORY_PSK)
+
+
+def check_config(updates):
+    """Settings from the app, checked before they reach pso.conf. Returns (clean updates, error)."""
+    out = {}
+    for k, v in updates.items():
+        if k not in EDITABLE:
+            continue
+        v = str(v)
+        if k in SECRETS and v == "":
+            continue                                  # an empty password field means "keep it"
+        if any(ord(c) < 32 or ord(c) == 127 for c in v):
+            return None, "no line breaks or control characters"
+        if k == "PSO_AP_PSK" and not (8 <= len(v) <= 63 and v.isascii()):
+            return None, "the hotspot password needs 8 to 63 letters, digits or symbols"
+        if k == "PSO_CLIENT_PSK" and not (8 <= len(v) <= 63 and v.isascii() or re.fullmatch(r"[0-9a-fA-F]{64}", v)):
+            return None, "a Wi-Fi password has 8 to 63 characters"
+        if k in ("PSO_AP_SSID", "PSO_CLIENT_SSID") and len(v.encode()) > 32:
+            return None, "a network name has 32 characters at most"
+        out[k] = v
+    return out, None
 
 
 def safe_name(name):
@@ -809,7 +846,9 @@ class Api(BaseHTTPRequestHandler):
                 return self._send(200, tune.load())
             if path == "/api/config":
                 c = tune.read_conf()
-                return self._send(200, {k: v for k, v in c.items() if k in EDITABLE})
+                # Passwords never leave the pedal over the network; the app keeps its own copy.
+                return self._send(200, {**{k: ("" if k in SECRETS else v) for k, v in c.items() if k in EDITABLE},
+                                        "PSO_AP_PSK_DEFAULT": "1" if default_psk() else ""})
             if path == "/api/models":
                 items = []
                 for root, _, files in os.walk(USER_FILES + "/NAM Models"):
@@ -892,10 +931,9 @@ class Api(BaseHTTPRequestHandler):
                 set_current_model(p)
                 return self._send(200, {"ok": True})
             if path == "/api/config":
-                updates = json.loads(self.rfile.read(length).decode() or "{}")
-                updates = {k: str(v) for k, v in updates.items() if k in EDITABLE}
-                if "PSO_AP_PSK" in updates and len(updates["PSO_AP_PSK"]) < 8:
-                    return self._send(400, {"error": "hotspot password needs 8+ characters"})
+                updates, error = check_config(json.loads(self.rfile.read(length).decode() or "{}"))
+                if error:
+                    return self._send(400, {"error": error})
                 write_conf(updates)
                 if any(k.startswith("PSO_AP") or k.startswith("PSO_CLIENT") or k == "PSO_WIFI_MODE" for k in updates):
                     threading.Timer(1.5, set_wifi, args=("on",)).start()
@@ -1042,6 +1080,13 @@ def run_ble():
                 cur = next((p["i"] for p in STATE["presets"] if p["bundle"] == STATE["board_path"]), -1)
             return json.dumps({"c": cur, "p": items}, separators=(",", ":")).encode()
 
+    class WifiChar(Characteristic):
+        """The hotspot's name and password, so a paired phone can always join (even after a change)."""
+        def value(self):
+            c = tune.read_conf()
+            return json.dumps({"s": c.get("PSO_AP_SSID") or identity(), "p": c.get("PSO_AP_PSK") or FACTORY_PSK,
+                               "m": c.get("PSO_WIFI_MODE", "auto")}, separators=(",", ":")).encode()
+
     class CommandChar(Characteristic):
         def WriteValue(self, value, options):
             cmd = bytes(value).decode(errors="ignore")
@@ -1070,9 +1115,10 @@ def run_ble():
         _dbus_error_name = "org.bluez.Error.Rejected"
 
     class PairAgent(dbus.service.Object):
-        """Just Works pairing for phone audio, only inside the window opened from the app."""
+        """Just Works pairing, only inside a window: 3 minutes after power-on (the app) or the one opened
+        from the app (phone audio). Outside them the adapter isn't even pairable."""
         def _allow(self, device):
-            if time.time() < PAIR_UNTIL:
+            if pairing_open():
                 try:
                     dbus.Interface(bus.get_object(BLUEZ, device), PROPS).Set("org.bluez.Device1", "Trusted", dbus.Boolean(True))
                 except dbus.exceptions.DBusException:
@@ -1164,12 +1210,16 @@ def run_ble():
     svc = Service(0, SERVICE_UUID)
     st_c = StatusChar(svc, 0, STATUS_UUID, ["read", "notify"])
     pr_c = PresetsChar(svc, 1, PRESETS_UUID, ["read"])
-    cm_c = CommandChar(svc, 2, COMMAND_UUID, ["write", "write-without-response"])
-    svc.characteristics = [st_c, pr_c, cm_c]
+    # Commands and the Wi-Fi password need an encrypted link, which needs a paired phone.
+    cm_c = CommandChar(svc, 2, COMMAND_UUID, ["encrypt-write"])
+    wf_c = WifiChar(svc, 3, WIFI_UUID, ["encrypt-read"])
+    svc.characteristics = [st_c, pr_c, cm_c, wf_c]
     app.services = [svc]
     adv = Advertisement()
 
     def ok(*_):
+        global BLE_PAIR_UNTIL
+        BLE_PAIR_UNTIL = time.time() + BLE_PAIR_SECONDS
         with LOCK:
             STATE["ble"] = True
             mark("t_ble")
@@ -1184,11 +1234,21 @@ def run_ble():
     gatt.RegisterApplication(app.path, {}, reply_handler=ok, error_handler=err)
     advm.RegisterAdvertisement(adv.path, {}, reply_handler=lambda: None, error_handler=err)
 
+    pairable = [None]
+
     def tick():
         try:
             st_c.notify()
         except Exception as e:  # noqa: BLE001
             log("notify:", e)
+        want = pairing_open()
+        if want != pairable[0]:
+            try:
+                props.Set("org.bluez.Adapter1", "PairableTimeout", dbus.UInt32(0))
+                props.Set("org.bluez.Adapter1", "Pairable", dbus.Boolean(want))
+                pairable[0] = want
+            except dbus.exceptions.DBusException as e:
+                log("pairable:", e)
         return True
 
     GLib.timeout_add_seconds(2, tick)
@@ -1371,7 +1431,7 @@ def led_loop():
             interface_ok = ab.get("BACKEND", "alsa") == "alsa" and bool(ab.get("CARD_ID"))
             wifi_wanted = conf.get("PSO_WIFI_MODE", "auto") != "off"
             problem = not booting and (not interface_ok or (wifi_wanted and wifi == "off") or not ble)
-            LEDS.show(*leds.pattern(booting, ready, connected, now < PAIR_UNTIL, problem))
+            LEDS.show(*leds.pattern(booting, ready, connected, pairing_open(), problem))
         except Exception as e:  # noqa: BLE001
             log("leds:", e)
         time.sleep(1)

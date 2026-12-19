@@ -18,9 +18,10 @@ import java.net.Socket
  * kept in app-private storage) and hands the public half to the pedal; the pedal takes it only from a
  * phone on its own hotspot. The pedal's host key is trusted the first time and checked after that.
  */
-class DevTerminal(private val dir: File) {
-    private val keyFile = File(dir, "dev_key")
-    private val pubFile = File(dir, "dev_key.pub")
+class DevTerminal(private val folder: () -> File) {
+    private val dir by lazy(folder)
+    private val keyFile by lazy { File(dir, "dev_key") }
+    private val pubFile by lazy { File(dir, "dev_key.pub") }
 
     /** The public key ("ssh-rsa AAAA..."), made the first time it's asked for. */
     fun publicKey(): String {

@@ -162,7 +162,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                         .put("basename", f.substringAfter('/')).put("dirname", f.substringBefore('/')))
                 }
             }).toString()
-            "/api/config" -> JSONObject().put("PSO_WIFI_MODE", "auto").put("PSO_AP_SSID", "").put("PSO_AP_PSK", "pistompwifi")
+            "/api/config" -> JSONObject().put("PSO_WIFI_MODE", "auto").put("PSO_AP_SSID", "").put("PSO_AP_PSK", "").put("PSO_AP_PSK_DEFAULT", "")
                 .put("PSO_AP_BAND", "bg").put("PSO_AP_CHANNEL", "6").put("PSO_CLIENT_SSID", "").put("PSO_CLIENT_PSK", "")
                 .put("PSO_BUFFER", "auto").put("PSO_AUDIO_DEVICE", "auto").toString()
             "/api/btaudio" -> bt.toString()

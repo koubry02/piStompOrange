@@ -16,6 +16,8 @@ Usage: tune.py boot     -> apply any pending change, print "PERIOD NPERIODS"
 """
 import json
 import os
+import re
+import shlex
 import sys
 import time
 
@@ -26,14 +28,18 @@ PROMOTE_AFTER_S = 2 * 3600
 
 
 def read_conf(path=CONF):
+    """pso.conf is a shell file; values are read the way bash reads them (quotes, # comments)."""
     conf = {}
     try:
         with open(path) as f:
             for line in f:
-                line = line.split("#", 1)[0].strip()
-                if "=" in line:
-                    k, v = line.split("=", 1)
-                    conf[k.strip()] = v.strip().strip('"').strip("'")
+                try:
+                    words = shlex.split(line, comments=True)
+                except ValueError:
+                    continue
+                if words and "=" in words[0] and re.fullmatch(r"[A-Z_][A-Z0-9_]*", words[0].split("=", 1)[0]):
+                    k, v = words[0].split("=", 1)
+                    conf[k] = v
     except OSError:
         pass
     return conf

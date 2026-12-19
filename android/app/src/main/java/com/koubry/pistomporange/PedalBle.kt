@@ -20,6 +20,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import java.util.UUID
+import org.json.JSONObject
 
 /** Pedal as seen over Bluetooth LE. */
 data class FoundPedal(val address: String, val name: String, val rssi: Int, val seen: Long)
@@ -136,18 +137,28 @@ class PedalBle(private val context: Context) {
 
     private fun char(uuid: UUID): BluetoothGattCharacteristic? = gatt?.getService(SERVICE)?.getCharacteristic(uuid)
 
-    private suspend fun op(start: (BluetoothGatt) -> Boolean): ByteArray? = opLock.withLock {
+    private suspend fun op(timeoutMs: Long = 8_000, start: (BluetoothGatt) -> Boolean): ByteArray? = opLock.withLock {
         val g = gatt ?: return null
         val d = CompletableDeferred<ByteArray?>()
         pending = d
         if (!start(g)) return null
-        runCatching { withTimeout(8_000) { d.await() } }.getOrNull()
+        runCatching { withTimeout(timeoutMs) { d.await() } }.getOrNull()
     }
 
-    suspend fun read(uuid: UUID): String? {
+    suspend fun read(uuid: UUID, timeoutMs: Long = 8_000): String? {
         val c = char(uuid) ?: return null
-        return op { it.readCharacteristic(c) }?.let { String(it) }
+        return op(timeoutMs) { it.readCharacteristic(c) }?.let { String(it) }
     }
+
+    /** Whether this phone is paired with the pedal (commands and the Wi-Fi password need that). */
+    fun bonded(address: String? = connectedAddress): Boolean =
+        address != null && runCatching { adapter?.getRemoteDevice(address)?.bondState == BluetoothDevice.BOND_BONDED }.getOrDefault(false)
+
+    /**
+     * The hotspot name and password ({s, p, m}). The characteristic needs an encrypted link, so on a phone
+     * that isn't paired yet Android asks to pair first (the pedal agrees only in its pairing window).
+     */
+    suspend fun readWifi(): JSONObject? = read(WIFI, 40_000)?.let { runCatching { JSONObject(it) }.getOrNull() }
 
     @Suppress("DEPRECATION")
     suspend fun command(cmd: String): Boolean {
@@ -185,6 +196,7 @@ class PedalBle(private val context: Context) {
         val STATUS: UUID = UUID.fromString("7a3b0002-5d1e-4c8e-9b3a-2f0c1d5e7a10")
         val PRESETS: UUID = UUID.fromString("7a3b0003-5d1e-4c8e-9b3a-2f0c1d5e7a10")
         val COMMAND: UUID = UUID.fromString("7a3b0004-5d1e-4c8e-9b3a-2f0c1d5e7a10")
+        val WIFI: UUID = UUID.fromString("7a3b0005-5d1e-4c8e-9b3a-2f0c1d5e7a10")
         val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
     }
 }
