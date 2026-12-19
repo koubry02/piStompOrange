@@ -32,6 +32,11 @@
 - [ ] Factory "Orange" boards built around A2-Lite + cab IR + light effects
 - [ ] Snapshot buttons in Live
 - [ ] Expression pedal / MIDI footswitch mapping from the app
+- [ ] Library: one place in the app for presets, IRs, NAM models and the other files the pedal uses
+      - Browse, search, sort and tag (by song, gig, amp); favorites; see which presets use a model or IR
+      - Import and export single presets or whole sets (share a file, back up to the phone or the cloud),
+        including the models and IRs they need
+      - Tidy up: rename, duplicate, delete, and show what takes space on the SD card
 - [ ] Updates without reflashing the SD card, pulled from the GitHub `latest` release, and fast:
       - Pedal: Settings, "Update the pedal". The phone downloads (the pedal's hotspot has no internet) and sends it
         over the pedal's Wi-Fi; with Ethernet or home Wi-Fi the pedal pulls it itself
