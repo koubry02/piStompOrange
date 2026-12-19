@@ -254,11 +254,11 @@ fun AmpsScreen(vm: PedalViewModel) {
 /** A TONE3000 picture or avatar; a plain tile until it has loaded. */
 @Composable
 private fun RemoteImage(vm: PedalViewModel, url: String?, px: Int, modifier: Modifier) {
-    var bmp by remember(url) { mutableStateOf<ImageBitmap?>(null) }
+    var bmp by remember(url) { mutableStateOf(url?.let { vm.cachedToneImage(it, px) }?.asImageBitmap()) }
     var failed by remember(url) { mutableStateOf<String?>(null) }
     var attempt by remember(url) { mutableStateOf(0) }
     LaunchedEffect(url, attempt) {
-        if (url == null) return@LaunchedEffect
+        if (url == null || bmp != null) return@LaunchedEffect
         bmp = vm.toneImage(url, px)?.asImageBitmap()
         failed = if (bmp == null) vm.toneImageError(url) else null
     }

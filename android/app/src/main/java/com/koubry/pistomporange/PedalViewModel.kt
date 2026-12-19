@@ -522,7 +522,10 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A TONE3000 picture, null until it has loaded (or when it can't). */
-    suspend fun toneImage(url: String, px: Int) = if (demo) null else t3k.image(url, px)
+    /** Off only in the screen tests, which have no internet. TONE3000 is real in demo mode too, pictures included. */
+    var loadImages = true
+    suspend fun toneImage(url: String, px: Int) = if (!loadImages) null else t3k.image(url, px)
+    fun cachedToneImage(url: String, px: Int) = if (!loadImages) null else t3k.cachedImage(url, px)
     fun toneImageError(url: String): String? = t3k.imageErrors[url]
 
     fun sendModel(m: T3kModel, makeDefault: Boolean) {

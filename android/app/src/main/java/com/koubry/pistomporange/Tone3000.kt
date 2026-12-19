@@ -263,6 +263,9 @@ class Tone3000(private val prefs: Prefs, private val link: PedalLink) {
         override fun sizeOf(key: String, value: android.graphics.Bitmap) = value.byteCount
     }
 
+    /** A picture already downloaded at this size, without waiting. */
+    fun cachedImage(url: String, px: Int): android.graphics.Bitmap? = images.get("$px:$url")
+
     /** Why the last picture didn't load, by URL, so the tile can say so instead of staying blank. */
     val imageErrors = java.util.concurrent.ConcurrentHashMap<String, String>()
 

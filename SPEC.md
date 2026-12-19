@@ -397,7 +397,9 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
   show as nothing (never the word "null"). Pictures are asked for like a browser asks (Cloudflare in front of
   assets.tone3000.com can turn away Android's default client), redirects are followed by the app, the phone's
   default network is tried when the internet network fails, and a picture that still fails says why on its tile
-  (tap to try again). Files from "Play it now" and "Save to pedal" are downloaded by the
+  (tap to try again). Pictures load in demo mode too (TONE3000 is real there); only the screen tests switch
+  them off. `T3K_IMAGE_TEST=1 ./gradlew :app:testDebugUnitTest --tests '*ToneImageTest*'` fetches and decodes
+  real TONE3000 pictures with Android's decoder (needs internet). Files from "Play it now" and "Save to pedal" are downloaded by the
   phone and stored on the pedal's SD card (`NAM Models/Tone3000/`, `Speaker Cabinets IRs/Tone3000/`).
 - **TONE3000 sign-in and models**: OAuth device flow with the publishable key (default: community key
   `t3k_pub_Ej7NYu-huVjA5TwLPTb_7xTblnD4ghQG`, or your own in Settings). Trending,

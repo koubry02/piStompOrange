@@ -63,6 +63,7 @@ class ScreensTest(private val device: String) {
     fun setUp() {
         Dispatchers.setMain(Dispatchers.Unconfined)
         vm = PedalViewModel(TestApp(paparazzi.context))
+        vm.loadImages = false
         vm.startDemo(poll = false, pedal = DemoPedal(clock = { 1_500L }))
         waitFor("demo pedal") { vm.linkState == Link.Wifi && vm.blocks.isNotEmpty() }
         vm.watchLevels(true)  // levels in before the first frame, so the meters always look the same
@@ -135,7 +136,7 @@ class ScreensTest(private val device: String) {
 }
 
 /** An Application on top of Paparazzi's context, for the AndroidViewModel. No Bluetooth or Wi-Fi here. */
-private class TestApp(base: Context) : Application() {
+internal class TestApp(base: Context) : Application() {
     init { attachBaseContext(base) }
     override fun getSystemService(name: String): Any? = try { super.getSystemService(name) } catch (_: Throwable) { null }
 }
