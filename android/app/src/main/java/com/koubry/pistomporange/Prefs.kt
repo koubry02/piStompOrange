@@ -16,6 +16,14 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("keep_screen_on", true)
         set(v) = sp.edit().putBoolean("keep_screen_on", v).apply()
 
+    /** How much of the Board the block panel takes: height in portrait, width in landscape (0..1). */
+    var panelTall: Float
+        get() = sp.getFloat("panel_tall", 0.5f)
+        set(v) = sp.edit().putFloat("panel_tall", v).apply()
+    var panelWide: Float
+        get() = sp.getFloat("panel_wide", 0.5f)
+        set(v) = sp.edit().putFloat("panel_wide", v).apply()
+
     /** The pedal's SSH host key the terminal trusted the first time (fingerprint). */
     var sshHostKey: String
         get() = sp.getString("ssh_host_key", "") ?: ""

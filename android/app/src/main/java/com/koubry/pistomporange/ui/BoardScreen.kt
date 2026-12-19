@@ -10,7 +10,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,6 +52,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,7 +62,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,15 +87,28 @@ import com.koubry.pistomporange.Screen
 fun BoardScreen(vm: PedalViewModel) {
     val short = LocalShort.current
     val open = vm.selected != null
+    // The panel's size is the player's: drag its edge (up and down in portrait, sideways in landscape).
+    // Dragging it nearly shut closes the block; the size is kept for next time.
+    var tall by remember { mutableFloatStateOf(vm.prefs.panelTall.coerceIn(PANEL_MIN, PANEL_MAX)) }
+    var wide by remember { mutableFloatStateOf(vm.prefs.panelWide.coerceIn(PANEL_MIN, PANEL_MAX)) }
     if (short) {
-        Row(Modifier.fillMaxSize()) {
-            Column(Modifier.weight(1f).fillMaxHeight()) {
-                PresetHeader(vm); ScenesRow(vm); ChainView(vm, Modifier.weight(1f).fillMaxWidth())
-            }
-            AnimatedVisibility(open, enter = slideInHorizontally { it }, exit = slideOutHorizontally { it }) {
-                Row(Modifier.fillMaxHeight().fillMaxWidth(0.5f)) {
-                    Box(Modifier.width(1.dp).fillMaxHeight().background(C.line))
-                    Inspector(vm)
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val total = maxWidth
+            val density = LocalDensity.current
+            Row(Modifier.fillMaxSize()) {
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    PresetHeader(vm); ScenesRow(vm); ChainView(vm, Modifier.weight(1f).fillMaxWidth())
+                }
+                AnimatedVisibility(open, enter = slideInHorizontally { it }, exit = slideOutHorizontally { it }) {
+                    Row(Modifier.fillMaxHeight().width(total * wide)) {
+                        PanelHandle(vertical = false, onDrag = { px ->
+                            wide = (wide - with(density) { px.toDp() } / total).coerceIn(0.1f, PANEL_MAX)
+                        }, onEnd = {
+                            if (wide < PANEL_MIN) { wide = vm.prefs.panelWide.coerceIn(PANEL_MIN, PANEL_MAX); vm.select(null) }
+                            else vm.prefs.panelWide = wide
+                        })
+                        Inspector(vm)
+                    }
                 }
             }
         }
@@ -98,12 +117,19 @@ fun BoardScreen(vm: PedalViewModel) {
             PresetHeader(vm)
             ScenesRow(vm)
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                val panel = maxHeight * 0.64f
+                val total = maxHeight
+                val density = LocalDensity.current
+                val panel = total * tall
                 ChainView(vm, Modifier.fillMaxSize(), bottomPad = if (open) panel else 0.dp)
                 // The editor slides up over the lower part; the chain stays in view above it.
                 androidx.compose.animation.AnimatedVisibility(visible = open, modifier = Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it }, exit = slideOutVertically { it }) {
                     Column(Modifier.fillMaxWidth().height(panel).background(C.bg)) {
-                        Hairline()
+                        PanelHandle(vertical = true, onDrag = { px ->
+                            tall = (tall - with(density) { px.toDp() } / total).coerceIn(0.1f, PANEL_MAX)
+                        }, onEnd = {
+                            if (tall < PANEL_MIN) { tall = vm.prefs.panelTall.coerceIn(PANEL_MIN, PANEL_MAX); vm.select(null) }
+                            else vm.prefs.panelTall = tall
+                        })
                         Inspector(vm)
                     }
                 }
@@ -121,6 +147,34 @@ fun BoardScreen(vm: PedalViewModel) {
     vm.confirmLane?.let { (sp, lane) ->
         Confirm("Remove lane ${'A' + lane}?", "Its effects go with it. The other lanes keep playing.",
             "Remove lane", { vm.removeLane(sp.id, lane) }, { vm.confirmLane = null }, danger = true)
+    }
+}
+
+private const val PANEL_MIN = 0.25f
+private const val PANEL_MAX = 0.9f
+
+/**
+ * The block panel's edge: a bar with a grip to drag (top edge in portrait, left edge in landscape).
+ * Big enough to grab with a thumb; the line marks where the chain ends and the panel starts.
+ */
+@Composable
+private fun PanelHandle(vertical: Boolean, onDrag: (Float) -> Unit, onEnd: () -> Unit) {
+    val drag = Modifier.pointerInput(vertical) {
+        if (vertical) detectVerticalDragGestures(onDragEnd = onEnd, onDragCancel = onEnd) { c, dy -> c.consume(); onDrag(dy) }
+        else detectHorizontalDragGestures(onDragEnd = onEnd, onDragCancel = onEnd) { c, dx -> c.consume(); onDrag(dx) }
+    }
+    if (vertical) {
+        Box(Modifier.fillMaxWidth().height(20.dp).background(C.bg).then(drag).semantics { contentDescription = "Resize the block panel" },
+            contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(C.line).align(Alignment.TopCenter))
+            Box(Modifier.size(width = 40.dp, height = 4.dp).clip(R4).background(C.text3))
+        }
+    } else {
+        Box(Modifier.fillMaxHeight().width(20.dp).background(C.bg).then(drag).semantics { contentDescription = "Resize the block panel" },
+            contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxHeight().width(1.dp).background(C.line).align(Alignment.CenterStart))
+            Box(Modifier.size(width = 4.dp, height = 40.dp).clip(R4).background(C.text3))
+        }
     }
 }
 

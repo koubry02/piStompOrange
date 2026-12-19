@@ -103,6 +103,16 @@ class ScreensTest(private val device: String) {
     @Test fun gig() = shot("gig") { go(Screen.Gig) }
     @Test fun presets() = shot("presets") { go(Screen.Presets) }
     @Test fun tones() = shot("tones") { go(Screen.Amps) }
+    @Test fun toneDetail() = shot("tone-detail") {
+        t3kSignedIn = true; go(Screen.Amps)
+        openTone = Tone(1, "Friedman BE-100 Deluxe", gear = "amp", description = "Captured through a reactive load at noon on " +
+            "every knob, then a few gain stages from edge of breakup to full saturation.", images = listOf("https://example.com/a.jpg",
+            "https://example.com/b.jpg"), creator = "jpisoutoftune", creatorVerified = true, makes = listOf("Friedman"),
+            tags = listOf("High gain", "Rock", "Metal"), sizes = listOf("standard", "lite"), license = "t3k", models = 6, a1 = 2, a2 = 4,
+            downloads = 107883, favorites = 2140, favorite = true, published = "2025-03-14", url = "https://www.tone3000.com/tones/1")
+        toneModels.addAll(listOf(T3kModel(1, "BE-100 Clean", "standard", "2", "u"), T3kModel(2, "BE-100 Gain 7", "lite", "2", "u"),
+            T3kModel(3, "BE-100 Gain 7 A1", "standard", "1", "u")))
+    }
     @Test fun settings() = shot("settings") { go(Screen.Settings) }
     @Test fun playAlong() = shot("settings-playalong") { openPage("playalong") }
     @Test fun latency() = shot("settings-latency") { openPage("latency") }

@@ -506,6 +506,24 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Favorite on TONE3000 (also shown in Favorites here). */
+    fun toggleFavorite(t: Tone) {
+        val on = !t.favorite
+        val updated = t.copy(favorite = on, favorites = if (t.favorites >= 0) t.favorites + if (on) 1 else -1 else t.favorites)
+        if (openTone?.id == t.id) openTone = updated
+        tones.indexOfFirst { it.id == t.id }.takeIf { it >= 0 }?.let { tones[it] = updated }
+        viewModelScope.launch {
+            runCatching { t3k.setFavorite(t.id, on) }.onFailure {
+                message = it.message
+                if (openTone?.id == t.id) openTone = t
+                tones.indexOfFirst { x -> x.id == t.id }.takeIf { i -> i >= 0 }?.let { i -> tones[i] = t }
+            }
+        }
+    }
+
+    /** A TONE3000 picture, null until it has loaded (or when it can't). */
+    suspend fun toneImage(url: String, px: Int) = if (demo) null else t3k.image(url, px)
+
     fun sendModel(m: T3kModel, makeDefault: Boolean) {
         viewModelScope.launch {
             if (linkState != Link.Wifi) { message = "Connect to the pedal over Wi-Fi first"; return@launch }

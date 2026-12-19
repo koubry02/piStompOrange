@@ -373,7 +373,9 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
 - **Connect**: `WifiNetworkSpecifier` (SSID from BLE, saved password). The pedal network is
   app-only; the phone keeps mobile data. Pedal requests go through that `Network`;
   TONE3000 requests go through the phone's internet network.
-- **Board**: chain, block editor, scenes, tempo, tuner. **Gig**: preset, scenes, stomps, tempo,
+- **Board**: chain, block editor, scenes, tempo, tuner. The block editor's size is the player's: drag the bar on
+  its top edge (portrait) or left edge (landscape), 25 to 90 % of the board, kept for next time; dragging it
+  nearly shut closes the block. Tapping the preset name opens Presets, on the Board and in Gig. **Gig**: preset, scenes, stomps, tempo,
   tuner, backing track. **Presets**, **Tones**, **Settings** (Wi-Fi, buffer, Bluetooth audio,
   TONE3000, classic editor, power). Phone portrait, landscape and tablet layouts (≥ 720 dp: side by side).
   Demo mode runs every screen against an in-app pretend pedal (`DemoPedal.kt`).
@@ -384,6 +386,12 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
   `full-rig`), Pedals (`pedal`), Cab IRs (format `ir`), Outboard (`outboard`); Trending and Newest use
   `/tones/search?sort=…&gears=…&format=…`, Favorites `/tones/favorited?gear=…`. Uploads ending in `.wav` go
   to `Speaker Cabinets IRs/Tone3000` and "Play it now" loads them into the board's first cab block.
+  Each tone shows what TONE3000 has on it: pictures (`images`), the creator (display name or username, avatar,
+  verified), description, gear type, makes, capture counts (A2, A1, custom, IRs), sizes, downloads, favorites,
+  license, publish date, tags and links, with "Add to favorites" (`PUT`/`DELETE /tones/{id}/favorite`) and "Open on
+  TONE3000". Pictures load over the phone's internet network, scaled down and cached in memory. Null JSON fields
+  show as nothing (never the word "null"). Files from "Play it now" and "Save to pedal" are downloaded by the
+  phone and stored on the pedal's SD card (`NAM Models/Tone3000/`, `Speaker Cabinets IRs/Tone3000/`).
 - **TONE3000 sign-in and models**: OAuth device flow with the publishable key (default: community key
   `t3k_pub_Ej7NYu-huVjA5TwLPTb_7xTblnD4ghQG`, or your own in Settings). Trending,
   favorites, search. Models from `/models?tone_id=…`,

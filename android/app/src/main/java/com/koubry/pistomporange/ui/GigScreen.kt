@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.koubry.pistomporange.Link
 import com.koubry.pistomporange.PedalViewModel
+import com.koubry.pistomporange.Screen
 
 /**
  * Gig view: everything you'd stomp on, nothing you'd tweak. Big targets, readable at arm's length.
@@ -102,9 +103,11 @@ private fun PresetSwitcher(vm: PedalViewModel) {
     val haptics = LocalHapticFeedback.current
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         StepButton(Icons.Outlined.ChevronLeft, "Previous preset") { haptics.performHapticFeedback(HapticFeedbackType.LongPress); vm.command("prev", quiet = true) }
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (vm.currentIndex >= 0) Text("%02d".format(vm.currentIndex + 1), style = T.heading.copy(color = C.accent))
-            Text(vm.status.board.ifBlank { "No preset" }, style = T.hero.copy(fontSize = 34.sp, lineHeight = 36.sp), maxLines = 2,
+        // Tap the name for the full preset list.
+        Column(Modifier.weight(1f).clip(R4).clickable { vm.go(Screen.Presets) }.padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            if (vm.currentIndex >= 0) Text("%02d".format(vm.currentIndex + 1), style = T.heading.copy(fontSize = 24.sp, color = C.accent))
+            Text(vm.status.board.ifBlank { "No preset" }, style = T.hero.copy(fontSize = 42.sp, lineHeight = 44.sp), maxLines = 2,
                 overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
         StepButton(Icons.Outlined.ChevronRight, "Next preset") { haptics.performHapticFeedback(HapticFeedbackType.LongPress); vm.command("next", quiet = true) }

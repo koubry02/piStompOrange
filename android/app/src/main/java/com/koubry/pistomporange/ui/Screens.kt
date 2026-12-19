@@ -52,6 +52,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.koubry.pistomporange.FoundPedal
 import com.koubry.pistomporange.Link
@@ -59,6 +60,19 @@ import com.koubry.pistomporange.PedalViewModel
 import com.koubry.pistomporange.R
 import com.koubry.pistomporange.Screen
 import com.koubry.pistomporange.ToneGroup
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
+import com.koubry.pistomporange.Tone
+import com.koubry.pistomporange.gearLabel
+import com.koubry.pistomporange.licenseLabel
+import com.koubry.pistomporange.sizeLabel
 
 /** Screen title with an optional back arrow and trailing actions. */
 @Composable
@@ -159,10 +173,10 @@ fun PresetsScreen(vm: PedalViewModel) {
         LazyColumn(Modifier.fillMaxSize()) {
             items(vm.presets.filter { q.isBlank() || it.title.contains(q, true) }, key = { it.i }) { p ->
                 val on = p.i == vm.currentIndex
-                Row(Modifier.fillMaxWidth().height(56.dp).background(if (on) C.raised else C.bg).clickable { vm.loadPreset(p) }
+                Row(Modifier.fillMaxWidth().height(64.dp).background(if (on) C.raised else C.bg).clickable { vm.loadPreset(p) }
                     .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("%02d".format(p.i + 1), style = T.value.copy(color = if (on) C.accent else C.text3), modifier = Modifier.width(40.dp))
-                    Text(p.title, style = T.body.copy(color = if (on) C.accent else C.text), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    Text("%02d".format(p.i + 1), style = T.value.copy(fontSize = 17.sp, color = if (on) C.accent else C.text3), modifier = Modifier.width(44.dp))
+                    Text(p.title, style = T.heading.copy(fontSize = 20.sp, color = if (on) C.accent else C.text), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f))
                     if (on && vm.boardEdited) Text("Edited", style = T.small.copy(color = C.text2))
                 }
@@ -190,30 +204,7 @@ fun AmpsScreen(vm: PedalViewModel) {
         return
     }
     val tone = vm.openTone
-    if (tone != null) {
-        Column(Modifier.fillMaxSize()) {
-            Header(tone.title, onBack = { vm.openTone = null })
-            if (tone.subtitle.isNotBlank()) Text(tone.subtitle, style = T.body2, modifier = Modifier.padding(horizontal = 16.dp))
-            LazyColumn(Modifier.fillMaxSize().padding(top = 8.dp)) {
-                items(vm.toneModels, key = { it.id }) { m ->
-                    val heavy = !tone.isIr && m.arch == "1" && m.size == "standard"
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        Text(m.name, style = T.heading, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(if (heavy) "Too heavy for this pedal (A1 standard)"
-                            else if (tone.isIr) "Cab IR, loads into the cab block"
-                            else listOf(when (m.arch) { "2" -> "A2"; "1" -> "A1"; else -> m.arch }, m.size).filter { it.isNotBlank() }.joinToString(", "),
-                            style = T.body2.copy(color = if (heavy) C.bad else C.text2))
-                        if (!heavy) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Btn("Play it now", { vm.sendModel(m, true) }, Modifier.weight(1f), kind = Kind.Primary)
-                            Btn("Save to pedal", { vm.sendModel(m, false) }, Modifier.weight(1f))
-                        }
-                    }
-                    Hairline(Modifier.padding(horizontal = 16.dp))
-                }
-            }
-        }
-        return
-    }
+    if (tone != null) { ToneDetail(vm, tone); return }
     var q by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { if (vm.tones.isEmpty()) vm.loadTones() }
     Column(Modifier.fillMaxSize()) {
@@ -241,10 +232,117 @@ fun AmpsScreen(vm: PedalViewModel) {
         }
         LazyColumn(Modifier.fillMaxSize().padding(top = 8.dp)) {
             items(vm.tones, key = { it.id }) { t ->
-                ListRow(t.title, Modifier.padding(horizontal = 16.dp), detail = t.subtitle.ifBlank { null }, chevron = true,
-                    onClick = { vm.showTone(t) })
+                ToneRow(vm, t)
                 Hairline(Modifier.padding(horizontal = 16.dp))
             }
+        }
+    }
+}
+
+/** A TONE3000 picture or avatar; a plain tile until it has loaded. */
+@Composable
+private fun RemoteImage(vm: PedalViewModel, url: String?, px: Int, modifier: Modifier) {
+    var bmp by remember(url) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(url) { if (url != null) bmp = vm.toneImage(url, px)?.asImageBitmap() }
+    Box(modifier.background(C.raised)) {
+        bmp?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+    }
+}
+
+@Composable
+private fun ToneRow(vm: PedalViewModel, t: Tone) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).clickable { vm.showTone(t) }.padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        RemoteImage(vm, t.images.firstOrNull(), 160, Modifier.size(56.dp).clip(R4))
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(t.title, style = T.body, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (t.subtitle.isNotBlank()) Text(t.subtitle, style = T.body2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (t.favorite) Icon(Icons.Filled.Favorite, "Favorite", tint = C.accent, modifier = Modifier.padding(start = 8.dp).size(18.dp))
+    }
+}
+
+/** What TONE3000 says about one fact, on one line. */
+@Composable
+private fun Fact(label: String, value: String) {
+    if (value.isBlank()) return
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Text(label, style = T.body2, modifier = Modifier.width(110.dp))
+        Text(value, style = T.body, modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun ToneDetail(vm: PedalViewModel, tone: Tone) {
+    val uri = LocalUriHandler.current
+    val open = { url: String -> runCatching { uri.openUri(url) }; Unit }
+    var more by remember(tone.id) { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        Header(tone.title, onBack = { vm.openTone = null })
+        LazyColumn(Modifier.fillMaxSize()) {
+            if (tone.images.isNotEmpty()) item("pics") {
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(tone.images) { url ->
+                        RemoteImage(vm, url, 900,
+                            (if (tone.images.size == 1) Modifier.fillParentMaxWidth() else Modifier.width(300.dp)).height(210.dp).clip(R4))
+                    }
+                }
+            }
+            item("about") {
+                Column(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp)) {
+                    if (tone.creator.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+                        RemoteImage(vm, tone.avatar.ifBlank { null }, 96, Modifier.size(32.dp).clip(CircleShape))
+                        Text("by ${tone.creator}", style = T.body, modifier = Modifier.padding(start = 10.dp))
+                        if (tone.creatorVerified) Text("Verified creator", style = T.small.copy(color = C.text2), modifier = Modifier.padding(start = 8.dp))
+                    }
+                    Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Btn(if (tone.favorite) "In favorites" else "Add to favorites", { vm.toggleFavorite(tone) }, Modifier.weight(1f),
+                            kind = if (tone.favorite) Kind.Primary else Kind.Secondary)
+                        if (tone.url.isNotBlank()) Btn("Open on TONE3000", { open(tone.url) }, Modifier.weight(1f))
+                    }
+                    if (tone.description.isNotBlank()) {
+                        Text(tone.description, style = T.body, maxLines = if (more) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 14.dp).clickable { more = !more })
+                        if (!more && tone.description.length > 180)
+                            Text("More", style = T.button.copy(color = C.accent), modifier = Modifier.clickable { more = true }.padding(vertical = 8.dp))
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Fact("Type", gearLabel(tone.gear))
+                    Fact("Gear", tone.makes.joinToString(", "))
+                    Fact("Captures", tone.captures)
+                    Fact("Sizes", tone.sizes.joinToString(", ") { sizeLabel(it) })
+                    Fact("Downloads", if (tone.downloads >= 0) "%,d".format(tone.downloads) else "")
+                    Fact("Favorites", if (tone.favorites >= 0) "%,d".format(tone.favorites) else "")
+                    Fact("License", licenseLabel(tone.license))
+                    Fact("Published", tone.published)
+                    if (tone.tags.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        tone.tags.forEach { Text(it, style = T.small, modifier = Modifier.clip(R4).background(C.raised).padding(horizontal = 10.dp, vertical = 6.dp)) }
+                    }
+                    tone.links.forEach { l ->
+                        Text(l.removePrefix("https://").removePrefix("http://").removePrefix("www."), style = T.body2.copy(color = C.accent),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().clickable { open(l) }.padding(vertical = 8.dp))
+                    }
+                    Text(if (tone.isIr) "IRs" else "Captures", style = T.heading, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp))
+                }
+                Hairline(Modifier.padding(horizontal = 16.dp))
+            }
+            items(vm.toneModels, key = { it.id }) { m ->
+                val heavy = !tone.isIr && m.arch == "1" && m.size == "standard"
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text(m.name, style = T.heading, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(if (heavy) "Too heavy for this pedal (A1 standard)"
+                        else if (tone.isIr) "Cab IR, loads into the cab block"
+                        else m.kind,
+                        style = T.body2.copy(color = if (heavy) C.bad else C.text2))
+                    if (!heavy) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Btn("Play it now", { vm.sendModel(m, true) }, Modifier.weight(1f), kind = Kind.Primary)
+                        Btn("Save to pedal", { vm.sendModel(m, false) }, Modifier.weight(1f))
+                    }
+                }
+                Hairline(Modifier.padding(horizontal = 16.dp))
+            }
+            item("end") { Spacer(Modifier.height(24.dp)) }
         }
     }
 }

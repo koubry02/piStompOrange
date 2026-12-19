@@ -14,9 +14,55 @@ data class DeviceCode(
     val verifyUrlComplete: String, val interval: Int, val expiresIn: Int,
 )
 
-data class Tone(val id: Long, val title: String, val subtitle: String, val gear: String = "", val format: String = "nam") {
+/** A TONE3000 tone (one capture set) with what TONE3000 tells about it. */
+data class Tone(
+    val id: Long, val title: String, val gear: String = "", val format: String = "nam",
+    val description: String = "", val images: List<String> = emptyList(),
+    val creator: String = "", val creatorVerified: Boolean = false, val avatar: String = "",
+    val makes: List<String> = emptyList(), val tags: List<String> = emptyList(), val sizes: List<String> = emptyList(),
+    val license: String = "", val models: Int = 0, val a1: Int = 0, val a2: Int = 0, val irs: Int = 0, val custom: Int = 0,
+    val downloads: Int = -1, val favorites: Int = -1, val favorite: Boolean = false,
+    val published: String = "", val url: String = "", val links: List<String> = emptyList(),
+) {
     val isIr get() = format == "ir"
+
+    /** One line for the list: what it is, by whom, how popular. */
+    val subtitle: String get() = listOf(
+        listOf(gearLabel(gear), makes.take(2).joinToString(", ")).filter { it.isNotBlank() }.joinToString(": "),
+        if (creator.isBlank()) "" else "by $creator",
+        if (downloads >= 0) "$downloads downloads" else "",
+    ).filter { it.isNotBlank() }.joinToString(", ")
+
+    /** "12 captures: 8 A2, 4 A1" or "3 IRs". */
+    val captures: String get() {
+        if (isIr || (models == 0 && irs > 0)) return plural(irs.coerceAtLeast(models), "IR")
+        val kinds = listOf(a2 to "A2", a1 to "A1", custom to "custom").filter { it.first > 0 }.joinToString(", ") { "${it.first} ${it.second}" }
+        return plural(models, "capture") + if (kinds.isNotBlank()) ": $kinds" else ""
+    }
 }
+
+private fun plural(n: Int, word: String) = "$n $word" + if (n == 1) "" else "s"
+
+/** TONE3000's license codes in plain words. */
+fun licenseLabel(l: String) = when (l) {
+    "t3k" -> "TONE3000 license"; "cc-by" -> "CC BY"; "cc-by-sa" -> "CC BY-SA"; "cc-by-nc" -> "CC BY-NC (not for commercial use)"
+    "cc-by-nc-sa" -> "CC BY-NC-SA (not for commercial use)"; "cc-by-nd" -> "CC BY-ND"; "cc-by-nc-nd" -> "CC BY-NC-ND (not for commercial use)"
+    "cco", "cc0" -> "Public domain (CC0)"; else -> l
+}
+
+fun sizeLabel(s: String) = when (s) {
+    "standard" -> "Standard"; "lite" -> "Lite"; "feather" -> "Feather"; "nano" -> "Nano"; "custom" -> "Custom"; else -> s
+}
+
+/** A JSON string field, "" when missing or null (optString turns null into the text "null"). */
+internal fun JSONObject.str(k: String): String = if (isNull(k)) "" else optString(k)
+
+private fun JSONObject.names(k: String): List<String> = optJSONArray(k)?.let { a ->
+    (0 until a.length()).mapNotNull { i ->
+        val o = a.optJSONObject(i)
+        (if (o != null) o.str("name") else if (a.isNull(i)) "" else a.optString(i)).takeIf { it.isNotBlank() }
+    }
+}.orEmpty()
 
 /**
  * The kinds of capture TONE3000 tags tones with (its "gear" field), as the app groups them. Cab IRs are
@@ -34,7 +80,11 @@ fun gearLabel(g: String) = when (g) {
     "amp" -> "Amp"; "amp-cab", "full-rig" -> "Amp + cab"; "pedal" -> "Pedal"; "outboard" -> "Outboard"
     "cab", "ir" -> "Cab"; "space" -> "Space"; "experimental" -> "Experimental"; else -> g.replaceFirstChar { it.uppercase() }
 }
-data class T3kModel(val id: Long, val name: String, val size: String, val arch: String, val url: String)
+data class T3kModel(val id: Long, val name: String, val size: String, val arch: String, val url: String) {
+    /** "A2, standard"; nothing for IRs (no architecture). */
+    val kind: String get() = listOf(when (arch) { "2" -> "A2"; "1" -> "A1"; "custom" -> "Custom"; else -> arch }, sizeLabel(size))
+        .filter { it.isNotBlank() }.joinToString(", ")
+}
 
 /**
  * TONE3000 API client (https://www.tone3000.com/api). Sign-in uses the OAuth device flow,
@@ -143,17 +193,22 @@ class Tone3000(private val prefs: Prefs, private val link: PedalLink) {
     }
 
     private fun tone(o: JSONObject): Tone {
-        val user = o.optJSONObject("user")?.optString("username").orEmpty()
-        val gear = o.optString("gear").ifBlank { o.optJSONArray("gears")?.optString(0).orEmpty() }
-        val sizes = o.optJSONArray("sizes")?.let { a -> (0 until a.length()).joinToString("/") { a.optString(it) } }.orEmpty()
-        val dl = o.optInt("downloads_count", o.optInt("downloads", -1))
-        val format = o.optString("format").ifBlank { o.optString("platform", "nam") }
-        val makes = o.optJSONArray("makes")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("name") ?: a.optString(it) } }
-            ?.filter { it.isNotBlank() }?.take(2)?.joinToString(", ").orEmpty()
-        val sub = listOf(listOf(gearLabel(gear), makes).filter { it.isNotBlank() }.joinToString(": "),
-            user.let { if (it.isBlank()) "" else "by $it" }, sizes,
-            if (dl >= 0) "$dl downloads" else "").filter { it.isNotBlank() }.joinToString(", ")
-        return Tone(o.optLong("id"), o.optString("title", o.optString("name", "Tone")), sub, gear, format)
+        val u = o.optJSONObject("user")
+        val gear = o.str("gear").ifBlank { o.optJSONArray("gears")?.optString(0).orEmpty() }
+        return Tone(
+            id = o.optLong("id"), title = o.str("title").ifBlank { o.str("name") }.ifBlank { "Tone" },
+            gear = gear, format = o.str("format").ifBlank { o.str("platform") }.ifBlank { "nam" },
+            description = o.str("description").trim(), images = o.names("images").filter { it.startsWith("http") },
+            creator = u?.let { it.str("display_name").ifBlank { it.str("username") } }.orEmpty(),
+            creatorVerified = u?.optBoolean("is_verified") == true, avatar = u?.str("avatar_url").orEmpty(),
+            makes = o.names("makes"), tags = o.names("tags"), sizes = o.names("sizes"), license = o.str("license"),
+            models = o.optInt("models_count"), a1 = o.optInt("a1_models_count"), a2 = o.optInt("a2_models_count"),
+            irs = o.optInt("irs_count"), custom = o.optInt("custom_models_count"),
+            downloads = o.optInt("downloads_count", o.optInt("downloads", -1)),
+            favorites = o.optInt("favorites_count", -1), favorite = o.optBoolean("is_favorite"),
+            published = o.str("published_at").ifBlank { o.str("created_at") }.take(10),
+            url = o.str("url"), links = o.names("links").filter { it.startsWith("http") },
+        )
     }
 
     /** One group, trending or newest, optionally narrowed by a search; 25 a page. */
@@ -178,10 +233,9 @@ class Tone3000(private val prefs: Prefs, private val link: PedalLink) {
         val a = items(get("/models?tone_id=$toneId&page_size=300"))
         (0 until a.length()).mapNotNull { i ->
             val o = a.optJSONObject(i) ?: return@mapNotNull null
-            val url = o.optString("model_url")
+            val url = o.str("model_url")
             if (url.isBlank()) return@mapNotNull null
-            T3kModel(o.optLong("id"), o.optString("name", "model"), o.optString("size"),
-                o.optString("architecture_version"), url)
+            T3kModel(o.optLong("id"), o.str("name").ifBlank { "model" }, o.str("size"), o.str("architecture_version"), url)
         }.sortedWith(compareBy({ if (it.arch == "2") 0 else 1 }, { it.name }))
     }
 
@@ -193,6 +247,40 @@ class Tone3000(private val prefs: Prefs, private val link: PedalLink) {
             if (c.responseCode !in 200..299) throw Exception("Download failed: HTTP ${c.responseCode}")
             c.inputStream.readBytes()
         } finally { c.disconnect() }
+    }
+
+    /** Marks or unmarks a tone as a favorite on TONE3000. */
+    suspend fun setFavorite(id: Long, on: Boolean) = withContext(Dispatchers.IO) {
+        val c = open("$base/tones/$id/favorite")
+        try {
+            c.requestMethod = if (on) "PUT" else "DELETE"
+            c.setRequestProperty("Authorization", "Bearer " + token())
+            if (c.responseCode !in 200..299) throw Exception("TONE3000: HTTP ${c.responseCode}")
+        } finally { c.disconnect() }
+    }
+
+    private val images = object : android.util.LruCache<String, android.graphics.Bitmap>(24 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: android.graphics.Bitmap) = value.byteCount
+    }
+
+    /** A tone picture or avatar, scaled down to about [px] wide, over the phone's internet; cached. */
+    suspend fun image(url: String, px: Int): android.graphics.Bitmap? = withContext(Dispatchers.IO) {
+        val key = "$px:$url"
+        images.get(key)?.let { return@withContext it }
+        runCatching {
+            val c = open(url)
+            try {
+                c.setRequestProperty("Accept", "image/*")
+                if (c.responseCode !in 200..299) return@runCatching null
+                val bytes = c.inputStream.readBytes()
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                var sample = 1
+                while (bounds.outWidth / (sample * 2) >= px) sample *= 2
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
+                    android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+            } finally { c.disconnect() }
+        }.getOrNull()?.also { images.put(key, it) }
     }
 
     fun signOut() = prefs.clearT3k()

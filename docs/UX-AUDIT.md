@@ -126,6 +126,7 @@ Predictive back is on (`enableOnBackInvokedCallback`).
 | Editor ⋮ | the same block menu, for people who don't long-press |
 | Editor power button | turns the block on or off |
 | Editor × (or Back) | closes the editor |
+| Bar on the editor's edge (top in portrait, left in landscape) | drag to make the editor bigger or smaller; the size is kept; drag it nearly shut to close |
 | Parameter cell | drag up/down; move sideways while dragging for fine; double-tap resets; tap the value or hold to type. While you drag, the editor header shows the parameter and its value in large type |
 | Bar on the right of a long editor | drag it or tap it to scroll (the cells take vertical drags themselves) |
 | On/off cell | the whole cell switches; a small switch shows the state by its thumb's side, not only its colour |
@@ -137,6 +138,7 @@ Predictive back is on (`enableOnBackInvokedCallback`).
 | Control | Does |
 |---|---|
 | ‹ › | previous / next preset (with a buzz) |
+| Preset name | opens the preset list |
 | Scene tiles | load the scene; filled = active |
 | Stomp tiles | on/off; filled in the effect's colour = on |
 | Tap | tap tempo, counted when the finger lands; hold for the tempo sheet |
@@ -149,8 +151,10 @@ Never asks about unsaved edits: on stage, switching wins.
 ### Presets, Tones, Settings
 
 Presets: tap loads (asks about unsaved edits outside Gig); Save; ⋮ Save as. Tones: group chips (Amps,
-Amp + cab, Pedals, Cab IRs, Outboard), Trending / Newest / Favorites, search within the group; a tone
-opens its captures with a back arrow; Play it now / Save to pedal.
+Amp + cab, Pedals, Cab IRs, Outboard), Trending / Newest / Favorites, search within the group; each tone
+has its first picture beside it; a tone opens with its pictures, creator, description, what it captures, sizes,
+downloads, favorites, license, tags and links, Add to favorites, Open on TONE3000, then its captures with Play it
+now / Save to pedal.
 Settings is a short list in groups, each row opening its own page with a back arrow:
 **Pedal** (status, Startup time), **Screen**, **Sound** (Input level, Play along, Tempo and metronome, Latency), **Connection**
 (Pedal Wi-Fi, Hotspot password, Sign out other phones), **Amp captures** (TONE3000), **Developer** (Terminal), **More** (Classic editor, Restart,
