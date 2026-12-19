@@ -57,6 +57,7 @@ done
 [[ $(owner /home/pistomp) == 1000 ]] || bad "/home/pistomp not owned by pistomp"
 lv2=$(dbg "ls -p /home/pistomp/.lv2" | cut -d/ -f6 | grep -c '\.lv2$')
 ((lv2 > 20)) || bad "only $lv2 plugin bundles in /home/pistomp/.lv2"
+dbg "cat /etc/default/cpufrequtils" | grep -qE '^(MIN|MAX)_SPEED=0' && bad "cpufrequtils caps the CPU (a 0 limit means the lowest speed)"
 dbg "cat /etc/netplan/01-pso.yaml" | grep -q 'renderer: NetworkManager' || bad "netplan does not hand the network to NetworkManager"
 
 if ((fails)); then echo "$fails problem(s) in $img"; exit 1; fi

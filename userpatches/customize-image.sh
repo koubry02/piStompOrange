@@ -141,12 +141,12 @@ if [[ -f /boot/armbianEnv.txt ]]; then
 	grep -q '^verbosity=' /boot/armbianEnv.txt && sed -i 's/^verbosity=.*/verbosity=1/' /boot/armbianEnv.txt
 fi
 
-# CPU: fixed at the top frequency, no ramp-up stalls.
+# CPU: fixed at the top frequency, no ramp-up stalls. No MIN_SPEED/MAX_SPEED: cpufrequtils hands 0 on as a
+# limit and the kernel clamps it to the lowest step (480 MHz on the H618), and NAM then misses every deadline.
+# pso-tune also sets each core's ceiling to the chip's own top speed (1416 or 1512 MHz by speed bin).
 cat > /etc/default/cpufrequtils <<-EOF
 	ENABLE=true
 	GOVERNOR=performance
-	MIN_SPEED=0
-	MAX_SPEED=0
 EOF
 
 # Fewer SD card writes; journal lives in RAM.

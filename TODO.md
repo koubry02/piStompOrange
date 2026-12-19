@@ -1,6 +1,7 @@
 # TODO
 
 ## Now
+- [ ] On the board after the next flash: does pso-btsink (Bluetooth audio in) still fail at boot now the CPU runs at full speed? If so, find out why (`journalctl -b -u pso-btsink -u pso-bluealsa`)
 - [x] Images with the lanes work (v0.1.10, v0.2.10): flashed, no Bluetooth and no hotspot; fixed (root ownership)
 - [ ] Flash the next build on both boards (unpacked `.img` with EtchDroid); check boot, hotspot, Bluetooth pairing in the
       3-minute window, LEDs, Scarlett detection, sound
@@ -117,6 +118,7 @@
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
+- [x] CPU no longer capped at 480 MHz (cpufrequtils got a 0 limit), USB interrupts above JACK at every jack start, no tracebacks from dropped phone connections, status screen with CPU, dropouts and warnings only, `/api/diag`, mod-host and pso-btsink keep retrying at boot
 - [x] TONE3000 Play it now goes into the amp (or cab) block, with Stop and Keep; no re-download when playing a capture again
 - [x] Tablet landscape: Gig pads fill the screen, Presets as cards in columns; phone portrait: a long lane wraps onto rows; TONE3000 pictures load like a browser asks and say why when they fail
 - [x] TONE3000: pictures and everything TONE3000 knows about a tone, favorites from the app, no "null" on A2 captures; block editor resizable by dragging its edge; bigger preset names (Presets, Gig), Gig preset name opens Presets

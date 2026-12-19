@@ -7,6 +7,7 @@
 * Dropout guard: watches JACK for xruns and feeds the self-tuning buffer (tune.py).
 """
 import hmac
+import glob
 import json
 import os
 import re
@@ -883,6 +884,8 @@ class Api(BaseHTTPRequestHandler):
                 return self._send(200, http_json("/files/list?types=" + urllib.parse.quote(self._query().get("types", "nammodel,cabsim"))))
             if path == "/api/boot":
                 return self._send(200, boot_info())
+            if path == "/api/diag":
+                return self._send(200, diag())
             if path == "/api/dev":
                 return self._send(200, dev_status())
             if path == "/api/tune":
@@ -1005,8 +1008,43 @@ class Api(BaseHTTPRequestHandler):
             return self._send(500, {"error": plain_error(e)})
 
 
+class QuietServer(ThreadingHTTPServer):
+    """A phone that walks off mid-answer (Wi-Fi drop, app closed) is normal: no traceback in the journal for it."""
+    def handle_error(self, request, client_address):
+        if isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError)):
+            return
+        super().handle_error(request, client_address)
+
+
+def diag():
+    """What's wrong, in one place: failed services, CPU speed, temperature, dropouts, sound cards, recent problems."""
+    def read(p):
+        try:
+            return open(p).read().strip()
+        except OSError:
+            return ""
+    cpu = []
+    for pol in sorted(glob.glob("/sys/devices/system/cpu/cpufreq/policy*")):
+        cur, mx, top = (read(os.path.join(pol, f)) for f in ("scaling_cur_freq", "scaling_max_freq", "cpuinfo_max_freq"))
+        cpu.append({"policy": os.path.basename(pol), "governor": read(os.path.join(pol, "scaling_governor")),
+                    "mhz": int(cur or 0) // 1000, "max_mhz": int(mx or 0) // 1000, "top_mhz": int(top or 0) // 1000,
+                    "capped": bool(mx and top and int(mx) < int(top))})
+    temps = [int(t) / 1000 for t in (read(z) for z in glob.glob("/sys/class/thermal/thermal_zone*/temp")) if t.lstrip("-").isdigit()]
+    journal = sh(["journalctl", "-b", "--no-pager", "-o", "short-monotonic", "-n", "100",
+                  "-u", "jack", "-u", "mod-host", "-u", "mod-ui", "-u", "pso-*"], timeout=10)
+    return {
+        "failed": sh(["systemctl", "--failed", "--plain", "--no-legend"]).splitlines(),
+        "cpu": cpu,
+        "temp_c": max(temps) if temps else None,
+        "xruns": sh(["sh", "-c", "journalctl -b -u jack --no-pager -o cat | grep -ci xrun"], timeout=10) or "0",
+        "cards": read("/proc/asound/cards"),
+        "problems": sh(["journalctl", "-b", "-p", "warning", "--no-pager", "-o", "short-monotonic", "-n", "40"], timeout=10).splitlines(),
+        "journal": journal.splitlines(),
+    }
+
+
 def http_server():
-    srv = ThreadingHTTPServer(("0.0.0.0", API_PORT), Api)
+    srv = QuietServer(("0.0.0.0", API_PORT), Api)
     srv.daemon_threads = True
     srv.serve_forever()
 

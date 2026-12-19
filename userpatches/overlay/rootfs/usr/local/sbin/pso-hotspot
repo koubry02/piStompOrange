@@ -8,6 +8,8 @@ set -u
 RUN=/run/pso
 PID=$RUN/hotspot-dnsmasq.pid
 log() { echo "pso-hotspot: $*"; }
+# A warning on the HDMI status screen ("<4>" is warning priority for systemd).
+warn() { echo "<4>pso-hotspot: $*"; }
 
 if [[ ${1:-} == stop ]]; then
 	[[ -s $PID ]] && kill "$(cat "$PID")" 2>/dev/null
@@ -62,7 +64,7 @@ ip addr add 10.42.0.1/24 dev wlan0
 dnsmasq --conf-file=/dev/null --interface=wlan0 --bind-interfaces --except-interface=lo \
 	--listen-address=10.42.0.1 --dhcp-range=10.42.0.10,10.42.0.254,1h \
 	--dhcp-leasefile="$RUN/hotspot.leases" --pid-file="$PID" ||
-	log "could not start the DHCP server"
+	warn "could not start the DHCP server"
 
 log "starting $ssid on channel $channel"
 exec /usr/sbin/hostapd "$RUN/hostapd.conf"

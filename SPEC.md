@@ -36,7 +36,12 @@ User `pistomp` (uid 1000) owns the data in `/home/pistomp/data`, as pi-Stomp exp
 ## Boot sequence
 
 1. `pso-firstboot`: names the board `piStomp-XXXX` (hash of the SoC SID), hostname `pistomp-xxxx`.
-2. `pso-tune`: performance governor, USB IRQs on core 1, others on core 0, USB autosuspend off.
+2. `pso-tune`: performance governor and each core's ceiling at the chip's own top speed (`cpuinfo_max_freq`,
+   1416 or 1512 MHz by speed bin; logged), USB IRQs on core 1 at FIFO 90 (above JACK's 80), others on core 0, USB
+   autosuspend off. jack's drop-in runs `pso-tune irq` before every start, as the USB controller's interrupt
+   thread can appear after boot-time tuning. `/etc/default/cpufrequtils` sets no MIN/MAX_SPEED: a 0 there was
+   handed on as a limit and the kernel clamped the CPU to 480 MHz (v0.2.21: 47,000 dropouts in 19 min with NAM).
+   mod-host and pso-btsink keep retrying while JACK settles (`StartLimitIntervalSec=0`).
 3. `pso-latency`: holds `/dev/cpu_dma_latency` at 0 (no deep idle states).
 4. `jack.service` (pi-Stomp unit) with our drop-in:
    - `pso-audio-config` picks the first USB card with capture (waits up to 8 s), reads the
@@ -132,6 +137,7 @@ are written but never read back over the network.
 | GET | `/api/levels` | | `{active, in: [{name, db, hold, clip}], out: [...]}`: peak dBFS since the last read, highest peak and clip count since the last reset. Starts `pso-meter`, which stops 10 s after the last read |
 | POST | `/api/levels/reset` | | clears the highest peak and the clip counts |
 | GET | `/api/boot` | | startup steps, slowest units, earlier boots |
+| GET | `/api/diag` | | failed units, CPU speed per core (capped or not), temperature, JACK dropouts this boot, sound cards, last 40 warnings, last 100 lines of jack, mod-host, mod-ui and pso-* |
 | GET | `/api/dev` | | `{on, ssh}`: whether the app's terminal key is in root's `authorized_keys` |
 | POST | `/api/dev/key` / `/api/dev/off` | `{key}` | adds (replaces) / removes the app's SSH key; only from the hotspot (10.42.0.x reaching 10.42.0.1) |
 | GET | `/api/models` | | NAM files and the current default |
@@ -265,9 +271,11 @@ to turn the interface's gain knob up or down. The Scarlett has no software gain 
 
 ## Status on the HDMI screen
 
-`pso-console.service` writes the pedal's state to tty1 every 5 s: name, image, kernel, uptime; `nmcli` devices;
-IPv4 addresses; Bluetooth controller state; failed units; the last 14 lines of `aw859a-wifi`, `aw859a-bluetooth`,
-`pso-network` and `pso-agent`. For boards with a screen but no keyboard or network. `systemctl stop pso-console`
+`pso-console.service` checks the pedal's state every 5 s and redraws tty1 only when it changed: name, image,
+kernel; `nmcli` devices; IPv4 addresses; Bluetooth controller state; CPU speed (LIMITED when below the chip's top
+speed); temperature; sound cards; JACK dropouts since boot; failed units; the last 10 warnings and errors of this
+boot, without Python tracebacks (`pso-network` and `pso-hotspot` log their failures as warnings). For boards with a
+screen but no keyboard or network. `systemctl stop pso-console`
 gives the screen back.
 
 ## Security

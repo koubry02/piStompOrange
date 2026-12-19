@@ -1,6 +1,6 @@
 [Unit]
 Description=piStompOrange performance tuning
-After=systemd-modules-load.service
+After=systemd-modules-load.service cpufrequtils.service loadcpufreq.service
 Before=jack.service
 
 [Service]

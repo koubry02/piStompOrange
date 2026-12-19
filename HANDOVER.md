@@ -225,6 +225,13 @@ itself checked out (bootloader at 8 KiB, root filesystem fine); EtchDroid doesn'
 
 ## 8. Suggested next steps, in order
 
+From the board session on v0.2.21 (19 Dec, evening; the owner flashed it with app 24): the CPU sat at 480 MHz
+(`MAX_SPEED=0` in our `/etc/default/cpufrequtils`) and NAM dropped out tens of thousands of times; the agent filled
+the HDMI screen with tracebacks from phones dropping connections. Fixed for the next image (CPU ceiling, USB IRQs
+above JACK, quiet agent, status screen, `/api/diag`, retrying mod-host and pso-btsink). On the next flash check:
+`cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq` (1416000), `journalctl -b -u jack | grep -c XRun` near 0
+after playing through NAM, `systemctl --failed` empty, and why pso-btsink failed if it still does.
+
 0. Read Startup time on the board after the first boot trims and go after the slowest step (likely mod-ui).
 1. Flash the next Images build unpacked (v0.1.13 / v0.2.13 or later: the hostapd hotspot) (it passed `check_image.sh`) and check hotspot and Bluetooth on both boards. If
    either is still missing, get `systemctl --failed`, `journalctl -b -u aw859a-wifi -u aw859a-bluetooth -u

@@ -7,6 +7,8 @@ set -u
 mode="${PSO_WIFI_MODE:-auto}"
 ssid="${PSO_AP_SSID:-$PSO_NAME}"
 log() { echo "pso-network: $*"; }
+# A warning on the HDMI status screen ("<4>" is warning priority for systemd).
+warn() { echo "<4>pso-network: $*"; }
 
 systemctl stop pso-hotspot.service 2>/dev/null
 nmcli connection delete pso-ap >/dev/null 2>&1   # the old NetworkManager hotspot (v0.2.11 and older)
@@ -20,7 +22,7 @@ if ! has_wlan; then
 	modprobe -r sprdwl_ng 2>/dev/null; modprobe sprdwl_ng
 	for _ in $(seq 1 120); do has_wlan && break; sleep 0.5; done
 fi
-if ! has_wlan; then log "no wlan0 (driver not loaded?), trying again"; exit 1; fi
+if ! has_wlan; then warn "no wlan0 (driver not loaded?), trying again"; exit 1; fi
 
 if [[ -n ${PSO_CLIENT_SSID:-} && $mode != ap ]]; then
 	nmcli connection delete pso-client >/dev/null 2>&1
@@ -35,7 +37,7 @@ if [[ -n ${PSO_CLIENT_SSID:-} && $mode != ap ]]; then
 		if out=$(nmcli --wait 25 connection up pso-client 2>&1); then log "joined $PSO_CLIENT_SSID"; exit 0; fi
 		log "joining $PSO_CLIENT_SSID: $(tail -1 <<< "$out")"
 	done
-	log "could not join $PSO_CLIENT_SSID"
+	warn "could not join $PSO_CLIENT_SSID"
 	[[ $mode == client ]] && exit 1
 fi
 
@@ -44,8 +46,8 @@ for _ in 1 2 3; do
 	systemctl restart pso-hotspot.service
 	for _ in $(seq 1 30); do is_ap && break; sleep 0.5; done
 	if is_ap && systemctl -q is-active pso-hotspot.service; then log "hotspot $ssid up at 10.42.0.1"; exit 0; fi
-	log "hotspot: $(journalctl -u pso-hotspot -n 1 -o cat --no-pager 2>/dev/null)"
+	warn "hotspot: $(journalctl -u pso-hotspot -n 1 -o cat --no-pager 2>/dev/null)"
 	sleep 3
 done
 systemctl stop pso-hotspot.service
-log "hotspot failed"; exit 1
+warn "hotspot failed"; exit 1

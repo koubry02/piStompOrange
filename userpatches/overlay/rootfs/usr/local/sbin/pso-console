@@ -1,27 +1,50 @@
 #!/bin/bash
-# The pedal's state on the HDMI screen (tty1), refreshed every 5 s, so a screen alone (no keyboard,
-# no network) shows what's wrong. Stop it with: systemctl stop pso-console
+# The pedal's state on the HDMI screen (tty1), so a screen alone (no keyboard, no network) shows what's wrong.
+# Checked every 5 s, redrawn only when something on it changed. Stop it with: systemctl stop pso-console
 set -u
 tty=/dev/tty1
+last=""
+
+cpu_line() {
+	local p=/sys/devices/system/cpu/cpufreq/policy0 mx top
+	mx=$(cat $p/scaling_max_freq 2>/dev/null) || { echo "CPU: no speed control"; return; }
+	top=$(cat $p/cpuinfo_max_freq 2>/dev/null || echo "$mx")
+	if ((mx < top)); then
+		echo "CPU: LIMITED to $((mx / 1000)) of $((top / 1000)) MHz, sound will drop out"
+	else
+		echo "CPU: $((mx / 1000)) MHz, $(cat $p/scaling_governor 2>/dev/null)"
+	fi
+}
+
+screen() {
+	. /etc/pso/identity 2>/dev/null
+	echo "${PSO_NAME:-piStomp}   image $(cat /etc/pso/version 2>/dev/null) $(cat /etc/pso/variant 2>/dev/null)   kernel $(uname -r)"
+	echo
+	echo "Network devices:"
+	nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device 2>&1 | grep -v '^lo:' | sed 's/^/  /'
+	echo "Addresses:"
+	ip -br -4 addr 2>&1 | grep -v '^lo ' | sed 's/^/  /'
+	echo "Bluetooth:"
+	{ bluetoothctl show 2>&1 | grep -E 'Controller|Powered|Discoverable|Pairable' || echo "no adapter"; } | sed 's/^/  /'
+	echo
+	cpu_line
+	t=$(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null) && echo "Temperature: $((t / 1000)) C"
+	echo "Sound cards: $(awk -F' - ' '/^ *[0-9]+ \[/ && NF > 1 {print $2}' /proc/asound/cards 2>/dev/null | paste -sd, -)"
+	echo "Dropouts since start: $(journalctl -b -u jack --no-pager -o cat 2>/dev/null | grep -ci xrun)"
+	failed=$(systemctl --failed --plain --no-legend 2>/dev/null | awk '{print $1}' | tr '\n' ' ')
+	echo "Failed: ${failed:-none}"
+	echo
+	# Only warnings and errors, and no Python tracebacks: the screen is for what needs attention.
+	echo "Problems:"
+	journalctl -b -p warning -n 40 --no-pager -o short-monotonic 2>/dev/null |
+		grep -vE 'Traceback|File "|(BrokenPipe|ConnectionReset)Error|^-- ' | tail -n 10 | cut -c1-110 | sed 's/^/  /'
+}
+
 while true; do
-	{
-		printf '\033[H\033[J'
-		. /etc/pso/identity 2>/dev/null
-		echo "${PSO_NAME:-piStomp}   image $(cat /etc/pso/version 2>/dev/null) $(cat /etc/pso/variant 2>/dev/null)   kernel $(uname -r)   up $(uptime -p | sed 's/^up //')"
-		echo
-		echo "Network devices:"
-		nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device 2>&1 | grep -v '^lo:' | sed 's/^/  /'
-		echo "Addresses:"
-		ip -br -4 addr 2>&1 | grep -v '^lo ' | sed 's/^/  /'
-		echo "Bluetooth:"
-		{ bluetoothctl show 2>&1 | grep -E 'Controller|Powered|Discoverable|Pairable' || echo "no adapter"; } | sed 's/^/  /'
-		echo
-		failed=$(systemctl --failed --plain --no-legend 2>/dev/null | awk '{print $1}' | tr '\n' ' ')
-		echo "Failed: ${failed:-none}"
-		echo
-		echo "Latest log lines (Wi-Fi, Bluetooth, agent):"
-		journalctl -b -n 14 --no-pager -o short-monotonic -u aw859a-wifi -u aw859a-bluetooth -u pso-network -u pso-hotspot -u pso-agent 2>&1 |
-			cut -c1-110 | sed 's/^/  /'
-	} > "$tty" 2>&1
+	now=$(screen 2>&1)
+	if [[ $now != "$last" ]]; then
+		{ printf '\033[H\033[J'; echo "$now"; } > "$tty" 2>&1
+		last=$now
+	fi
 	sleep 5
 done
