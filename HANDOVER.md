@@ -213,8 +213,8 @@ itself checked out (bootloader at 8 KiB, root filesystem fine); EtchDroid doesn'
     Wi-Fi)": SPEC "Security".
 17. v0.2.11 rt flashed unpacked: no Wi-Fi, Bluetooth or Ethernet. The board's LED showed the kernel heartbeat at
     zero load (two blinks every 1.27 s), so Linux runs but the system never got busy. Seen in the image: `/home`
-    missing (above). The LED the owner sees as green follows the `red:status` heartbeat, so the LED colours in
-    `leds.py` may be swapped on this board: check before trusting them.
+    missing (above). The LED the owner sees as green follows the `red:status` heartbeat, so `leds.py` now maps green to `red:status`
+    driven inverted (SPEC "Board LEDs"); the red LED's wiring is a guess until seen.
 16. "Do the API login token too": a key per pedal for the API off the hotspot, the editor and file manager behind
     a firewall, "Sign out other phones" (SPEC "Security").
 

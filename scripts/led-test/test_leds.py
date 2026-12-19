@@ -42,27 +42,39 @@ check("pairing window: green fast blink", P(False, True, True, True, False) == (
 check("problem: red fast blink", P(False, True, True, False, True)[1] == leds.FAST)
 check("nothing up after boot: green off, red blink", P(False, False, False, False, True) == (leds.OFF, leds.FAST))
 
+# Orange Pi Zero 3: our green is sysfs "red:status", our red is "green:power", both lit when low.
+G, R = "red:status", "green:power"
 L = leds.Leds()
-check("finds green:power and red:status", L.paths["green"].endswith("green:power") and L.paths["red"].endswith("red:status"))
+check("green is red:status, red is green:power", L.paths["green"].endswith(G) and L.paths["red"].endswith(R))
 L.show(leds.SLOW, leds.OFF)
-check("slow blink writes timer 1000/1000", read("green:power", "trigger") == "timer"
-      and read("green:power", "delay_on") == "1000" and read("green:power", "delay_off") == "1000")
-check("red off", read("red:status", "trigger") == "none" and read("red:status", "brightness") == "0")
+check("slow blink writes timer 1000/1000", read(G, "trigger") == "timer"
+      and read(G, "delay_on") == "1000" and read(G, "delay_off") == "1000")
+check("red off = line high", read(R, "trigger") == "none" and read(R, "brightness") == "1")
 L.show(leds.ON, leds.OFF)
-check("steady green", read("green:power", "trigger") == "none" and read("green:power", "brightness") == "1")
-open(os.path.join(root, "green:power", "brightness"), "w").write("x")
+check("steady green = line low", read(G, "trigger") == "none" and read(G, "brightness") == "0")
+open(os.path.join(root, G, "brightness"), "w").write("x")
 L.show(leds.ON, leds.OFF)
-check("no rewrite when nothing changed", read("green:power", "brightness") == "x")
+check("no rewrite when nothing changed", read(G, "brightness") == "x")
+L.show(leds.ON, leds.HEARTBEAT)
+check("heartbeat inverted", read(R, "trigger") == "heartbeat" and read(R, "invert") == "1")
+L.show(leds.ON, leds.OFF)
 
 L.flash()
-check("dropout: red on", read("red:status", "brightness") == "1")
+check("dropout: red on", read(R, "brightness") == "0")
 L.show(leds.ON, leds.OFF)
-check("loop doesn't cut the flash short", read("red:status", "brightness") == "1")
+check("loop doesn't cut the flash short", read(R, "brightness") == "0")
 time.sleep(0.3)
-check("flash ends by itself", read("red:status", "brightness") == "0")
+check("flash ends by itself", read(R, "brightness") == "1")
 L.show(leds.ON, leds.FAST)
 L.flash()
-check("no flash over a problem blink", read("red:status", "trigger") == "timer")
+check("no flash over a problem blink", read(R, "trigger") == "timer")
+
+os.environ["PSO_LED_MAP"] = "dt"
+D = leds.Leds()
+D.show(leds.ON, leds.OFF)
+check("PSO_LED_MAP=dt: green is green:power, lit when high", D.paths["green"].endswith("green:power")
+      and read("green:power", "brightness") == "1")
+del os.environ["PSO_LED_MAP"]
 
 os.environ["PSO_LED_DIR"] = os.path.join(root, "none")
 leds.LED_DIR = os.environ["PSO_LED_DIR"]

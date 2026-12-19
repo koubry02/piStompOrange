@@ -1529,6 +1529,9 @@ def read_text(path):
 def led_loop():
     """Board LEDs follow the pedal's state (see leds.py)."""
     global LEDS
+    m = tune.read_conf().get("PSO_LED_MAP")  # "dt": the device tree's LED names as they are
+    if m:
+        os.environ["PSO_LED_MAP"] = m
     LEDS = leds.Leds()
     wifi, wifi_at = "off", 0.0
     while True:

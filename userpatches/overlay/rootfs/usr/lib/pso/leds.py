@@ -7,6 +7,12 @@ Green (power LED)                    Red (status LED)
   fast blink   Pairing open            one flash  an audio dropout
 
 PSO_LEDS=off in /etc/pso/pso.conf keeps both dark (stage).
+
+On the Orange Pi Zero 3 the device tree's names don't match the board: the LED you see green is
+"red:status" (the one with the kernel heartbeat), and it lights when that line is low. Seen on a board:
+the green LED stays lit and goes dark twice per heartbeat. BOARD below maps our colours to sysfs names
+and polarity; the red LED is taken to be "green:power", wired the same way (not yet seen lit).
+PSO_LED_MAP=dt uses the device tree's names as they are.
 """
 import os
 import threading
@@ -28,6 +34,15 @@ def pattern(booting, ready, connected, pairing, problem):
         return OFF, HEARTBEAT
     green = FAST if pairing else ON if connected else SLOW if ready else OFF
     return green, FAST if problem else OFF
+
+
+# our colour -> (sysfs name prefix, lit when the line is low)
+BOARD = {"green": ("red", True), "red": ("green", True)}
+DT = {"green": ("green", False), "red": ("red", False)}
+
+
+def led_map():
+    return DT if os.environ.get("PSO_LED_MAP") == "dt" else BOARD
 
 
 def find(color):
@@ -53,7 +68,9 @@ def _write(path, name, value):
 
 class Leds:
     def __init__(self):
-        self.paths = {"green": find("green"), "red": find("red")}
+        m = led_map()
+        self.paths = {c: find(m[c][0]) for c in ("green", "red")}
+        self.low = {c: m[c][1] for c in ("green", "red")}
         self.shown = {}
         self.flash_until = 0.0
         self.lock = threading.Lock()
@@ -67,12 +84,15 @@ class Leds:
         if not path or self.shown.get(color) == pat:
             return
         trigger, brightness, on, off = pat
+        low = self.low.get(color, False)
         _write(path, "trigger", trigger)
         if brightness is not None:
-            _write(path, "brightness", brightness)
+            _write(path, "brightness", (1 - brightness) if low else brightness)
         if on is not None:  # the timer trigger creates delay_on / delay_off
-            _write(path, "delay_on", on)
-            _write(path, "delay_off", off)
+            _write(path, "delay_on", off if low else on)
+            _write(path, "delay_off", on if low else off)
+        if trigger == "heartbeat":
+            _write(path, "invert", 1 if low else 0)
         self.shown[color] = pat
 
     def show(self, green, red):

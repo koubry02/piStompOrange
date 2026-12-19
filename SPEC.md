@@ -326,8 +326,12 @@ agent rejects new devices. Device class: audio / loudspeaker.
 
 ## Board LEDs
 
-`pso-agent` drives the two LEDs (`green:power`, `red:status`) through `/sys/class/leds` (`leds.py`), writing only
-when the pattern changes. "Booting" lasts until something is up, at most 120 s of uptime.
+`pso-agent` drives the two LEDs through `/sys/class/leds` (`leds.py`), writing only when the pattern changes. On the
+Orange Pi Zero 3 the device tree's names are swapped and the lines active-low: the LED that looks green is
+`red:status` (kernel heartbeat; seen on a board, it stays lit and goes dark twice per beat), so green here means
+`red:status` driven inverted, and red means `green:power`, taken to be wired the same way (not yet seen lit).
+`PSO_LED_MAP=dt` in `pso.conf` uses the names as they are. Before the agent runs, the green LED shows the kernel
+heartbeat: lit, dark twice every 1.3 s. "Booting" lasts until something is up, at most 120 s of uptime.
 
 | State | Green (power LED) | Red (status LED) |
 |---|---|---|
