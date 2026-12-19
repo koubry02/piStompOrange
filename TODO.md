@@ -28,6 +28,11 @@
 - [ ] Test on the board: pso-click timing under load, lanes with real stereo plugins, drag moves of 3+ places, IR "Play it now"
 
 - [ ] Optimized NAM LV2 build for Cortex-A53 (gcc 14, `-mcpu=cortex-a53`, `WAVENET_FRAMES=128`, multiframe convolution); compare with ModelTest
+- [ ] AIDA-X amp captures next to NAM: the AIDA-X LV2 plugin (RTNeural LSTM/GRU models, `.json` / `.aidax`) in
+      the image, as a "Neural amp" choice in the app's add sheet and amp picker. Much lighter on the CPU than NAM
+      WaveNet, so more room for effects, lanes and a smaller buffer on the H618. Measure on the board: CPU and
+      dropouts at 64/128 frames, AIDA-X vs NAM A2-Lite, same amp. Models: bundled ones, file upload, and TONE3000
+      if it serves AIDA-X files; ready-to-play presets may use AIDA-X where it sounds as good
 - [ ] Factory "Orange" boards built around A2-Lite + cab IR + light effects
 - [ ] Snapshot buttons in Live
 - [ ] Ready-to-play presets: 20 to 30 of our own in the image, so a new pedal is playable at once
