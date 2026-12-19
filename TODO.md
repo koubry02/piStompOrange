@@ -39,6 +39,12 @@
       - Checked for dropouts on the board, sensible levels so switching between them doesn't jump in volume
       - Named in plain words, first in the preset list, with scenes and stomps set up for live use
       - Next to pi-Stomp's own 15 boards (already in the image)
+- [ ] Give the pedal your home Wi-Fi from the phone, without typing it
+      - The network the phone is on is filled in (name; Android doesn't hand apps saved passwords)
+      - Scan the QR code Android shows under Wi-Fi, Share (name and password in one go), or paste it
+      - Sent over the encrypted Bluetooth link (paired phones) or the pedal's Wi-Fi; the pedal tries it, says
+        whether it joined, and falls back to its own hotspot if not; several home networks remembered
+      - Then the app finds the pedal on the home network by itself (mDNS `piStomp-XXXX.local`)
 - [ ] A full looper
       - Record, overdub, play, stop, undo and redo, clear; from footswitches, MIDI and the app
       - Several layers and tracks; half speed, reverse, fade out; record before or after the effects; tempo
@@ -67,6 +73,9 @@
 - [ ] Updates without reflashing the SD card, pulled from the GitHub `latest` release, and fast:
       - Pedal: Settings, "Update the pedal". The phone downloads (the pedal's hotspot has no internet) and sends it
         over the pedal's Wi-Fi; with Ethernet or home Wi-Fi the pedal pulls it itself
+      - Over home Wi-Fi: the pedal joins it (pso.conf client mode), checks the release itself, downloads in the
+        background and installs when told to (or at the next power-on if the user chose that); full updates
+        preferably this way, not over mobile data
       - Small updates in seconds: a per-build tarball of the overlay (agent, scripts, services) plus changed
         packages, applied and services restarted, no reboot when the kernel didn't change
       - Full updates (kernel, base system): A/B root partitions (write the new image to the idle one, switch on
