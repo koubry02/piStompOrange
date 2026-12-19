@@ -182,6 +182,14 @@ class ChainTest {
         step("lane C: Octaver", dir) { post("/api/board/add", "uri" to "demo:Octaver", "after" to "/graph/split", "lane" to 2) }
         step("+ after the reverb on lane B", dir) { post("/api/board/add", "uri" to "demo:Plate Reverb", "after" to "/graph/reverb") }
         step("move the first split left", dir) { post("/api/board/move", "id" to "/graph/split", "dir" to -1) }
+        step("drag Octaver up onto lane A (the drop finds that lane)", dir) {
+            val p = planChain(board().first, board().second)
+            val sp = p.blocks.first { it.id == "/graph/split" }
+            val laneA = sp.lanes.first { it.lane == 0 }.row
+            val hit = p.dropLane(idOf("Octaver"), laneA)
+            if (hit != ("/graph/split" to 0)) { println("   FAIL drop on lane A gave $hit"); failures++ }
+            if (p.dropLane(idOf("Octaver"), p.rows + 3) != null) { println("   FAIL drop below every lane moved it"); failures++ }
+        }
         step("move Octaver to lane A", dir) { post("/api/board/tolane", "id" to idOf("Octaver"), "split" to "/graph/split", "lane" to 0) }
         step("new lane output: Out 1 only", dir) { post("/api/board/output", "id" to idOf("Big Muff"), "outputs" to listOf("/graph/playback_1")) }
         step("new lane output: back to Out 1/2", dir) {
@@ -190,7 +198,11 @@ class ChainTest {
             if (end?.jacks != outs) { println("   FAIL back to Out 1/2 shows ${end?.jacks}"); failures++ }
         }
         step("new lane output: Out 2 only", dir) { post("/api/board/output", "id" to idOf("Big Muff"), "outputs" to listOf("/graph/playback_2")) }
-        step("remove lane B of the first split", dir) { post("/api/board/removelane", "id" to "/graph/split", "lane" to 1) }
+        step("remove lane B of the first split (lane C becomes B)", dir) {
+            post("/api/board/removelane", "id" to "/graph/split", "lane" to 1)
+            val lanes = board().first.first { it.id == "/graph/split" }.lanes.map { it.lane }.sorted()
+            if (lanes != lanes.indices.toList()) { println("   FAIL lanes left with gaps: $lanes"); failures++ }
+        }
         step("remove the second split (keep lane A)", dir) { post("/api/board/remove", "id" to board().first.filter { it.isSplit }.maxBy { it.row }.id) }
         step("+ at the very end of lane 1 (after the mixer)", dir) { post("/api/board/add", "uri" to "demo:Gain", "after" to "/graph/mixer") }
         step("second new lane from In 1 + 2 mono out 1", dir) { post("/api/board/newlane", "uri" to "demo:Auto Wah", "inputs" to listOf("/graph/capture_1", "/graph/capture_2"), "outputs" to listOf("/graph/playback_1")) }

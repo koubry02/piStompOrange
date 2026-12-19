@@ -211,13 +211,22 @@ class Tone3000(private val prefs: Prefs, private val link: PedalLink) {
         )
     }
 
-    /** One group, trending or newest, optionally narrowed by a search; 25 a page. */
-    suspend fun browse(group: ToneGroup, sort: String, q: String = "", page: Int = 1): List<Tone> = withContext(Dispatchers.IO) {
-        val p = StringBuilder("/tones/search?page_size=25&page=$page&format=${group.format}")
-        group.gear?.let { p.append("&gears=").append(it) }
-        if (q.isNotBlank()) p.append("&query=").append(URLEncoder.encode(q, "UTF-8")) else p.append("&sort=").append(sort)
-        list(get(p.toString())).filter { group.gear == null || it.gear.isBlank() || it.gear == group.gear || (group.gear == "amp-cab" && it.gear == "full-rig") }
-    }
+    /**
+     * One group, trending or newest, optionally narrowed by a search and a capture size; [PAGE] a page.
+     * The second value says whether TONE3000 has more after this page.
+     */
+    suspend fun browse(group: ToneGroup, sort: String, q: String = "", page: Int = 1, size: String = ""): Pair<List<Tone>, Boolean> =
+        withContext(Dispatchers.IO) {
+            val p = StringBuilder("/tones/search?page_size=$PAGE&page=$page&format=${group.format}")
+            group.gear?.let { p.append("&gears=").append(it) }
+            if (size.isNotBlank()) p.append("&sizes=").append(size)
+            if (q.isNotBlank()) p.append("&query=").append(URLEncoder.encode(q, "UTF-8")) else p.append("&sort=").append(sort)
+            val all = list(get(p.toString()))
+            all.filter { (group.gear == null || it.gear.isBlank() || it.gear == group.gear || (group.gear == "amp-cab" && it.gear == "full-rig")) &&
+                (size.isBlank() || it.sizes.isEmpty() || size in it.sizes) } to (all.size >= PAGE)
+        }
+
+    companion object { const val PAGE = 25 }
 
     suspend fun favorites(group: ToneGroup): List<Tone> = withContext(Dispatchers.IO) {
         list(get("/tones/favorited?page=1&page_size=100" + (group.gear?.let { "&gear=$it" } ?: "")))

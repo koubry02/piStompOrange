@@ -39,6 +39,16 @@ class Prefs(context: Context) {
         sp.edit().putString("pedal_keys", o.put(name, key).toString()).apply()
     }
 
+    /** The newest app and pedal builds already pointed out (so "ready to install" shows once per build). */
+    var updateSeen: String
+        get() = sp.getString("update_seen", "") ?: ""
+        set(v) = sp.edit().putString("update_seen", v).apply()
+
+    /** The quick tour was shown (once, after the first pedal connects over Wi-Fi). */
+    var toured: Boolean
+        get() = sp.getBoolean("toured", false)
+        set(v) = sp.edit().putBoolean("toured", v).apply()
+
     /** The pedal got its Starter amps (popular A2 amp captures from TONE3000) from this phone. */
     var starterAmps: Boolean
         get() = sp.getBoolean("starter_amps", false)

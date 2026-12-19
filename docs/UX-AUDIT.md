@@ -110,15 +110,16 @@ Predictive back is on (`enableOnBackInvokedCallback`).
 | Scene | loads it; hold for Store current settings (active scene) or Save as new scene |
 | + after the scenes | new scene from the current settings |
 | Block | opens its editor (slides up; the chain stays visible) |
-| Hold a block and drag sideways | moves it; an orange line marks where it lands |
+| Hold a block and drag sideways | moves it; an orange line marks where it lands; dropped onto another lane of a Split, it goes to the end of that lane |
 | Hold a block and let go | menu: Turn on/off, Add effect after, Split into lanes here (or Move to lane B…), Move left, Move right, Remove |
 | Hold the Split | Add effect on lane A/B…, Add a lane, Remove lane…, Move split left/right, Remove lanes |
 | Hold the Mixer | Move mixer left/right, Add effect after, Remove lanes |
 | "+" right after a lane's last block | effect browser; adds after that block (every lane has one) |
-| "+" on an empty Split lane | effect browser; first block of that lane |
+| "+" on an empty Split lane | effect browser; first block of that lane; hold it to remove the lane (asks first); later lanes move up a letter |
+| Letters A to D at the start of a Split's lanes | which lane is which (only with two lanes or more) |
 | In / Out at the ends of a lane | pick the interface jacks for that lane (an empty lane's sheet also has Remove this lane) |
 | "+" with no text under the lanes | New lane: pick an input and outputs, Add lane; it shows In, "+", Out and plays dry until its first effect |
-| "+" on an empty lane | effect browser; the first effect replaces the dry connection |
+| "+" on an empty lane | effect browser; the first effect replaces the dry connection; hold it to remove the lane (asks first) |
 | Drag the board | pans both ways at once and keeps gliding when you let go; scroll bars show when the board is bigger than the screen |
 | Pinch the board | zooms around the point between your fingers (50 to 160 %); two fingers also pan; "Fit" returns to fitting the screen (the default, 70 to 100 %) |
 | Double-tap the empty board | 100 % around that spot, or back to fit |
@@ -128,7 +129,7 @@ Predictive back is on (`enableOnBackInvokedCallback`).
 | Editor × (or Back) | closes the editor |
 | Chain on a phone held upright | a long plain lane wraps onto rows, read left to right; hold a block and drag it to another row to move it there |
 | Bar on the editor's edge (top in portrait, left in landscape) | drag to make the editor bigger or smaller; the size is kept; drag it nearly shut to close |
-| Parameter cell | drag up/down; move sideways while dragging for fine; double-tap resets; tap the value or hold to type. While you drag, the editor header shows the parameter and its value in large type |
+| Parameter cell | drag up/down; move sideways while dragging for fine; double-tap resets; tap the value or hold for the full-screen panel (value large, a slider across the screen, Less and More, Type a value, Reset). While you drag, the editor header shows the parameter and its value in large type |
 | Bar on the right of a long editor | drag it or tap it to scroll (the cells take vertical drags themselves) |
 | On/off cell | the whole cell switches; a small switch shows the state by its thumb's side, not only its colour |
 | File cell (model, IR) | file browser with search; the current file is highlighted |
@@ -138,7 +139,7 @@ Predictive back is on (`enableOnBackInvokedCallback`).
 
 | Control | Does |
 |---|---|
-| ‹ › | previous / next preset (with a buzz) |
+| ‹ › | previous / next preset (with a buzz); through the setlist in use, if one is |
 | Preset name | opens the preset list |
 | Scene tiles | load the scene; filled = active |
 | Stomp tiles | on/off; filled in the effect's colour = on |
@@ -152,9 +153,17 @@ landscape is all big targets with nothing empty below.
 
 ### Presets, Tones, Settings
 
-Presets: tap loads (asks about unsaved edits outside Gig); Save; ⋮ Save as. On a tablet the presets are cards in
-columns, so a whole set is visible at once. Tones: group chips (Amps,
-Amp + cab, Pedals, Cab IRs, Outboard), Trending / Newest / Favorites, search within the group; each tone
+Presets: tap loads (asks about unsaved edits outside Gig); Save asks Save or Save as new. Search; a sort button that
+says what it does (Bank order, A to Z, Last saved, tap for the next); a row of styles from the tags (Any style, then
+each tag, tap one to filter). Setlists as a row above (All presets, then each list; the one picked is in use, so Next
+and the Gig pads go through it); hold a setlist or tap Change to edit it on its own page (order with up and down,
+take out, tap the rest to add; Rename, Delete asks first). Each preset: hold it, or its ⋮, for Play it, Tags (common
+styles to tap, Other tag to type one), Setlists (a switch per list), Preset volume (only for the one playing; a slider
+in dB, Set and save), Export. The header ⋮: New setlist, Add presets from a file, Export all presets. On a tablet the
+presets are cards in columns, so a whole set is visible at once. Tones: group chips (Amps,
+Amp + cab, Pedals, Cab IRs, Outboard), Trending / Newest / Favorites, a capture size row for NAM groups (Any size,
+Standard, Lite, Feather, Nano), search within the group; the list loads its next page when you reach the end (Show
+more if that fails); each tone
 has its first picture beside it; a tone opens with its pictures, creator, description, what it captures, sizes,
 downloads, favorites, license, tags and links, Add to favorites, Open on TONE3000, then its captures with Play it
 now / Save to pedal. Play it now puts the capture in your amp block (an IR in your cab block); while you try
@@ -165,6 +174,12 @@ Settings is a short list in groups, each row opening its own page with a back ar
 (Pedal Wi-Fi, Hotspot password, Sign out other phones), **Amp captures** (TONE3000), **Developer** (Terminal), **More** (Classic editor, Restart,
 Shut down, Disconnect). Each row shows its current value on the right. Restart and Shut down ask first.
 **Screen** has Full screen and Keep the screen on (on by default: while the app is open, the phone doesn't lock).
+**Help**, Quick tour: the four pages shown after the first connection (Board, Gig, Presets, Tones), Skip, Back, Next,
+Start playing. Pedal Wi-Fi has Look for networks: the networks the pedal hears, tap one to fill in its name (with its
+band and how strong it is), then type its password once.
+Terminal: the shell above only draws; a command line under it (with Enter) and a row of extra keys do the typing,
+because phone keyboards guess and compose inside a terminal. Export .txt saves the whole session; Log in again
+reconnects.
 
 ### TONE3000 sign-in (was: a dialog you couldn't close, and the browser opened at the same time)
 

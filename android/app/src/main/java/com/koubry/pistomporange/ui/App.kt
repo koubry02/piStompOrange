@@ -1,6 +1,23 @@
 package com.koubry.pistomporange.ui
 
 import android.app.Activity
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.window.Dialog
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -54,6 +71,22 @@ import com.koubry.pistomporange.Screen
 
 /** Tablets, and phones in landscape: side-by-side layouts and a navigation rail. */
 val LocalWide = staticCompositionLocalOf { false }
+
+/** Screen tests draw sheets in place: a real bottom sheet is its own window, which they can't capture. */
+val LocalInlineSheets = staticCompositionLocalOf { false }
+
+/** A bottom sheet that opens fully. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Sheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    if (LocalInlineSheets.current) {
+        Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f))) {
+            Spacer(Modifier.weight(1f))
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(C.cell).padding(top = 22.dp), content = content)
+        }
+    } else ModalBottomSheet(onDismissRequest = onDismiss, containerColor = C.cell,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), content = content)
+}
 /** Landscape phone: little height, so headers shrink. */
 val LocalShort = staticCompositionLocalOf { false }
 
@@ -109,15 +142,18 @@ private fun AppBody(vm: PedalViewModel, openUrl: (String) -> Unit, wide: Boolean
         Row(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             if (showNav && wide) Rail(dests, screen) { vm.go(it) }
             Column(Modifier.weight(1f).fillMaxHeight()) {
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    when (screen) {
-                        Screen.Pedals -> PedalsScreen(vm)
-                        Screen.Board -> BoardScreen(vm)
-                        Screen.Gig -> GigScreen(vm)
-                        Screen.Presets -> PresetsScreen(vm)
-                        Screen.Amps -> AmpsScreen(vm)
-                        Screen.Settings -> SettingsScreen(vm)
-                        Screen.Classic -> ClassicEditor(vm)
+                // A short fade between screens: you see where you went without waiting for it.
+                Crossfade(screen, Modifier.weight(1f).fillMaxWidth(), animationSpec = tween(140), label = "screen") { shown ->
+                    Box(Modifier.fillMaxSize()) {
+                        when (shown) {
+                            Screen.Pedals -> PedalsScreen(vm)
+                            Screen.Board -> BoardScreen(vm)
+                            Screen.Gig -> GigScreen(vm)
+                            Screen.Presets -> PresetsScreen(vm)
+                            Screen.Amps -> AmpsScreen(vm)
+                            Screen.Settings -> SettingsScreen(vm)
+                            Screen.Classic -> ClassicEditor(vm)
+                        }
                     }
                 }
                 if (showNav && !wide) BottomBar(dests, screen) { vm.go(it) }
@@ -138,6 +174,7 @@ private fun AppBody(vm: PedalViewModel, openUrl: (String) -> Unit, wide: Boolean
                 onDismiss = { vm.pendingPreset = null },
             )
         }
+        if (vm.tourOpen) Tour(vm, wide)
         vm.busy?.let { Busy(it) }
         vm.deviceCode?.let { dc -> Tone3000SignIn(vm, dc, openUrl) }
     }
@@ -235,4 +272,52 @@ private fun Tone3000SignIn(vm: PedalViewModel, dc: com.koubry.pistomporange.Devi
         },
         dismissButton = { TextButton(onClick = { vm.t3kCancel() }) { Text("Cancel", style = T.button.copy(color = C.text2)) } },
     )
+}
+
+/** One page of the quick tour. */
+private data class TourPage(val title: String, val text: String, val icon: ImageVector, val screen: Screen?)
+
+private val TOUR = listOf(
+    TourPage("Board", "Your signal chain, left to right. Tap a block to change its knobs, hold a knob for a big slider, " +
+        "drag a block to move it, tap + to add an effect.", Icons.Outlined.AccountTree, Screen.Board),
+    TourPage("Gig", "Big buttons for playing live: scenes, stomps and the next or previous preset. Easy to hit with " +
+        "the phone on a music stand.", Icons.Outlined.ViewModule, Screen.Gig),
+    TourPage("Presets", "Every preset on the pedal. Tag them, sort them, put them in setlists for a gig, and export " +
+        "them as a zip to keep or share.", Icons.Outlined.LibraryMusic, Screen.Presets),
+    TourPage("Tones", "Amp and pedal captures from TONE3000. Try one while you play, keep the ones you like on the pedal.",
+        Icons.Outlined.Speaker, Screen.Amps),
+)
+
+/** Four pages on what each part of the app is for; shown after the first pedal connects, and from Settings. */
+@Composable
+private fun Tour(vm: PedalViewModel, wide: Boolean) {
+    var page by remember { mutableIntStateOf(0) }
+    val last = page == TOUR.size - 1
+    fun close() { vm.tourOpen = false }
+    Dialog(onDismissRequest = ::close) {
+        Column(Modifier.widthIn(max = if (wide) 520.dp else 400.dp).clip(R6).background(C.raised).padding(24.dp)) {
+            AnimatedContent(page, transitionSpec = {
+                val dir = if (targetState > initialState) 1 else -1
+                (slideInHorizontally(tween(200)) { it / 4 * dir } + fadeIn(tween(200))) togetherWith fadeOut(tween(120))
+            }, label = "tour") { i ->
+                val p = TOUR[i]
+                Column {
+                    Icon(p.icon, null, tint = C.accent, modifier = Modifier.size(40.dp))
+                    Spacer(Modifier.height(16.dp))
+                    Text(p.title, style = T.title)
+                    Spacer(Modifier.height(8.dp))
+                    Text(p.text, style = T.body)
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${page + 1} of ${TOUR.size}", style = T.small, modifier = Modifier.weight(1f))
+                if (!last) TextButton(onClick = ::close) { Text("Skip", style = T.button.copy(color = C.text2)) }
+                if (page > 0) TextButton(onClick = { page-- }) { Text("Back", style = T.button.copy(color = C.text)) }
+                TextButton(onClick = {
+                    if (last) close() else page++
+                }) { Text(if (last) "Start playing" else "Next", style = T.button.copy(color = C.accent)) }
+            }
+        }
+    }
 }

@@ -2,22 +2,36 @@
 <html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <link rel="stylesheet" href="xterm.css">
-<style>html,body{margin:0;height:100%;background:#000}#t{position:absolute;inset:4px}</style>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#t{position:absolute;inset:4px}</style>
 </head><body><div id="t"></div>
 <script src="xterm.js"></script><script src="addon-fit.js"></script>
 <script>
-// The app's developer terminal: xterm.js draws, the app (window.Pso) carries the SSH session.
-const term = new Terminal({fontSize: 13, cursorBlink: true, scrollback: 5000,
+// The app's developer terminal. xterm.js only draws: typing comes from the app's own command line and keys
+// (window.Pso carries the SSH session), because phone keyboards compose words in xterm's hidden field and
+// the letters never reach the shell. A hardware keyboard still types straight into the terminal.
+const term = new Terminal({fontSize: 13, cursorBlink: true, scrollback: 5000, convertEol: false,
   theme: {background: '#000000', foreground: '#e8e8e8', cursor: '#ff7a1a'}});
 const fit = new FitAddon.FitAddon();
 term.loadAddon(fit);
 term.open(document.getElementById('t'));
-const sendSize = () => { fit.fit(); Pso.resize(term.cols, term.rows); };
-window.addEventListener('resize', sendSize);
+term.textarea.setAttribute('inputmode', 'none');   // no on-screen keyboard from tapping the terminal
+let cols = 0, rows = 0;
+function sendSize() {
+  try { fit.fit(); } catch (e) {}
+  if (term.cols !== cols || term.rows !== rows) { cols = term.cols; rows = term.rows; Pso.resize(cols, rows); }
+}
+new ResizeObserver(sendSize).observe(document.getElementById('t'));
 term.onData(d => Pso.input(d));
 // Output from the pedal, base64 so any byte gets through.
 function w(b64) { const s = atob(b64); const a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); term.write(a); }
-function key(seq) { Pso.input(seq); term.focus(); }
-sendSize(); term.focus();
+// Everything on screen and in the scrollback, as plain text (Export as .txt).
+function dump() {
+  const b = term.buffer.active, out = [];
+  for (let i = 0; i < b.length; i++) { const l = b.getLine(i); if (l) out.push(l.translateToString(true)); }
+  while (out.length && out[out.length - 1] === '') out.pop();
+  return out.join('\n') + '\n';
+}
+function clearAll() { term.clear(); }
+sendSize();
 Pso.ready(term.cols, term.rows);
 </script></body></html>

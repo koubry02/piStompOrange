@@ -881,6 +881,35 @@ class Board:
             left = [(a, b) for a, b in self.conns if a in ports or b in ports]
         for a, b in left:
             self._disconnect(a, b)
+        # The lanes after it move up a letter (A, B, D becomes A, B, C), mixer settings included.
+        for j in range(lane + 1, LANES):
+            if self._lane_used(split, mixer, j):
+                self._shift_lane(split, mixer, j, j - 1)
+        self._settle()
+
+    def _lane_used(self, split, mixer, lane):
+        ports = set(self.lane_ports(split, lane)) | set(self.lane_ports(mixer, lane) if mixer else [])
+        with self.lock:
+            return any(a in ports or b in ports for a, b in self.conns)
+
+    def _shift_lane(self, split, mixer, src, dst):
+        """Move a lane's cables (and its level, pan and polarity on the Mixer) from lane `src` to `dst`."""
+        sp_s, sp_d = self.lane_ports(split, src), self.lane_ports(split, dst)
+        mx_s, mx_d = (self.lane_ports(mixer, src), self.lane_ports(mixer, dst)) if mixer else ([], [])
+        with self.lock:
+            moves = [(a, b) for a, b in self.conns if a in sp_s or b in mx_s]
+        for a, b in moves:
+            self._disconnect(a, b)
+        for a, b in moves:
+            self._connect(sp_d[sp_s.index(a)] if a in sp_s else a, mx_d[mx_s.index(b)] if b in mx_s else b)
+        if mixer:
+            letters = "abcd"
+            with self.lock:
+                vals = dict(self.params.get(mixer, {}))
+            for sym, default in (("level", 0.0), ("pan", 0.0), ("polarity", 0.0)):
+                v = vals.get("%s_%s" % (letters[src], sym), default)
+                self.set_param(mixer, "%s_%s" % (letters[dst], sym), v)
+                self.set_param(mixer, "%s_%s" % (letters[src], sym), default)
 
     def to_lane(self, inst, split, lane):
         """Move a block to the end of another lane of the same Split."""

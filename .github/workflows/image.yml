@@ -67,6 +67,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check and pack
+        env:
+          PSO_UPDATE_SECRET: ${{ secrets.PSO_UPDATE_SECRET }}
         run: |
           find userpatches/overlay/rootfs -name __pycache__ -prune -exec rm -rf {} +
           for f in $(grep -rlE '^#!/bin/bash' userpatches/overlay/rootfs); do bash -n "$f"; done
@@ -77,8 +79,16 @@ jobs:
           echo "${{ github.run_number }}" > pack/VERSION
           tar --owner=0 --group=0 --sort=name -C pack -czf out/pso-update.tar.gz rootfs VERSION
           sum=$(sha256sum out/pso-update.tar.gz | cut -d' ' -f1)
-          printf '{"run": %s, "sha256": "%s", "size": %s, "commit": "%s"}\n' "${{ github.run_number }}" "$sum" \
-            "$(stat -c %s out/pso-update.tar.gz)" "${GITHUB_SHA::7}" > out/pso-update.json
+          sig=""
+          if [ -n "$PSO_UPDATE_SECRET" ]; then
+            bash userpatches/update-key.sh "$PSO_UPDATE_SECRET" key
+            openssl pkeyutl -sign -inkey key/key.pem -rawin -in out/pso-update.tar.gz -out key/sig.bin
+            sig=$(base64 -w0 key/sig.bin)
+            openssl pkeyutl -verify -pubin -inkey key/pub.pem -rawin -in out/pso-update.tar.gz -sigfile key/sig.bin
+            rm -rf key
+          fi
+          printf '{"run": %s, "sha256": "%s", "size": %s, "commit": "%s", "sig": "%s"}\n' "${{ github.run_number }}" "$sum" \
+            "$(stat -c %s out/pso-update.tar.gz)" "${GITHUB_SHA::7}" "$sig" > out/pso-update.json
           cat out/pso-update.json
       - name: Publish to the "latest" release
         env:
@@ -142,6 +152,8 @@ jobs:
           path: cache/pso-plugins
 
       - name: Get the Armbian build framework
+        env:
+          PSO_UPDATE_SECRET: ${{ secrets.PSO_UPDATE_SECRET }}
         run: |
           git init -q armbian
           git -C armbian remote add origin https://github.com/armbian/build
@@ -150,6 +162,14 @@ jobs:
           cp -r userpatches armbian/
           echo "${{ matrix.variant }}" > armbian/userpatches/overlay/pso-variant
           echo "$PSO_VERSION" > armbian/userpatches/overlay/pso-version
+          if [ -n "$PSO_UPDATE_SECRET" ]; then
+            bash userpatches/update-key.sh "$PSO_UPDATE_SECRET" key
+            install -D -m 644 key/pub.pem armbian/userpatches/overlay/rootfs/etc/pso/update-key.pem
+            rm -rf key
+            echo "Updates for this image must be signed"
+          else
+            echo "::notice::No PSO_UPDATE_SECRET: this image takes updates checked by SHA-256 only"
+          fi
           cp cache/lv2plugins.tar.gz armbian/userpatches/overlay/lv2plugins.tar.gz
           if [ -f cache/pso-plugins/pso-plugins.tar.gz ]; then
             cp cache/pso-plugins/pso-plugins.tar.gz armbian/userpatches/overlay/pso-plugins.tar.gz

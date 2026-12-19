@@ -15,6 +15,8 @@ import java.security.MessageDigest
 data class Available(
     val pedalRun: Int = 0, val pedalSha: String = "", val pedalSize: Long = 0, val pedalUrl: String = "",
     val appRun: Int = 0, val appUrl: String = "",
+    /** Ed25519 signature of the pedal update (base64), when CI signs updates. */
+    val pedalSig: String = "",
 )
 
 /** The pedal's answer to /api/update. */
@@ -74,7 +76,8 @@ class Updates(private val link: PedalLink, private val ctx: Context) {
             }
             if (name == "pso-update.json") {
                 val j = JSONObject(String(fetch(url)))
-                a = a.copy(pedalRun = j.optInt("run"), pedalSha = j.optString("sha256"), pedalSize = j.optLong("size"))
+                a = a.copy(pedalRun = j.optInt("run"), pedalSha = j.optString("sha256"), pedalSize = j.optLong("size"),
+                    pedalSig = j.optString("sig"))
             }
             if (name == "pso-update.tar.gz") a = a.copy(pedalUrl = url)
         }

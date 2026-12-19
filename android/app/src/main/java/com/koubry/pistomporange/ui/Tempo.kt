@@ -48,8 +48,7 @@ fun TempoSheet(vm: PedalViewModel) {
     var typing by remember { mutableStateOf(false) }
     val m = vm.metronome
     LaunchedEffect(Unit) { vm.loadMetronome() }
-    ModalBottomSheet(onDismissRequest = { vm.tempoOpen = false }, containerColor = C.cell,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    Sheet({ vm.tempoOpen = false }) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
             Text("Tempo", style = T.title)
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

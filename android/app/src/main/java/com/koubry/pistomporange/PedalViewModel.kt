@@ -13,6 +13,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** A pedal not heard over Bluetooth for this long is taken off the list (it was switched off or carried away). */
@@ -21,7 +22,13 @@ const val FORGET_PEDAL_MS = 15_000L
 enum class Screen { Pedals, Board, Gig, Presets, Amps, Settings, Classic }
 enum class Link { None, Connecting, Wifi, Bluetooth }
 
-data class Preset(val i: Int, val title: String, val bundle: String = "")
+data class Preset(val i: Int, val title: String, val bundle: String = "", val tags: List<String> = emptyList(), val mtime: Long = 0) {
+    /** The bundle's folder name: what tags and setlists are keyed by on the pedal. */
+    val key get() = bundle.trimEnd('/').substringAfterLast('/')
+}
+
+/** An ordered pick of presets for one gig: the step buttons and Gig mode go through it while it is in use. */
+data class Setlist(val name: String, val bundles: List<String>)
 
 data class PedalStatus(
     val name: String = "", val variant: String = "", val wifi: String = "", val ssid: String = "",
@@ -63,6 +70,8 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     var screen by mutableStateOf(Screen.Pedals)
     var systemOpen by mutableStateOf(false)
     var tempoOpen by mutableStateOf(false)
+    /** The quick tour: four screens on what each part of the app is for. */
+    var tourOpen by mutableStateOf(false)
     /** Settings sub-page ("wifi", "latency", "playalong", "tone3000", "phone"), and where Back returns to from it. */
     var settingsPage by mutableStateOf<String?>(null)
     private var pageFrom: Screen? = null
@@ -82,6 +91,8 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     var busy by mutableStateOf<String?>(null)
     val found = mutableStateListOf<FoundPedal>()
     val presets = mutableStateListOf<Preset>()
+    val setlists = mutableStateListOf<Setlist>()
+    var activeSetlist by mutableStateOf("")
     var currentBundle by mutableStateOf("")
     var currentIndex by mutableStateOf(-1)
     var config by mutableStateOf<Map<String, String>>(emptyMap())
@@ -143,6 +154,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
      * inside the screen (tone details, the selected block), then go home. Returns false at home.
      */
     fun back(): Boolean {
+        if (tourOpen) { tourOpen = false; return true }
         if (tunerOpen) { openTuner(false); return true }
         if (systemOpen) { systemOpen = false; return true }
         if (tempoOpen) { tempoOpen = false; return true }
@@ -280,6 +292,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         demo = true
         viewModelScope.launch {
             runCatching { refreshStatus(); refreshPresets(); refreshScenes(); refreshBoard(); loadBtAudio(); loadMetronome() }
+            quietChecked = 0L; checkUpdatesQuietly()
             linkState = Link.Wifi
             screen = Screen.Board
             if (poll) startPolling()
@@ -313,6 +326,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
                 linkState = Link.Wifi
                 busy = null
                 screen = Screen.Board
+                if (!prefs.toured) { prefs.toured = true; tourOpen = true }
                 startPolling()
                 return
             }
@@ -383,11 +397,21 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         val o = JSONObject(link.getJson("/api/presets"))
         val a = o.optJSONArray("presets")
         val list = (0 until (a?.length() ?: 0)).mapNotNull { i ->
-            a?.optJSONObject(i)?.let { Preset(it.optInt("i"), it.optString("title"), it.optString("bundle")) }
+            a?.optJSONObject(i)?.let { p ->
+                val t = p.optJSONArray("tags")
+                Preset(p.optInt("i"), p.optString("title"), p.optString("bundle"),
+                    (0 until (t?.length() ?: 0)).map { t!!.optString(it) }, p.optLong("mtime"))
+            }
         }
         currentBundle = o.optString("current")
         currentIndex = list.firstOrNull { it.bundle == currentBundle }?.i ?: -1
         if (list != presets.toList()) { presets.clear(); presets.addAll(list) }
+        val sl = o.optJSONArray("setlists")
+        val lists = (0 until (sl?.length() ?: 0)).mapNotNull { i ->
+            sl?.optJSONObject(i)?.let { s -> val b = s.optJSONArray("bundles"); Setlist(s.optString("name"), (0 until (b?.length() ?: 0)).map { b!!.optString(it) }) }
+        }
+        if (lists != setlists.toList()) { setlists.clear(); setlists.addAll(lists) }
+        activeSetlist = o.optString("active")
     }
 
     private suspend fun refreshBlePresets() {
@@ -466,6 +490,25 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
 
     private var securing = false
 
+    /** A network the pedal can hear (for joining home Wi-Fi). */
+    data class WifiNet(val ssid: String, val signal: Int, val secure: Boolean, val band: String)
+    var wifiNets by mutableStateOf<List<WifiNet>?>(null)
+    var wifiScanning by mutableStateOf(false)
+
+    fun scanWifi() {
+        if (wifiScanning) return
+        wifiScanning = true
+        viewModelScope.launch {
+            runCatching {
+                val a = JSONObject(link.getJson("/api/wifi/scan", 40000)).optJSONArray("networks") ?: JSONArray()
+                (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map {
+                    WifiNet(it.optString("ssid"), it.optInt("signal"), it.optBoolean("secure"), it.optString("band"))
+                }
+            }.onSuccess { wifiNets = it }.onFailure { message = "The pedal couldn't look for networks: ${it.message}" }
+            wifiScanning = false
+        }
+    }
+
     private fun phoneCountry(): String? {
         val tm = getApplication<Application>().getSystemService(android.telephony.TelephonyManager::class.java)
         val cc = listOfNotNull(runCatching { tm?.networkCountryIso }.getOrNull(), runCatching { tm?.simCountryIso }.getOrNull(),
@@ -531,17 +574,44 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     var toneGroup by mutableStateOf(ToneGroup.Amps)
     var toneSort by mutableStateOf("trending")
 
+    /** Capture size to look for ("" any, or standard, lite, feather, nano): smaller ones leave the pedal more room. */
+    var toneSize by mutableStateOf("")
+    var toneMore by mutableStateOf(false)
+    var tonesLoadingMore by mutableStateOf(false)
+    private var tonePage = 1
+    private var toneQuery = ""
+
     fun loadTones(query: String = "") {
-        val group = toneGroup; val sort = toneSort
+        val group = toneGroup; val sort = toneSort; val size = toneSize
+        toneQuery = query; tonePage = 1
         viewModelScope.launch {
             busy = "Loading tones…"
             runCatching {
-                val list = if (sort == "favorites") t3k.favorites(group).filter { query.isBlank() || it.title.contains(query, true) }
-                    else t3k.browse(group, sort, query)
+                val (list, more) = if (sort == "favorites") t3k.favorites(group).filter {
+                    (query.isBlank() || it.title.contains(query, true)) && (size.isBlank() || it.sizes.isEmpty() || size in it.sizes)
+                } to false else t3k.browse(group, sort, query, 1, size)
                 tones.clear(); tones.addAll(list)
-                if (list.isEmpty()) message = "Nothing found"
+                toneMore = more
+                if (list.isEmpty() && !more) message = "Nothing found"
             }.onFailure { message = it.message }
             busy = null
+        }
+    }
+
+    /** The next page of the same list, added below what is shown. */
+    fun moreTones() {
+        if (tonesLoadingMore || !toneMore) return
+        val group = toneGroup; val sort = toneSort; val size = toneSize; val page = tonePage + 1
+        tonesLoadingMore = true
+        viewModelScope.launch {
+            runCatching { t3k.browse(group, sort, toneQuery, page, size) }
+                .onSuccess { (list, more) ->
+                    tonePage = page
+                    val have = tones.map { it.id }.toSet()
+                    tones.addAll(list.filter { it.id !in have })
+                    toneMore = more
+                }.onFailure { message = it.message }
+            tonesLoadingMore = false
         }
     }
 
@@ -654,6 +724,29 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     /** What GitHub has (over the phone's internet) and where the pedal is (over its own network). */
+    /** "App build 31 is ready", shown once per new build when the app starts or meets the pedal. */
+    var updateNotice by mutableStateOf<String?>(null)
+    private var quietChecked = 0L
+
+    fun checkUpdatesQuietly() {
+        if (demo || System.currentTimeMillis() - quietChecked < 30 * 60_000L) return
+        quietChecked = System.currentTimeMillis()
+        viewModelScope.launch {
+            val a = runCatching { updates.available() }.getOrNull() ?: return@launch
+            available = a
+            val pedal = if (linkState == Link.Wifi) runCatching { PedalUpdate.from(JSONObject(link.getJson("/api/update"))) }.getOrNull() else null
+            pedal?.let { pedalUpdate = it }
+            val appNew = a.appRun > BuildConfig.VERSION_CODE
+            val pedalNew = pedal != null && pedal.run in 1 until a.pedalRun
+            val key = "${if (appNew) a.appRun else 0}/${if (pedalNew) a.pedalRun else 0}"
+            if ((appNew || pedalNew) && key != prefs.updateSeen) updateNotice = when {
+                appNew && pedalNew -> "New app and pedal software are ready"
+                appNew -> "A new app is ready (build ${a.appRun})"
+                else -> "New pedal software is ready (build ${a.pedalRun})"
+            }.also { prefs.updateSeen = key }
+        }
+    }
+
     fun checkUpdates() {
         viewModelScope.launch {
             updateError = null
@@ -671,7 +764,8 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
                 busy = "Downloading the pedal update…"
                 val bytes = updates.pedalUpdate(a)
                 busy = "Sending it to the pedal…"
-                link.post("/api/update?sha256=${a.pedalSha}", bytes, "application/octet-stream", 120_000)
+                val sig = if (a.pedalSig.isNotBlank()) "&sig=" + java.net.URLEncoder.encode(a.pedalSig, "UTF-8") else ""
+                link.post("/api/update?sha256=${a.pedalSha}$sig", bytes, "application/octet-stream", 120_000)
                 followUpdate()
             }.onFailure { message = it.message; busy = null }
         }
@@ -739,7 +833,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             if (linkState != Link.Wifi) { message = "Connect to the pedal over Wi-Fi first"; return@launch }
             runCatching {
                 busy = "Finding popular amps on TONE3000…"
-                val tones = (t3k.browse(ToneGroup.Amps, "trending") + t3k.browse(ToneGroup.Amps, "trending", page = 2))
+                val tones = (t3k.browse(ToneGroup.Amps, "trending").first + t3k.browse(ToneGroup.Amps, "trending", page = 2).first)
                     .filter { it.a2 > 0 }.distinctBy { it.id }.take(count)
                 var n = 0
                 tones.forEachIndexed { i, t ->
@@ -1241,6 +1335,77 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
 
     /** After a reflash the pedal has a new SSH key: trust it and connect again. */
     fun trustNewHostKey() { termNewHostKey?.let { prefs.sshHostKey = it }; termNewHostKey = null; termState = "" }
+
+    /** The whole terminal session (screen and scrollback) as a .txt, through the share sheet. */
+    // ---------------------------------------------------------------- preset library
+    /** The presets of a setlist in its order (missing ones skipped), or every preset. */
+    fun presetsOf(setlist: String): List<Preset> {
+        val s = setlists.firstOrNull { it.name == setlist } ?: return presets.toList()
+        val byKey = presets.associateBy { it.key }
+        return s.bundles.mapNotNull { byKey[it] }
+    }
+
+    private fun libraryCall(path: String, body: JSONObject, okMessage: String? = null) = viewModelScope.launch {
+        runCatching { link.post(path, body.toString().toByteArray(), "application/json") }
+            .onSuccess { okMessage?.let { m -> message = m }; runCatching { refreshPresets() } }
+            .onFailure { message = it.message ?: "The pedal refused that" }
+    }
+
+    fun setTags(p: Preset, tags: List<String>) =
+        libraryCall("/api/preset/tags", JSONObject().put("bundle", p.bundle).put("tags", JSONArray(tags)))
+
+    fun saveSetlist(name: String, bundles: List<String>, old: String? = null) =
+        libraryCall("/api/setlist/save", JSONObject().put("name", name).put("bundles", JSONArray(bundles)).apply { old?.let { put("old", it) } })
+
+    fun removeSetlist(name: String) = libraryCall("/api/setlist/remove", JSONObject().put("name", name), "Setlist deleted")
+
+    fun useSetlist(name: String) { activeSetlist = name; libraryCall("/api/setlist/use", JSONObject().put("name", name)) }
+
+    /** One level for the whole preset (every output's Out block), saved with it. */
+    fun presetVolume(db: Double) {
+        busy = "Setting the preset volume"
+        boardCall("/api/preset/volume", JSONObject().put("db", db), "Preset volume set and saved")
+    }
+
+    /** A zip of presets (with their scenes and tags), to the share sheet. */
+    fun exportPresets(ctx: android.content.Context, chosen: List<Preset>?) = viewModelScope.launch {
+        busy = "Packing presets"
+        runCatching {
+            val q = if (chosen == null) "all=1" else "bundles=" + java.net.URLEncoder.encode(chosen.joinToString("|") { it.bundle }, "UTF-8")
+            val bytes = link.getBytes("/api/preset/export?$q", 120000)
+            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+            val name = if (chosen?.size == 1) chosen[0].title else "${status.name.ifBlank { "pedal" }}-presets-$stamp"
+            val f = Share.file(ctx, "$name.zip")
+            withContext(Dispatchers.IO) { f.writeBytes(bytes) }
+            busy = null
+            Share.send(ctx, f, "application/zip", "Export presets")
+        }.onFailure { busy = null; message = "Couldn't export: ${it.message}" }
+    }
+
+    /** A preset zip picked on the phone goes to the pedal; its presets are added next to the ones there. */
+    fun importPresets(ctx: android.content.Context, uri: android.net.Uri) = viewModelScope.launch {
+        busy = "Adding presets"
+        runCatching {
+            val bytes = withContext(Dispatchers.IO) { ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() } }
+            if (bytes.size > 200 * 1024 * 1024) error("that file is too big")
+            link.post("/api/preset/import", bytes, "application/zip", 180000)
+        }.onSuccess { r ->
+            busy = null
+            val n = r.optInt("added")
+            message = if (n == 1) "1 preset added" else "$n presets added"
+            runCatching { refreshPresets() }
+        }.onFailure { busy = null; message = "Couldn't add presets: ${it.message}" }
+    }
+
+    fun exportTerminal(ctx: android.content.Context, text: String) {
+        if (text.isBlank()) { message = "Nothing to export yet"; return }
+        runCatching {
+            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HHmm", java.util.Locale.US).format(java.util.Date())
+            val f = Share.file(ctx, "${status.name.ifBlank { "pedal" }}-terminal-$stamp.txt")
+            f.writeText(text)
+            Share.send(ctx, f, "text/plain", "Export terminal")
+        }.onFailure { message = "Couldn't export: ${it.message}" }
+    }
 
     fun terminalInput(bytes: ByteArray) { viewModelScope.launch(Dispatchers.IO) { terminal.write(bytes) } }
     fun terminalResize(cols: Int, rows: Int) { viewModelScope.launch(Dispatchers.IO) { terminal.resize(cols, rows) } }

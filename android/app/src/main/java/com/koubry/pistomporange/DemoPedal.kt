@@ -16,8 +16,13 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
     private data class B(val id: String, val uri: String, var name: String, val plugin: String, val brand: String,
                          val category: String, var bypassed: Boolean, val params: List<P>, var file: Pair<String, String>? = null)
 
-    private val presets = listOf("Friedman Crunch", "Clean Machine", "Plexi Lead", "Ambient Swells", "Modern Metal",
+    private val presets = mutableListOf("Friedman Crunch", "Clean Machine", "Plexi Lead", "Ambient Swells", "Modern Metal",
         "Blues Breaker", "Funk Comp", "Shoegaze Wall", "Acoustic Sim", "Edge Delay", "Djent Tight", "Jazz Box")
+    private val tags = mutableMapOf(0 to listOf("Crunch"), 1 to listOf("Clean"), 2 to listOf("Lead"), 3 to listOf("Ambient", "Clean"),
+        4 to listOf("Metal"), 5 to listOf("Crunch", "Blues"), 6 to listOf("Clean"), 7 to listOf("Ambient"), 9 to listOf("Lead"), 10 to listOf("Metal"))
+    private val setlists = mutableListOf("Friday gig" to listOf("1", "0", "2", "9"))
+    private var activeSetlist = ""
+    private fun keyOf(bundle: String) = bundle.trimEnd('/').substringAfterLast('/')
     private var current = 0
     private val scenes = mutableListOf("Rhythm", "Crunch", "Lead", "Ambient")
     private var scene = "Crunch"
@@ -129,8 +134,10 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                     JSONObject().put("at", at).put("version", "v0.2.demo").put("sound", s).put("wifi", 17.0).put("bluetooth", 25.0).put("finished", 31.0) }))
                 .toString()
             "/api/presets" -> JSONObject().put("current", "/demo/$current").put("presets", JSONArray().apply {
-                presets.forEachIndexed { i, t -> put(JSONObject().put("i", i).put("title", t).put("bundle", "/demo/$i")) }
-            }).toString()
+                presets.forEachIndexed { i, t -> put(JSONObject().put("i", i).put("title", t).put("bundle", "/demo/$i")
+                    .put("tags", JSONArray(tags[i] ?: emptyList<String>())).put("mtime", 1797800000L + 3600L * ((i * 7) % 12))) }
+            }).put("setlists", JSONArray().apply { setlists.forEach { (n, b) -> put(JSONObject().put("name", n).put("bundles", JSONArray(b))) } })
+                .put("active", activeSetlist).toString()
             "/api/scenes" -> JSONObject().put("current", scene).put("scenes", JSONArray().apply {
                 scenes.forEachIndexed { i, s -> put(JSONObject().put("i", i).put("name", s)) }
             }).toString()
@@ -167,6 +174,10 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                 .put("PSO_AP_BAND", "a").put("PSO_AP_CHANNEL", "36").put("PSO_COUNTRY", "NL").put("PSO_CLIENT_SSID", "").put("PSO_CLIENT_PSK", "")
                 .put("PSO_BUFFER", "auto").put("PSO_AUDIO_DEVICE", "auto").toString()
             "/api/btaudio" -> bt.toString()
+            "/api/wifi/scan" -> JSONObject().put("networks", JSONArray().apply {
+                listOf(Triple("Home", 82, "5 GHz"), Triple("Home 2.4", 74, "2.4 GHz"), Triple("Galaxy S25 Ultra", 61, "5 GHz"), Triple("Neighbours", 30, "2.4 GHz"))
+                    .forEach { (n, s, b) -> put(JSONObject().put("ssid", n).put("signal", s).put("secure", true).put("band", b)) }
+            }).toString()
             "/api/tuner" -> {
                 val t = clock() / 1000.0
                 val cents = 8.0 * kotlin.math.sin(t * 0.9)
@@ -175,6 +186,15 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             }
             else -> "{}"
         }
+    }
+
+    /** A small zip, so Export goes all the way to the share sheet in demo mode. */
+    fun bytes(path: String): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(out).use { z ->
+            z.putNextEntry(java.util.zip.ZipEntry("Demo.pedalboard/manifest.ttl")); z.write("# demo preset\n".toByteArray()); z.closeEntry()
+        }
+        return out.toByteArray()
     }
 
     fun post(path: String, body: String): JSONObject {
@@ -190,14 +210,34 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                 }
                 when {
                     cmd.startsWith("load:") -> current = cmd.substring(5).toIntOrNull()?.coerceIn(0, presets.size - 1) ?: current
-                    cmd == "next" -> current = (current + 1) % presets.size
-                    cmd == "prev" -> current = (current - 1 + presets.size) % presets.size
+                    cmd == "next" || cmd == "prev" -> {
+                        val d = if (cmd == "next") 1 else -1
+                        val order = setlists.firstOrNull { it.first == activeSetlist }?.second?.mapNotNull { it.toIntOrNull() }
+                            ?.filter { it in presets.indices }?.ifEmpty { null } ?: presets.indices.toList()
+                        val pos = order.indexOf(current).let { if (it < 0) (if (d > 0) -1 else 0) else it }
+                        current = order[((pos + d) % order.size + order.size) % order.size]
+                    }
                 }
                 version++
             }
             "/api/board/tempo" -> bpm = arg("bpm")?.toDoubleOrNull() ?: bpm
             "/api/levels/reset" -> { hold.fill(-90.0); return levels() }
             "/api/preset/save" -> edited = false
+            "/api/preset/volume" -> { edited = false; version++ }
+            "/api/preset/tags" -> keyOf(arg("bundle") ?: "").toIntOrNull()?.let { i ->
+                val t = o.optJSONArray("tags"); tags[i] = (0 until (t?.length() ?: 0)).map { t!!.optString(it) }
+            }
+            "/api/setlist/save" -> {
+                val name = arg("name") ?: "Setlist"
+                val b = o.optJSONArray("bundles")
+                val old = arg("old") ?: name
+                setlists.removeAll { it.first == old || it.first == name }
+                setlists.add(name to (0 until (b?.length() ?: 0)).map { keyOf(b!!.optString(it)) })
+                if (activeSetlist == old) activeSetlist = name
+            }
+            "/api/setlist/remove" -> { setlists.removeAll { it.first == arg("name") }; if (activeSetlist == arg("name")) activeSetlist = "" }
+            "/api/setlist/use" -> activeSetlist = arg("name")?.takeIf { n -> setlists.any { it.first == n } } ?: ""
+            "/api/preset/import" -> { presets.add("Imported preset"); return JSONObject().put("ok", true).put("added", 1) }
             "/api/board/param" -> chain.firstOrNull { it.id == arg("id") }?.params?.firstOrNull { it.sym == arg("symbol") }
                 ?.let { it.value = arg("value")?.toDoubleOrNull() ?: it.value; edited = true }
             "/api/board/bypass" -> chain.firstOrNull { it.id == arg("id") }?.let { it.bypassed = arg("on") in listOf("1", "true"); version++ }

@@ -1,5 +1,6 @@
 #!/bin/bash
-# Gives each board a stable, unique name (piStomp-XXXX) from the SoC serial number.
+# Gives each board a stable, unique name (piStomp-XXXX) from the SoC serial number, and keeps the
+# root file system safe to pull the power on (runs at every start; each step is idempotent).
 set -u
 id=""
 for f in /sys/bus/nvmem/devices/sunxi-sid*/nvmem; do
@@ -15,3 +16,16 @@ if [[ $(hostname) != "$host" ]]; then
 	sed -i "/127.0.1.1/d" /etc/hosts; echo "127.0.1.1 $host" >> /etc/hosts
 fi
 mkdir -p /var/lib/pso && touch /var/lib/pso/firstboot.done
+
+# Pulling the plug is how a pedal gets switched off. Armbian writes the root file system out only
+# every 600 s (commit=600): a preset saved a minute before would be lost. 5 s keeps it, and a root
+# that was cut off mid-write is checked and repaired at the next start (fsck pass 1).
+if awk '$2 == "/" && $3 == "ext4"' /etc/fstab | grep -q .; then
+	awk 'BEGIN{OFS="\t"} $2 == "/" && $3 == "ext4" {
+		n = split($4, o, ","); opts = ""; seen = 0
+		for (i = 1; i <= n; i++) { if (o[i] ~ /^commit=/) { o[i] = "commit=5"; seen = 1 } opts = opts (opts == "" ? "" : ",") o[i] }
+		if (!seen) opts = opts ",commit=5"
+		$4 = opts; $6 = 1 } { print }' /etc/fstab > /etc/fstab.pso && \
+	if ! cmp -s /etc/fstab /etc/fstab.pso; then mv /etc/fstab.pso /etc/fstab; else rm -f /etc/fstab.pso; fi
+	mount -o remount,commit=5 / 2>/dev/null || true
+fi

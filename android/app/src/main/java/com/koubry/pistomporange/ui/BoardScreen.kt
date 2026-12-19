@@ -53,6 +53,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -214,6 +215,7 @@ fun PresetHeader(vm: PedalViewModel) {
             SmallButton("Save", primary = vm.boardEdited) { saveAs = true }
         }
         if (vm.status.pending) Notice("A safer buffer (%.1f ms) is ready.".format(vm.status.pendingLatency ?: 0.0), C.warn, "Use now") { vm.command("apply") }
+        vm.updateNotice?.let { n -> Notice(n, C.accent, "Update") { vm.updateNotice = null; vm.openPage("updates") } }
         if (vm.linkStateWifi() && !vm.status.interfaceOk && !vm.demo) Notice("No audio interface. Plug it into the USB-A port.", C.bad)
     }
     if (saveAs) SaveDialog(vm) { saveAs = false }
@@ -424,10 +426,7 @@ fun Inspector(vm: PedalViewModel) {
         }
     }
     entering?.let { c ->
-        NameDialog("${c.name}: ${c.display(c.min)} to ${c.display(c.max)}", c.display().substringBefore(' '), "Set",
-            keyboard = KeyboardType.Decimal, onDismiss = { entering = null }) { t ->
-            t.replace(',', '.').trim().toFloatOrNull()?.let { vm.setParam(d.id, c.symbol, it.coerceIn(c.min, c.max)) }
-        }
+        ValuePanel(c, d.name, color, onChange = { v -> vm.setParam(d.id, c.symbol, v) }, onDismiss = { entering = null })
     }
     picking?.let { f -> FilePickerSheet(vm, f, onPick = { path -> vm.setFile(d.id, f.uri, path) }, onDismiss = { picking = null }) }
 }
@@ -476,7 +475,7 @@ private fun AddBlockSheet(vm: PedalViewModel, onDismiss: () -> Unit) {
             }
         }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = C.cell, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    Sheet(onDismiss) {
         Column(Modifier.fillMaxWidth().height(560.dp)) {
             Text(title, style = T.heading, modifier = Modifier.padding(horizontal = 16.dp))
             SearchField(q, { q = it }, "Search effects", Modifier.padding(16.dp))
@@ -525,7 +524,7 @@ private fun CatRow(name: String, cat: String?, on: Boolean, onClick: () -> Unit)
 @Composable
 private fun FilePickerSheet(vm: PedalViewModel, f: FileParam, onPick: (String) -> Unit, onDismiss: () -> Unit) {
     var q by remember { mutableStateOf("") }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = C.cell, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    Sheet(onDismiss) {
         Column(Modifier.fillMaxWidth().height(560.dp)) {
             Text(f.name, style = T.heading, modifier = Modifier.padding(horizontal = 16.dp))
             SearchField(q, { q = it }, "Search files", Modifier.padding(16.dp))
@@ -574,4 +573,55 @@ fun NameDialog(
         confirmButton = { TextButton(onClick = { onDismiss(); onConfirm(text) }, enabled = text.isNotBlank()) { Text(confirm, style = T.button.copy(color = C.accent)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", style = T.button.copy(color = C.text2)) } },
     )
+}
+
+
+/**
+ * One knob on the whole screen (hold a knob, or tap its value): the value big, a slider as wide as the screen,
+ * steps for fine changes, typing an exact value, and Reset to the plugin's default.
+ */
+@Composable
+fun ValuePanel(c: Control, block: String, color: Color, onChange: (Float) -> Unit, onDismiss: () -> Unit) {
+    var v by remember { mutableFloatStateOf(c.value) }
+    var typing by remember { mutableStateOf(false) }
+    fun set(x: Float) { v = (if (c.integer) Math.round(x).toFloat() else x).coerceIn(c.min, c.max); onChange(v) }
+    fun step(dir: Int) = if (c.integer || c.max - c.min <= 0f) set(v + dir)
+        else set(c.fromNorm((c.toNorm(v) + dir * 0.01f).coerceIn(0f, 1f)))
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(C.bg).navigationBarsPadding()) {
+            Row(Modifier.fillMaxWidth().height(60.dp).background(color.copy(alpha = 0.16f)).padding(start = 16.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(block, style = T.small.copy(color = color), maxLines = 1)
+                    Text(c.name, style = T.heading, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                IconBtn(Icons.Outlined.Close, "Close", onDismiss, tint = C.text)
+            }
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Spacer(Modifier.height(24.dp))
+                Text(c.display(v), style = T.title.copy(fontSize = 56.sp, color = color), maxLines = 1,
+                    modifier = Modifier.clickable { typing = true })
+                Text("${c.display(c.min)} to ${c.display(c.max)}", style = T.body2)
+                Spacer(Modifier.height(24.dp))
+                androidx.compose.material3.Slider(c.toNorm(v), { n -> set(c.fromNorm(n)) }, Modifier.fillMaxWidth().height(64.dp),
+                    colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = color, activeTrackColor = color,
+                        inactiveTrackColor = C.raised))
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Btn("Less", { step(-1) }, Modifier.weight(1f))
+                    Btn("More", { step(1) }, Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Btn("Type a value", { typing = true }, Modifier.weight(1f))
+                    Btn("Reset to ${c.display(c.default)}", { set(c.default) }, Modifier.weight(1f), enabled = v != c.default)
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+    if (typing) NameDialog("${c.name}: ${c.display(c.min)} to ${c.display(c.max)}", c.display(v).substringBefore(' '), "Set",
+        keyboard = KeyboardType.Decimal, onDismiss = { typing = false }) { t ->
+        t.replace(',', '.').trim().toFloatOrNull()?.let { set(it) }
+    }
 }

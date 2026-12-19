@@ -17,20 +17,19 @@
 - [ ] Measure real round-trip latency (loopback cable, `jack_iodelay`) for each rung
 
 ## Next (from REVIEW.md)
-- [ ] Developer terminal: shows no output and feels janky on the tablet (reported 19 Dec); fix output, typing,
-      scrolling and resizing. Add "Export as .txt": the whole session (what was typed and what came back) saved
-      or shared from the phone
-- [ ] Setlists per gig; spillover between presets; per-preset output level
-- [ ] Drag a block down onto another lane (now from its menu); lane tags (A to D) drawn on the chain
-- [ ] Renumber lanes after removing one in the middle (now A and C stay A and C)
-- [ ] Snapshots of the sheets (effect browser, tempo, jacks, pedal status): Paparazzi doesn't draw bottom sheets, so split their content into composables it can render
+- [ ] On the phone and tablet: the terminal with the new command line (typing, Enter, extra keys, Export .txt), and
+      that output shows; if not, `journalctl -u ssh` on the pedal and the app's "Log in again"
+- [ ] Spillover between presets (the delay and reverb tail rings on after a switch): not possible with mod-ui as it
+      is, loading a board removes every plugin first. Needs both boards loaded at once (two mod-host instances, or
+      presets built as scenes of one board) and a crossfade; revisit with the CPU numbers from the board
+- [ ] On the board: preset zip export and import (a factory board and one of yours), tags and setlists survive a
+      restart, Next in Gig follows the setlist, Preset volume sets and saves the Out level
+- [ ] Preset zips carry the NAM models and IRs they use (today only the boards, scenes and tags; a model the other
+      pedal lacks shows as missing in the block); import shows what's inside first and asks on a name clash
 - [ ] Try the touch pass on the phone and tablet: pan and fling feel, pinch around the fingers, double-tap, editor scroll bar, header value while dragging
-- [ ] Full-screen value panel for a parameter (Helix-style: big slider, description, Reset)
-- [ ] Remove an empty lane from a long-press too (now from its In or Out sheet)
-- [ ] TONE3000: paging (load more), size filter (lite/feather/nano), show tone images
 - [ ] Test lanes on the board: Split/Mixer plugin load in mod-ui, CPU of four lanes with NAM on two
-- [ ] Amp-head visual for NAM blocks; motion pass; first-connection onboarding
-- [ ] Store-quality screenshots and a demo video
+- [ ] TONE3000: check the size filter against the live API (the app also filters the results itself)
+- [ ] A demo video for the store (docs/STORE.md says what to film)
 - [ ] Test on the board: pso-click timing under load, lanes with real stereo plugins, drag moves of 3+ places, IR "Play it now"
 
 - [ ] AIDA-X: measure on the board (CPU and dropouts at 64/128 frames, an AIDA-X model vs NAM A2-Lite, same amp);
@@ -43,7 +42,8 @@
       ones and some without NAM (lowest CPU); acoustic sim and bass
 - [ ] A2 amps in the image itself, if TONE3000 creators allow redistribution (credit in the image); until then
       Starter amps in the app fetch them with the player's own TONE3000 account
-- [ ] Give the pedal your home Wi-Fi from the phone, without typing it
+- [ ] Give the pedal your home Wi-Fi from the phone, without typing it (now: Settings, Pedal Wi-Fi lists the networks
+      the pedal hears, pick one and type the password once)
       - The network the phone is on is filled in (name; Android doesn't hand apps saved passwords)
       - Scan the QR code Android shows under Wi-Fi, Share (name and password in one go), or paste it
       - Sent over the encrypted Bluetooth link (paired phones) or the pedal's Wi-Fi; the pedal tries it, says
@@ -68,24 +68,22 @@
         switching on in the AIRSTEP app); if it only speaks the Katana's own messages, translate those
       - Bluetooth HID page turners (they act as a keyboard) work too
       - MIDI out (program change, clock) to drive other gear in sync
-- [ ] Preset categories, sorting and tags
-      - Categories (Clean, Crunch, High gain, Ambient, Bass, Songs ... and your own), shown as filters on Presets
-      - Sort by number, name, recently played, recently changed or most played; drag to reorder
-      - Tags (song, gig, amp, guitar), several per preset; filter and search by them; kept in exports
-- [ ] Import and export presets and scenes, one at a time or in bulk as a zip
-      - Export: pick one, several or all; the zip carries the presets, their scenes and stomps, and the NAM
-        models and IRs they use, so it plays the same on another pedal
-      - Import: open a zip (or a single preset) from the phone, a share or a download; see what's inside, choose
-        what to add, and keep or rename on a name clash. Missing models or IRs are named, not silently skipped
-      - Share from the app (Drive, mail, chat), and use it as a backup before updates or a reflash
+- [ ] Presets, still open: sort by most played and drag to reorder; open a zip shared from another app
 - [ ] Updates, still open:
       - On the board: update from the app, from home Wi-Fi, "Go back", the automatic return when the agent doesn't
-        answer, a power cut during an update
-      - Signed updates (today: SHA-256 from the same GitHub release, over HTTPS)
-      - New services in an update get enabled (today only pso-update-verify is)
-      - Full updates (kernel, packages, plugins, content): A/B root partitions, trial boot, automatic return
-      - App: say "Update available" on start, not only in Settings, Updates
-- [ ] Read-only root with a separate data partition (safe power pulls)
+        answer, a power cut during an update, a signed update (and one refused when the signature is wrong)
+      - Add the repository secret `PSO_UPDATE_SECRET` (any long random text) so CI signs updates; images built
+        with it take signed updates only
+      - Full updates (kernel, packages, plugins, content): A/B root partitions, trial boot, automatic return.
+        Plan: two root partitions (A and B, about 3 GB each) and a data partition, U-Boot picks the slot from
+        `armbianEnv.txt` with a boot counter (`bootcount`, `altbootcmd`), the update writes the other slot from a
+        compressed root image in the release, the agent marks the slot good after a minute of working audio, a
+        failed boot falls back by itself. Needs a new partition layout (one last reflash) and a board to test on:
+        a mistake here leaves a pedal with no screen unable to start
+- [ ] Read-only root with a separate data partition (safe power pulls). Goes with the A/B layout above: root
+      mounted read-only, `/home/pistomp/data`, `/var/lib/{pso,bluetooth}`, `/etc/pso` and the NetworkManager
+      connections on the data partition. Until then: root writes out every 5 s (was 600 s), is checked at start,
+      and the agent syncs after every save
 
 ## Security, still open
 - [ ] On the board: key works over home Wi-Fi, 401 without it, editor blocked from a laptop on the home network until "Classic editor" is opened from the app, "Sign out other phones"
@@ -94,6 +92,15 @@
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
+- [x] Dev round (19 Dec): terminal typing in a native command line with Enter and extra keys, xterm.js only draws,
+      Export .txt, Log in again; "Update available" on start (Board and Pedals) with signed updates (Ed25519 from
+      the `PSO_UPDATE_SECRET` secret) and new services in an update enabled; drop a block onto another lane, lane
+      letters on the chain, later lanes move up after removing one, hold an empty lane's + to remove it;
+      full-screen value panel (big slider, steps, type a value, Reset); amp-head face for NAM blocks; presets:
+      tags, sort (bank, A to Z, last saved), style filter, setlists (Next and Gig follow the one in use), Preset
+      volume, export one or all as a zip, add from a zip; TONE3000 load more and capture size filter; networks the
+      pedal hears for home Wi-Fi; quick tour after the first connection (and in Settings); fade between screens;
+      sheet snapshots; power pulls: root written out every 5 s, checked at start, sync after saves; docs/STORE.md
 - [x] Tablet round (19 Dec): a lane set to Out 1 and back to Out 1/2 plays on both again (only changed connections
       touched, then checked); effects stuck on one side in factory boards (AmpBud and others) play on both; the effect
       list no longer hangs on "Loading effects" (fetched at start, kept on disk, Try again); a preset picked from

@@ -103,6 +103,7 @@ fun Field(label: String, value: String, onChange: (String) -> Unit, secret: Bool
 @Composable
 fun PedalsScreen(vm: PedalViewModel) {
     var address by remember { mutableStateOf(vm.prefs.manualAddress) }
+    LaunchedEffect(Unit) { vm.checkUpdatesQuietly() }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(Modifier.widthIn(max = 560.dp).fillMaxSize().padding(horizontal = 16.dp)) {
             item {
@@ -111,7 +112,8 @@ fun PedalsScreen(vm: PedalViewModel) {
                     Spacer(Modifier.width(14.dp))
                     Text("piStompOrange", style = T.title)
                 }
-                Text("Pedals nearby", style = T.heading)
+                vm.updateNotice?.let { n -> Notice(n, C.accent, "Update") { vm.updateNotice = null; vm.openPage("updates") } }
+                Text("Pedals nearby", style = T.heading, modifier = Modifier.padding(top = 8.dp))
                 Spacer(Modifier.height(4.dp))
             }
             items(vm.found.sortedByDescending { it.rssi }, key = { it.address }) { p -> PedalRow(vm, p); Hairline() }
@@ -158,41 +160,6 @@ private fun PedalRow(vm: PedalViewModel, p: FoundPedal) {
 }
 
 // ------------------------------------------------------------------ Presets
-@Composable
-fun PresetsScreen(vm: PedalViewModel) {
-    var q by remember { mutableStateOf("") }
-    var saveAs by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize()) {
-        Header("Presets") {
-            SmallButton("Save", primary = vm.boardEdited) { saveAs = true }
-        }
-        SearchField(q, { q = it }, "Search presets", Modifier.padding(horizontal = 16.dp))
-        Spacer(Modifier.height(8.dp))
-        val shown = vm.presets.filter { q.isBlank() || it.title.contains(q, true) }
-        if (LocalWide.current && !LocalShort.current) {
-            // Tablet: the whole set at a glance, in columns of cards.
-            LazyVerticalGrid(GridCells.Adaptive(280.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                gridItems(shown, key = { it.i }) { p -> PresetRow(vm, p, Modifier.clip(R4).background(if (p.i == vm.currentIndex) C.raised else C.cell), 76.dp) }
-            }
-        } else LazyColumn(Modifier.fillMaxSize()) {
-            items(shown, key = { it.i }) { p -> PresetRow(vm, p, Modifier.background(if (p.i == vm.currentIndex) C.raised else C.bg), 64.dp) }
-        }
-    }
-    if (saveAs) SaveDialog(vm) { saveAs = false }
-}
-
-@Composable
-private fun PresetRow(vm: PedalViewModel, p: com.koubry.pistomporange.Preset, modifier: Modifier, height: androidx.compose.ui.unit.Dp) {
-    val on = p.i == vm.currentIndex
-    Row(modifier.fillMaxWidth().height(height).clickable { vm.loadPreset(p) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("%02d".format(p.i + 1), style = T.value.copy(fontSize = 17.sp, color = if (on) C.accent else C.text3), modifier = Modifier.width(44.dp))
-        Text(p.title, style = T.heading.copy(fontSize = 20.sp, color = if (on) C.accent else C.text), maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f))
-        if (on && vm.boardEdited) Text("Edited", style = T.small.copy(color = C.text2))
-    }
-}
-
 // ------------------------------------------------------------------ Amps (TONE3000)
 @Composable
 fun AmpsScreen(vm: PedalViewModel) {
@@ -230,6 +197,14 @@ fun AmpsScreen(vm: PedalViewModel) {
             val sorts = listOf("trending", "newest", "favorites")
             Segmented(listOf("Trending", "Newest", "Favorites"), sorts.indexOf(vm.toneSort).coerceAtLeast(0),
                 { i -> vm.toneSort = sorts[i]; vm.loadTones(q) })
+            if (vm.toneGroup.format == "nam") {
+                // Smaller captures use less of the pedal; Standard sounds the most like the amp.
+                Spacer(Modifier.height(8.dp))
+                val sizes = listOf("" to "Any size", "standard" to "Standard", "lite" to "Lite", "feather" to "Feather", "nano" to "Nano")
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    sizes.forEach { (k, label) -> Choice(label, vm.toneSize == k) { vm.toneSize = k; vm.loadTones(q) } }
+                }
+            }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SearchField(q, { q = it }, "Search ${vm.toneGroup.label.lowercase()}", Modifier.weight(1f))
@@ -250,6 +225,14 @@ fun AmpsScreen(vm: PedalViewModel) {
             items(vm.tones, key = { it.id }) { t ->
                 ToneRow(vm, t)
                 Hairline(Modifier.padding(horizontal = 16.dp))
+            }
+            if (vm.toneMore) item("more") {
+                // Reaching the end asks for the next page; the button is there if that fails.
+                LaunchedEffect(vm.tones.size) { vm.moreTones() }
+                Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                    if (vm.tonesLoadingMore) CircularProgressIndicator(color = C.accent, modifier = Modifier.size(28.dp))
+                    else Btn("Show more", { vm.moreTones() })
+                }
             }
         }
     }
@@ -499,6 +482,8 @@ private fun SettingsMain(vm: PedalViewModel, onPedal: Boolean, connected: Boolea
                 ListRow("Terminal", detail = "A root shell on the pedal, for logs and fixing things by hand",
                     value = if (vm.devOn == true) "On" else "Off", chevron = true, onClick = { vm.settingsPage = "terminal" })
             }
+            Group("Help")
+            ListRow("Quick tour", detail = "What each part of the app is for", chevron = true, onClick = { vm.tourOpen = true })
             Group("Updates")
             ListRow("Updates", detail = "New versions of the app and the pedal, without reflashing", chevron = true,
                 onClick = { vm.settingsPage = "updates" })
@@ -568,6 +553,24 @@ private fun WifiPage(vm: PedalViewModel, onBack: () -> Unit) = Page("Pedal Wi-Fi
     }
     if (mode != "ap") {
         SectionHeader("Network to join")
+        // Phones can't hand over saved Wi-Fi passwords, so the pedal looks for networks and you type the password once.
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 4.dp)) {
+            Text(if (vm.wifiNets == null) "Pick your home Wi-Fi from what the pedal hears, or type its name."
+                else if (vm.wifiNets!!.isEmpty()) "The pedal hears no networks here. Type the name instead."
+                else "Networks the pedal hears", style = T.body2, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
+            if (vm.wifiScanning) CircularProgressIndicator(color = C.accent, modifier = Modifier.size(24.dp))
+            else SmallButton(if (vm.wifiNets == null) "Look for networks" else "Look again") { vm.scanWifi() }
+        }
+        vm.wifiNets?.forEach { n ->
+            val on = n.ssid == cSsid
+            Row(Modifier.fillMaxWidth().clip(R4).background(if (on) C.raised else C.bg).clickable { cSsid = n.ssid }
+                .padding(horizontal = 8.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(n.ssid, style = T.body.copy(color = if (on) C.accent else C.text), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(listOfNotNull(n.band, if (n.secure) null else "open", when { n.signal >= 70 -> "strong"; n.signal >= 40 -> "good"; else -> "weak" })
+                    .joinToString(", "), style = T.small)
+            }
+        }
         Field("Network name", cSsid, { cSsid = it })
         Field("Password (empty keeps the current one)", cPsk, { cPsk = it }, secret = true)
     }
@@ -746,8 +749,7 @@ private fun Tone3000Page(vm: PedalViewModel, onBack: () -> Unit) = Page("TONE300
 @Composable
 fun SystemSheet(vm: PedalViewModel) {
     val s = vm.status
-    ModalBottomSheet(onDismissRequest = { vm.systemOpen = false }, containerColor = C.cell,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    Sheet({ vm.systemOpen = false }) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(s.name.ifBlank { "Pedal" }, style = T.title)
             Text(if (vm.demo) "Demo pedal" else listOf(if (vm.linkState == Link.Bluetooth) "Bluetooth" else "Wi-Fi", s.ssid, s.ip)

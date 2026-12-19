@@ -101,6 +101,20 @@ expect(all(b == '/graph/pso_in_1/in' for a, b in bd.raw if a == '/graph/capture_
 expect(all(a.startswith('/graph/pso_out_1/') for a, b in bd.raw if b in ('/graph/playback_1', '/graph/playback_2')), 'after every edit Out 1/2 is only fed by its Out block')
 expect(not any(b.startswith('/graph/pso_') for _, b in bd.conns) and not any(a.startswith('/graph/pso_') for a, _ in bd.conns), 'the app never sees the In/Out blocks')
 
+# Removing a lane in the middle: the next lanes move up a letter, mixer settings with them.
+bd._on_message(None, 'remove :all')
+x1 = add('x1', 'st')
+for a, b in [('/graph/capture_1', x1 + '/in_l'), ('/graph/capture_1', x1 + '/in_r'), (x1 + '/out_l', '/graph/playback_1'), (x1 + '/out_r', '/graph/playback_2')]:
+    fake_http('/effect/connect%s,%s' % (a, b))
+sp2 = bd.split(x1); mx2 = bd.mixer_of(sp2)
+bd.add_lane(sp2)                                   # lane C, empty for now
+cb = bd.add_after('st', sp2, lane=2)               # a block on lane C
+bd.set_param(mx2, 'c_level', -6.0)
+show('lanes A, B (empty), C with a block')
+bd.remove_lane(sp2, 1); show('lane B removed')
+expect(cb in bd.lane_targets(sp2, 1) and not bd.lane_targets(sp2, 2), 'lane C became lane B')
+expect(bd.params[mx2].get('b_level') == -6.0 and bd.params[mx2].get('c_level') == 0.0, 'its mixer level moved with it')
+
 # Drag and drop over two places: one jump, same chain as two steps.
 bd._on_message(None, 'remove :all')
 c1 = add('c1', 'mono'); c2 = add('c2', 'st'); c3 = add('c3', 'mono'); c4 = add('c4', 'st')

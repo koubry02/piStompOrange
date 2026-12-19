@@ -38,6 +38,8 @@ import com.koubry.pistomporange.ChainMath
 import com.koubry.pistomporange.ChainPlan
 import com.koubry.pistomporange.planChain
 import com.koubry.pistomporange.wrapped
+import com.koubry.pistomporange.dropLane
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -147,6 +149,7 @@ fun ChainView(vm: PedalViewModel, modifier: Modifier = Modifier, bottomPad: Dp =
         var dragDy by remember { mutableFloatStateOf(0f) }
         var menuFor by remember { mutableStateOf<Block?>(null) }
         var jackFor by remember { mutableStateOf<JackTarget?>(null) }
+        var removeEmpty by remember { mutableStateOf<ChainPlan.EmptyLane?>(null) }
         val stepPx = (g.x(1) - g.x(0)) * density
         val rowPx = g.rowH * density
         val drag = byId[dragId]
@@ -236,15 +239,35 @@ fun ChainView(vm: PedalViewModel, modifier: Modifier = Modifier, bottomPad: Dp =
                             onDrop = {
                                 val moved = landing(b, dragDx, dragDy) - index(b.col, b.row)
                                 val far = kotlin.math.abs(dragDx) > stepPx * 0.35f || kotlin.math.abs(dragDy) > stepPx * 0.35f
+                                // Dropped on another lane of its Split: it goes to the end of that lane.
+                                val toLane = if (wrap == 0) plan.dropLane(b.id, b.row + (dragDy / rowPx).roundToInt()) else null
                                 dragId = null; dragDx = 0f; dragDy = 0f
-                                if (!far) menuFor = b else if (moved != 0) vm.moveBy(b.id, moved)
+                                when {
+                                    !far -> menuFor = b
+                                    toLane != null -> vm.toLane(b.id, toLane.first, toLane.second)
+                                    moved != 0 -> vm.moveBy(b.id, moved)
+                                }
                             },
                             onCancel = { dragId = null; dragDx = 0f; dragDy = 0f })
                         DropdownMenu(menuFor == b, { menuFor = null }, containerColor = C.raised) { BlockMenu(vm, vm.blocks.firstOrNull { it.id == b.id } ?: b) { menuFor = null } }
                     }
                 }
+                // Lane letters at the start of every lane of a Split, where the cable comes out of it.
+                plan.blocks.filter { it.isSplit && it.lanes.size > 1 }.forEach { sp ->
+                    sp.lanes.filter { !it.empty }.forEach { l ->
+                        Text(l.letter, style = T.small.copy(color = C.accent), modifier = Modifier
+                            .offset((g.right(sp.col) + 4f * z).dp, (g.cy(l.row) - 18f * z).dp))
+                    }
+                }
                 plan.adds.forEach { a ->
-                    AddTile(a.label, s, cw, label, Modifier.offset(g.x(a.col).dp, g.top(a.row).dp)) {
+                    // Holding the "+" of an empty lane offers to remove that lane.
+                    val split = byId[a.after]?.takeIf { it.isSplit && a.lane != null && a.lane > 0 }
+                    val onLong: (() -> Unit)? = when {
+                        a.empty != null -> { { removeEmpty = a.empty } }
+                        split != null -> { { vm.confirmLane = split to a.lane!! } }
+                        else -> null
+                    }
+                    AddTile(a.label, s, cw, label, Modifier.offset(g.x(a.col).dp, g.top(a.row).dp), onLong = onLong) {
                         val e = a.empty
                         vm.startAdd(if (e != null) PedalViewModel.AddTarget.NewLane(e.inputs, e.outputs) else PedalViewModel.AddTarget.After(a.after, a.lane))
                     }
@@ -272,6 +295,10 @@ fun ChainView(vm: PedalViewModel, modifier: Modifier = Modifier, bottomPad: Dp =
         }
         if (vm.boardLoading) Text("Loading preset", style = T.small, modifier = Modifier.align(Alignment.TopStart).padding(start = 16.dp))
         jackFor?.let { t -> JackSheet(vm, t) { jackFor = null } }
+        removeEmpty?.let { e ->
+            Confirm("Remove this lane?", "${jackLabel(e.inputs, true)} stops playing to ${jackLabel(e.outputs, false)}.", "Remove",
+                onConfirm = { vm.changeEmptyLane(e.inputs, e.outputs, emptyList(), emptyList()) }, onDismiss = { removeEmpty = null }, danger = true)
+        }
     }
 }
 
@@ -421,9 +448,11 @@ private fun jackMeter(vm: PedalViewModel, ids: List<String>, input: Boolean): Pa
     return mine.maxOf { it.db } to mine.any { vm.clipping(it.name) }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun AddTile(label: String, s: Dp, cw: Dp, style: TextStyle, modifier: Modifier, description: String = label, onClick: () -> Unit) {
-    Column(modifier.width(cw).clip(R6).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun AddTile(label: String, s: Dp, cw: Dp, style: TextStyle, modifier: Modifier, description: String = label,
+                    onLong: (() -> Unit)? = null, onClick: () -> Unit) {
+    Column(modifier.width(cw).clip(R6).combinedClickable(onClick = onClick, onLongClick = onLong), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(s).clip(R6).background(C.bg).border(1.dp, C.line, R6),
             contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Add, description, tint = C.text2, modifier = Modifier.size(s * 0.4f)) }
         if (label.isNotEmpty()) {
@@ -465,7 +494,8 @@ private fun DraggableBlock(
                     if (selected || dragging) C.text else color.copy(alpha = if (b.bypassed) 0.3f else if (routing) 0.45f else 1f), shape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(C.icon(b.category), b.name, tint = color.copy(alpha = if (b.bypassed) 0.3f else 1f), modifier = Modifier.size(size * 0.46f))
+            if (b.category == "nam") AmpHeadFace(color.copy(alpha = if (b.bypassed) 0.3f else 1f), size * 0.82f)
+            else Icon(C.icon(b.category), b.name, tint = color.copy(alpha = if (b.bypassed) 0.3f else 1f), modifier = Modifier.size(size * 0.46f))
         }
         Spacer(Modifier.height(6.dp))
         Text(b.name, style = style.copy(color = when { selected -> C.text; b.bypassed -> C.text3; else -> C.text2 }),
@@ -594,7 +624,7 @@ private fun JackSheet(vm: PedalViewModel, t: JackTarget, onDismiss: () -> Unit) 
             t.block != null -> vm.setOutput(t.block, c)
         }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = C.cell, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    Sheet(onDismiss) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(when { newLane -> "New lane"; input -> "Input for this lane"; else -> "Output for this lane" }, style = T.title)
             Text(when {

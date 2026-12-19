@@ -126,6 +126,20 @@ class PedalLink(context: Context) {
         } finally { c.disconnect() }
     }
 
+    suspend fun getBytes(path: String, readTimeoutMs: Int = 60000): ByteArray = withContext(Dispatchers.IO) {
+        demo?.let { return@withContext it.bytes(path) }
+        val c = open(apiUrl + path)
+        c.readTimeout = readTimeoutMs
+        try {
+            if (c.responseCode == 401) throw NoKey()
+            if (c.responseCode !in 200..299) {
+                val err = c.errorStream?.bufferedReader()?.readText().orEmpty()
+                throw Exception(runCatching { JSONObject(err).optString("error") }.getOrNull()?.ifBlank { null } ?: "HTTP ${c.responseCode}")
+            }
+            c.inputStream.use { it.readBytes() }
+        } finally { c.disconnect() }
+    }
+
     suspend fun post(path: String, body: ByteArray, contentType: String = "text/plain", timeoutMs: Int = 20000): JSONObject =
         withContext(Dispatchers.IO) {
             demo?.let { return@withContext it.post(path, String(body)) }

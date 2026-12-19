@@ -52,13 +52,17 @@ Barlow Semi Condensed (bundled, OFL): narrow enough for long amp names, tabular 
 - **Scenes**: letter in the accent plus name; the active scene is filled.
 - **Chain**: lanes, one row each: In label, blocks as framed icons with names joined by a cable, "+" right after the last block, Out label at the right edge. Split lanes stack below their Split and join at the Mixer; an empty lane is In, "+", Out. A text-less "+" under everything starts a new lane. Fits the screen by default (70 to 100 %). One finger pans both ways and glides; pinch zooms around the fingers; double-tap the empty board for 100 % or back to fit; "Fit" goes back. Thin scroll bars (3 dp, text3) show when the board is bigger than the screen. A selected or new block scrolls into view. The whole cell, name included, is a block's touch target. Hold and drag to move; an orange line shows where the block lands.
 - **Block editor**: slides up from the bottom (in from the right on a landscape phone). Header tinted with the block colour, with its category, name, ⋮, power button, close. Parameters as cells: name, value, knob in the block colour. While a knob is dragged the header shows its name and value large (the finger covers the cell). On/off cells carry a small switch whose thumb side shows the state. A long editor gets a grab-able scroll bar on its right, because the cells take vertical drags. File parameters (NAM model, IR) as a wide cell with Change.
+- **Amp-head face**: NAM blocks are drawn as a small amp head (outline cabinet, a control strip with four knobs, a grille) in the amp colour, so the amp stands out in the chain.
+- **Value panel**: a knob held (or its value tapped) opens full screen: name and block in the header, the value at 56 sp, the range, a slider across the screen, Less and More, Type a value, Reset to the default.
+- **Choice buttons**: filters, sizes and setlists in a row, the same square-cornered (4 dp) buttons as the Tones groups: raised grey, filled accent when picked. Only for picking, never as decoration or status.
 - **Gig switches**: big tiles; on = filled with the block colour and dark text.
 - **Sheets** for choosing (effects, files, tempo, pedal status); **pages** with a back arrow for settings.
 - **Dialogs** only to confirm something destructive or to ask for a value.
 
 ## Motion and feedback
 
-Panels slide (150–250 ms, standard easing). No bounce, no stagger. Haptics on knob default and
+Panels slide (150–250 ms, standard easing). Screens fade into each other (140 ms); the quick tour's pages slide a
+little in the direction you go. No bounce, no stagger. Haptics on knob default and
 ends, resets, long-press, scene/stomp/preset switches and tap tempo. Tap tempo counts the touch, not the
 release. Scrolling a block into view takes 220 ms.
 

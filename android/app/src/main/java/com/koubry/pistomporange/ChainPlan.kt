@@ -220,3 +220,17 @@ fun movedLocally(blocks: List<Block>, ins: List<Jack>, id: String, steps: Int): 
     val newIns = ins.map { j -> if (first in j.links) j.copy(links = j.links.map { if (it == first) order.first().id else it }) else j }
     return blocks.map { moved[it.id] ?: it } to newIns
 }
+
+/**
+ * A block dragged up or down onto another lane of its Split: (Split id, lane) to move it to, or null when
+ * [toRow] isn't another lane of the same parallel section.
+ */
+fun ChainPlan.dropLane(id: String, toRow: Int): Pair<String, Int>? {
+    val b = blocks.firstOrNull { it.id == id } ?: return null
+    if (b.isSplit || b.isMixer || toRow == b.row) return null
+    return blocks.filter { it.isSplit }.firstNotNullOfOrNull { sp ->
+        val mx = blocks.firstOrNull { it.id == sp.mixer } ?: return@firstNotNullOfOrNull null
+        if (b.col <= sp.col || b.col >= mx.col || sp.lanes.none { it.row == b.row }) null
+        else sp.lanes.firstOrNull { it.row == toRow }?.let { sp.id to it.lane }
+    }
+}

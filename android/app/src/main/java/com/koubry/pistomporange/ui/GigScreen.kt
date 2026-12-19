@@ -64,7 +64,7 @@ fun GigScreen(vm: PedalViewModel) {
         if (ble) {
             Text("Stage mode: the pedal's Wi-Fi is off. Presets switch over Bluetooth; stomps and scenes need Wi-Fi.",
                 style = T.body2, modifier = Modifier.padding(vertical = 8.dp))
-            Grid(vm.presets.map { p -> @Composable { m: Modifier ->
+            Grid(vm.presetsOf(vm.activeSetlist).map { p -> @Composable { m: Modifier ->
                 BigSwitch(p.title, "%02d".format(p.i + 1), p.i == vm.currentIndex, C.accent, m, 80.dp) { vm.loadPreset(p) }
             } }, if (wide) 4 else 2)
             return@Column

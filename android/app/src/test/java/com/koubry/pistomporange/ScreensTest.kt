@@ -102,7 +102,12 @@ class ScreensTest(private val device: String) {
         select("/graph/mixer"); shot("board-mixer-4-lanes")
     }
     @Test fun gig() = shot("gig") { go(Screen.Gig) }
+    @Test fun systemSheet() = shot("sheet-system") { systemOpen = true }
+    @Test fun tempoSheet() = shot("sheet-tempo") { tempoOpen = true }
+    @Test fun addSheet() { vm.loadPlugins(); waitFor("plugins") { vm.plugins.isNotEmpty() }; shot("sheet-add") { adding = true } }
+    @Test fun tour() = shot("tour") { tourOpen = true }
     @Test fun presets() = shot("presets") { go(Screen.Presets) }
+    @Test fun presetsSetlist() = shot("presets-setlist") { go(Screen.Presets); useSetlist("Friday gig") }
     @Test fun tones() = shot("tones") { go(Screen.Amps) }
     @Test fun toneDetail() = shot("tone-detail") {
         t3kSignedIn = true; go(Screen.Amps)
@@ -145,6 +150,7 @@ class ScreensTest(private val device: String) {
     @Test fun latency() = shot("settings-latency") { openPage("latency") }
     @Test fun phonePage() = shot("settings-phone") { openPage("phone") }
     @Test fun wifi() = shot("settings-wifi") { openPage("wifi") }
+    @Test fun wifiScan() { vm.openPage("wifi"); vm.loadConfig(); vm.scanWifi(); waitFor("networks") { vm.wifiNets != null && vm.config.isNotEmpty() }; shot("settings-wifi-scan") }
     @Test fun updates() { vm.openPage("updates"); vm.checkUpdates(); waitFor("updates") { vm.available != null }; shot("settings-updates") }
     @Test fun inputLevel() = shot("settings-level") { openPage("level") }
     @Test fun startup() { vm.openPage("boot"); vm.loadBoot(); waitFor("startup time") { vm.boot != null }; shot("settings-boot") }
@@ -173,7 +179,7 @@ internal class TestApp(base: Context) : Application() {
     override fun getSystemService(name: String): Any? = try { super.getSystemService(name) } catch (_: Throwable) { null }
 }
 
-/** What an Activity gives the app: a lifecycle and a Back dispatcher. */
+/** What an Activity gives the app: a lifecycle, a Back dispatcher and a place for file pickers. */
 @Composable
 private fun Host(content: @Composable () -> Unit) {
     val owner = object : OnBackPressedDispatcherOwner {
@@ -181,5 +187,12 @@ private fun Host(content: @Composable () -> Unit) {
         override val lifecycle: Lifecycle get() = registry
         override val onBackPressedDispatcher = OnBackPressedDispatcher()
     }
-    CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides owner) { content() }
+    val results = object : androidx.activity.result.ActivityResultRegistryOwner {
+        override val activityResultRegistry = object : androidx.activity.result.ActivityResultRegistry() {
+            override fun <I, O> onLaunch(requestCode: Int, contract: androidx.activity.result.contract.ActivityResultContract<I, O>,
+                                         input: I, options: androidx.core.app.ActivityOptionsCompat?) {}
+        }
+    }
+    CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides owner, com.koubry.pistomporange.ui.LocalInlineSheets provides true,
+        androidx.activity.compose.LocalActivityResultRegistryOwner provides results) { content() }
 }

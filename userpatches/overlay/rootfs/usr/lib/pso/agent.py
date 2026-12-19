@@ -167,13 +167,247 @@ def load_preset(i):
 
 
 def step_preset(delta):
+    """Next/previous preset: through the setlist in use, else through every preset."""
     with LOCK:
         presets = list(STATE["presets"])
         path = STATE["board_path"]
     if not presets:
         return False
-    idx = next((p["i"] for p in presets if p["bundle"] == path), -1)
-    return load_preset((idx + delta) % len(presets))
+    meta = read_meta()
+    order = [p["i"] for p in presets]
+    use = next((s for s in meta["setlists"] if s["name"] == meta.get("active")), None)
+    if use:
+        by_name = {os.path.basename(p["bundle"]): p["i"] for p in presets}
+        in_list = [by_name[b] for b in use["bundles"] if b in by_name]
+        if in_list:
+            order = in_list
+    cur = next((p["i"] for p in presets if p["bundle"] == path), -1)
+    pos = order.index(cur) if cur in order else (-1 if delta > 0 else 0)
+    return load_preset(order[(pos + delta) % len(order)])
+
+
+# ------------------------------------------------------------------ preset library
+# Tags and setlists live next to the boards, keyed by bundle folder name (stays the same when a
+# board is saved again; an imported board gets its own name).
+META = DATA + "/pso-presets.json"
+META_LOCK = threading.Lock()
+TAG_RE = re.compile(r"[^\w &'+-]", re.U)
+
+
+def read_meta():
+    try:
+        m = json.load(open(META))
+    except (OSError, ValueError):
+        m = {}
+    tags = m.get("tags") if isinstance(m.get("tags"), dict) else {}
+    lists = [s for s in m.get("setlists", []) if isinstance(s, dict) and s.get("name")]
+    for s in lists:
+        s["bundles"] = [b for b in s.get("bundles", []) if isinstance(b, str)]
+    return {"tags": tags, "setlists": lists, "active": m.get("active") or ""}
+
+
+def write_meta(m):
+    tmp = META + ".part"
+    with open(tmp, "w") as f:
+        json.dump(m, f, indent=1)
+    os.replace(tmp, META)
+    os.sync()
+    try:
+        shutil.chown(META, "pistomp", "pistomp")
+    except (OSError, LookupError):
+        pass
+
+
+def clean_tags(tags):
+    out = []
+    for t in tags or []:
+        t = TAG_RE.sub("", str(t)).strip()[:24]
+        if t and t.lower() not in [o.lower() for o in out]:
+            out.append(t)
+    return out[:8]
+
+
+def preset_meta_action(path, p):
+    with META_LOCK:
+        m = read_meta()
+        if path == "/api/preset/tags":
+            name = os.path.basename(p["bundle"].rstrip("/"))
+            tags = clean_tags(p.get("tags"))
+            if tags:
+                m["tags"][name] = tags
+            else:
+                m["tags"].pop(name, None)
+        elif path == "/api/setlist/save":
+            name = str(p.get("name") or "").strip()[:40]
+            if not name:
+                raise ValueError("a setlist needs a name")
+            entry = {"name": name, "bundles": [os.path.basename(b.rstrip("/")) for b in p.get("bundles") or []][:200]}
+            old = str(p.get("old") or name)
+            m["setlists"] = [s for s in m["setlists"] if s["name"] not in (old, name)] + [entry]
+            if m["active"] == old:
+                m["active"] = name
+        elif path == "/api/setlist/remove":
+            m["setlists"] = [s for s in m["setlists"] if s["name"] != p.get("name")]
+            if m["active"] == p.get("name"):
+                m["active"] = ""
+        elif path == "/api/setlist/use":
+            name = str(p.get("name") or "")
+            m["active"] = name if any(s["name"] == name for s in m["setlists"]) else ""
+        else:
+            raise KeyError(path)
+        write_meta(m)
+    return {"ok": True}
+
+
+def presets_listing():
+    m = read_meta()
+    with LOCK:
+        presets = [dict(p) for p in STATE["presets"]]
+        cur = STATE["board_path"]
+    for p in presets:
+        p["tags"] = m["tags"].get(os.path.basename(p["bundle"]), [])
+        try:
+            p["mtime"] = int(os.stat(p["bundle"] + "/manifest.ttl").st_mtime)
+        except OSError:
+            p["mtime"] = 0
+    return {"current": cur, "presets": presets, "setlists": m["setlists"], "active": m["active"]}
+
+
+def export_presets(bundles):
+    """A zip of preset bundles (scenes are inside each one) plus their tags, links followed."""
+    import io
+    import zipfile
+    m = read_meta()
+    with LOCK:
+        known = {p["bundle"] for p in STATE["presets"]}
+    buf = io.BytesIO()
+    names = []
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for b in bundles:
+            if b not in known or not os.path.isdir(b):
+                continue
+            name = os.path.basename(b.rstrip("/"))
+            names.append(name)
+            for root, _, files in os.walk(b, followlinks=True):
+                for fn in files:
+                    full = os.path.join(root, fn)
+                    if os.path.isfile(full):
+                        z.write(full, os.path.join(name, os.path.relpath(full, b)))
+        z.writestr("pso-presets.json", json.dumps({"tags": {n: m["tags"][n] for n in names if n in m["tags"]}}))
+    if not names:
+        raise ValueError("no presets to export")
+    return buf.getvalue()
+
+
+def import_presets(data):
+    """Each .pedalboard folder in the zip goes to mod-ui's installer (it picks a free name)."""
+    import io
+    import zipfile
+    try:
+        z = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile:
+        raise ValueError("that file isn't a preset zip") from None
+    members = [i for i in z.infolist() if not i.is_dir()]
+    if sum(i.file_size for i in members) > 400 * 1024 * 1024:
+        raise ValueError("that zip is too big")
+    tags = {}
+    if "pso-presets.json" in z.namelist():
+        try:
+            tags = json.loads(z.read("pso-presets.json")).get("tags") or {}
+        except ValueError:
+            tags = {}
+    groups = {}
+    for i in members:
+        parts = [s for s in i.filename.replace("\\", "/").split("/") if s not in ("", ".")]
+        if ".." in parts:
+            continue
+        top = next((k for k, s in enumerate(parts[:-1]) if s.endswith(".pedalboard")), None)
+        if top is None:
+            continue
+        groups.setdefault(parts[top], []).append((i, "/".join(parts[top:])))
+    if not groups:
+        raise ValueError("no presets in that zip")
+    added = []
+    for name, files in groups.items():
+        one = io.BytesIO()
+        with zipfile.ZipFile(one, "w", zipfile.ZIP_DEFLATED) as out:
+            for i, arc in files:
+                out.writestr(arc, z.read(i))
+        req = urllib.request.Request(MODUI + "/pedalboard/install/", data=one.getvalue(),
+                                     headers={"Content-Type": "application/octet-stream"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            res = (json.loads(r.read().decode() or "{}") or {}).get("result") or {}
+        if not res.get("ok"):
+            raise RuntimeError(res.get("error") or "the pedal could not add %s" % name)
+        dest = res.get("bundle") or ""
+        added.append(dest)
+        if tags.get(name):
+            preset_meta_action("/api/preset/tags", {"bundle": dest, "tags": tags[name]})
+    for _ in range(10):          # mod-ui reads its list again in the background
+        refresh_presets()
+        with LOCK:
+            have = {p["bundle"] for p in STATE["presets"]}
+        if all(a in have for a in added):
+            break
+        time.sleep(0.5)
+    os.sync()
+    return {"ok": True, "added": len(added)}
+
+
+def preset_volume(db):
+    """One level for the whole preset: every output pair's Out block, then the preset is saved."""
+    db = max(-30.0, min(12.0, float(db)))
+    outs = [j for j in BOARD.hw_outs() if Board._jack_no(j) % 2 == 1] or ["/graph/playback_1"]
+    for j in outs:
+        BOARD.set_io(j, {"level": db})
+    time.sleep(0.3)
+    current_board()
+    with LOCK:
+        title = STATE["board"]
+    modui_post("/pedalboard/save", {"title": title or "Preset", "asNew": "0"})
+    os.sync()
+    return {"ok": True, "level": db}
+
+
+def wifi_scan():
+    """Networks the pedal can hear, strongest first, for picking home Wi-Fi in the app."""
+    nets = {}
+    out = sh(["nmcli", "-t", "-e", "yes", "-f", "SSID,SIGNAL,SECURITY,FREQ", "device", "wifi", "list", "--rescan", "yes"], timeout=20)
+    for line in out.splitlines():
+        parts = re.split(r"(?<!\\):", line)
+        if len(parts) < 4:
+            continue
+        ssid = parts[0].replace("\\:", ":").replace("\\\\", "\\")
+        if not ssid:
+            continue
+        sig = int(parts[1]) if parts[1].isdigit() else 0
+        band = "5 GHz" if parts[3].strip().startswith("5") else "2.4 GHz"
+        if ssid not in nets or sig > nets[ssid]["signal"]:
+            nets[ssid] = {"ssid": ssid, "signal": sig, "secure": parts[2] not in ("", "--"), "band": band}
+    if not nets:
+        # The hotspot owns the radio: NetworkManager doesn't scan it, the driver may still (ap-force).
+        cur = None
+        for line in sh(["iw", "dev", "wlan0", "scan", "ap-force"], timeout=20).splitlines():
+            line = line.strip()
+            if line.startswith("BSS "):
+                cur = {"ssid": "", "signal": 0, "secure": False, "band": "2.4 GHz"}
+            elif cur is None:
+                continue
+            elif line.startswith("freq:"):
+                cur["band"] = "5 GHz" if line.split()[1].startswith("5") else "2.4 GHz"
+            elif line.startswith("signal:"):
+                try:   # dBm to a rough 0-100 like nmcli
+                    cur["signal"] = int(max(0, min(100, 2 * (float(line.split()[1]) + 100))))
+                except ValueError:
+                    pass
+            elif line.startswith("RSN:") or line.startswith("WPA:"):
+                cur["secure"] = True
+            elif line.startswith("SSID:"):
+                cur["ssid"] = line[5:].strip()
+                if cur["ssid"] and (cur["ssid"] not in nets or cur["signal"] > nets[cur["ssid"]]["signal"]):
+                    nets[cur["ssid"]] = cur
+    own = (tune.read_conf().get("PSO_AP_SSID") or socket.gethostname())
+    return {"networks": sorted((n for n in nets.values() if n["ssid"] != own), key=lambda n: -n["signal"])[:30]}
 
 
 # ------------------------------------------------------------------ status
@@ -830,6 +1064,7 @@ def board_action(path, body, q):
     if path == "/api/preset/save":
         res = modui_post("/pedalboard/save", {"title": p.get("title") or STATE["board"] or "Preset",
                                                "asNew": "1" if str(p.get("asNew")) in ("1", "true") else "0"})
+        os.sync()   # on disk before someone pulls the plug
         threading.Thread(target=refresh_presets, daemon=True).start()
         return {"ok": bool(res and (res.get("ok") if isinstance(res, dict) else res)), "res": res}
     raise KeyError(path)
@@ -884,8 +1119,19 @@ class Api(BaseHTTPRequestHandler):
             if not self._allowed():
                 return self._refuse()
             if path == "/api/presets":
+                return self._send(200, presets_listing())
+            if path == "/api/preset/export":
+                q = self._query()
                 with LOCK:
-                    return self._send(200, {"current": STATE["board_path"], "presets": STATE["presets"]})
+                    every = [p["bundle"] for p in STATE["presets"]]
+                pick = every if q.get("all") == "1" else [b for b in q.get("bundles", "").split("|") if b]
+                data = export_presets(pick)
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return None
             if path == "/api/snapshots" or path == "/api/scenes":
                 lst = modui_get("/snapshot/list") or {}
                 try:
@@ -896,6 +1142,8 @@ class Api(BaseHTTPRequestHandler):
                                         "current": cur.get("name") if isinstance(cur, dict) else cur})
             if path == "/api/btaudio":
                 return self._send(200, btaudio_status())
+            if path == "/api/wifi/scan":
+                return self._send(200, wifi_scan())
             if path == "/api/tuner":
                 return self._send(200, TUNER.read())
             if path == "/api/levels":
@@ -989,9 +1237,25 @@ class Api(BaseHTTPRequestHandler):
             if path == "/api/metronome":
                 body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
                 return self._send(200, METRONOME.set({**q, **body}))
+            if path in ("/api/preset/tags", "/api/setlist/save", "/api/setlist/remove", "/api/setlist/use"):
+                body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
+                return self._send(200, preset_meta_action(path, {**q, **body}))
+            if path == "/api/preset/volume":
+                body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
+                return self._send(200, preset_volume({**q, **body}.get("db", 0)))
+            if path == "/api/preset/import":
+                if length <= 0 or length > 200 * 1024 * 1024:
+                    return self._send(400, {"error": "bad size"})
+                data = self.rfile.read(length)
+                if len(data) != length:
+                    return self._send(400, {"error": "upload cut short"})
+                return self._send(200, import_presets(data))
             if path.startswith("/api/board/") or path.startswith("/api/scene/") or path == "/api/preset/save":
                 body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
-                return self._send(200, board_action(path, body, q))
+                res = board_action(path, body, q)
+                if path in ("/api/scene/save", "/api/scene/saveas", "/api/scene/rename", "/api/scene/remove"):
+                    os.sync()
+                return self._send(200, res)
             if path == "/api/update":
                 # An update tarball from the app (which downloaded it from GitHub). ?sha256=...
                 if length <= 0 or length > 100 * 1024 * 1024:
@@ -1011,7 +1275,10 @@ class Api(BaseHTTPRequestHandler):
                 if remaining:
                     return self._send(400, {"error": "upload cut short"})
                 os.replace(dest + ".part", dest)
-                run_update("apply", dest, q["sha256"])
+                sig = q.get("sig") or ""
+                if not re.fullmatch(r"[A-Za-z0-9+/=]{0,200}", sig):
+                    return self._send(400, {"error": "bad signature"})
+                run_update("apply", dest, q["sha256"], *([sig] if sig else []))
                 return self._send(202, {"ok": True})
             if path == "/api/update/fetch":
                 # The pedal downloads the latest update itself (it needs internet: home Wi-Fi or Ethernet).
@@ -1588,7 +1855,8 @@ def update_status():
     running = sh(["systemctl", "is-active", "pso-update-run.service"]).strip() in ("active", "activating")
     return {"version": open("/etc/pso/version").read().strip() if os.path.exists("/etc/pso/version") else "dev",
             "state": "running" if running else st.get("state", ""), "detail": st.get("detail", ""),
-            "at": st.get("at"), "can_go_back": os.path.isdir(os.path.join(UPDATE_DIR, "backup", "files"))}
+            "at": st.get("at"), "can_go_back": os.path.isdir(os.path.join(UPDATE_DIR, "backup", "files")),
+            "signed_only": os.path.exists("/etc/pso/update-key.pem")}
 
 
 def run_update(*args):

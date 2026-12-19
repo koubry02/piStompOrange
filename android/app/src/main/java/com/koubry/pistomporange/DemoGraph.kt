@@ -252,6 +252,17 @@ class DemoGraph {
         laneMembers(sp, lane).forEach { removeNode(it) }
         val ports = lanePorts(sp, lane).toSet() + (mx?.let { lanePorts(it, lane) } ?: emptyList())
         conns.removeAll { it.first in ports || it.second in ports }
+        // The lanes after it move up a letter (A, B, D becomes A, B, C), as on the pedal.
+        for (j in lane + 1 until 4) {
+            val sS = lanePorts(sp, j); val sD = lanePorts(sp, j - 1)
+            val mS = mx?.let { lanePorts(it, j) } ?: emptyList(); val mD = mx?.let { lanePorts(it, j - 1) } ?: emptyList()
+            val moves = conns.filter { it.first in sS || it.second in mS }
+            if (moves.isEmpty()) continue
+            conns.removeAll(moves.toSet())
+            moves.forEach { (a, b) ->
+                connect(if (a in sS) sD[sS.indexOf(a)] else a, if (b in mS) mD[mS.indexOf(b)] else b)
+            }
+        }
     }
 
     fun toLane(n: String, sp: String, lane: Int) {

@@ -48,8 +48,10 @@ runs an HTTP agent on port 8090 that the app talks to. mod-ui stays available as
 .github/workflows/android.yml   App: lane check + Paparazzi verify, then APK to release "latest" (~3 min)
 userpatches/customize-image.sh  runs inside the image: packages, users, overlay, builds C tools and plugins
 userpatches/extensions/pso-rt.sh  PREEMPT_RT kernel config
+userpatches/update-key.sh       CI only: Ed25519 key pair from the PSO_UPDATE_SECRET secret (signed updates)
 userpatches/overlay/rootfs/     files copied into the image
-  usr/lib/pso/agent.py          HTTP API (port 8090), BLE, metronome, Bluetooth audio, TONE3000 uploads
+  usr/lib/pso/agent.py          HTTP API (port 8090), BLE, metronome, Bluetooth audio, TONE3000 uploads,
+                                preset library (tags, setlists, zip export/import, ~/data/pso-presets.json), Wi-Fi scan
   usr/lib/pso/board.py          live model of the current board from mod-ui's websocket; all lane edits
   usr/lib/pso/tune.py           self-tuning buffer (never changes while audio runs)
   usr/lib/pso/prepare_content.py  factory boards, NAM model prep
@@ -68,18 +70,22 @@ android/app/src/main/java/com/koubry/pistomporange/
   DemoPedal.kt        pretend pedal answering the same API (demo mode, tests, screenshots)
   Tone3000.kt         TONE3000 API client (device-flow sign-in, browse by gear, models, download)
   Prefs.kt            SharedPreferences
-  ui/App.kt           navigation, Back rule, overlays, TONE3000 sign-in dialog
+  Share.kt            files to the share sheet (terminal .txt, preset zips) through the FileProvider
+  ui/App.kt           navigation, Back rule, overlays, TONE3000 sign-in dialog, quick tour, Sheet (inline in tests)
   ui/BoardScreen.kt   preset header, scenes, chain host, block editor (Inspector), effect browser
   ui/Chain.kt         the chain view (draws ChainPlan), BoardCamera (pan, fling, pinch, reveal), drag and drop, block menu, jack sheet
   ui/GigScreen.kt     stage view; ui/Tempo.kt tempo sheet; ui/Tuner.kt; ui/BtAudio.kt Play along
-  ui/Screens.kt       Pedals, Presets, Tones, Settings pages, pedal status sheet, classic editor
+  ui/Screens.kt       Pedals, Tones, Settings pages, pedal status sheet, classic editor
+  ui/Library.kt       Presets: sort, style filter, setlists and their editor, preset menu (tags, volume, export)
   ui/Controls.kt      knobs, cells, buttons, rows; ui/Theme.kt tokens, category colours, Barlow font
 android/chaintest/    off-phone check of lanes and the board camera (JVM module compiling the app's plain files); scripts/chain-test/run.sh runs it
 android/app/src/test/ ScreensTest.kt (Paparazzi): every screen x 4 devices; PNGs in android/app/src/test/snapshots/images
 scripts/board-test/   board.py against a fake mod-ui
+scripts/preset-test/  agent.py's preset library (tags, setlists, zip export/import) and Wi-Fi scan parsing
 scripts/led-test/     test_leds.py: board LED patterns (leds.py) against a fake /sys/class/leds
 scripts/image-check/  check_image.sh: a built .img.xz read with debugfs (ownership, Wi-Fi and Bluetooth pieces, services); CI runs it before release
 docs/UX-AUDIT.md      research on the big modelers, AI tells, Back rules, every control and what it does
+docs/STORE.md         which snapshots are the store screenshots, and the store text
 docs/app-design.pdf   older design PDF made from real screens (predates lanes; regenerate when needed)
 DESIGN.md REVIEW.md SPEC.md README.md TODO.md CLAUDE.md
 ```
@@ -129,6 +135,7 @@ Fast, local, no phone or emulator (in `android/` unless noted):
 ./gradlew :app:verifyPaparazziDebug          # every screen vs the recorded snapshots (about 20 s)
 ./gradlew :app:recordPaparazziDebug          # re-record after a deliberate change, then look at the PNGs
 python3 ../scripts/board-test/test_board.py  # board.py against a fake mod-ui
+python3 ../scripts/preset-test/test_presets.py  # preset library and Wi-Fi scan
 python3 ../scripts/led-test/test_leds.py      # board LED patterns
 # image scripts (repo root)
 bash -n userpatches/customize-image.sh; python3 -m py_compile userpatches/overlay/rootfs/usr/lib/pso/*.py
@@ -139,9 +146,12 @@ Snapshots (`app/src/test/java/.../ScreensTest.kt`): Paparazzi starts `PedalViewM
 `Application` over its own context (no Bluetooth or Wi-Fi services there), with `Dispatchers.Main` set to
 `Unconfined`, runs `startDemo(poll = false)` and renders `App(vm)` on four devices: phone 1080 x 2340 at
 420 dpi in portrait and landscape (the S25 Ultra's default resolution) and Tab S6 Lite 1200 x 2000 at 240 dpi
-both ways. 16 screens: Board, Board with the amp / delay / mixer / four-lane mixer editor, Board zoomed, Gig,
-Presets, Tones, Settings and its pages, Tuner, Connect. Limits: one frame only (animations such as the reveal
-scroll don't play), and bottom sheets and dialogs are separate windows Paparazzi doesn't draw. The PNGs are
+both ways. Board, Board with the amp / delay / mixer / four-lane mixer editor, Board zoomed, Gig, Presets (and with
+a setlist), Tones, Settings and its pages, Wi-Fi with networks found, Tuner, Connect, the effect browser, tempo and
+pedal status sheets, the quick tour. Bottom sheets are separate windows Paparazzi doesn't draw, so `Sheet` in
+App.kt draws them in place when `LocalInlineSheets` is true (the tests' Host sets it, and gives a do-nothing
+ActivityResultRegistry for the file picker). Limits: one frame only (animations such as the reveal scroll don't
+play). The PNGs are
 scaled to 1000 px high.
 
 CI: Images build only on changes under `userpatches/` (about an hour, and a new push cancels the running
@@ -186,6 +196,19 @@ them): kernel locked to v6.18.68 (`pso-base`, the LED build failed on
 developer terminal, the security work (SPEC "Security"). v0.1.11 / v0.2.11 (ownership fix) were flashed with
 EtchDroid straight from the `.img.xz`: the board didn't start at all, not even an address over Ethernet. The image
 itself checked out (bootloader at 8 KiB, root filesystem fine); EtchDroid doesn't unpack `.xz`. Next flash: unpacked.
+
+### 19 Dec 2026, dev round (one commit, one Images and one App build)
+
+The owner listed the open dev items and said work on all of them except dropout trace, MIDI and AIRSTEP, the
+looper, and spreading the chain across cores. Done: terminal (native command line, Export .txt), Update available
+on start, signed updates (opt-in: needs the `PSO_UPDATE_SECRET` repository secret, which can't be set from the
+Claude container; the Actions secrets API answers 403 there), new units in an update enabled, lane polish (drop on
+another lane, letters, renumber, hold to remove an empty lane), full-screen value panel, amp-head NAM face, presets
+(tags, sort, filter, setlists, Preset volume, zip export/import), TONE3000 load more and size filter, networks the
+pedal hears for home Wi-Fi, quick tour, screen fade, sheet snapshots, power-pull safety (commit=5, fsck, sync).
+Not done, with reasons in TODO.md: spillover (mod-ui removes all plugins when loading a board), read-only root and
+A/B updates (a new partition layout that needs a board to test on; a mistake leaves a headless pedal that won't
+start), preset zips with models and IRs, a demo video.
 
 ## 7. What he asked for most recently (keep these working)
 
@@ -244,12 +267,10 @@ again at full CPU speed.
    bluetooth -u pso-network -u pso-agent` and `dmesg | grep -iE 'uwe|sprd|wcn|wlan|blue'` (Ethernet, then the app's
    Terminal; SSH from a computer takes keys only now).
 2. Get feedback on the touch pass from the phone and tablet (fling speed, pinch feel, double-tap).
-3. Lane polish: renumber lanes after removal, drag a block down to another lane, lane letters on the
-   chain, remove an empty lane by long-press.
-4. TONE3000: load more pages, size filter (lite/feather/nano suit this CPU), tone images.
-5. Regenerate docs/app-design.pdf from the Paparazzi images when the screens settle; snapshot the sheets
-   (split their content out of `ModalBottomSheet` so Paparazzi can draw it).
-6. The rest of TODO.md (looper, setlists, MIDI learn, OTA, read-only root).
+3. On the board: the dev round above (preset zips, setlists in Gig, Preset volume, Wi-Fi scan with the hotspot on,
+   the terminal's command line, an update with and without a signature once the secret is set).
+4. Regenerate docs/app-design.pdf from the Paparazzi images when the screens settle.
+5. The rest of TODO.md (looper, MIDI learn, A/B updates and read-only root, spillover).
 
 ## 9. Gotchas
 
@@ -265,8 +286,9 @@ again at full CPU speed.
   the chain snapshot and "Sound (preset playing)" stayed empty. Use `modui_text` for such calls.
 - Bluetooth audio in (`pso-btsink`) is `BindsTo=jack.service`: every audio restart stopped it for good until
   `jack.service` got `Wants=pso-btsink.service`. Debian's BlueALSA has no AAC; an unknown `--codec` stops the daemon.
-- Pedal updates (`pso-update`) replace only files from `overlay/rootfs` and keep `pso.conf`, the pedal identity and
-  the variant. The trial verify (`pso-update-verify`, 3 minutes after apply) rolls back if the agent doesn't answer.
+- Pedal updates (`pso-update`) replace only files from `overlay/rootfs` and keep `pso.conf`, the pedal identity,
+  the variant and `/etc/pso/update-key.pem`. An image with that key takes signed updates only: if the secret is
+  ever changed, those pedals need a reflash (or the old secret back). The trial verify (`pso-update-verify`, 3 minutes after apply) rolls back if the agent doesn't answer.
   Anything outside the overlay (packages, kernel, plugins built in `customize-image.sh`) needs a new image.
 - The NAM plugin is built in CI (`plugins` job, cached by `NAM_REF`); if that job fails the image keeps pi-Stomp's
   older build (no A2) and the Images run shows a warning.

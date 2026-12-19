@@ -35,7 +35,9 @@ User `pistomp` (uid 1000) owns the data in `/home/pistomp/data`, as pi-Stomp exp
 
 ## Boot sequence
 
-1. `pso-firstboot`: names the board `piStomp-XXXX` (hash of the SoC SID), hostname `pistomp-xxxx`.
+1. `pso-firstboot` (every start): names the board `piStomp-XXXX` (hash of the SoC SID), hostname `pistomp-xxxx`;
+   sets the root file system's `commit=5` in `/etc/fstab` (Armbian's 600 s would lose a preset saved up to ten
+   minutes before the plug is pulled) and fsck pass 1, and remounts with it.
 2. `pso-tune`: performance governor and each core's ceiling at the chip's own top speed (`cpuinfo_max_freq`,
    1416 or 1512 MHz by speed bin; logged), USB IRQs on core 1 at FIFO 90 (above JACK's 80), others on core 0, USB
    autosuspend off. jack's drop-in runs `pso-tune irq` before every start, as the USB controller's interrupt
@@ -132,6 +134,11 @@ but the driver never passes a phone's join up to it, so no phone can connect; ho
 The driver refuses the WMM queue settings (`res=-95` in the log), which is harmless.
 `auto` tries the client network twice for 25 s, then starts the hotspot.
 
+`GET /api/wifi/scan` lists the networks the pedal hears (`nmcli device wifi list --rescan yes`; while the hotspot
+holds the radio, `iw dev wlan0 scan ap-force`), strongest first, without hidden ones and its own hotspot:
+`{networks: [{ssid, signal 0-100, secure, band}]}`. The app's Pedal Wi-Fi page offers them for "Network to join";
+the password is typed once (Android doesn't give apps saved passwords).
+
 `pso.conf` is a shell file that root's scripts load, so the agent writes every value in single quotes
 (`shlex.quote`) and rejects control characters: nothing typed in the app can run as a command. Passwords
 are written but never read back over the network.
@@ -141,7 +148,13 @@ are written but never read back over the network.
 | Method | Path | Body / query | Result |
 |---|---|---|---|
 | GET | `/api/status` | | name, variant, kernel, wifi, ssid, ip, period, nperiods, latency_ms, pending, xruns, xruns_15m, cpu (max of cores 1-3), temp, board, interface, interface_ok, ble |
-| GET | `/api/presets` | | `{current, presets: [{i, title, bundle}]}` (bank order, then the rest) |
+| GET | `/api/presets` | | `{current, presets: [{i, title, bundle, tags, mtime}], setlists: [{name, bundles}], active}` (bank order, then the rest; see Preset library) |
+| GET | `/api/preset/export` | `?all=1` or `?bundles=a|b` | a zip: each `.pedalboard` folder (scenes are inside it) and `pso-presets.json` with their tags |
+| POST | `/api/preset/import` | raw zip (200 MB at most) | `{ok, added}`; each `.pedalboard` folder goes to mod-ui's `/pedalboard/install/` (it picks a free name) |
+| POST | `/api/preset/tags` | `{bundle, tags[]}` | up to 8 tags of 24 characters |
+| POST | `/api/setlist/save` / `remove` / `use` | `{name, bundles[], old?}` / `{name}` / `{name}` (empty: all presets) | |
+| POST | `/api/preset/volume` | `{db}` | every output pair's Out level (-30 to +12 dB), then the preset is saved |
+| GET | `/api/wifi/scan` | | networks the pedal hears (see Wi-Fi) |
 | GET | `/api/snapshots` | | mod-ui snapshot list |
 | GET | `/api/tune` | | tuning state |
 | GET | `/api/config` | | editable keys of pso.conf; passwords come back empty, `PSO_AP_PSK_DEFAULT` = `1` while the factory hotspot password is in use |
@@ -154,8 +167,8 @@ are written but never read back over the network.
 | GET | `/api/models` | | NAM files and the current default |
 | POST | `/api/command` | text: `load:N`, `next`, `prev`, `snap:N`, `wifi:on`, `wifi:off`, `apply`, `tune:reset` | `{ok}` |
 | POST | `/api/models` | raw `.nam` (or `.aidax` / `.json`, `.wav` IR), `?name=…&default=1` | saves to `NAM Models/Tone3000/` |
-| GET | `/api/update` | | `{version, state, detail, at, can_go_back}`; state: running, installing, trial, done, failed, rolled_back |
-| POST | `/api/update` | raw `pso-update.tar.gz`, `?sha256=` | 202; `pso-update apply` in its own unit |
+| GET | `/api/update` | | `{version, state, detail, at, can_go_back, signed_only}`; state: running, installing, trial, done, failed, rolled_back |
+| POST | `/api/update` | raw `pso-update.tar.gz`, `?sha256=&sig=` | 202; `pso-update apply` in its own unit; `sig` is the base64 Ed25519 signature from `pso-update.json` |
 | POST | `/api/update/fetch` | | 202; the pedal downloads the latest update from GitHub itself |
 | POST | `/api/update/rollback` | | 202; back to the files before the last update |
 | POST | `/api/models/default` | `?path=` relative to `NAM Models` | sets `_current.nam` |
@@ -203,6 +216,16 @@ through mod-ui, so the classic editor, mod-host and the app stay in sync.
 | POST | `/api/preset/save` | `{title, asNew}` | |
 | POST | `/api/tuner/start?ref=` / GET `/api/tuner` / POST `/api/tuner/stop` | | note, cents, Hz, input dB |
 | GET/POST | `/api/btaudio`, POST `/api/btaudio/pair` | `{enabled, mode, volume, pan}` | |
+
+## Preset library
+
+Tags and setlists are the agent's, in `~/data/pso-presets.json` (`{tags: {bundle-folder: [..]}, setlists: [{name,
+bundles: [bundle-folder, ..]}], active}`), keyed by the bundle's folder name, which stays the same when a preset is
+saved again. `next` / `prev` (Gig, footswitch commands) go through the setlist in use, in its order; from a preset
+outside it, Next starts it. Export follows links (factory boards are links), so the zip plays on another pedal that
+has the same plugins and models; NAM models and IRs are not in it yet. Import skips paths that climb out of the zip.
+Every save (preset, scene, tags, import, Preset volume) is followed by `sync`: pulling the plug is how a pedal is
+switched off.
 
 ## Tuner
 
@@ -307,12 +330,20 @@ CI (`image.yml`, job `update`) packs `userpatches/overlay/rootfs` with the run n
 - Trial: 3 minutes later (`systemd-run --on-active=180`), and at every boot while the state is `trial`
   (`pso-update-verify.service`), the agent must answer on `127.0.0.1:8090`, or `rollback` runs by itself.
 - `fetch`: the same, downloaded by the pedal (home Wi-Fi or Ethernet).
+- Units new in an update (`etc/systemd/system/*.service|*.timer` with a `WantedBy`) are enabled in the trial and
+  disabled again by `rollback`.
+- Signed updates: when the repository secret `PSO_UPDATE_SECRET` is set, CI derives an Ed25519 key from it
+  (`userpatches/update-key.sh`: seed = SHA-256 of the secret), signs the tarball (`"sig"` in `pso-update.json`) and
+  bakes the public key into the image as `/etc/pso/update-key.pem` (the private key never leaves the runner).
+  A pedal with that key refuses any update whose signature doesn't check (`openssl pkeyutl -verify -rawin`);
+  `pso-update` never replaces the key itself. Without the secret, images take SHA-256-checked updates as before.
 - Kernel, packages, plugins and factory content still need a new image.
 
 The app (Settings, Updates) reads GitHub's `latest` release over the phone's internet network: a newer
 `piStompOrange-app-N.apk` is downloaded and handed to Android's installer (FileProvider, `REQUEST_INSTALL_PACKAGES`);
-a newer pedal update is downloaded, checked against its SHA-256, and posted to `/api/update` over the pedal's
-network. "Let the pedal download it" when the pedal is on a normal network; "Go back to the previous version".
+a newer pedal update is downloaded, checked against its SHA-256, and posted to `/api/update` (with its signature) over
+the pedal's network. On start (Wi-Fi connect and the Pedals screen, at most every 30 min, not in demo) the app
+checks quietly and says "Update available" with an Update button on the Board and on Pedals. "Let the pedal download it" when the pedal is on a normal network; "Go back to the previous version".
 
 ## Status on the HDMI screen
 
@@ -359,8 +390,12 @@ Settings, Developer, Terminal: a root shell in the app. Turning it on makes an R
 storage (JSch) and sends the public half to `POST /api/dev/key`, which writes it to `/root/.ssh/authorized_keys`
 tagged `pso-app` and starts `ssh`. The terminal is xterm.js (bundled in `assets/term`) in a WebView, talking to a JSch
 shell channel (`xterm-256color`) over the pedal network. The pedal's host key is trusted the first time and checked
-after that; after a reflash the app asks before trusting the new one. Extra keys row: Esc, Tab, Ctrl C, Ctrl D,
-arrows. "Turn off" removes the key from the pedal and the phone.
+after that; after a reflash the app asks before trusting the new one. xterm.js only draws (its hidden textarea has
+`inputmode=none`, phone keyboards compose badly in it): typing goes into a native command line under it, sent with
+Enter; the extra keys (Tab, Ctrl C, Ctrl D, Esc, arrows, Ctrl Z, Ctrl L) send what is typed plus the key. The page
+reports its size (`Pso.ready`, `Pso.resize`, a ResizeObserver) so the shell wraps right. "Export .txt" saves the whole
+scrollback (`dump()`) as `<pedal>-terminal-<date>.txt` through the share sheet; "Log in again" reconnects. "Turn off"
+removes the key from the pedal and the phone.
 
 ## Metronome
 
@@ -445,9 +480,17 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
   for Store, Save as new, Rename and Delete. The effect list shows why it didn't load, with Try again. On a phone held
   upright a long plain lane (no Split, nothing else on its row) wraps onto rows of as many blocks as fit at 85 %
   size or more; its cable turns down to the next row and a held block can be dragged across rows (`wrapped()` in
-  `ChainPlan.kt`, checked by scripts/chain-test). **Gig**: preset, scenes, stomps, tempo, tuner, backing track; the
+  `ChainPlan.kt`, checked by scripts/chain-test). Dropping a block onto another lane of a Split moves it to the end of
+  that lane (`dropLane`); each lane of a Split with two or more is lettered (A to D) at its start; holding an empty
+  lane's + offers to remove the lane. Holding a knob (or tapping its value) opens it full screen: the value large, a
+  slider as wide as the screen, Less and More steps, Type a value and Reset. NAM blocks show an amp-head face.
+  **Gig**: preset, scenes, stomps, tempo, tuner, backing track; the
   pads share the screen height (96 to 200 dp on a tablet, 84 to 120 dp on a phone), so on a tablet in landscape
-  they fill the screen. **Presets** (a grid of cards on a tablet), **Tones**, **Settings** (Wi-Fi, buffer, Bluetooth audio,
+  they fill the screen; with a setlist in use the preset pads are its presets. **Presets** (a grid of cards on a tablet):
+  search, sort (Bank order, A to Z, Last saved), a style filter from the tags, setlists as a row of buttons (the one picked is
+  in use; hold it, or Change, to edit: order, take out, add), and per preset (hold it or its ⋮): Play it, Tags,
+  Setlists, Preset volume (the preset playing), Export. ⋮ in the header: New setlist, Add presets from a file (a zip
+  picked on the phone), Export all presets (share sheet). **Tones**, **Settings** (Wi-Fi, buffer, Bluetooth audio,
   TONE3000, classic editor, power). Phone portrait, landscape and tablet layouts (≥ 720 dp: side by side).
   Demo mode runs every screen against an in-app pretend pedal (`DemoPedal.kt`).
 - **Pedal status** (sheet from the Board's latency chip or Settings): latency, CPU, temperature,
@@ -456,7 +499,11 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
 - **Pedals nearby**: a pedal not heard over Bluetooth for 15 s leaves the list (switched off); one restarted or turned
   off from the app leaves it at once.
 - **Classic editor**: mod-ui in a WebView bound to the pedal network (Board ⋮ or Settings, More).
-- **Tones (TONE3000)**: grouped by TONE3000's gear field: Amps (`amp`), Amp + cab (`amp-cab`, formerly
+- **Quick tour**: four pages (Board, Gig, Presets, Tones) after the first pedal connects over Wi-Fi, and from
+  Settings, Help. Screens fade into each other (140 ms).
+- **Tones (TONE3000)**: 25 a page, the next page loads on reaching the end (Show more if it fails); NAM groups have a
+  capture size filter (Any, Standard, Lite, Feather, Nano: `sizes=` to the API, and the results filtered by their
+  `sizes` too). Grouped by TONE3000's gear field: Amps (`amp`), Amp + cab (`amp-cab`, formerly
   `full-rig`), Pedals (`pedal`), Cab IRs (format `ir`), Outboard (`outboard`); Trending and Newest use
   `/tones/search?sort=…&gears=…&format=…`, Favorites `/tones/favorited?gear=…`. Uploads ending in `.wav` go
   to `Speaker Cabinets IRs/Tone3000` and "Play it now" loads them into the board's first cab block.
@@ -515,7 +562,15 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
 - Screen snapshots (Paparazzi, `android/app/src/test/.../ScreensTest.kt`): every screen of the real app
   against the demo pedal on a Galaxy S25 Ultra-sized phone in portrait and landscape and a Tab S6 Lite in
   portrait and landscape. `./gradlew :app:recordPaparazziDebug` writes them to
-  `android/app/src/test/snapshots/images`; `verifyPaparazziDebug` compares against them.
+  `android/app/src/test/snapshots/images`; `verifyPaparazziDebug` compares against them. Bottom sheets are drawn
+  in place there (`LocalInlineSheets`: a real sheet is its own window, which Paparazzi can't capture), so the
+  effect browser, tempo and pedal status sheets have snapshots too; so do the quick tour and the presets with a
+  setlist. docs/STORE.md lists the ones that serve as store screenshots.
+- Pedal-side checks without a pedal: `scripts/board-test/test_board.py` (lane edits against a fake mod-ui),
+  `scripts/preset-test/test_presets.py` (tags, setlists, zip export and import, Wi-Fi scan parsing),
+  `scripts/led-test/test_leds.py`.
+- Signed updates: the `update` job signs with `PSO_UPDATE_SECRET` when that repository secret exists, and the
+  `build` job bakes the matching public key into the image.
 - `userpatches/customize-image.sh` runs inside the image: packages, users, overlay files (copied
   without the runner's owners: everything outside `/home` is root's, and the build fails otherwise),
   plugins, boards, `prepare_content.py`, services.

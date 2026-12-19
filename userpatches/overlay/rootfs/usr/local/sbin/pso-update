@@ -2,7 +2,8 @@
 # Updates the pedal's own software (scripts, services, agent, settings screens) without reflashing.
 # The kernel, the audio packages, the plugins and the factory content only change with a new image.
 #
-#   pso-update apply FILE SHA256   check and install an update tarball (from the app or "fetch")
+#   pso-update apply FILE SHA256 [SIG]  check and install an update tarball (from the app or "fetch");
+#                                  SIG: base64 Ed25519 signature, required when the image has /etc/pso/update-key.pem
 #   pso-update fetch               download the latest update from GitHub (pedal on home Wi-Fi or Ethernet)
 #   pso-update rollback            go back to what was there before the last update
 #   pso-update verify              after an update: if the agent doesn't answer, go back by itself
@@ -17,6 +18,7 @@ DIR=/var/lib/pso/update
 NEW=$DIR/new
 BACKUP=$DIR/backup
 STATE=$DIR/state
+PUBKEY=/etc/pso/update-key.pem
 URL=https://github.com/koubry02/pistomporange/releases/download/latest
 log() { echo "pso-update: $*"; logger -t pso-update -- "$*" 2>/dev/null || true; }
 fail() { echo "<3>pso-update: $*" >&2; logger -p user.err -t pso-update -- "$*" 2>/dev/null || true; set_state failed "$*"; exit 1; }
@@ -31,7 +33,7 @@ state() { sed -n 's/.*"state": "\([a-z]*\)".*/\1/p' "$STATE" 2>/dev/null; }
 # Files an update never replaces: the pedal's settings and identity.
 keep() {
 	case "$1" in
-		etc/pso/pso.conf | etc/pso/identity | etc/pso/version | etc/pso/variant) return 0 ;;
+		etc/pso/pso.conf | etc/pso/identity | etc/pso/version | etc/pso/variant | etc/pso/update-key.pem) return 0 ;;
 	esac
 	return 1
 }
@@ -40,6 +42,15 @@ restart_services() {
 	systemctl daemon-reload
 	# Pedals flashed before updates existed don't have the boot-time check switched on yet.
 	systemctl enable pso-update-verify.service 2>/dev/null || true
+	# Services this update brought: switched on as the image would have them (only ones that say where).
+	local u
+	if [[ -f $BACKUP/added && $(state) == trial ]]; then
+		while IFS= read -r u; do
+			[[ $u == etc/systemd/system/*.service || $u == etc/systemd/system/*.timer ]] || continue
+			grep -q '^WantedBy=' "/$u" 2>/dev/null || continue
+			systemctl enable "$(basename "$u")" 2>/dev/null && log "switched on $(basename "$u")"
+		done < "$BACKUP/added"
+	fi
 	# Not the audio (jack, mod-host, mod-ui): the new scripts are used from its next start.
 	# The agent last: it may be the one that asked for this update.
 	systemctl try-restart pso-console.service pso-tune.service 2>/dev/null
@@ -47,10 +58,18 @@ restart_services() {
 }
 
 apply() {
-	local file=$1 sum=$2
+	local file=$1 sum=$2 sig=${3:-}
 	[[ -r $file ]] || fail "no update file"
 	[[ $sum =~ ^[0-9a-f]{64}$ ]] || fail "no checksum"
 	[[ $(sha256sum "$file" | cut -d' ' -f1) == "$sum" ]] || fail "the download is damaged (checksum differs); nothing changed"
+	# Pedals built with a signing key take only updates signed with it.
+	if [[ -s $PUBKEY ]]; then
+		[[ -n $sig ]] || fail "the update isn't signed; nothing changed"
+		printf %s "$sig" | base64 -d > "$DIR/sig.bin" 2>/dev/null || fail "the update's signature can't be read; nothing changed"
+		openssl pkeyutl -verify -pubin -inkey "$PUBKEY" -rawin -in "$file" -sigfile "$DIR/sig.bin" >/dev/null 2>&1 ||
+			{ rm -f "$DIR/sig.bin"; fail "the update isn't signed by piStompOrange's key; nothing changed"; }
+		rm -f "$DIR/sig.bin"
+	fi
 	(($(df --output=avail -k /var/lib | tail -1) > 51200)) || fail "the SD card is full; nothing changed"
 	rm -rf "$NEW" && mkdir -p "$NEW"
 	tar -xzf "$file" -C "$NEW" --no-same-owner --no-same-permissions 2>/dev/null || fail "the update can't be unpacked; nothing changed"
@@ -116,7 +135,11 @@ rollback() {
 		mkdir -p "/$(dirname "$f")"
 		cp -a "$BACKUP/files/$f" "/$f.pso-new" && mv -f "/$f.pso-new" "/$f"
 	done
-	while IFS= read -r f; do [[ -n $f ]] && rm -f "/$f"; done < "$BACKUP/added"
+	while IFS= read -r f; do
+		[[ -n $f ]] || continue
+		[[ $f == etc/systemd/system/* ]] && systemctl disable "$(basename "$f")" 2>/dev/null
+		rm -f "/$f"
+	done < "$BACKUP/added"
 	[[ -s $BACKUP/VERSION_BEFORE ]] && cp "$BACKUP/VERSION_BEFORE" /etc/pso/version
 	sync
 	rm -rf "$BACKUP"
@@ -144,19 +167,20 @@ fetch() {
 	local tmp=$DIR/download
 	mkdir -p "$tmp"
 	curl -fsSL -m 60 -o "$tmp/pso-update.json" "$URL/pso-update.json" || fail "can't reach GitHub (is the pedal on a network with internet?)"
-	local sum
+	local sum sig
 	sum=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["sha256"])' "$tmp/pso-update.json" 2>/dev/null) ||
 		fail "the update list from GitHub can't be read"
+	sig=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("sig", ""))' "$tmp/pso-update.json" 2>/dev/null)
 	curl -fsSL -m 600 -o "$tmp/pso-update.tar.gz" "$URL/pso-update.tar.gz" || fail "the download stopped; nothing changed"
-	apply "$tmp/pso-update.tar.gz" "$sum"
+	apply "$tmp/pso-update.tar.gz" "$sum" "$sig"
 	rm -rf "$tmp"
 }
 
 mkdir -p "$DIR"
 case "${1:-}" in
-	apply) apply "${2:-}" "${3:-}" ;;
+	apply) apply "${2:-}" "${3:-}" "${4:-}" ;;
 	fetch) fetch ;;
 	rollback) rollback "${2:-}" ;;
 	verify) verify ;;
-	*) echo "usage: pso-update apply FILE SHA256 | fetch | rollback | verify" >&2; exit 2 ;;
+	*) echo "usage: pso-update apply FILE SHA256 [SIG] | fetch | rollback | verify" >&2; exit 2 ;;
 esac

@@ -25,7 +25,7 @@ apt-get update
 "${APT[@]}" install \
 	network-manager dnsmasq-base hostapd avahi-daemon libnss-mdns iptables \
 	bluez rfkill python3 python3-dbus python3-gi python3-websocket \
-	alsa-utils usbutils iw git curl ca-certificates sudo psmisc htop rsync unzip file openssh-server \
+	alsa-utils usbutils iw git curl ca-certificates sudo psmisc htop rsync unzip file openssh-server openssl \
 	jack-example-tools liblilv-0-0 rtirq-init \
 	bluez-alsa-utils libasound2-plugins
 

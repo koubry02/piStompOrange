@@ -207,11 +207,45 @@ fun BlockTile(
                 .pointerInput(Unit) { detectTapGestures(onTap = { click() }, onLongPress = { long() }) },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(C.icon(category), name, tint = color.copy(alpha = if (bypassed) 0.3f else 1f), modifier = Modifier.size(size * 0.46f))
+            if (category == "nam") AmpHeadFace(color.copy(alpha = if (bypassed) 0.3f else 1f), size * 0.82f)
+            else Icon(C.icon(category), name, tint = color.copy(alpha = if (bypassed) 0.3f else 1f), modifier = Modifier.size(size * 0.46f))
         }
         Spacer(Modifier.height(6.dp))
         Text(name, style = T.small.copy(color = when { selected -> C.text; bypassed -> C.text3; else -> C.text2 }),
             maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    }
+}
+
+/**
+ * A NAM capture's block drawn as a small amp head: a control strip with knobs over a speaker grille, so the
+ * amp stands out on a long chain. Same colour rules as the other blocks (dim when off).
+ */
+@Composable
+fun AmpHeadFace(color: Color, size: Dp, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier.size(size)) {
+        val w = this.size.width; val h = this.size.height
+        val pad = w * 0.16f
+        val body = androidx.compose.ui.geometry.Size(w - 2 * pad, h * 0.56f)
+        val top = (h - body.height) / 2
+        val st = w * 0.035f
+        val r = androidx.compose.ui.geometry.CornerRadius(w * 0.06f)
+        drawRoundRect(color, androidx.compose.ui.geometry.Offset(pad, top), body, r, style = androidx.compose.ui.graphics.drawscope.Stroke(st))
+        // Control strip: a line under it and four knobs.
+        val strip = top + body.height * 0.34f
+        drawLine(color, androidx.compose.ui.geometry.Offset(pad, strip), androidx.compose.ui.geometry.Offset(w - pad, strip), st)
+        for (i in 0 until 4) {
+            val cx = pad + body.width * (0.2f + 0.2f * i)
+            drawCircle(color, radius = w * 0.032f, center = androidx.compose.ui.geometry.Offset(cx, top + body.height * 0.17f))
+        }
+        // Grille: a few short horizontal lines.
+        val g0 = strip + body.height * 0.16f
+        val gStep = body.height * 0.13f
+        for (i in 0 until 4) {
+            val y = g0 + gStep * i
+            if (y > top + body.height - st * 2) break
+            drawLine(color.copy(alpha = color.alpha * 0.6f), androidx.compose.ui.geometry.Offset(pad + body.width * 0.12f, y),
+                androidx.compose.ui.geometry.Offset(w - pad - body.width * 0.12f, y), st * 0.8f)
+        }
     }
 }
 

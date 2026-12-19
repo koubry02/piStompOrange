@@ -48,7 +48,11 @@ Releases → [latest](../../releases/tag/latest):
    shows it; paired phones get it over Bluetooth by themselves. The hotspot is on 5 GHz (2.4 GHz if 5 GHz can't
    start); the app gives the pedal your phone's country, which 5 GHz needs.
 5. **Board** shows the chain of the current preset; **Gig** is the stage view with big switches;
-   **Presets**, **Tones** (TONE3000) and **Settings** are in the bottom bar (the side rail on a tablet).
+   **Presets**, **Tones** (TONE3000) and **Settings** are in the bottom bar (the side rail on a tablet). A quick
+   tour shows what each one is for the first time (again from Settings, Quick tour).
+
+Home Wi-Fi: Settings, Pedal Wi-Fi, Look for networks lists the networks the pedal hears; pick yours, type its password
+once, Save. The pedal joins it when it's in range and makes its own hotspot otherwise.
 
 Without the app: join Wi-Fi `piStomp-XXXX` and open `http://10.42.0.1` in a browser.
 
@@ -100,13 +104,15 @@ follow the tempo.
 ## Editing the chain
 
 Tap a block to open its editor; close it with × or Back. Hold a block and drag it sideways to move
-it; hold and let go for its menu. Hold a scene to store, rename or delete it. Save asks whether to replace the preset
+it, or onto another lane; hold and let go for its menu. Hold a knob (or tap its value) to open it full screen: a big
+slider, fine steps, type a value, Reset. Hold a scene to store, rename or delete it. Save asks whether to replace the preset
 or save as a new one. Pedal status (tap the latency) has Restart audio, Restart pedal and Turn off.
 
 Lanes: "Split into lanes here" puts a Split and a Mixer around a block. Up to four lanes, each a whole
 line of effects; the Split can be Y, A/B or a crossover, the Mixer has level, pan and polarity per lane.
 Each lane starts at an interface input and ends at outputs you can pick (tap In or Out), with a "+"
-right after its last block. The "+" under all the lanes adds a new lane, for example for a second
+right after its last block. Lanes are lettered A to D on the chain; removing one moves the later ones up. Hold the
+"+" of an empty lane to remove it. The "+" under all the lanes adds a new lane, for example for a second
 instrument on input 2: it starts empty and plays the input as it is until you add an effect.
 
 Levels: a small meter sits under each In and Out on the board (the label turns red when it clips). Tap an In for
@@ -125,7 +131,11 @@ cab block.
 
 Presets: the pedal starts on **Orange Crunch**, one of 14 ready-made NAM presets (Clean, Glass, Edge, Crunch,
 Rhythm, Lead, High Gain, Doom, Blues, Funk, Ambient, Country, Plexi, Solo Boost) at the top of the list, next to
-pi-Stomp's factory boards. Tones → Starter amps fetches eight popular A2 amp captures from TONE3000 in one go
+pi-Stomp's factory boards. On Presets: search, sort (bank order, A to Z, last saved), filter by style, and hold a
+preset (or tap its ⋮) for Tags, Setlists, Preset volume (how loud it is next to the others, saved with it) and
+Export. Setlists put presets in playing order for a gig; while one is in use, Next and Previous and the Gig pads go
+through it. ⋮ at the top: New setlist, Add presets from a file (a zip), Export all presets (a zip to Drive, mail or
+another pedal; scenes and tags go with them, the NAM models and IRs not yet). Tones → Starter amps fetches eight popular A2 amp captures from TONE3000 in one go
 (needs the phone on the internet). The NAM block also plays AIDA-X models (`.json`, `.aidax`).
 
 Settings, Screen: Full screen hides the status bar; Keep the screen on (on by default) stops the phone
@@ -141,6 +151,7 @@ step by step, with the slowest parts and earlier starts.
   phone (portrait, landscape) and a Tab S6 Lite (both ways), in `android/app/src/test/snapshots/images`.
   `verifyPaparazziDebug` compares against them (CI runs it on every app change).
 - `python3 scripts/board-test/test_board.py`: the pedal's `board.py` against a fake mod-ui.
+- `python3 scripts/preset-test/test_presets.py`: tags, setlists, preset zip export and import, Wi-Fi scan.
 - `python3 scripts/led-test/test_leds.py`: the board LED patterns against a fake `/sys/class/leds`.
 - `scripts/image-check/check_image.sh piStompOrange-….img.xz`: a built image read without booting it (file
   owners, Wi-Fi and Bluetooth drivers, firmware and services). CI runs it before an image is released.
@@ -157,7 +168,8 @@ step by step, with the slowest parts and earlier starts.
 
 In the app: Settings → TONE3000 → Connect account. The app shows a code; tap Open tone3000.com and
 confirm (one time). Then **Tones** lists amps, amp + cab rigs, pedals, cab IRs and outboard gear,
-trending, newest or your favorites, with search. "Play it now" sends a capture and makes it the amp in
+trending, newest or your favorites, with search; scroll down for more, and for amps and pedals pick a capture
+size (Standard, Lite, Feather, Nano: smaller ones leave the pedal more room). "Play it now" sends a capture and makes it the amp in
 the factory NAM presets (a cab IR goes into the board's cab block); "Save to pedal" only stores it.
 
 A2 files hold a Full and a Lite network; the pedal runs **A2-Lite**, which this CPU handles
@@ -184,7 +196,14 @@ Settings → Updates shows the newest app and pedal software on GitHub. "Downloa
 Android's installer. "Update the pedal" downloads the pedal update on the phone and sends it over the hotspot ("Let the
 pedal download it" when the pedal is on your home Wi-Fi). The pedal keeps the old files: if it doesn't answer within
 3 minutes it puts them back by itself, and "Go back to the previous version" does it by hand. Kernel and system packages still need a
-new image.
+new image. The app says "Update available" on the Board and the pedal list when there is one.
+
+Signed updates: add a repository secret `PSO_UPDATE_SECRET` (any long random text; Settings, Secrets and variables,
+Actions). From then on CI signs each pedal update and bakes the matching public key into new images, and those
+pedals refuse an update that isn't signed with it. Without the secret, updates are checked by SHA-256 only.
+
+Pulling the plug is fine: the pedal writes changes to the card within 5 seconds (a save at once) and checks the card
+at start.
 
 ## Two boards
 
