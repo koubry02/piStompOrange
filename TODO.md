@@ -35,8 +35,10 @@
 - [ ] Ready-to-play presets: 20 to 30 of our own in the image, so a new pedal is playable at once
       - Clean, edge of breakup, crunch, classic rock, blues lead, 80s and modern high gain, metal, funk, country,
         ambient (delay and reverb), shoegaze, acoustic sim, bass, and a few song-style ones
-      - Built from the plugins in the image's factory set, light enough for this CPU (NAM as A2-Lite, cab IRs,
-        checked for dropouts on the board), sensible levels so switching between them doesn't jump in volume
+      - Most built around a NAM amp (one per preset, A2-Lite) plus a cab IR, with effects around it; each picks
+        a fitting light capture (bundled, or a free TONE3000 one shipped in the image) and the app can swap the
+        amp for another from TONE3000. A few without NAM for the lowest CPU and latency
+      - Checked for dropouts on the board, sensible levels so switching between them doesn't jump in volume
       - Named in plain words, first in the preset list, with scenes and stomps set up for live use
       - Next to pi-Stomp's own 15 boards (already in the image)
 - [ ] Updates without reflashing the SD card, pulled from the GitHub `latest` release, and fast:
