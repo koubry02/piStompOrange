@@ -93,7 +93,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
     }
 
     private fun status() = JSONObject().put("name", "piStomp-4F2A").put("version", "v0.2.demo").put("variant", "rt")
-        .put("kernel", "6.18.68-current-sunxi64").put("wifi", "hotspot").put("ssid", "piStomp-4F2A").put("ip", "10.42.0.1")
+        .put("kernel", "6.18.68-current-sunxi64").put("wifi", "hotspot").put("ssid", "piStomp-4F2A").put("band", "5 GHz").put("ip", "10.42.0.1")
         .put("period", 128).put("nperiods", 2).put("latency_ms", 10.5).put("auto", true).put("pending", JSONObject.NULL)
         .put("pending_latency_ms", JSONObject.NULL).put("xruns", 0).put("xruns_15m", 0).put("cpu", 41.0).put("dsp", 38.0)
         .put("temp", 54.0).put("board", presets[current]).put("presets", presets.size).put("interface", "Scarlett Solo 4th Gen")
@@ -164,7 +164,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                 }
             }).toString()
             "/api/config" -> JSONObject().put("PSO_WIFI_MODE", "auto").put("PSO_AP_SSID", "").put("PSO_AP_PSK", "").put("PSO_AP_PSK_DEFAULT", "")
-                .put("PSO_AP_BAND", "bg").put("PSO_AP_CHANNEL", "6").put("PSO_CLIENT_SSID", "").put("PSO_CLIENT_PSK", "")
+                .put("PSO_AP_BAND", "a").put("PSO_AP_CHANNEL", "36").put("PSO_COUNTRY", "NL").put("PSO_CLIENT_SSID", "").put("PSO_CLIENT_PSK", "")
                 .put("PSO_BUFFER", "auto").put("PSO_AUDIO_DEVICE", "auto").toString()
             "/api/btaudio" -> bt.toString()
             "/api/tuner" -> {

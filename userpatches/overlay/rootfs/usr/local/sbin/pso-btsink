@@ -12,5 +12,9 @@ args=(-D pso_bt --pcm-buffer-time=$buf --pcm-period-time=$per)
 grep -q -- '--single-audio' <<<"$help" && args+=(--single-audio)
 grep -q -- '--profile-a2dp' <<<"$help" && args+=(--profile-a2dp)
 echo "pso-btsink: bluealsa-aplay ${args[*]}"
-( sleep 4; /usr/local/sbin/pso-btsink-level ) &
+# The volume control appears on the interface only when a phone first plays: set it as soon as it's there.
+# (amixer only while waiting: this runs on the audio cores.)
+card=$(cat /var/lib/pso/last-card 2>/dev/null)
+[[ -n $card ]] && ( until amixer -c "$card" cget name='PSO BT Playback Volume' >/dev/null 2>&1; do sleep 3; done
+  /usr/local/sbin/pso-btsink-level ) &
 exec bluealsa-aplay "${args[@]}"

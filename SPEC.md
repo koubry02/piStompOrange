@@ -109,10 +109,10 @@ journal in RAM, `vm.swappiness=1`, small dirty-page limits, unneeded timers mask
 |---|---|---|
 | `PSO_WIFI_MODE` | `auto` | `auto` / `ap` / `client` / `off` |
 | `PSO_AP_SSID` | empty = board name | Hotspot name |
-| `PSO_AP_PSK` | `pistompwifi` | Hotspot password, 8 to 63 characters. The app warns while the factory one is in use |
-| `PSO_AP_BAND`, `PSO_AP_CHANNEL` | `bg`, `6` | 2.4 GHz for compatibility; `a` for 5 GHz |
+| `PSO_AP_PSK` | made at first boot | Hotspot password, 8 to 63 characters. `pso-firstboot` replaces the factory `pistompwifi` with 12 random letters and digits (`xxxx-xxxx-xxxx`, no 0/o or 1/l/i) once; the app warns while the factory one is in use |
+| `PSO_AP_BAND`, `PSO_AP_CHANNEL` | `a`, `36` | 5 GHz (out of Bluetooth's way). If hostapd can't start it (no country, chip refuses), `pso-hotspot` starts 2.4 GHz channel 6 instead and warns; `/api/status` `band` says which runs. `bg` for 2.4 GHz |
 | `PSO_CLIENT_SSID`, `PSO_CLIENT_PSK` | empty | Network to join first in `auto` |
-| `PSO_COUNTRY` | empty | Two-letter Wi-Fi country (`NL`, `US` ...) for the hotspot; empty = world rules |
+| `PSO_COUNTRY` | empty | Two-letter Wi-Fi country (`NL`, `US` ...) for the hotspot (`iw reg set` and hostapd `country_code`); empty = world rules, where 5 GHz usually can't start. The app fills it from the phone (mobile network, SIM, then language settings) when empty; no Wi-Fi restart, used from the next start |
 
 Hotspot: `pso-hotspot.service` (started by `pso-network`), hostapd plus dnsmasq on `wlan0`, pedal at
 `10.42.0.1/24`, DHCP 10.42.0.10 to .254, WPA2-CCMP, no PMF. NetworkManager lets go of `wlan0` while it runs and
@@ -272,7 +272,7 @@ to turn the interface's gain knob up or down. The Scarlett has no software gain 
 ## Status on the HDMI screen
 
 `pso-console.service` checks the pedal's state every 5 s and redraws tty1 only when it changed: name, image,
-kernel; `nmcli` devices; IPv4 addresses; Bluetooth controller state; CPU speed (LIMITED when below the chip's top
+kernel; the hotspot's name, password and band (like the sticker on a router); `nmcli` devices; IPv4 addresses; Bluetooth controller state; CPU speed (LIMITED when below the chip's top
 speed); temperature; sound cards; JACK dropouts since boot; failed units; the last 10 warnings and errors of this
 boot, without Python tracebacks (`pso-network` and `pso-hotspot` log their failures as warnings). For boards with a
 screen but no keyboard or network. `systemctl stop pso-console`
@@ -280,9 +280,12 @@ gives the screen back.
 
 ## Security
 
-- **Wi-Fi**: the hotspot is WPA2 with AES (CCMP) only. The factory password `pistompwifi` is public, so the app shows
-  a warning in Settings until it's changed, and "Hotspot password" changes it (with "Make a strong one", 14 random
-  letters and digits). Passwords are never sent back by the API.
+- **Wi-Fi**: the hotspot is WPA2 with AES (CCMP) only. Each pedal makes its own password at first boot and shows it on
+  the HDMI screen; paired phones read it over Bluetooth, an unpaired one can type it (Settings, This phone). The app
+  still warns if the factory `pistompwifi` is in use (an older image), and "Hotspot password" changes it (with "Make a
+  strong one", 14 random letters and digits). Passwords are never sent back by the API.
+- **sudo**: `pistomp` has no password-free sudo (nothing installed calls sudo: mod-ui runs as root, the rest as `jack`
+  or `pistomp`; pi-Stomp's `pistomp-audio`, whose IRQ helper uses sudo, isn't installed). SSH takes keys only.
 - **Bluetooth LE**: Status and Presets are readable by anyone nearby (nothing secret in them). Commands
   (`encrypt-write`) and the hotspot name and password (`encrypt-read`) need an encrypted link, which needs a paired
   phone. The pedal pairs (Just Works) only in the 3 minutes after Bluetooth comes up at power-on, or in the play-along
@@ -332,7 +335,13 @@ Phone or tablet → A2DP → BlueALSA (`pso-bluealsa`, sink role) → `bluealsa-
 |---|---|---|
 | Low latency | 60 ms | SBC (medium) |
 | Balanced | 120 ms | SBC-XQ |
-| Quality | 200 ms | SBC-XQ+, aptX / aptX HD / AAC when the build supports them |
+| Quality | 200 ms | SBC-XQ+, aptX / aptX HD when the build can receive them |
+
+`pso-bluealsa` passes only options and codecs that the installed BlueALSA's `--help` lists for `a2dp-sink`
+(Debian's 4.3.1 has no AAC, and its LDAC only sends): one it doesn't take stops the daemon and no phone is heard.
+`pso-btsink` is bound to JACK and comes back with it (`jack.service` wants it): every audio restart (buffer change,
+interface plugged in, self-tuning) used to leave it stopped. The volume and pan control appears on the interface only
+when a phone first plays; `pso-btsink` sets it as soon as it's there.
 
 A2DP itself adds about 150 to 250 ms; it is for backing tracks, not for monitoring.
 `/api/btaudio` also lists paired devices (`devices: [{address, name, connected}]`). Pairing opens for 2 minutes from the app (Just Works, auto-trusted); outside that window the

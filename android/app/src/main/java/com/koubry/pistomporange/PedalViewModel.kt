@@ -26,7 +26,7 @@ data class PedalStatus(
     val xruns: Int = 0, val cpu: Double = 0.0, val temp: Double = 0.0, val board: String = "",
     val interfaceOk: Boolean = false, val interfaceName: String = "", val pending: Boolean = false,
     val pendingLatency: Double? = null, val kernel: String = "", val version: String = "",
-    val auto: Boolean = true, val dsp: Double? = null,
+    val auto: Boolean = true, val dsp: Double? = null, val band: String = "",
 ) {
     companion object {
         fun fromApi(o: JSONObject) = PedalStatus(
@@ -38,7 +38,7 @@ data class PedalStatus(
             interfaceName = o.optString("interface"), pending = !o.isNull("pending") && o.has("pending"),
             pendingLatency = if (o.isNull("pending_latency_ms")) null else o.optDouble("pending_latency_ms"),
             kernel = o.optString("kernel"), version = o.optString("version"), auto = o.optBoolean("auto", true),
-            dsp = if (o.isNull("dsp") || !o.has("dsp")) null else o.optDouble("dsp"),
+            dsp = if (o.isNull("dsp") || !o.has("dsp")) null else o.optDouble("dsp"), band = o.optString("band"),
         )
 
         fun fromBle(o: JSONObject) = PedalStatus(
@@ -422,8 +422,21 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             runCatching {
                 val o = JSONObject(link.getJson("/api/config"))
                 config = o.keys().asSequence().associateWith { o.optString(it) }
+                // The pedal's 5 GHz hotspot needs the Wi-Fi country; a new pedal takes the phone's (no Wi-Fi
+                // restart, used from the pedal's next start).
+                if (config["PSO_COUNTRY"] == "" && !demo) phoneCountry()?.let { cc ->
+                    link.post("/api/config", JSONObject(mapOf("PSO_COUNTRY" to cc)).toString().toByteArray(), "application/json")
+                    config = config + ("PSO_COUNTRY" to cc)
+                }
             }
         }
+    }
+
+    private fun phoneCountry(): String? {
+        val tm = getApplication<Application>().getSystemService(android.telephony.TelephonyManager::class.java)
+        val cc = listOfNotNull(runCatching { tm?.networkCountryIso }.getOrNull(), runCatching { tm?.simCountryIso }.getOrNull(),
+            java.util.Locale.getDefault().country).map { it.uppercase() }.firstOrNull { it.matches(Regex("[A-Z]{2}")) }
+        return cc
     }
 
     fun saveConfig(updates: Map<String, String>) {

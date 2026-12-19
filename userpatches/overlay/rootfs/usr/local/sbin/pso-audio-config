@@ -8,8 +8,12 @@ mkdir -p /var/lib/pso
 dev="${PSO_AUDIO_DEVICE:-auto}"
 if [[ $dev == auto ]]; then
 	dev=""
-	# Wait up to 8 s at power-on for the interface to enumerate.
-	for _ in $(seq 1 40); do
+	# Wait up to 8 s for the interface to enumerate, only at the first start after power-on: a restart
+	# without the interface plugged in goes straight to the loopback card instead of waiting each time.
+	tries=1
+	[[ -e /run/pso/audio-config.seen ]] || tries=40
+	mkdir -p /run/pso && : > /run/pso/audio-config.seen
+	for _ in $(seq 1 $tries); do
 		for c in /proc/asound/card[0-9]*; do
 			[[ -e $c/usbid && -r $c/id ]] || continue
 			grep -qs Capture "$c"/stream0 || continue

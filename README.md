@@ -43,8 +43,10 @@ Releases → [latest](../../releases/tag/latest):
 3. Android asks to pair with the pedal (Bluetooth) and to join its Wi-Fi; accept both. The pedal only pairs
    with a new phone in the **first 3 minutes after you switch it on** (green light blinking fast); a paired
    phone learns the Wi-Fi password by itself. Your phone keeps mobile data.
-4. The factory Wi-Fi password is `pistompwifi`, which anyone can read here: Settings shows a warning until you
-   change it (Settings, Hotspot password, "Make a strong one"). Paired phones pick up the new one by themselves.
+4. Each pedal makes its own Wi-Fi password the first time it starts. A paired phone takes it by itself; it is also on
+   the pedal's HDMI screen, and you can type it in Settings, This phone. The hotspot is on 5 GHz (2.4 GHz if 5 GHz
+   can't start); the app gives the pedal your phone's country, which 5 GHz needs. Change the password in Settings,
+   Hotspot password. Older images use `pistompwifi`, and Settings warns until you change it.
 5. **Board** shows the chain of the current preset; **Gig** is the stage view with big switches;
    **Presets**, **Tones** (TONE3000) and **Settings** are in the bottom bar (the side rail on a tablet).
 

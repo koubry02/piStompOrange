@@ -37,7 +37,7 @@ T3K_DIR = USER_FILES + "/NAM Models/Tone3000"
 T3K_IR_DIR = USER_FILES + "/Speaker Cabinets IRs/Tone3000"
 CONF = "/etc/pso/pso.conf"
 EDITABLE = {"PSO_WIFI_MODE", "PSO_AP_SSID", "PSO_AP_PSK", "PSO_AP_BAND", "PSO_AP_CHANNEL",
-            "PSO_CLIENT_SSID", "PSO_CLIENT_PSK", "PSO_BUFFER", "PSO_AUDIO_DEVICE", "PSO_LEDS"}
+            "PSO_CLIENT_SSID", "PSO_CLIENT_PSK", "PSO_BUFFER", "PSO_AUDIO_DEVICE", "PSO_LEDS", "PSO_COUNTRY"}
 
 SERVICE_UUID = "7a3b0001-5d1e-4c8e-9b3a-2f0c1d5e7a10"
 STATUS_UUID = "7a3b0002-5d1e-4c8e-9b3a-2f0c1d5e7a10"
@@ -93,6 +93,18 @@ def modui_get(path, timeout=5):
         return json.loads(r.read().decode() or "null")
 
 
+def modui_text(path, timeout=5):
+    """mod-ui answers some calls with a bare string (/pedalboard/current: the bundle path, not JSON)."""
+    with urllib.request.urlopen(MODUI + path, timeout=timeout) as r:
+        t = r.read().decode().strip()
+    if t.startswith('"'):
+        try:
+            return json.loads(t)
+        except ValueError:
+            pass
+    return t
+
+
 def plain_error(e):
     """What the app shows when an action fails: words for the usual cases, not Python's."""
     r = getattr(e, "reason", e)
@@ -131,7 +143,7 @@ def refresh_presets():
 
 def current_board():
     try:
-        path = modui_get("/pedalboard/current")
+        path = modui_text("/pedalboard/current")
     except Exception:  # noqa: BLE001
         return
     with LOCK:
@@ -201,6 +213,14 @@ def wifi_info():
     return mode, ssid, ip
 
 
+def hotspot_band():
+    """ "5 GHz" or "2.4 GHz": what pso-hotspot really started (5 GHz falls back to 2.4 GHz)."""
+    try:
+        return open("/run/pso/hotspot-band").read().strip()
+    except OSError:
+        return ""
+
+
 def audio_backend():
     info = {}
     try:
@@ -227,7 +247,7 @@ def status():
             "name": identity(), "version": open("/etc/pso/version").read().strip()
             if os.path.exists("/etc/pso/version") else "dev",
             "variant": tune.variant(), "kernel": os.uname().release,
-            "wifi": mode, "ssid": ssid, "ip": ip,
+            "wifi": mode, "ssid": ssid, "ip": ip, "band": hotspot_band() if mode == "hotspot" else "",
             "period": p, "nperiods": n, "latency_ms": tune.latency_ms(p, n),
             "auto": fixed is None, "pending": st.get("pending"),
             "pending_latency_ms": tune.latency_ms(*tune.LADDER[st["pending"]]) if st.get("pending") is not None else None,
@@ -418,6 +438,12 @@ def check_config(updates):
             return None, "the hotspot password needs 8 to 63 letters, digits or symbols"
         if k == "PSO_CLIENT_PSK" and not (8 <= len(v) <= 63 and v.isascii() or re.fullmatch(r"[0-9a-fA-F]{64}", v)):
             return None, "a Wi-Fi password has 8 to 63 characters"
+        if k == "PSO_COUNTRY" and not re.fullmatch(r"([A-Z]{2})?", v):
+            return None, "the Wi-Fi country is two capital letters, such as NL or US"
+        if k == "PSO_AP_BAND" and v not in ("a", "bg"):
+            return None, "the hotspot band is a (5 GHz) or bg (2.4 GHz)"
+        if k == "PSO_AP_CHANNEL" and not re.fullmatch(r"[0-9]{1,3}", v):
+            return None, "the hotspot channel is a number"
         if k in ("PSO_AP_SSID", "PSO_CLIENT_SSID") and len(v.encode()) > 32:
             return None, "a network name has 32 characters at most"
         out[k] = v

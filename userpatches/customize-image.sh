@@ -58,7 +58,9 @@ for g in audio sudo netdev bluetooth plugdev dialout video; do getent group "$g"
 getent group jack >/dev/null || addgroup --system jack
 id jack >/dev/null 2>&1 || adduser --system --no-create-home --ingroup jack jack
 usermod -aG jack "$USER_NAME"; usermod -aG jack root; usermod -aG audio jack
-echo "$USER_NAME ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/010-pistomp && chmod 440 /etc/sudoers.d/010-pistomp
+# No password-free sudo: nothing we install calls sudo (mod-ui runs as root, the rest as jack or pistomp;
+# pistomp-audio's IRQ helper, the only user of sudo in pi-Stomp's packages, is not installed). SSH takes keys only.
+rm -f /etc/sudoers.d/010-pistomp
 # Headless: skip Armbian's interactive first-login wizard.
 rm -f /root/.not_logged_in_yet
 

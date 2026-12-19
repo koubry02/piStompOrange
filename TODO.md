@@ -1,7 +1,9 @@
 # TODO
 
 ## Now
-- [ ] On the board after the next flash: does pso-btsink (Bluetooth audio in) still fail at boot now the CPU runs at full speed? If so, find out why (`journalctl -b -u pso-btsink -u pso-bluealsa`)
+- [ ] On the board after the next flash: Play along gives sound (phone paired, plays), also after "Restart audio now"; if not, `journalctl -b -u pso-btsink -u pso-bluealsa`
+- [ ] On the board after the next flash: hotspot on 5 GHz once the app has set the country (HDMI screen says the band), 2.4 GHz fallback without a country; per-pedal password on the HDMI screen, a paired phone joins by itself
+- [ ] Audio engine slow to start and restart (reported on the board while the CPU was at 480 MHz): measure again at full speed (Settings, Startup time; `systemd-analyze critical-chain mod-ui.service`)
 - [x] Images with the lanes work (v0.1.10, v0.2.10): flashed, no Bluetooth and no hotspot; fixed (root ownership)
 - [ ] Flash the next build on both boards (unpacked `.img` with EtchDroid); check boot, hotspot, Bluetooth pairing in the
       3-minute window, LEDs, Scarlett detection, sound
@@ -110,14 +112,12 @@
 
 ## Security, still open
 - [ ] On the board: key works over home Wi-Fi, 401 without it, editor blocked from a laptop on the home network until "Classic editor" is opened from the app, "Sign out other phones"
-- [ ] `pistomp` without password-free sudo, once it's clear what pi-Stomp's packages call
-- [ ] Per-pedal random hotspot password at first boot (paired phones read it over Bluetooth), once pairing is proven on the board
 
 ## Ideas
-- [ ] 5 GHz hotspot by default once tested with Bluetooth coexistence
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
+- [x] Per-pedal hotspot password at first boot (HDMI screen, paired phones over Bluetooth), no password-free sudo for `pistomp`, 5 GHz hotspot by default with 2.4 GHz fallback, Wi-Fi country from the phone; Bluetooth audio in comes back after every audio restart, its volume is set when a phone first plays, BlueALSA gets only codecs it has; no 8 s wait for a missing interface on audio restarts; the app shows the preset that plays (mod-ui answers `/pedalboard/current` with a bare path, which the agent took for broken JSON, so the preset, the chain snapshot and "Sound (preset playing)" stayed empty)
 - [x] CPU no longer capped at 480 MHz (cpufrequtils got a 0 limit), USB interrupts above JACK at every jack start, no tracebacks from dropped phone connections, status screen with CPU, dropouts and warnings only, `/api/diag`, mod-host and pso-btsink keep retrying at boot
 - [x] TONE3000 Play it now goes into the amp (or cab) block, with Stop and Keep; no re-download when playing a capture again
 - [x] Tablet landscape: Gig pads fill the screen, Presets as cards in columns; phone portrait: a long lane wraps onto rows; TONE3000 pictures load like a browser asks and say why when they fail

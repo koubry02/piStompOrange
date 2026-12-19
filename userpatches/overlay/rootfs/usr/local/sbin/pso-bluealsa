@@ -4,16 +4,17 @@
 . /etc/pso/pso.conf 2>/dev/null || true
 bin=$(command -v bluealsad || command -v bluealsa)
 [[ -z $bin ]] && { echo "bluez-alsa not installed"; exit 1; }
-help="$($bin --help 2>&1)"
+# An option this build doesn't take stops the daemon, and then no phone is heard. Only options its --help
+# lists, and only codecs it can receive with (Debian's has no AAC; its LDAC can only send).
+help="$("$bin" --help 2>&1)"
 args=(-p a2dp-sink)
 case "${PSO_BT_MODE:-balanced}" in
 	low) q=medium ;; quality) q=xq+ ;; *) q=xq ;;
 esac
 grep -q -- '--sbc-quality' <<<"$help" && args+=("--sbc-quality=$q")
-if grep -q -- '--codec' <<<"$help"; then
-	for c in aptX aptX-HD AAC; do
-		$bin --codec=help 2>&1 | grep -qi "^ *$c\b\|$c" && args+=("--codec=+$c")
-	done
-fi
+sink=$(grep -m1 '^ *a2dp-sink:' <<<"$help" | cut -d: -f2- | tr ',' ' ')
+for c in aptX aptX-HD AAC; do
+	[[ " ${sink,,} " == *" ${c,,} "* ]] && args+=("--codec=+$c")
+done
 echo "pso-bluealsa: $bin ${args[*]}"
-exec "$bin" "${args[@]}" || exec "$bin" -p a2dp-sink
+exec "$bin" "${args[@]}"

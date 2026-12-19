@@ -24,15 +24,17 @@ fi
 ssid="${PSO_AP_SSID:-$PSO_NAME}"
 psk="${PSO_AP_PSK:-pistompwifi}"
 [[ ${#psk} -lt 8 || ${#psk} -gt 63 || $psk == *[[:cntrl:]]* ]] && psk=pistompwifi
-channel="${PSO_AP_CHANNEL:-6}"
-[[ $channel =~ ^[0-9]+$ ]] || channel=6
-if [[ ${PSO_AP_BAND:-bg} == a ]]; then
+channel="${PSO_AP_CHANNEL:-36}"
+[[ $channel =~ ^[0-9]+$ ]] || channel=36
+if [[ ${PSO_AP_BAND:-a} == a ]]; then
 	hw=a
 	((channel < 36)) && channel=36
 else
 	hw=g
 	((channel < 1 || channel > 13)) && channel=6
 fi
+# 5 GHz needs the country: under world rules most 5 GHz channels may not start a network.
+[[ ${PSO_COUNTRY:-} =~ ^[A-Z]{2}$ ]] && iw reg set "$PSO_COUNTRY" 2>/dev/null
 
 mkdir -p "$RUN"
 umask 077
@@ -66,5 +68,18 @@ dnsmasq --conf-file=/dev/null --interface=wlan0 --bind-interfaces --except-inter
 	--dhcp-leasefile="$RUN/hotspot.leases" --pid-file="$PID" ||
 	warn "could not start the DHCP server"
 
-log "starting $ssid on channel $channel"
+if [[ $hw == a ]]; then
+	log "starting $ssid on 5 GHz channel $channel"
+	echo "5 GHz" > "$RUN/hotspot-band"
+	started=$SECONDS
+	/usr/sbin/hostapd "$RUN/hostapd.conf"
+	rc=$?
+	# A stop from systemd ends this script too; only a quick exit means 5 GHz didn't come up.
+	((SECONDS - started > 20)) && exit $rc
+	warn "5 GHz hotspot didn't start (set the Wi-Fi country in the app), using 2.4 GHz"
+	sed -i 's/^hw_mode=.*/hw_mode=g/; s/^channel=.*/channel=6/' "$RUN/hostapd.conf"
+	channel=6
+fi
+log "starting $ssid on 2.4 GHz channel $channel"
+echo "2.4 GHz" > "$RUN/hotspot-band"
 exec /usr/sbin/hostapd "$RUN/hostapd.conf"

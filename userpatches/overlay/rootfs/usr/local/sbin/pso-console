@@ -16,10 +16,22 @@ cpu_line() {
 	fi
 }
 
+# The pedal's hotspot and its password, like the sticker on a router: whoever sees this screen holds the pedal.
+hotspot_line() {
+	local PSO_AP_SSID="" PSO_AP_PSK=""
+	. /etc/pso/pso.conf 2>/dev/null
+	if systemctl -q is-active pso-hotspot.service; then
+		echo "Hotspot: ${PSO_AP_SSID:-${PSO_NAME:-piStomp}}   password ${PSO_AP_PSK:-pistompwifi}   $(cat /run/pso/hotspot-band 2>/dev/null)"
+	else
+		echo "Hotspot: off   password ${PSO_AP_PSK:-pistompwifi}"
+	fi
+}
+
 screen() {
 	. /etc/pso/identity 2>/dev/null
 	echo "${PSO_NAME:-piStomp}   image $(cat /etc/pso/version 2>/dev/null) $(cat /etc/pso/variant 2>/dev/null)   kernel $(uname -r)"
 	echo
+	hotspot_line
 	echo "Network devices:"
 	nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device 2>&1 | grep -v '^lo:' | sed 's/^/  /'
 	echo "Addresses:"

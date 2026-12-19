@@ -8,4 +8,4 @@ if [[ ${1:-} == hotplug ]]; then
 fi
 systemctl stop mod-ui.service mod-host.service
 systemctl restart jack.service
-systemctl start mod-host.service mod-ui.service
+systemctl start mod-host.service mod-ui.service pso-btsink.service

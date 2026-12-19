@@ -36,7 +36,8 @@ Two image variants, built side by side:
 | v0.1 stable | Armbian 6.18 low-latency | 128 x 3 |
 | v0.2 rt | same kernel rebuilt PREEMPT_RT (extension `pso-rt`) | 128 x 2, self-tunes |
 
-The pedal makes its own Wi-Fi hotspot `piStomp-XXXX` (password `pistompwifi`), advertises over BLE, and
+The pedal makes its own Wi-Fi hotspot `piStomp-XXXX` on 5 GHz (falls back to 2.4 GHz; password made per pedal at
+first boot, shown on the HDMI screen, read by paired phones over BLE), advertises over BLE, and
 runs an HTTP agent on port 8090 that the app talks to. mod-ui stays available as the "Classic editor".
 
 ## 3. Where things are
@@ -231,6 +232,10 @@ the HDMI screen with tracebacks from phones dropping connections. Fixed for the 
 above JACK, quiet agent, status screen, `/api/diag`, retrying mod-host and pso-btsink). On the next flash check:
 `cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq` (1416000), `journalctl -b -u jack | grep -c XRun` near 0
 after playing through NAM, `systemctl --failed` empty, and why pso-btsink failed if it still does.
+Later the owner reported: Play along pairs but no sound, Audio engine slow to start and restart, the app always shows
+no preset. Fixed for the next image: pso-btsink comes back with JACK, BlueALSA gets only codecs it has, the preset
+name (bare-path answer from mod-ui), no 8 s wait for a missing interface on restarts. Startup time to be measured
+again at full CPU speed.
 
 0. Read Startup time on the board after the first boot trims and go after the slowest step (likely mod-ui).
 1. Flash the next Images build unpacked (v0.1.13 / v0.2.13 or later: the hostapd hotspot) (it passed `check_image.sh`) and check hotspot and Bluetooth on both boards. If
@@ -254,6 +259,11 @@ after playing through NAM, `systemctl --failed` empty, and why pso-btsink failed
   and an initramfs made in a chroot of the image (the sunxi kernel has no virtio). That's how the missing `/home` and
   browsepy's missing Flask showed up; Ethernet came up fine there.
 
+- mod-ui's `/pedalboard/current` answers with the bare bundle path, not JSON. `modui_get` (json.loads) failed on it
+  without a word, so until the image after v0.2.21 the agent never knew which preset played: the app showed no preset,
+  the chain snapshot and "Sound (preset playing)" stayed empty. Use `modui_text` for such calls.
+- Bluetooth audio in (`pso-btsink`) is `BindsTo=jack.service`: every audio restart stopped it for good until
+  `jack.service` got `Wants=pso-btsink.service`. Debian's BlueALSA has no AAC; an unknown `--codec` stops the daemon.
 - Never change the JACK buffer while audio runs; buffer changes apply at the next audio start (`tune.py`).
 - Pedal requests must go through the pedal `Network` (`PedalLink`); TONE3000 through the phone's
   internet network. Mixing them breaks one or the other.

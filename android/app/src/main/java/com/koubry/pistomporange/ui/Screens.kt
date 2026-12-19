@@ -536,7 +536,7 @@ private fun WifiPage(vm: PedalViewModel, onBack: () -> Unit) = Page("Pedal Wi-Fi
     var mode by remember(c) { mutableStateOf(c["PSO_WIFI_MODE"] ?: "auto") }
     var apSsid by remember(c) { mutableStateOf(c["PSO_AP_SSID"] ?: "") }
     var apPsk by remember(c) { mutableStateOf(c["PSO_AP_PSK"] ?: "") }
-    var band by remember(c) { mutableStateOf(c["PSO_AP_BAND"] ?: "bg") }
+    var band by remember(c) { mutableStateOf(c["PSO_AP_BAND"] ?: "a") }
     var cSsid by remember(c) { mutableStateOf(c["PSO_CLIENT_SSID"] ?: "") }
     var cPsk by remember(c) { mutableStateOf(c["PSO_CLIENT_PSK"] ?: "") }
     val modes = listOf("auto", "ap", "client")
@@ -553,7 +553,10 @@ private fun WifiPage(vm: PedalViewModel, onBack: () -> Unit) = Page("Pedal Wi-Fi
         Field("New password (empty keeps the current one)", apPsk, { apPsk = it }, secret = true)
         Text("Band", style = T.label, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
         Segmented(listOf("2.4 GHz", "5 GHz"), if (band == "a") 1 else 0, { band = if (it == 1) "a" else "bg" })
-        Text("5 GHz keeps Wi-Fi out of Bluetooth's way when you play along.", style = T.body2, modifier = Modifier.padding(top = 8.dp))
+        Text(if (band == "a" && vm.status.band == "2.4 GHz")
+            "The pedal couldn't start 5 GHz here, so its hotspot runs on 2.4 GHz. Older phones may only see 2.4 GHz."
+        else "5 GHz keeps Wi-Fi out of Bluetooth's way when you play along. Older phones may only see 2.4 GHz.",
+            style = T.body2, modifier = Modifier.padding(top = 8.dp))
     }
     if (mode != "ap") {
         SectionHeader("Network to join")
@@ -653,8 +656,8 @@ private fun PhonePage(vm: PedalViewModel, onBack: () -> Unit) = Page("Hotspot pa
         Text("The pedal restarts its hotspot and this phone joins it again with the new password.", style = T.small,
             modifier = Modifier.padding(top = 8.dp))
     } else {
-        Text("When the pedal makes its own hotspot, the app joins it with this password. Phones paired with the pedal get it " +
-            "over Bluetooth by themselves; type it here only for a phone that isn't paired.",
+        Text("Each pedal makes its own hotspot password the first time it starts, and shows it on its HDMI screen. Phones " +
+            "paired with the pedal get it over Bluetooth by themselves; type it here only for a phone that isn't paired.",
             style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
         Field("Pedal hotspot password", psk, { psk = it }, secret = true)
         Btn("Save", { if (psk.length in 8..63) { vm.prefs.hotspotPassword = psk; vm.message = "Saved" } else vm.message = "Use 8 to 63 characters" },
