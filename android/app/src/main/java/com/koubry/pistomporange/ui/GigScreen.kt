@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,6 +47,17 @@ fun GigScreen(vm: PedalViewModel) {
     val wide = LocalWide.current && !LocalShort.current
     val ble = vm.linkState == Link.Bluetooth
     val pad = if (wide) 24.dp else 12.dp
+    val cols = if (wide) 4 else 2
+    val scenes = vm.scenes.take(8)
+    val stomps = vm.blocks.filter { it.category !in setOf("amp", "nam", "cab", "split", "mixer") }.take(8)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // The pads share the height that's left, so on a tablet they grow into big targets instead of leaving the
+    // bottom of the screen empty; on a small screen they keep a usable minimum and the page scrolls.
+    val rows = (scenes.size + cols - 1) / cols + (stomps.size + cols - 1) / cols + 1
+    val play = vm.btAudio?.enabled == true
+    val fixed = 124f + (if (scenes.isNotEmpty()) 36f else 0f) + (if (stomps.isNotEmpty()) 36f else 0f) + 16f + 24f +
+        (if (play) 16f + 44f + 52f else 0f) + 6f * rows
+    val padH = ((maxHeight.value - fixed) / rows).coerceIn(if (wide) 96f else 84f, if (wide) 200f else 120f).dp
     Column(Modifier.fillMaxSize().padding(horizontal = pad).verticalScroll(rememberScrollState())) {
         PresetSwitcher(vm)
         if (vm.tempoOpen) TempoSheet(vm)
@@ -57,26 +69,24 @@ fun GigScreen(vm: PedalViewModel) {
             } }, if (wide) 4 else 2)
             return@Column
         }
-        val scenes = vm.scenes.take(8)
         if (scenes.isNotEmpty()) {
             GroupTitle("Scenes")
             Grid(scenes.mapIndexed { i, s -> @Composable { m: Modifier ->
-                BigSwitch(s.name, ('A' + i).toString(), vm.currentScene == s.name, C.accent, m, if (wide) 96.dp else 84.dp) { vm.loadScene(s) }
-            } }, if (wide) 4 else 2)
+                BigSwitch(s.name, ('A' + i).toString(), vm.currentScene == s.name, C.accent, m, padH) { vm.loadScene(s) }
+            } }, cols)
         }
-        val stomps = vm.blocks.filter { it.category !in setOf("amp", "nam", "cab", "split", "mixer") }.take(8)
         if (stomps.isNotEmpty()) {
             GroupTitle("Stomps")
             Grid(stomps.map { b -> @Composable { m: Modifier ->
-                BigSwitch(b.name, C.categoryName(b.category), !b.bypassed, C.category(b.category), m, if (wide) 96.dp else 84.dp) { vm.setBypass(b.id, !b.bypassed) }
-            } }, if (wide) 4 else 2)
+                BigSwitch(b.name, C.categoryName(b.category), !b.bypassed, C.category(b.category), m, padH) { vm.setBypass(b.id, !b.bypassed) }
+            } }, cols)
         }
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             // Tap in time; hold for the tempo and metronome settings.
-            TapPad(vm, 88.dp, Modifier.weight(1f), onHold = { vm.tempoOpen = true })
-            BigSwitch("Click", "Metronome", vm.metronome.on, C.accent, Modifier.weight(1f), 88.dp) { vm.setMetronome(on = !vm.metronome.on) }
-            Box(Modifier.weight(1f).height(88.dp).clip(R4).background(C.raised).clickable { vm.openTuner(true) }, contentAlignment = Alignment.Center) {
+            TapPad(vm, padH, Modifier.weight(1f), onHold = { vm.tempoOpen = true })
+            BigSwitch("Click", "Metronome", vm.metronome.on, C.accent, Modifier.weight(1f), padH) { vm.setMetronome(on = !vm.metronome.on) }
+            Box(Modifier.weight(1f).height(padH).clip(R4).background(C.raised).clickable { vm.openTuner(true) }, contentAlignment = Alignment.Center) {
                 Text("Tuner", style = T.title)
             }
         }
@@ -94,6 +104,7 @@ fun GigScreen(vm: PedalViewModel) {
             }
         }
         Spacer(Modifier.height(24.dp))
+    }
     }
 }
 
@@ -145,7 +156,7 @@ fun BigSwitch(title: String, tag: String, on: Boolean, color: Color, modifier: M
         .padding(horizontal = 12.dp, vertical = 10.dp)) {
         Text(tag, style = T.label.copy(color = if (on) C.onAccent.copy(alpha = 0.7f) else C.text3), maxLines = 1)
         Spacer(Modifier.weight(1f))
-        Text(title, style = T.heading.copy(fontSize = 20.sp, color = if (on) C.onAccent else C.text2), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(title, style = T.heading.copy(fontSize = if (height >= 130.dp) 26.sp else 20.sp, color = if (on) C.onAccent else C.text2), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 

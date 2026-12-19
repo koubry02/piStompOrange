@@ -37,6 +37,7 @@ import com.koubry.pistomporange.ChainGeo
 import com.koubry.pistomporange.ChainMath
 import com.koubry.pistomporange.ChainPlan
 import com.koubry.pistomporange.planChain
+import com.koubry.pistomporange.wrapped
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -107,14 +108,20 @@ fun jackLabel(ids: List<String>, input: Boolean): String {
 @Composable
 fun ChainView(vm: PedalViewModel, modifier: Modifier = Modifier, bottomPad: Dp = 0.dp) {
     val wide = LocalWide.current && !LocalShort.current
-    val plan = planChain(vm.blocks.toList(), vm.ins.toList())
+    val flat = planChain(vm.blocks.toList(), vm.ins.toList())
     val base = if (wide) 76f else 58f
-    // Size of the chain at zoom z; the zoom that fits it on screen is the default.
-    fun dims(z: Float) = ChainGeo(plan, base * z, (base + 20f) * z, 26f * z, (base + 44f) * z, 64f)
-    val unit = dims(1f)
     WatchLevels(vm)
     BoxWithConstraints(modifier.clipToBounds()) {
         val density = LocalDensity.current.density
+        // On a phone a long lane wraps onto rows, as many blocks to a row as fit at 85 % size or more, so the
+        // whole chain is on screen without scrolling sideways. Wrapped, the In and Out labels are narrower.
+        val perRow = if (wide) 0 else (8 downTo 2).firstOrNull { n ->
+            (maxWidth.value - 2 * IO_WRAPPED - 8f) / (n * (base + 46f) + 26f) >= 0.85f } ?: 2
+        val plan = if (wide) flat else flat.wrapped(perRow)
+        val io = if (plan.perRow > 0) IO_WRAPPED else 64f
+        // Size of the chain at zoom z; the zoom that fits it on screen is the default.
+        fun dims(z: Float) = ChainGeo(plan, base * z, (base + 20f) * z, 26f * z, (base + 44f) * z, io)
+        val unit = dims(1f)
         val fit = minOf(maxWidth.value / (unit.width + 8f), (maxHeight.value - 24f) / unit.height).coerceIn(0.7f, 1f)
         val z = vm.chainZoom ?: fit
         val g = dims(z)
@@ -130,6 +137,7 @@ fun ChainView(vm: PedalViewModel, modifier: Modifier = Modifier, bottomPad: Dp =
         cam.view = view
         cam.z = z
         cam.fit = fit
+        cam.io = io
         cam.onZoom = { vm.chainZoom = it }
         SideEffect { cam.place(cam.x, cam.y) } // the chain shrank or the editor opened: stay inside it
         val scope = rememberCoroutineScope()
@@ -140,8 +148,16 @@ fun ChainView(vm: PedalViewModel, modifier: Modifier = Modifier, bottomPad: Dp =
         var menuFor by remember { mutableStateOf<Block?>(null) }
         var jackFor by remember { mutableStateOf<JackTarget?>(null) }
         val stepPx = (g.x(1) - g.x(0)) * density
+        val rowPx = g.rowH * density
         val drag = byId[dragId]
-        val target = drag?.let { (it.col + (dragDx / stepPx).roundToInt()).coerceIn(0, maxOf(0, plan.cols - 1)) } ?: -1
+        // Where a dragged block would land: along its row, or, on a wrapped lane, also up and down the rows.
+        val wrap = plan.perRow
+        fun index(c: Int, r: Int) = if (wrap > 0) r * wrap + c else c
+        fun landing(b: Block, dx: Float, dy: Float): Int {
+            val i = index(b.col, b.row) + (dx / stepPx).roundToInt() + if (wrap > 0) (dy / rowPx).roundToInt() * wrap else 0
+            return i.coerceIn(0, if (wrap > 0) plan.blocks.size - 1 else maxOf(0, plan.cols - 1))
+        }
+        val target = drag?.let { landing(it, dragDx, dragDy) } ?: -1
         val line = C.text3
         val accent = C.accent
 
@@ -194,9 +210,14 @@ fun ChainView(vm: PedalViewModel, modifier: Modifier = Modifier, bottomPad: Dp =
                         drawLine(line, Offset(a.first * density, a.second * density), Offset(b.first * density, b.second * density), st)
                     }
                 }
-                if (drag != null && target != drag.col) {
-                    val bx = (if (target > drag.col) g.right(target) + 13f * z else g.left(target) - 13f * z) * density
-                    drawLine(accent, Offset(bx, 0f), Offset(bx, size.height), 3.dp.toPx())
+                if (drag != null && target != index(drag.col, drag.row)) {
+                    val tc = if (wrap > 0) target % wrap else target
+                    val after = target > index(drag.col, drag.row)
+                    val bx = (if (after) g.right(tc) + 13f * z else g.left(tc) - 13f * z) * density
+                    if (wrap > 0) {
+                        val tr = target / wrap
+                        drawLine(accent, Offset(bx, (g.top(tr) - 6f * z) * density), Offset(bx, (g.top(tr) + g.s + 6f * z) * density), 3.dp.toPx())
+                    } else drawLine(accent, Offset(bx, 0f), Offset(bx, size.height), 3.dp.toPx())
                 }
             }) {
                 plan.starts.forEach { st ->
@@ -213,7 +234,7 @@ fun ChainView(vm: PedalViewModel, modifier: Modifier = Modifier, bottomPad: Dp =
                             onLift = { dragId = b.id; dragDx = 0f; dragDy = 0f },
                             onDrag = { dx, dy -> dragDx += dx; dragDy += dy },
                             onDrop = {
-                                val moved = (dragDx / stepPx).roundToInt()
+                                val moved = landing(b, dragDx, dragDy) - index(b.col, b.row)
                                 val far = kotlin.math.abs(dragDx) > stepPx * 0.35f || kotlin.math.abs(dragDy) > stepPx * 0.35f
                                 dragId = null; dragDx = 0f; dragDy = 0f
                                 if (!far) menuFor = b else if (moved != 0) vm.moveBy(b.id, moved)
@@ -254,6 +275,9 @@ fun ChainView(vm: PedalViewModel, modifier: Modifier = Modifier, bottomPad: Dp =
     }
 }
 
+/** Width of the In and Out labels when a lane wraps onto rows. */
+private const val IO_WRAPPED = 52f
+
 /** Space above the first row of the chain. */
 private const val TOP = 16f
 
@@ -272,6 +296,8 @@ private class BoardCamera {
     var view = Viewport(1f, 1f)
     var z = 1f
     var fit = 1f
+    /** Width of the In labels, which keep their size when zooming. */
+    var io = 64f
     /** Pixel size of the whole chain at a zoom. */
     var limits: (Float) -> Offset = { Offset.Zero }
     var onZoom: (Float?) -> Unit = {}
@@ -294,7 +320,7 @@ private class BoardCamera {
         if (nz == z) return
         val r = nz / z
         // Columns and rows scale; the In labels (ChainGeo's io) and the space on top keep their size.
-        val nx = ChainMath.zoomAround(x, focus.x, 64f * density, r)
+        val nx = ChainMath.zoomAround(x, focus.x, io * density, r)
         val ny = ChainMath.zoomAround(y, focus.y, TOP * density, r)
         z = nz
         onZoom(nz)

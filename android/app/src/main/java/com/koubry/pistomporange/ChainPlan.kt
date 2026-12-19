@@ -19,11 +19,13 @@ data class ChainPlan(
     val ends: List<LaneEnd>,
     val empties: List<EmptyLane>,
     val newLaneRow: Int,
+    /** Blocks per row when one long lane wraps onto several rows on a narrow screen; 0 = one row per lane. */
+    val perRow: Int = 0,
 ) {
     /** A lane with no blocks yet: [inputs] play straight to [outputs] until the first effect goes in. */
     data class EmptyLane(val row: Int, val inputs: List<String>, val outputs: List<String>)
     /** A cable from the right edge of [fromCol] to the left edge of [toCol]; it turns near the start when it fans out. */
-    data class Wire(val fromCol: Int, val fromRow: Int, val toCol: Int, val toRow: Int, val bendAtStart: Boolean)
+    data class Wire(val fromCol: Int, val fromRow: Int, val toCol: Int, val toRow: Int, val bendAtStart: Boolean, val wrap: Boolean = false)
     /** A "+" tile: adds after [after] (on [lane] of a Split when set), or the first block of [empty]. */
     data class AddSpot(val col: Int, val row: Int, val label: String, val after: String, val lane: Int?, val empty: EmptyLane? = null)
     /** The jacks at one end of a lane, and the block at that end. */
@@ -100,6 +102,47 @@ fun planChain(raw: List<Block>, ins: List<Jack>): ChainPlan {
 }
 
 /**
+ * One long lane on a narrow screen: blocks run left to right in rows of [n] and the cable turns down to the
+ * next row, like reading a page. Only a plain chain (one lane on the first row, no Split, nothing else on
+ * that row) wraps, and only when it is longer than [n]; otherwise the plan comes back as it was. The "+"
+ * stays right after the last block and Out sits at the right of the row it is on.
+ */
+fun ChainPlan.wrapped(n: Int): ChainPlan {
+    if (n < 2 || cols <= n || blocks.isEmpty() || blocks.any { it.row != 0 || it.isSplit || it.isMixer }) return this
+    if (starts.size != 1 || ends.size != 1 || ends[0].row != 0) return this
+    val extra = cols / n // rows added under the first one (the "+" sits at position cols)
+    fun col(c: Int, row: Int) = when {
+        row != 0 -> if (c > cols) n + 1 else c
+        c < 0 -> -1
+        c > cols -> n + 1
+        else -> c % n
+    }
+    fun row(c: Int, row: Int) = when {
+        row != 0 -> row + extra
+        c < 0 -> 0
+        c > cols -> extra
+        else -> c / n
+    }
+    val ws = wires.map { w ->
+        val fc = col(w.fromCol, w.fromRow); val fr = row(w.fromCol, w.fromRow)
+        val tc = col(w.toCol, w.toRow); val tr = row(w.toCol, w.toRow)
+        ChainPlan.Wire(fc, fr, tc, tr, w.bendAtStart, wrap = tr > fr && tc <= fc)
+    }
+    return ChainPlan(
+        n, rows + extra,
+        blocks.map { it.copy(col = col(it.col, it.row), row = row(it.col, it.row)) },
+        ws,
+        adds.map { it.copy(col = col(it.col, it.row), row = row(it.col, it.row),
+            empty = it.empty?.let { e -> e.copy(row = e.row + extra) }) },
+        starts,
+        ends.map { it.copy(row = extra) },
+        empties.map { it.copy(row = it.row + extra) },
+        newLaneRow + extra,
+        perRow = n,
+    )
+}
+
+/**
  * Pixel positions for a plan: block size [s], cell width [cw], [gap] between cells, row height [rowH] and
  * the width [io] of the In and Out labels. Shared by the Board and the off-phone check.
  */
@@ -116,6 +159,11 @@ class ChainGeo(val plan: ChainPlan, val s: Float, val cw: Float, val gap: Float,
     /** The cable as a polyline: straight on one row, otherwise one vertical run in the gap. */
     fun path(w: ChainPlan.Wire): List<Pair<Float, Float>> {
         val x1 = right(w.fromCol); val y1 = cy(w.fromRow); val x2 = left(w.toCol); val y2 = cy(w.toRow)
+        if (w.wrap) {
+            // Down from the end of one row, back along the space above the next row, down into its first block.
+            val ym = top(w.toRow) - gap / 3; val xr = x1 + gap / 2; val xl = x2 - gap / 2
+            return listOf(x1 to y1, xr to y1, xr to ym, xl to ym, xl to y2, x2 to y2)
+        }
         if (y1 == y2) return listOf(x1 to y1, x2 to y2)
         val xm = if (w.bendAtStart) x1 + gap / 2 else x2 - gap / 2
         return listOf(x1 to y1, xm to y1, xm to y2, x2 to y2)

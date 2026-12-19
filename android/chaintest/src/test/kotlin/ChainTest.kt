@@ -54,7 +54,18 @@ class ChainTest {
         }
         if (p.adds.count { it.label == "Add" && it.empty == null } != p.ends.size) errs += "not every lane end has a +"
         p.ends.forEach { e -> val b = p.blocks.first { it.id == e.block }
-            if (p.adds.none { it.row == e.row && it.col == b.col + 1 }) errs += "the + of row ${e.row} is not next to ${b.name}" }
+            val n = p.perRow
+            val (ac, ar) = if (n > 0) ((b.row * n + b.col + 1) % n) to ((b.row * n + b.col + 1) / n) else (b.col + 1) to e.row
+            if (p.adds.none { it.row == ar && it.col == ac }) errs += "the + of row ${e.row} is not next to ${b.name}" }
+        if (p.perRow > 0) {
+            // Wrapped: the blocks read left to right, row after row, with no gaps, and each row's cable turns down.
+            val order = p.blocks.sortedWith(compareBy({ it.row }, { it.col }))
+            order.forEachIndexed { i, b -> if (b.row * p.perRow + b.col != i) errs += "${b.name} is not in reading order" }
+            order.zipWithNext().forEach { (a, b) ->
+                if (p.wires.none { it.fromCol == a.col && it.fromRow == a.row && it.toCol == b.col && it.toRow == b.row }) errs += "no cable from ${a.name} to ${b.name}"
+            }
+            p.blocks.forEach { b -> if (b.col !in 0 until p.perRow) errs += "${b.name} sticks out of its row" }
+        }
         p.empties.forEach { e -> if (p.adds.none { it.empty == e }) errs += "empty lane on row ${e.row} has no +" }
         println("== $step: ${p.cols} cols, ${p.rows} rows, starts ${p.starts.map { it.row to it.jacks }}, ends ${p.ends.map { it.row to it.jacks }}")
         p.blocks.sortedWith(compareBy({ it.row }, { it.col })).forEach { println("   r${it.row} c${it.col} ${it.name} -> ${it.next.map { n -> n.substringAfterLast('/') }}") }
@@ -129,6 +140,9 @@ class ChainTest {
     fun step(name: String, dir: File, action: () -> Unit) {
         try { action() } catch (e: Exception) { println("   FAIL $name threw ${e.message}"); failures++ }
         val (b, i) = board(); val p = planChain(b, i); check(name, p); draw(name, p, dir)
+        // The same board on a phone held upright: a long plain lane wraps onto rows of 3.
+        val w = p.wrapped(3)
+        if (w !== p) { check("$name (phone, rows of 3)", w); draw("$name (phone, rows of 3)", w, dir) }
     }
 
     @Test
@@ -175,6 +189,12 @@ class ChainTest {
         step("+ at the very end of lane 1 (after the mixer)", dir) { post("/api/board/add", "uri" to "demo:Gain", "after" to "/graph/mixer") }
         step("second new lane from In 1 + 2 mono out 1", dir) { post("/api/board/newlane", "uri" to "demo:Auto Wah", "inputs" to listOf("/graph/capture_1", "/graph/capture_2"), "outputs" to listOf("/graph/playback_1")) }
         step("remove TS-9 (first block of lane 2)", dir) { post("/api/board/remove", "id" to idOf("TS-9 Screamer")) }
+        // Back to one plain lane, which wraps onto rows on a phone held upright (checked in step()).
+        step("remove the first split (keep lane A)", dir) { post("/api/board/remove", "id" to "/graph/split") }
+        step("remove the other lanes", dir) {
+            listOf("Auto Wah", "Compressor", "Big Muff").forEach { n -> board().first.firstOrNull { it.name == n }?.let { post("/api/board/remove", "id" to it.id) } }
+        }
+        if (shot == 0 || failures > 0 || board().first.any { it.row != 0 }) println("   (the plain lane check did not run)")
         println(if (failures == 0) "ALL GOOD" else "$failures FAILURES")
         assertEquals("lane checks failed (run with -Pverbose to see them)", 0, failures)
     }

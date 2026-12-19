@@ -24,7 +24,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -170,20 +173,29 @@ fun PresetsScreen(vm: PedalViewModel) {
         }
         SearchField(q, { q = it }, "Search presets", Modifier.padding(horizontal = 16.dp))
         Spacer(Modifier.height(8.dp))
-        LazyColumn(Modifier.fillMaxSize()) {
-            items(vm.presets.filter { q.isBlank() || it.title.contains(q, true) }, key = { it.i }) { p ->
-                val on = p.i == vm.currentIndex
-                Row(Modifier.fillMaxWidth().height(64.dp).background(if (on) C.raised else C.bg).clickable { vm.loadPreset(p) }
-                    .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("%02d".format(p.i + 1), style = T.value.copy(fontSize = 17.sp, color = if (on) C.accent else C.text3), modifier = Modifier.width(44.dp))
-                    Text(p.title, style = T.heading.copy(fontSize = 20.sp, color = if (on) C.accent else C.text), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f))
-                    if (on && vm.boardEdited) Text("Edited", style = T.small.copy(color = C.text2))
-                }
+        val shown = vm.presets.filter { q.isBlank() || it.title.contains(q, true) }
+        if (LocalWide.current && !LocalShort.current) {
+            // Tablet: the whole set at a glance, in columns of cards.
+            LazyVerticalGrid(GridCells.Adaptive(280.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                gridItems(shown, key = { it.i }) { p -> PresetRow(vm, p, Modifier.clip(R4).background(if (p.i == vm.currentIndex) C.raised else C.cell), 76.dp) }
             }
+        } else LazyColumn(Modifier.fillMaxSize()) {
+            items(shown, key = { it.i }) { p -> PresetRow(vm, p, Modifier.background(if (p.i == vm.currentIndex) C.raised else C.bg), 64.dp) }
         }
     }
     if (saveAs) NameDialog("Save as new preset", vm.status.board, "Save", onDismiss = { saveAs = false }) { vm.savePreset(it, true) }
+}
+
+@Composable
+private fun PresetRow(vm: PedalViewModel, p: com.koubry.pistomporange.Preset, modifier: Modifier, height: androidx.compose.ui.unit.Dp) {
+    val on = p.i == vm.currentIndex
+    Row(modifier.fillMaxWidth().height(height).clickable { vm.loadPreset(p) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("%02d".format(p.i + 1), style = T.value.copy(fontSize = 17.sp, color = if (on) C.accent else C.text3), modifier = Modifier.width(44.dp))
+        Text(p.title, style = T.heading.copy(fontSize = 20.sp, color = if (on) C.accent else C.text), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f))
+        if (on && vm.boardEdited) Text("Edited", style = T.small.copy(color = C.text2))
+    }
 }
 
 // ------------------------------------------------------------------ Amps (TONE3000)
@@ -243,9 +255,23 @@ fun AmpsScreen(vm: PedalViewModel) {
 @Composable
 private fun RemoteImage(vm: PedalViewModel, url: String?, px: Int, modifier: Modifier) {
     var bmp by remember(url) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(url) { if (url != null) bmp = vm.toneImage(url, px)?.asImageBitmap() }
-    Box(modifier.background(C.raised)) {
+    var failed by remember(url) { mutableStateOf<String?>(null) }
+    var attempt by remember(url) { mutableStateOf(0) }
+    LaunchedEffect(url, attempt) {
+        if (url == null) return@LaunchedEffect
+        bmp = vm.toneImage(url, px)?.asImageBitmap()
+        failed = if (bmp == null) vm.toneImageError(url) else null
+    }
+    // A picture that didn't load says why (small tiles just stay plain); tap to try again.
+    Box(modifier.background(C.raised).then(if (failed != null) Modifier.clickable { failed = null; attempt++ } else Modifier),
+        contentAlignment = Alignment.Center) {
         bmp?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        failed?.let { why ->
+            if (px >= 300) Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(12.dp)) {
+                Text("Picture didn't load. Tap to try again.", style = T.body2)
+                Text(why, style = T.small, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }
 

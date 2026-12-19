@@ -523,6 +523,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A TONE3000 picture, null until it has loaded (or when it can't). */
     suspend fun toneImage(url: String, px: Int) = if (demo) null else t3k.image(url, px)
+    fun toneImageError(url: String): String? = t3k.imageErrors[url]
 
     fun sendModel(m: T3kModel, makeDefault: Boolean) {
         viewModelScope.launch {

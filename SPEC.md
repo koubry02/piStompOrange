@@ -375,8 +375,12 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
   TONE3000 requests go through the phone's internet network.
 - **Board**: chain, block editor, scenes, tempo, tuner. The block editor's size is the player's: drag the bar on
   its top edge (portrait) or left edge (landscape), 25 to 90 % of the board, kept for next time; dragging it
-  nearly shut closes the block. Tapping the preset name opens Presets, on the Board and in Gig. **Gig**: preset, scenes, stomps, tempo,
-  tuner, backing track. **Presets**, **Tones**, **Settings** (Wi-Fi, buffer, Bluetooth audio,
+  nearly shut closes the block. Tapping the preset name opens Presets, on the Board and in Gig. On a phone held
+  upright a long plain lane (no Split, nothing else on its row) wraps onto rows of as many blocks as fit at 85 %
+  size or more; its cable turns down to the next row and a held block can be dragged across rows (`wrapped()` in
+  `ChainPlan.kt`, checked by scripts/chain-test). **Gig**: preset, scenes, stomps, tempo, tuner, backing track; the
+  pads share the screen height (96 to 200 dp on a tablet, 84 to 120 dp on a phone), so on a tablet in landscape
+  they fill the screen. **Presets** (a grid of cards on a tablet), **Tones**, **Settings** (Wi-Fi, buffer, Bluetooth audio,
   TONE3000, classic editor, power). Phone portrait, landscape and tablet layouts (≥ 720 dp: side by side).
   Demo mode runs every screen against an in-app pretend pedal (`DemoPedal.kt`).
 - **Pedal status** (sheet from the Board's latency chip or Settings): latency, CPU, temperature,
@@ -390,7 +394,10 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
   verified), description, gear type, makes, capture counts (A2, A1, custom, IRs), sizes, downloads, favorites,
   license, publish date, tags and links, with "Add to favorites" (`PUT`/`DELETE /tones/{id}/favorite`) and "Open on
   TONE3000". Pictures load over the phone's internet network, scaled down and cached in memory. Null JSON fields
-  show as nothing (never the word "null"). Files from "Play it now" and "Save to pedal" are downloaded by the
+  show as nothing (never the word "null"). Pictures are asked for like a browser asks (Cloudflare in front of
+  assets.tone3000.com can turn away Android's default client), redirects are followed by the app, the phone's
+  default network is tried when the internet network fails, and a picture that still fails says why on its tile
+  (tap to try again). Files from "Play it now" and "Save to pedal" are downloaded by the
   phone and stored on the pedal's SD card (`NAM Models/Tone3000/`, `Speaker Cabinets IRs/Tone3000/`).
 - **TONE3000 sign-in and models**: OAuth device flow with the publishable key (default: community key
   `t3k_pub_Ej7NYu-huVjA5TwLPTb_7xTblnD4ghQG`, or your own in Settings). Trending,

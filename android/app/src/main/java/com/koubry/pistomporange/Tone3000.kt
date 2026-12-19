@@ -263,24 +263,70 @@ class Tone3000(private val prefs: Prefs, private val link: PedalLink) {
         override fun sizeOf(key: String, value: android.graphics.Bitmap) = value.byteCount
     }
 
-    /** A tone picture or avatar, scaled down to about [px] wide, over the phone's internet; cached. */
+    /** Why the last picture didn't load, by URL, so the tile can say so instead of staying blank. */
+    val imageErrors = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /**
+     * A tone picture or avatar, scaled down to about [px] wide, over the phone's internet; cached. Pictures
+     * live on assets.tone3000.com behind Cloudflare, which can turn away Android's default "Dalvik" client,
+     * so this asks like a browser does, follows redirects itself (also http to https), and tries the
+     * phone's default network when the internet network fails.
+     */
     suspend fun image(url: String, px: Int): android.graphics.Bitmap? = withContext(Dispatchers.IO) {
         val key = "$px:$url"
         images.get(key)?.let { return@withContext it }
-        runCatching {
-            val c = open(url)
+        var why = ""
+        for (direct in listOf(false, true)) {
             try {
-                c.setRequestProperty("Accept", "image/*")
-                if (c.responseCode !in 200..299) return@runCatching null
-                val bytes = c.inputStream.readBytes()
-                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                var sample = 1
-                while (bounds.outWidth / (sample * 2) >= px) sample *= 2
-                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
-                    android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+                val bytes = fetchImage(url.replaceFirst("http://", "https://"), direct)
+                val bmp = decode(bytes, px)
+                if (bmp != null) { imageErrors.remove(url); images.put(key, bmp); return@withContext bmp }
+                why = "unreadable picture (${bytes.size / 1024} kB)"
+            } catch (e: Exception) {
+                why = e.message ?: e.javaClass.simpleName
+            }
+        }
+        android.util.Log.w("pso", "TONE3000 picture $url: $why")
+        imageErrors[url] = why
+        null
+    }
+
+    private fun fetchImage(start: String, direct: Boolean): ByteArray {
+        var url = start
+        repeat(4) {
+            val u = URL(url)
+            val net = if (direct) null else link.internet()
+            val c = (net?.openConnection(u) ?: u.openConnection()) as HttpURLConnection
+            try {
+                c.connectTimeout = 10000; c.readTimeout = 30000
+                c.instanceFollowRedirects = false
+                c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) piStompOrange")
+                c.setRequestProperty("Accept", "image/webp,image/jpeg,image/png,image/*;q=0.8")
+                val code = c.responseCode
+                if (code in 300..399) { url = URL(u, c.getHeaderField("Location") ?: throw Exception("HTTP $code")).toString(); return@repeat }
+                if (code !in 200..299) throw Exception("HTTP $code")
+                return c.inputStream.use { it.readBytes() }
             } finally { c.disconnect() }
-        }.getOrNull()?.also { images.put(key, it) }
+        }
+        throw Exception("too many redirects")
+    }
+
+    private fun decode(bytes: ByteArray, px: Int): android.graphics.Bitmap? {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        while (bounds.outWidth > 0 && bounds.outWidth / (sample * 2) >= px) sample *= 2
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
+            android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })?.let { return it }
+        // Formats BitmapFactory can't read on older phones (HEIF, AVIF): ImageDecoder where it exists.
+        if (android.os.Build.VERSION.SDK_INT >= 28) return runCatching {
+            android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes))) { d, info, _ ->
+                val w = info.size.width
+                if (w > px) d.setTargetSampleSize(maxOf(1, w / px))
+                d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+            }
+        }.getOrNull()
+        return null
     }
 
     fun signOut() = prefs.clearT3k()

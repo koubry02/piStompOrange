@@ -126,6 +126,7 @@ Predictive back is on (`enableOnBackInvokedCallback`).
 | Editor ⋮ | the same block menu, for people who don't long-press |
 | Editor power button | turns the block on or off |
 | Editor × (or Back) | closes the editor |
+| Chain on a phone held upright | a long plain lane wraps onto rows, read left to right; hold a block and drag it to another row to move it there |
 | Bar on the editor's edge (top in portrait, left in landscape) | drag to make the editor bigger or smaller; the size is kept; drag it nearly shut to close |
 | Parameter cell | drag up/down; move sideways while dragging for fine; double-tap resets; tap the value or hold to type. While you drag, the editor header shows the parameter and its value in large type |
 | Bar on the right of a long editor | drag it or tap it to scroll (the cells take vertical drags themselves) |
@@ -146,11 +147,13 @@ Predictive back is on (`enableOnBackInvokedCallback`).
 | Tuner | opens the tuner |
 | Play along | opens the Play along page; the slider sets the music level |
 
-Never asks about unsaved edits: on stage, switching wins.
+Never asks about unsaved edits: on stage, switching wins. The pads grow to fill the screen height, so a tablet in
+landscape is all big targets with nothing empty below.
 
 ### Presets, Tones, Settings
 
-Presets: tap loads (asks about unsaved edits outside Gig); Save; ⋮ Save as. Tones: group chips (Amps,
+Presets: tap loads (asks about unsaved edits outside Gig); Save; ⋮ Save as. On a tablet the presets are cards in
+columns, so a whole set is visible at once. Tones: group chips (Amps,
 Amp + cab, Pedals, Cab IRs, Outboard), Trending / Newest / Favorites, search within the group; each tone
 has its first picture beside it; a tone opens with its pictures, creator, description, what it captures, sizes,
 downloads, favorites, license, tags and links, Add to favorites, Open on TONE3000, then its captures with Play it
