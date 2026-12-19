@@ -32,7 +32,16 @@
 - [ ] Factory "Orange" boards built around A2-Lite + cab IR + light effects
 - [ ] Snapshot buttons in Live
 - [ ] Expression pedal / MIDI footswitch mapping from the app
-- [ ] OTA updates: pull new agent/app files and pi-Stomp packages from the app
+- [ ] Updates without reflashing the SD card, pulled from the GitHub `latest` release, and fast:
+      - Pedal: Settings, "Update the pedal". The phone downloads (the pedal's hotspot has no internet) and sends it
+        over the pedal's Wi-Fi; with Ethernet or home Wi-Fi the pedal pulls it itself
+      - Small updates in seconds: a per-build tarball of the overlay (agent, scripts, services) plus changed
+        packages, applied and services restarted, no reboot when the kernel didn't change
+      - Full updates (kernel, base system): A/B root partitions (write the new image to the idle one, switch on
+        the next boot, fall back to the old one if it doesn't come up); settings, presets and keys kept
+      - Only builds whose checksum and signature match; never while audio runs unless the user asks
+      - App: checks the `latest` release on start, shows "Update available", downloads the APK and hands it to
+        Android's installer (one tap; Android asks once to allow installs from the app)
 - [ ] Read-only root with a separate data partition (safe power pulls)
 
 ## Security, still open
