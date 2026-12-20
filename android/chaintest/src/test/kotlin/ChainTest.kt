@@ -358,6 +358,19 @@ class ChainTest {
     }
 
     @Test
+    fun jackLevels() {
+        val g = DemoGraph()
+        g.setIo("/graph/playback_2", JSONObject().put("own", -6.0))
+        g.setIo("/graph/playback_1", JSONObject().put("level", -3.0))
+        check(g.ioValues("/graph/playback_2").getDouble("own") == -6.0 && g.ioValues("/graph/playback_1").getDouble("own") == 0.0) {
+            "Out 2 alone has its own level, Out 1 keeps its own" }
+        check(g.ioValues("/graph/playback_2").getDouble("level") == -3.0) { "the pair level is still shared" }
+        g.setIo("/graph/playback_1", JSONObject().put("own", 40.0))
+        check(g.ioValues("/graph/playback_1").getDouble("own") == 12.0) { "a jack's own level stops at +12 dB" }
+        println("ALL GOOD")
+    }
+
+    @Test
     fun effectPicks() {
         val a = org.json.JSONArray(demo.get("/api/plugins"))
         val list = (0 until a.length()).map { PluginEntry.from(a.getJSONObject(it)) }

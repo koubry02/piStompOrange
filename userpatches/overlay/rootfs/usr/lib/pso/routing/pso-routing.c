@@ -9,7 +9,12 @@
  * Mixer: up to four lanes in, stereo out, with level, pan and polarity for each lane and an output
  * level. Gains are smoothed so moving a control never clicks.
  * In: one interface input's trim (mono), with hum and noise removal. Out: level, balance and mute for a
- * pair of interface outputs. The app keeps In and Out out of the chain view and shows them on the In/Out
+ * pair of interface outputs, and each jack's own level. Both have a master (the pedal's master input and output,
+ * set by the agent on every In and Out, not part of a preset).
+ *
+ * Every control port starts out pointing at its default, so a port the host never connects (mod-host still
+ * running the plugin's older description after an update) reads as its default instead of crashing; run
+ * does nothing until the audio ports are connected. The app keeps In and Out out of the chain view and shows them on the In/Out
  * sockets instead.
  *
  * Hum and noise on In work sample by sample, with no added delay:
@@ -35,6 +40,10 @@
 
 static inline float db2g(float db) { return db <= -59.9f ? 0.f : powf(10.f, db / 20.f); }
 
+/* Control ports point at their default until the host connects them. */
+static void defaults(float **p, float *def, const float *d, int n) { for (int i = 0; i < n; i++) { def[i] = d[i]; p[i] = &def[i]; } }
+static int audio_ok(float *const *p, const int *a, int n) { for (int i = 0; i < n; i++) if (!p[a[i]]) return 0; return 1; }
+
 /* ----------------------------------------------------------------- biquad */
 typedef struct { float b0, b1, b2, a1, a2, z1, z2; } Bq;
 
@@ -57,7 +66,7 @@ static inline float bq_run(Bq *f, float x) {
 enum { S_IN_L, S_IN_R, S_OUT0, S_TYPE = 10, S_ROUTE, S_FREQ, S_NPORTS };
 
 typedef struct {
-    float *p[S_NPORTS];
+    float *p[S_NPORTS], def[S_NPORTS];
     float fs, ga, gb, last_freq;
     Bq lp[2][2], hp[2][2]; /* [channel][stage] */
 } Split;
@@ -66,6 +75,9 @@ static LV2_Handle split_new(const LV2_Descriptor *d, double fs, const char *path
     (void)d; (void)path; (void)f;
     Split *s = calloc(1, sizeof(Split));
     s->fs = (float)fs; s->ga = s->gb = 1.f; s->last_freq = -1.f;
+    static const float dv[S_NPORTS] = { [S_TYPE] = 0.f, [S_ROUTE] = 0.f, [S_FREQ] = 800.f };
+    defaults(s->p, s->def, dv, S_NPORTS);
+    for (int i = 0; i < S_TYPE; i++) s->p[i] = NULL;
     return s;
 }
 
@@ -74,6 +86,8 @@ static void split_connect(LV2_Handle h, uint32_t port, void *data) { if (port < 
 /* Lanes C and D always get the full signal; Type acts on lanes A and B. */
 static void split_run(LV2_Handle h, uint32_t n) {
     Split *s = h;
+    static const int audio[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
+    if (!audio_ok(s->p, audio, 10)) return;
     int type = (int)(*s->p[S_TYPE] + 0.5f);
     float route = *s->p[S_ROUTE] / 100.f, freq = *s->p[S_FREQ];
     float ta = 1.f, tb = 1.f;
@@ -104,7 +118,7 @@ static void split_run(LV2_Handle h, uint32_t n) {
 enum { M_IN0 = 0, M_OUT_L = 8, M_OUT_R, M_LANE0, M_LEVEL = 22, M_NPORTS };
 
 typedef struct {
-    float *p[M_NPORTS];
+    float *p[M_NPORTS], def[M_NPORTS];
     float g[8]; /* smoothed gains: lane k -> L at 2k, -> R at 2k+1 */
 } Merge;
 
@@ -112,6 +126,9 @@ static LV2_Handle merge_new(const LV2_Descriptor *d, double fs, const char *path
     (void)d; (void)fs; (void)path; (void)f;
     Merge *m = calloc(1, sizeof(Merge));
     for (int i = 0; i < 8; i++) m->g[i] = 1.f;
+    static const float dv[M_NPORTS] = { 0 };   /* levels 0 dB, centre, polarity normal */
+    defaults(m->p, m->def, dv, M_NPORTS);
+    for (int i = 0; i < M_LANE0; i++) m->p[i] = NULL;
     return m;
 }
 
@@ -122,6 +139,8 @@ static void pan(float p, float *l, float *r) { p /= 100.f; *l = p > 0 ? 1.f - p 
 
 static void merge_run(LV2_Handle h, uint32_t n) {
     Merge *m = h;
+    static const int audio[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
+    if (!audio_ok(m->p, audio, 10)) return;
     float out = db2g(*m->p[M_LEVEL]), t[8];
     for (int k = 0; k < 4; k++) {
         float g = db2g(*m->p[M_LANE0 + 3 * k]) * out, l, r;
@@ -144,8 +163,8 @@ static void merge_run(LV2_Handle h, uint32_t n) {
 
 /* --------------------------------------------------------------- in */
 /* In: in, out, gain (dB), hum, noise, threshold (dB), depth (dB);
- * out: hum found (Hz), noise floor (dB), harmonics being removed. */
-enum { I_IN, I_OUT, I_GAIN, I_HUM, I_NOISE, I_THRESH, I_DEPTH, I_HUM_FOUND, I_FLOOR, I_HUM_LINES, I_NPORTS };
+ * out: hum found (Hz), noise floor (dB), harmonics being removed; then the master input (dB). */
+enum { I_IN, I_OUT, I_GAIN, I_HUM, I_NOISE, I_THRESH, I_DEPTH, I_HUM_FOUND, I_FLOOR, I_HUM_LINES, I_MASTER, I_NPORTS };
 enum { HUM_OFF, HUM_AUTO, HUM_50, HUM_60 };
 enum { NOISE_OFF, NOISE_AUTO, NOISE_MANUAL };
 #define NH 12         /* harmonics listened to and notched: up to 600 Hz (50) or 720 Hz (60) */
@@ -175,7 +194,7 @@ static inline double bd_run(Bd *f, double x) {
 typedef struct { double c, s1, s2; } Gz;
 
 typedef struct {
-    float *p[I_NPORTS];
+    float *p[I_NPORTS], def[I_NPORTS];
     float fs, g;
     /* hum */
     int mains, nh;            /* notches set for 50 or 60 Hz (0: none), how many fit below fs/2 */
@@ -200,6 +219,9 @@ static LV2_Handle in_new(const LV2_Descriptor *d, double fs, const char *path, c
     (void)d; (void)path; (void)f;
     In *s = calloc(1, sizeof(In));
     s->fs = (float)fs; s->g = 1.f;
+    static const float dv[I_NPORTS] = { [I_THRESH] = -70.f, [I_DEPTH] = 15.f, [I_FLOOR] = -120.f };
+    defaults(s->p, s->def, dv, I_NPORTS);
+    s->p[I_IN] = s->p[I_OUT] = NULL;
     s->pw_len = (uint32_t)(fs / 4.0);                    /* one second at a quarter of the rate: 1 Hz bins */
     for (int i = 0; i < HB; i++) {
         int m = i / (NH * 3), k = i / 3 % NH;
@@ -300,7 +322,8 @@ static void track_floor(In *s) {
 
 static void in_run(LV2_Handle h, uint32_t n) {
     In *s = h;
-    float t = db2g(*s->p[I_GAIN]), *x = s->p[I_IN], *y = s->p[I_OUT];
+    if (!s->p[I_IN] || !s->p[I_OUT]) return;
+    float t = db2g(*s->p[I_GAIN] + *s->p[I_MASTER]), *x = s->p[I_IN], *y = s->p[I_OUT];
     int hum = (int)(*s->p[I_HUM] + 0.5f), noise = (int)(*s->p[I_NOISE] + 0.5f);
     int want = hum == HUM_50 ? 50 : hum == HUM_60 ? 60 : hum == HUM_AUTO ? s->found : 0;
     int swap = want && want != s->mains, lines = 0;
@@ -369,23 +392,26 @@ static void in_run(LV2_Handle h, uint32_t n) {
         s->g += 0.002f * (t - s->g);
         y[i] = v * s->g;
     }
-    if (s->p[I_HUM_FOUND]) *s->p[I_HUM_FOUND] = (float)(hum == HUM_OFF ? 0 : want);
-    if (s->p[I_HUM_LINES]) *s->p[I_HUM_LINES] = (float)(want ? lines : 0);
-    if (s->p[I_FLOOR]) *s->p[I_FLOOR] = s->learnt ? 10.f * log10f(s->floor_[0]) : -120.f;
+    *s->p[I_HUM_FOUND] = (float)(hum == HUM_OFF ? 0 : want);
+    *s->p[I_HUM_LINES] = (float)(want ? lines : 0);
+    *s->p[I_FLOOR] = s->learnt ? 10.f * log10f(s->floor_[0]) : -120.f;
 }
 
 static void in_cleanup(LV2_Handle h) { free(h); }
 
 /* --------------------------------------------------------------- out */
-/* Out: in L/R, out L/R, level (dB), balance, mute. */
-enum { O_IN_L, O_IN_R, O_OUT_L, O_OUT_R, O_LEVEL, O_PAN, O_MUTE, O_NPORTS };
+/* Out: in L/R, out L/R, level (dB), balance, mute; then each jack's own level (dB) and the master output (dB). */
+enum { O_IN_L, O_IN_R, O_OUT_L, O_OUT_R, O_LEVEL, O_PAN, O_MUTE, O_LEVEL_L, O_LEVEL_R, O_MASTER, O_NPORTS };
 
-typedef struct { float *p[O_NPORTS]; float g[2]; } Io;
+typedef struct { float *p[O_NPORTS], def[O_NPORTS]; float g[2]; } Io;
 
 static LV2_Handle io_new(const LV2_Descriptor *d, double fs, const char *path, const LV2_Feature *const *f) {
     (void)d; (void)fs; (void)path; (void)f;
     Io *io = calloc(1, sizeof(Io));
     io->g[0] = io->g[1] = 1.f;
+    static const float dv[O_NPORTS] = { 0 };
+    defaults(io->p, io->def, dv, O_NPORTS);
+    for (int i = 0; i < O_LEVEL; i++) io->p[i] = NULL;
     return io;
 }
 
@@ -393,9 +419,11 @@ static void io_connect(LV2_Handle h, uint32_t port, void *data) { if (port < O_N
 
 static void out_run(LV2_Handle h, uint32_t n) {
     Io *io = h;
-    float g = *io->p[O_MUTE] > 0.5f ? 0.f : db2g(*io->p[O_LEVEL]), l, r;
+    static const int audio[] = { O_IN_L, O_IN_R, O_OUT_L, O_OUT_R };
+    if (!audio_ok(io->p, audio, 4)) return;
+    float g = *io->p[O_MUTE] > 0.5f ? 0.f : db2g(*io->p[O_LEVEL] + *io->p[O_MASTER]), l, r;
     pan(*io->p[O_PAN], &l, &r);
-    float tl = g * l, tr = g * r;
+    float tl = g * l * db2g(*io->p[O_LEVEL_L]), tr = g * r * db2g(*io->p[O_LEVEL_R]);
     for (uint32_t i = 0; i < n; i++) {
         io->g[0] += 0.002f * (tl - io->g[0]);
         io->g[1] += 0.002f * (tr - io->g[1]);

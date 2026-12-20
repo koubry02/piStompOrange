@@ -50,7 +50,7 @@ PORTS = {"gain": 2, "hum": 3, "noise": 4, "thresh": 5, "depth": 6, "hum_found": 
 class In:
     def __init__(self, **values):
         self.h = IN.instantiate(C.pointer(IN), FS, b"", None)
-        self.c = {k: C.c_float(0.0) for k in PORTS}
+        self.c = {k: C.c_float(0.0) for k in PORTS}  # master (10) left unconnected: its default
         self.c["thresh"].value, self.c["depth"].value = -70.0, 15.0
         for k, v in values.items():
             self.c[k].value = v
@@ -212,6 +212,42 @@ p = In(noise=1.0)
 y = p.run(soft)
 change = abs(db(rms(soft[30 * FS:])) - db(rms(y[30 * FS:])))
 check("40 s of soft playing (-40 dB) stays as it is", change < 1, "%.2f dB, floor %.1f" % (change, p["floor"]))
+
+# Master input, and a host that only knows the older ports (mod-host still running the old description)
+x = notes(2).astype(np.float32)
+p = In(gain=6.0); p.c["master"] = C.c_float(-10.0); IN.connect_port(p.h, 10, C.addressof(p.c["master"]))
+y = p.run(x)
+check("the master input adds to the trim", abs(db(rms(y[FS:])) - db(rms(x[FS:])) + 4.0) < 0.05,
+      "%.2f dB" % (db(rms(y[FS:])) - db(rms(x[FS:]))))
+h = IN.instantiate(C.pointer(IN), FS, b"", None)
+g = C.c_float(6.0); IN.connect_port(h, 2, C.addressof(g))          # only in, out and the trim connected
+y = np.zeros_like(x); IN.run(h, 64)                                  # audio not connected yet: does nothing
+for i in range(0, len(x), 128):
+    xi, yi = x[i:i + 128], y[i:i + 128]
+    IN.connect_port(h, 0, xi.ctypes.data); IN.connect_port(h, 1, yi.ctypes.data); IN.run(h, len(xi))
+check("ports the host never connected read as their defaults (In)", abs(db(rms(y[FS:])) - db(rms(x[FS:])) - 6.0) < 0.05)
+
+OUT = lib.lv2_descriptor(3).contents
+assert OUT.URI.endswith(b"#out"), OUT.URI
+def out_run(values, connect=range(4, 10)):
+    h = OUT.instantiate(C.pointer(OUT), FS, b"", None)
+    names = {4: "level", 5: "pan", 6: "mute", 7: "level_l", 8: "level_r", 9: "master"}
+    cs = {i: C.c_float(values.get(names[i], 0.0)) for i in names}
+    for i in connect:
+        OUT.connect_port(h, i, C.addressof(cs[i]))
+    a = np.ones(FS, dtype=np.float32); l = np.zeros_like(a); r = np.zeros_like(a)
+    for i, buf in enumerate((a, a, l, r)):
+        OUT.connect_port(h, i, buf.ctypes.data)
+    OUT.run(h, FS)
+    return db(float(l[-1])), db(float(r[-1]))
+l, r = out_run({"level_r": -12.0})
+check("Out: one jack's own level leaves the other alone", abs(l) < 0.01 and abs(r + 12) < 0.01, "%.2f %.2f" % (l, r))
+l, r = out_run({"level": -6.0, "level_l": -3.0})
+check("Out: the pair's level and a jack's own level add up", abs(l + 9) < 0.01 and abs(r + 6) < 0.01, "%.2f %.2f" % (l, r))
+l, r = out_run({"master": -10.0, "level": 2.0})
+check("Out: the master output acts on both jacks", abs(l + 8) < 0.01 and abs(r + 8) < 0.01, "%.2f %.2f" % (l, r))
+l, r = out_run({"level": -6.0}, connect=range(4, 7))
+check("ports the host never connected read as their defaults (Out)", abs(l + 6) < 0.01 and abs(r + 6) < 0.01, "%.2f %.2f" % (l, r))
 
 # Everything on: what it costs
 x = (notes(60) + hum(60, 50) + hiss(60)).astype(np.float32)

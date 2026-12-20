@@ -1229,6 +1229,11 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
 
     var boardEdited by mutableStateOf(false)
     var bpm by mutableStateOf(120.0)
+    /** The pedal's master input and output (dB): every jack, every preset. */
+    var masterIn by mutableStateOf(0f)
+    var masterOut by mutableStateOf(0f)
+    /** The pedal's In/Out have a jack's own level and the master (false until the audio restarts after an update). */
+    var jackLevels by mutableStateOf(false)
 
     private suspend fun refreshBoard() {
         val o = JSONObject(link.getJson("/api/board"))
@@ -1242,6 +1247,10 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         val inList = (0 until (ia?.length() ?: 0)).mapNotNull { i -> ia?.optJSONObject(i)?.let { Jack.from(it, "next") } }
         val outList = (0 until (oa?.length() ?: 0)).mapNotNull { i -> oa?.optJSONObject(i)?.let { Jack.from(it, "prev") } }
         val ioSettled = System.currentTimeMillis() - ioTouchedAt > 1500  // don't snap a slider back mid-drag
+        jackLevels = o.optBoolean("levels")
+        o.optJSONObject("master")?.let { m ->
+            if (ioSettled) { masterIn = m.optDouble("in", 0.0).toFloat(); masterOut = m.optDouble("out", 0.0).toFloat() }
+        }
         if (ioSettled && inList != ins.toList()) { ins.clear(); ins.addAll(inList) }
         if (ioSettled && outList != outs.toList()) { outs.clear(); outs.addAll(outList) }
         if (v != boardVersion || list != blocks.toList()) {
@@ -1382,7 +1391,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         ioTouchedAt = System.currentTimeMillis()
         val f = (value as? Number)?.toFloat() ?: 0f
         fun upd(j: Jack) = when (key) {
-            "gain" -> j.copy(gain = f); "level" -> j.copy(level = f); "pan" -> j.copy(pan = f)
+            "gain" -> j.copy(gain = f); "level" -> j.copy(level = f); "pan" -> j.copy(pan = f); "own" -> j.copy(own = f)
             "hum" -> j.copy(hum = f.toInt()); "noise" -> j.copy(noise = f.toInt())
             "noise_thresh" -> j.copy(noiseThresh = f); "noise_depth" -> j.copy(noiseDepth = f)
             else -> j.copy(mute = value == true)
@@ -1390,7 +1399,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         val ii = ins.indexOfFirst { it.id == jack }
         if (ii >= 0) ins[ii] = upd(ins[ii])
         val pair = outs.firstOrNull { it.id == jack }?.pairLabel
-        outs.indices.filter { outs[it].pairLabel == pair && pair != null }.forEach { outs[it] = upd(outs[it]) }
+        outs.indices.filter { outs[it].pairLabel == pair && pair != null && (key != "own" || outs[it].id == jack) }.forEach { outs[it] = upd(outs[it]) }
         synchronized(pendingIo) { pendingIo.getOrPut(jack) { JSONObject().put("jack", jack) }.put(key, if (value is Boolean) value else f.toDouble()) }
         if (ioJob?.isActive == true) return
         ioJob = viewModelScope.launch {
@@ -1399,6 +1408,25 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
                 if (batch.isEmpty()) break
                 for (o in batch) runCatching { link.post("/api/board/io", o.toString().toByteArray(), "application/json", 45000) }
                     .onFailure { message = it.message ?: "The pedal refused that" }
+                delay(40)
+            }
+        }
+    }
+
+    private var masterJob: Job? = null
+
+    /** The master input or output level (dB), shown at once and sent like a slider: the latest every 40 ms. */
+    fun setMaster(input: Boolean, db: Float) {
+        ioTouchedAt = System.currentTimeMillis()
+        if (input) masterIn = db else masterOut = db
+        if (masterJob?.isActive == true) return
+        masterJob = viewModelScope.launch {
+            var sent: Pair<Float, Float>? = null
+            while (sent != masterIn to masterOut) {
+                val now = masterIn to masterOut
+                runCatching { link.post("/api/master", JSONObject().put("in", now.first.toDouble()).put("out", now.second.toDouble()).toString().toByteArray(), "application/json", 45000) }
+                    .onFailure { message = it.message ?: "The pedal refused that" }
+                sent = now
                 delay(40)
             }
         }

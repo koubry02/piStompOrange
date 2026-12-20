@@ -239,7 +239,8 @@ through mod-ui, so the classic editor, mod-host and the app stay in sync.
 | POST | `/api/board/newlane` | `{uri, inputs[], outputs[]}` | a lane of its own from interface input(s) to output(s); replaces an empty lane on the same jacks |
 | POST | `/api/board/emptylane` | `{inputs[], outputs[], remove?}` | a lane with no blocks: inputs wired straight to outputs (plays dry); `remove` takes it away |
 | POST | `/api/board/input` / `output` | `{id, inputs[]}` / `{id, outputs[]}` | which jacks a lane starts or ends at; only the connections that change are touched, then checked (once more for any mod-ui dropped) |
-| POST | `/api/board/io` | `{jack, gain}` or `{jack, level, pan, mute}` | input trim (-24 to +24 dB); output pair level (-60 to +12 dB), balance, mute |
+| POST | `/api/board/io` | `{jack, gain}` or `{jack, level, pan, mute, own}` | input trim (-24 to +24 dB); output pair level (-60 to +12 dB), balance, mute; `own`: this jack alone (-60 to +12 dB) |
+| POST | `/api/master` | `{in?, out?}` (dB) | the pedal's master input (-24 to +24) and output (-60 to +12), for every preset; answers both |
 | GET/POST | `/api/metronome` | `{on, volume, beats, accent, sound}` | click track, follows the board tempo |
 | POST | `/api/btaudio/forget` | `{address}` | unpair a phone or tablet |
 | POST | `/api/board/tempo` | `{bpm}` | websocket `transport-bpm` |
@@ -408,8 +409,19 @@ then, so a restore is never saved by itself and the preset still shows as edited
 
 ## In and Out (trim, level, balance, mute)
 
-`pso-routing.lv2` also has **In** (mono, `gain` -24 to +24 dB) and **Out** (stereo, `level` -60 to +12 dB, `pan`
-balance, `mute`), smoothed so nothing clicks. `board.py` puts them on the jacks the first time a level is changed,
+`pso-routing.lv2` also has **In** (mono, `gain` -24 to +24 dB, `master` -24 to +24 dB) and **Out** (stereo, `level`
+-60 to +12 dB, `pan` balance, `mute`, each jack's own `level_l` / `level_r` -60 to +12 dB, `master` -60 to +12 dB),
+smoothed so nothing clicks. Every control port points at its default until the host connects it, and run does
+nothing until the audio ports are connected: a mod-host still running an older description of the plugin (after an
+update, before the audio restarts) leaves the new ports unconnected and gets their defaults, never a crash.
+
+A lane on one jack of a pair (Out 2 alone) gets that jack's own level in the Out sheet (`own` in `/api/board/io`, on
+the pair's `level_l` or `level_r`); a lane on both gets the pair's level, balance and mute. The **master input and
+output** are the pedal's, for every preset: `POST /api/master {in, out}` keeps them in pso.conf (`PSO_MASTER_IN`,
+`PSO_MASTER_OUT`), sets `master` on every In and Out and, when not 0 dB, puts an In or Out on every jack in use;
+`board.py` sets them again after every preset load. `/api/board` has `master` and `levels` (false while the running
+In/Out are older than the update: the app hides both until the audio restarts). The Out sheet and the In sheet show
+the master slider on top. `board.py` puts them on the jacks the first time a level is changed,
 named after the jack: `/graph/pso_in_N` between `capture_N` and what it fed, `/graph/pso_out_N` before the pair
 `playback_N` + `playback_N+1` (pairs 1+2, 3+4). They are saved with the preset. `board.py` keeps two views:
 `raw`, what mod-ui has, and `conns`, the same graph with In/Out folded away, which the layout, the app and every lane

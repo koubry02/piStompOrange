@@ -176,6 +176,8 @@ class Board:
         self.plugin_cache = None     # file the effect list is kept in between starts
         self.plugin_dirs = []        # plugin folders; the cache is dropped when one changes
         self.clean_ok = False        # the running In block has hum and noise removal (new in an update: next audio start)
+        self.levels_ok = False       # the running In/Out have the jack's own level and the master (same)
+        self.master = {"in": 0.0, "out": 0.0}   # the pedal's master input and output (dB), not part of a preset
         self.on_stereo_fixed = None  # called with the load's number after fix_stereo changed the board
         self.load_gen = 0            # bumps when a preset starts loading
         self.busy = threading.RLock()  # held around a load and the stereo fix after it (the agent shares its own)
@@ -216,6 +218,10 @@ class Board:
         self.info_cache.pop(IN_URI, None)
         ports = (self.info(IN_URI, timeout=30).get("ports") or {}).get("control") or {}
         self.clean_ok = any(p.get("symbol") == "hum" for p in ports.get("input") or [])
+        self.info_cache.pop(OUT_URI, None)
+        out = (self.info(OUT_URI, timeout=30).get("ports") or {}).get("control") or {}
+        self.levels_ok = any(p.get("symbol") == "master" for p in out.get("input") or []) and \
+            any(p.get("symbol") == "master" for p in ports.get("input") or [])
 
     def _on_close(self, ws, *a):
         self.connected = False
@@ -447,20 +453,22 @@ class Board:
                 out["noise_floor"] = round(v["noise_floor"], 1)
             out["clean"] = self.clean_ok
             return out
-        v = self.params.get(self.out_inst(jack)[0], {})
-        return {"level": v.get("level", 0.0), "pan": v.get("pan", 0.0), "mute": v.get("mute", 0.0) > 0.5}
+        inst, side = self.out_inst(jack)
+        v = self.params.get(inst, {})
+        return {"level": v.get("level", 0.0), "pan": v.get("pan", 0.0), "mute": v.get("mute", 0.0) > 0.5,
+                "own": v.get("level_r" if side else "level_l", 0.0)}
 
     def set_io(self, jack, values):
         """Input trim (gain, dB) with hum (0 off, 1 auto, 2 50 Hz, 3 60 Hz) and noise removal (0 off, 1 auto,
         2 manual; noise_thresh and noise_depth in dB), or output level (dB), balance (-100..100) and mute."""
         if not (jack.startswith("/graph/capture_") or jack.startswith("/graph/playback_")):
             raise KeyError(jack)
-        limits = {"gain": (-24.0, 24.0), "level": (-60.0, 12.0), "pan": (-100.0, 100.0), "mute": (0.0, 1.0),
+        limits = {"gain": (-24.0, 24.0), "level": (-60.0, 12.0), "own": (-60.0, 12.0), "pan": (-100.0, 100.0), "mute": (0.0, 1.0),
                   "hum": (0.0, 3.0), "noise": (0.0, 2.0), "noise_thresh": (-96.0, -30.0), "noise_depth": (0.0, 40.0)}
         if jack.startswith("/graph/capture_"):
             allowed = tuple(IN_DEFAULTS) if self.clean_ok else ("gain",)
         else:
-            allowed = ("level", "pan", "mute")
+            allowed = ("level", "pan", "mute") + (("own",) if self.levels_ok else ())
         todo = {}
         for k in allowed:
             if k in values:
@@ -471,8 +479,48 @@ class Board:
             return self.io_values(jack)
         inst = self._ensure_io(jack)
         for k, v in todo.items():
+            if k == "own":                       # this jack alone: its side of the pair's Out
+                k = "level_r" if self.out_inst(jack)[1] else "level_l"
             self.set_param(inst, k, v)
+        self._master_on(inst)
         return self.io_values(jack)
+
+    # ------------------------------------------------------------ master input and output
+    def _master_on(self, inst):
+        """Give one In or Out the pedal's master level, if it isn't there yet."""
+        if not self.levels_ok:
+            return
+        want = self.master["in" if self.io.get(inst) == IN_URI else "out"]
+        if abs(self.params.get(inst, {}).get("master", 0.0) - want) > 0.01:
+            self.set_param(inst, "master", want)
+
+    def set_master(self, inp=None, out=None):
+        """The pedal's master input and output (dB): set on every In and Out, made on every jack in use when it
+        isn't 0 dB. Kept by the agent (pso.conf), not in presets; put back on every preset after it loads."""
+        if inp is not None:
+            self.master["in"] = max(-24.0, min(24.0, float(inp)))
+        if out is not None:
+            self.master["out"] = max(-60.0, min(12.0, float(out)))
+        self.apply_master()
+        return dict(self.master)
+
+    def apply_master(self):
+        if not self.levels_ok:
+            return 0
+        with self.lock:
+            used_in = sorted({a for a, b in self.conns if a.startswith("/graph/capture_")} & set(self.hw_in))
+            used_out = sorted({b for a, b in self.conns if b.startswith("/graph/playback_")} & set(self.hw_outs()))
+        n = 0
+        for jacks, key in ((used_in, "in"), (used_out, "out")):
+            for j in jacks:
+                inst = self.in_inst(j) if key == "in" else self.out_inst(j)[0]
+                if inst not in self.io and abs(self.master[key]) > 0.01:
+                    inst = self._ensure_io(j)
+                if inst in self.io:
+                    before = self.params.get(inst, {}).get("master", 0.0)
+                    self._master_on(inst)
+                    n += abs(before - self.master[key]) > 0.01
+        return n
 
     def send(self, text):
         if not (self.ws and self.connected):
@@ -778,7 +826,7 @@ class Board:
                              "row": min((row_of.get(n, 0) for n in prev), default=None), **self.io_values(pb)})
             return {"version": self.version, "loading": self.loading, "connected": self.connected,
                     "edited": self.edited, "bpm": self.bpm, "cpu": self.cpu, "xruns": self.xruns,
-                    "blocks": blocks, "ins": ins, "outs": outs}
+                    "blocks": blocks, "ins": ins, "outs": outs, "master": dict(self.master), "levels": self.levels_ok}
 
     # ------------------------------------------------------------ one block
     def block(self, inst):
@@ -970,6 +1018,8 @@ class Board:
                 n = self.restore(stash)
                 if n:
                     self.log("audio restart: put back %d unsaved changes" % n)
+            if self.fresh(gen):
+                self.apply_master()
         except Exception as e:  # noqa: BLE001
             self.log("stereo fix: %s" % e)
         finally:

@@ -19,6 +19,10 @@ class DemoGraph {
     /** In/Out on the jacks (board.py's In and Out blocks): trim per input, level/balance/mute per output pair. */
     private val inGain = HashMap<String, Double>()
     private val outPair = HashMap<Int, JSONObject>()
+    private val outOwn = HashMap<String, Double>()
+    /** The pedal's master input and output (dB), on every jack; not part of a preset. */
+    var masterIn = 0.0
+    var masterOut = 0.0
     private fun pairOf(p: String) = jackNo(p).let { if (it % 2 == 1) it else it - 1 }
 
     /** The demo's In blocks have hum and noise removal; Auto "finds" 50 Hz hum on five harmonics and hiss at -72 dB. */
@@ -35,6 +39,7 @@ class DemoGraph {
         }
         else (outPair[pairOf(jack)] ?: JSONObject()).let {
             JSONObject().put("level", it.optDouble("level", 0.0)).put("pan", it.optDouble("pan", 0.0)).put("mute", it.optBoolean("mute"))
+                .put("own", outOwn[jack] ?: 0.0)
         }
 
     fun setIo(jack: String, o: JSONObject): JSONObject {
@@ -50,6 +55,7 @@ class DemoGraph {
             if (o.has("level")) v.put("level", o.getDouble("level").coerceIn(-60.0, 12.0))
             if (o.has("pan")) v.put("pan", o.getDouble("pan").coerceIn(-100.0, 100.0))
             if (o.has("mute")) v.put("mute", o.optBoolean("mute"))
+            if (o.has("own")) outOwn[jack] = o.getDouble("own").coerceIn(-60.0, 12.0)
         }
         return ioValues(jack)
     }
@@ -169,7 +175,7 @@ class DemoGraph {
             val v = ioValues(p)
             outs.put(JSONObject().put("id", p).put("label", "Out ${jackNo(p)}").put("prev", JSONArray(prev))
                 .put("row", prev.minOfOrNull { rowOf[it] ?: 0 } ?: JSONObject.NULL)
-                .put("level", v.getDouble("level")).put("pan", v.getDouble("pan")).put("mute", v.getBoolean("mute")))
+                .put("level", v.getDouble("level")).put("pan", v.getDouble("pan")).put("mute", v.getBoolean("mute")).put("own", v.getDouble("own")))
         }
         return ins to outs
     }

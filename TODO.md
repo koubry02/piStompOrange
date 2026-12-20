@@ -1,8 +1,6 @@
 # TODO
 
 ## Now
-- [ ] Out: a lane on Out 1 or Out 2 alone sets that jack's own level (Out 1/2 sets the pair); master input and
-      master output levels for the whole pedal
 - [ ] Hum and noise Auto: better at finding hum and hiss, fewer artefacts (pso-routing.c, clean-test)
 - [ ] 20 new factory presets in place of the old ones: every style and feature, logical order, each block with its
       model or IR, levels matched, tags; the same set in the demo
@@ -134,6 +132,9 @@
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
+
+- [x] Out: a lane on Out 1 or Out 2 alone sets that jack's own level; master input and output for every preset;
+      In/Out/Split/Mixer read an unconnected port as its default (no crash under an older mod-host after an update)
 
 - [x] Block editor: settings with a few values (on/off, mode 1 or 2, labelled steps) are switches and choices, not knobs
 

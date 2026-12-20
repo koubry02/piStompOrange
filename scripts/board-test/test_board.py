@@ -341,6 +341,26 @@ blk = [b for b in bd.snapshot()['blocks'] if b['id'] == ir]
 expect(blk and blk[0].get('files') == ['cabsim'], 'a block says what file it loads (an IR here): %s' % blk)
 expect(not any(b.get('files') for b in bd.snapshot()['blocks'] if b['id'] != ir), 'blocks with no file say nothing')
 
+print("-- a jack's own level, master input and output")
+bd.levels_ok = False
+expect('own' not in bd.set_io('/graph/playback_1', {'own': -6}) or bd.io_values('/graph/playback_1')['own'] == 0.0,
+       'an Out from before the update takes no own level (next audio start)')
+bd.levels_ok = True
+v2 = bd.set_io('/graph/playback_2', {'own': -6})
+expect(v2['own'] == -6.0 and bd.io_values('/graph/playback_1')['own'] == 0.0 and
+       bd.params['/graph/pso_out_1'].get('level_r') == -6.0, 'Out 2 alone: its own level, Out 1 untouched')
+expect(bd.io_values('/graph/playback_1')['level'] == bd.io_values('/graph/playback_2')['level'], 'the pair level is still shared')
+used_out = {b for a, b in bd.conns if b.startswith('/graph/playback_')}
+used_in = {a for a, b in bd.conns if a.startswith('/graph/capture_')}
+m = bd.set_master(-3, -10)
+expect(m == {'in': -3.0, 'out': -10.0}, 'master set: %s' % m)
+expect(all(bd.params.get(bd.in_inst(j), {}).get('master') == -3.0 for j in used_in), 'every input in use gets the master input')
+expect(all(bd.params.get(bd.out_inst(j)[0], {}).get('master') == -10.0 for j in used_out), 'every output in use gets the master output')
+expect(bd.set_master(out=99)['out'] == 12.0, 'the master output stops at +12 dB')
+expect(bd.apply_master() == 0, 'set again: nothing sent')
+expect(bd.snapshot()['master'] == {'in': -3.0, 'out': 12.0}, 'the board shows the master levels')
+bd.set_master(0, 0)
+
 print('-- settings with a few values')
 def kind(props=(), lo=0, hi=1, pts=()):
     return B.control_kind({'properties': list(props), 'ranges': {'minimum': lo, 'maximum': hi},

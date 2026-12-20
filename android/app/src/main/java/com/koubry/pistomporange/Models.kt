@@ -46,6 +46,8 @@ data class Jack(
     val gain: Float = 0f, val level: Float = 0f, val pan: Float = 0f, val mute: Boolean = false,
     val hum: Int = 0, val noise: Int = 0, val noiseThresh: Float = -70f, val noiseDepth: Float = 15f,
     val humFound: Int? = null, val humLines: Int? = null, val noiseFloor: Float? = null, val clean: Boolean = false,
+    /** An output's own level (dB), on top of its pair's level. */
+    val own: Float = 0f,
 ) {
     val isInput get() = id.startsWith("/graph/capture_")
     val number get() = id.substringAfterLast('_').toIntOrNull() ?: 0
@@ -59,7 +61,8 @@ data class Jack(
             o.optBoolean("mute"), o.optInt("hum"), o.optInt("noise"), o.optDouble("noise_thresh", -70.0).toFloat(),
             o.optDouble("noise_depth", 15.0).toFloat(), o.takeIf { it.has("hum_found") }?.optInt("hum_found"),
             o.takeIf { it.has("hum_lines") }?.optInt("hum_lines"),
-            o.takeIf { it.has("noise_floor") }?.optDouble("noise_floor")?.toFloat(), o.optBoolean("clean"))
+            o.takeIf { it.has("noise_floor") }?.optDouble("noise_floor")?.toFloat(), o.optBoolean("clean"),
+            o.optDouble("own", 0.0).toFloat())
     }
 }
 

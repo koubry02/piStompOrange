@@ -207,6 +207,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                 val (ins, outs) = g.jacks(rowOf)
                 JSONObject().put("version", version).put("loading", false).put("connected", true)
                     .put("title", title).put("edited", edited).put("bpm", bpm).put("ins", ins).put("outs", outs)
+                    .put("master", JSONObject().put("in", g.masterIn).put("out", g.masterOut)).put("levels", true)
                     .put("blocks", JSONArray().apply {
                         g.nodes.keys.sortedWith(compareBy({ placed[it]!!.col }, { placed[it]!!.row })).forEach { id ->
                             val b = blocks[id] ?: return@forEach
@@ -397,6 +398,12 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             "/api/dev/off" -> { devOn = false; return JSONObject().put("on", false).put("ssh", true) }
             "/api/web/allow" -> return JSONObject().put("ok", true)
             "/api/token/new" -> return JSONObject().put("token", "demo")
+            "/api/master" -> {
+                if (o.has("in")) g.masterIn = o.getDouble("in").coerceIn(-24.0, 24.0)
+                if (o.has("out")) g.masterOut = o.getDouble("out").coerceIn(-60.0, 12.0)
+                version++
+                return JSONObject().put("ok", true).put("in", g.masterIn).put("out", g.masterOut)
+            }
             "/api/board/io" -> { val v = g.setIo(arg("jack") ?: "", o); version++; edited = true; return v.put("ok", true) }
             "/api/metronome" -> {
                 listOf("on", "volume", "beats", "accent", "sound").forEach { k -> if (o.has(k)) metro.put(k, o.get(k)) }

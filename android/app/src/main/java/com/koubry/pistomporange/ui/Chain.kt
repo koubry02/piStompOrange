@@ -562,6 +562,7 @@ private fun snap(v: Float, step: Float, zone: Float) = if (kotlin.math.abs(v) < 
 internal fun JackLevels(vm: PedalViewModel, ids: List<String>, input: Boolean) {
     if (ids.isEmpty()) return
     if (input) {
+        if (vm.jackLevels) LevelSlider("Master", vm.masterIn, -24f..24f, dbText(vm.masterIn)) { vm.setMaster(true, snap(it, 0.5f, 0.4f)) }
         vm.ins.filter { it.id in ids }.sortedBy { it.number }.forEach { j ->
             val m = vm.levels.inputs.firstOrNull { it.name == j.label }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -577,8 +578,23 @@ internal fun JackLevels(vm: PedalViewModel, ids: List<String>, input: Boolean) {
         vm.ins.filter { it.id in ids }.sortedBy { it.number }.forEach { j -> HumAndNoise(vm, j, if (ids.size > 1) " ${j.number}" else "") }
         Spacer(Modifier.height(8.dp))
     } else {
-        vm.outs.filter { it.id in ids }.distinctBy { it.pairLabel }.sortedBy { it.number }.forEach { j ->
-            val pair = vm.outs.filter { it.pairLabel == j.pairLabel }
+        if (vm.jackLevels) LevelSlider("Master", vm.masterOut, -60f..12f, dbText(vm.masterOut)) { vm.setMaster(false, snap(it, 0.5f, 0.4f)) }
+        vm.outs.filter { it.id in ids }.distinctBy { it.pairLabel }.sortedBy { it.number }.forEach { j0 ->
+            val pair = vm.outs.filter { it.pairLabel == j0.pairLabel }
+            val alone = pair.filter { it.id in ids }.singleOrNull()?.takeIf { pair.size > 1 && vm.jackLevels }
+            if (alone != null) {
+                // A lane on one jack of the pair: that jack's own level, the other jack keeps its own.
+                val m = vm.levels.outputs.firstOrNull { it.name == alone.label }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(alone.label, style = T.label, modifier = Modifier.width(72.dp))
+                    LevelBar(m?.db ?: -90.0, Modifier.weight(1f), clip = vm.clipping(alone.label), height = 6.dp)
+                    Text(m?.let { if (it.db <= -89.0) "No signal" else "%.0f dB".format(it.db) } ?: "", style = T.body2,
+                        modifier = Modifier.width(78.dp).padding(start = 10.dp), maxLines = 1)
+                }
+                LevelSlider("Level", alone.own, -60f..12f, dbText(alone.own)) { vm.setIo(alone.id, "own", snap(it, 0.5f, 0.4f)) }
+                return@forEach
+            }
+            val j = j0
             val m = vm.levels.outputs.filter { l -> pair.any { it.label == l.name } }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (pair.size > 1) j.pairLabel.removePrefix("Out ").replace(" and ", "+").let { "Out $it" } else j.label,
@@ -594,7 +610,8 @@ internal fun JackLevels(vm: PedalViewModel, ids: List<String>, input: Boolean) {
                 Toggle(j.mute, { vm.setIo(j.id, "mute", it) })
             }
         }
-        Text("Level, balance and mute act on the jacks, so every lane that plays there follows them.", style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
+        Text(if (vm.jackLevels) "Level, balance and mute act on the jacks, so every lane that plays there follows them. A lane on one jack sets that jack alone. The master output is for every preset."
+            else "Level, balance and mute act on the jacks, so every lane that plays there follows them.", style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
     }
     Hairline(Modifier.padding(top = 4.dp, bottom = 4.dp))
 }

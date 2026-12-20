@@ -1766,6 +1766,10 @@ def board_action(path, body, q):
         return {"ok": True}
     if path == "/api/board/io":
         return {"ok": True, **BOARD.set_io(p["jack"], p)}
+    if path == "/api/master":
+        m = BOARD.set_master(p.get("in"), p.get("out"))
+        write_conf({"PSO_MASTER_IN": "%g" % m["in"], "PSO_MASTER_OUT": "%g" % m["out"]})
+        return {"ok": True, **m}
     if path == "/api/scene/load":
         return {"ok": bool(modui_get("/snapshot/load?id=%d" % int(p["i"]), timeout=15))}
     if path == "/api/scene/save":
@@ -2009,7 +2013,7 @@ class Api(BaseHTTPRequestHandler):
                 if len(data) != length:
                     return self._send(400, {"error": "upload cut short"})
                 return self._send(200, import_presets(data, mode))
-            if path.startswith("/api/board/") or path.startswith("/api/scene/") or path == "/api/preset/save":
+            if path.startswith("/api/board/") or path.startswith("/api/scene/") or path in ("/api/preset/save", "/api/master"):
                 body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
                 res = board_action(path, body, q)
                 if path in ("/api/scene/save", "/api/scene/saveas", "/api/scene/rename", "/api/scene/remove"):
@@ -2794,6 +2798,12 @@ def main():
     api_token()
     web_firewall()
     BOARD = Board(log)
+    c = tune.read_conf()
+    for k, key in (("PSO_MASTER_IN", "in"), ("PSO_MASTER_OUT", "out")):
+        try:
+            BOARD.master[key] = float(c.get(k) or 0)
+        except ValueError:
+            pass
     BOARD.on_stereo_fixed = save_stereo_fix
     BOARD.busy = LOAD_LOCK
     BOARD.plugin_cache = "/var/lib/pso/plugins.json"
