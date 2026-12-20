@@ -820,6 +820,16 @@ private fun UpdatesPage(vm: PedalViewModel, onPedal: Boolean, onBack: () -> Unit
         return@Page
     }
     ListRow("The pedal", value = p?.version ?: vm.status.version.ifBlank { "Asking…" })
+    if (p != null && p.state in listOf("trial", "done") && p.previous.isNotBlank() && p.previous != p.version) {
+        Hairline()
+        ListRow("Last update", value = "From ${p.previous}")
+    }
+    if (p?.restartAudio == true) {
+        Text("Updated. Restart audio to finish: about 5 s of silence, the preset and your changes stay.", style = T.body2,
+            modifier = Modifier.padding(top = 12.dp))
+        Btn("Restart audio now", { vm.command("apply"); vm.message = "Audio restarting, about 5 s of silence"; vm.checkUpdates() },
+            Modifier.fillMaxWidth().padding(top = 8.dp), kind = Kind.Primary)
+    }
     if (a != null && p != null) {
         Hairline()
         if (a.pedalRun > p.run && a.pedalUrl.isNotBlank()) {

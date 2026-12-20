@@ -40,20 +40,22 @@ keep() {
 	return 1
 }
 
-# Our own LV2 plugin, built by CI for the pedal (aarch64): copied to where mod-host finds it, used from the
-# next audio start. Each file is swapped (rename), never written over, so a running mod-host keeps the one
-# it has loaded.
+# Our own LV2 plugin, built by CI for the pedal (aarch64): staged, and put where mod-host finds it by
+# pso-plugins-install just before mod-host starts (next audio start or boot). Never swapped under a running
+# mod-host: it would keep the old description of the plugin and run the new code with ports left unconnected.
 install_plugins() {
-	local src=/usr/lib/pso/routing dst=/home/pistomp/.lv2/pso-routing.lv2 f
+	local src=/usr/lib/pso/routing dst=/home/pistomp/.lv2/pso-routing.lv2 stage=/var/lib/pso/routing-staged f
 	[[ -f $src/pso-routing.so && -d /home/pistomp ]] || return 0
 	[[ $(od -An -tx1 -j18 -N2 "$src/pso-routing.so" | tr -d ' \n') == b700 ]] || { log "pso-routing.so is not for this pedal; kept the old one"; return 0; }
 	if cmp -s "$src/pso-routing.so" "$dst/pso-routing.so" && cmp -s "$src/pso-routing.ttl" "$dst/pso-routing.ttl"; then
+		rm -rf "$stage"
 		return 0
 	fi
-	install -d -o pistomp -g pistomp "$dst"
+	rm -rf "$stage.tmp" && install -d "$stage.tmp" || return 0
 	for f in pso-routing.so pso-routing.ttl manifest.ttl; do
-		install -o pistomp -g pistomp -m 644 "$src/$f" "$dst/.$f.new" && mv -f "$dst/.$f.new" "$dst/$f" || return 0
+		install -m 644 "$src/$f" "$stage.tmp/$f" || return 0
 	done
+	rm -rf "$stage" && mv "$stage.tmp" "$stage"
 	log "In, Out, Split and Mixer updated: used from the next audio start"
 }
 

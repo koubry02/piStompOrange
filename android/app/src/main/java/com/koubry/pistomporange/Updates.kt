@@ -20,13 +20,19 @@ data class Available(
 )
 
 /** The pedal's answer to /api/update. */
-data class PedalUpdate(val version: String = "", val state: String = "", val detail: String = "", val canGoBack: Boolean = false) {
+data class PedalUpdate(
+    val version: String = "", val state: String = "", val detail: String = "", val canGoBack: Boolean = false,
+    /** The version before the last update. */
+    val previous: String = "",
+    /** The update is in, but its In/Out/Split/Mixer wait for the next audio start. */
+    val restartAudio: Boolean = false,
+) {
     /** The run number in "v0.2.21". */
     val run: Int get() = version.substringAfterLast('.').toIntOrNull() ?: 0
 
     companion object {
         fun from(o: JSONObject) = PedalUpdate(o.optString("version"), o.optString("state"), o.optString("detail"),
-            o.optBoolean("can_go_back"))
+            o.optBoolean("can_go_back"), o.optString("previous"), o.optBoolean("restart_audio"))
     }
 }
 

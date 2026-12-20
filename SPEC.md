@@ -459,10 +459,13 @@ made before sound the same.
   Hz; -80 dB hum found between notes and kept through 40 s of non-stop playing; hiss down about 15 dB between notes,
   the top end 6 dB as notes die away, notes untouched, no delay, a stopped note's hiss gone within 40 ms, a ringing
   note not choked, 40 s of soft playing left alone. CI runs it before every update.
-- **Updates.** Updates carry `pso-routing.so` built for the pedal (aarch64) by CI; `pso-update` puts it with the ttl
-  into `~/.lv2/pso-routing.lv2` (each file swapped by rename, so a running mod-host keeps the old one). It is used
-  from the next audio start: until then `/api/board` says `clean: false` (the agent checks mod-ui's In ports when it
-  connects) and the app offers Restart audio now. Images build it from source as before.
+- **Updates.** Updates carry `pso-routing.so` built for the pedal (aarch64) by CI; `pso-update` stages it with the
+  ttl in `/var/lib/pso/routing-staged`, and `pso-plugins-install` (mod-host's `ExecStartPre`, as root) swaps it into
+  `~/.lv2/pso-routing.lv2` only while mod-host is stopped: the next audio start or boot. Swapping it under a running
+  mod-host left mod-host with the old description and the new code (ports never connected: the screech after the
+  update). Until then `/api/update` says `restart_audio: true` (the Updates page: "Updated. Restart audio to finish"
+  with the button, and the version it came from), `/api/board` says `clean: false` and `levels: false`. Images build
+  it from source as before.
 - **App.** Tap an In: under Trim, Hum (Off, Auto, 50 Hz, 60 Hz) and Noise (Off, Auto, Manual, with Level and Depth),
   each with a line saying what it found. Saved with the preset, like the trim.
 

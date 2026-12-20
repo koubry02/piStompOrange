@@ -2638,6 +2638,9 @@ def update_status():
     return {"version": open("/etc/pso/version").read().strip() if os.path.exists("/etc/pso/version") else "dev",
             "state": "running" if running else st.get("state", ""), "detail": st.get("detail", ""),
             "at": st.get("at"), "can_go_back": os.path.isdir(os.path.join(UPDATE_DIR, "backup", "files")),
+            "previous": st.get("previous", ""),
+            # the update's In/Out/Split/Mixer wait (pso-update stages them) for the next audio start
+            "restart_audio": os.path.isfile("/var/lib/pso/routing-staged/pso-routing.so"),
             "signed_only": os.path.exists("/etc/pso/update-key.pem")}
 
 

@@ -1,0 +1,15 @@
+#!/bin/bash
+# Puts a staged update of our own plugin (In/Out/Split/Mixer, from pso-update) where mod-host finds it.
+# Runs as root right before mod-host starts (mod-host.service ExecStartPre), so the plugin never changes
+# under a running mod-host. Each file is swapped in one step; nothing staged: nothing to do.
+set -u
+stage=/var/lib/pso/routing-staged dst=/home/pistomp/.lv2/pso-routing.lv2
+[[ -f $stage/pso-routing.so ]] || exit 0
+install -d -o pistomp -g pistomp "$dst" || exit 0
+for f in pso-routing.so pso-routing.ttl manifest.ttl; do
+	[[ -f $stage/$f ]] || continue
+	install -o pistomp -g pistomp -m 644 "$stage/$f" "$dst/.$f.new" && mv -f "$dst/.$f.new" "$dst/$f" || exit 0
+done
+rm -rf "$stage"
+logger -t pso-update -- "In, Out, Split and Mixer from the update are in use now" 2>/dev/null || true
+exit 0
