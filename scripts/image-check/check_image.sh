@@ -60,7 +60,8 @@ lv2=$(dbg "ls -p /home/pistomp/.lv2" | cut -d/ -f6 | grep -c '\.lv2$')
 dbg "cat /etc/default/cpufrequtils" | grep -qE '^(MIN|MAX)_SPEED=0' && bad "cpufrequtils caps the CPU (a 0 limit means the lowest speed)"
 # The 20 factory presets and Empty, nothing else; the files the NAM preset loads.
 pbs=$(dbg "ls -p /home/pistomp/data/.pedalboards" | cut -d/ -f6 | grep -c '\.pedalboard$')
-((pbs == 21)) || bad "$pbs presets, not the 20 factory ones and Empty"
+((pbs == 22)) || bad "$pbs presets, not the 20 factory ones, Empty and mod-ui's default"
+dbg "cat /home/pistomp/data/.pedalboards/default.pedalboard/default.ttl" | grep -q 'ingen:block' && bad "default.pedalboard is still pi-Stomp's"
 exists /home/pistomp/data/.pedalboards/Orange_Crunch.pedalboard/Orange_Crunch.ttl || bad "no factory presets"
 exists "/home/pistomp/data/user-files/Speaker Cabinets IRs/piStompOrange/piStompOrange 2x12.wav" || bad "no built-in cab IR"
 exists /home/pistomp/data/user-files/"NAM Models/Tone3000/_current.nam" || bad "no default amp for the NAM preset"

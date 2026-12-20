@@ -129,8 +129,9 @@ def install_factory(pedalboards, user_files, data, src=FACTORY):
     block plays Tone3000/_current.nam, the IR loader the built-in cab IR, made here). Tags go to pso-presets.json."""
     meta = json.load(open(os.path.join(src, "factory.json"), encoding="utf-8"))
     for b in os.listdir(pedalboards):
-        if b.endswith(".pedalboard") and b not in (emptyboard.NAME, "default.pedalboard"):
+        if b.endswith(".pedalboard") and b != emptyboard.NAME:
             shutil.rmtree(os.path.join(pedalboards, b), ignore_errors=True)
+    emptyboard.write_default(pedalboards)
     cabir.write(os.path.join(user_files, "Speaker Cabinets IRs", "piStompOrange", "piStompOrange 2x12.wav"))
     for name in meta["order"]:
         dst = os.path.join(pedalboards, name)

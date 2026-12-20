@@ -97,6 +97,22 @@ _:b2
 """
 
 
+DEFAULT = "default.pedalboard"
+
+
+def write_default(pedalboards):
+    """mod-ui's own fallback (it loads default.pedalboard when a preset can't be read, and copies one in when it is
+    missing): In 1 straight to Out 1 and 2, like Empty, in place of pi-Stomp's board. The app never lists it."""
+    bundle = os.path.join(pedalboards, DEFAULT)
+    if os.path.lexists(bundle):
+        shutil.rmtree(bundle, ignore_errors=True)
+    os.makedirs(bundle)
+    for name, body in (("manifest.ttl", MANIFEST.replace("Empty.ttl", "default.ttl")), ("default.ttl", BOARD),
+                       ("addressings.json", "{}\n")):
+        with open(os.path.join(bundle, name), "w", encoding="utf-8") as f:
+            f.write(body)
+
+
 def path_in(pedalboards):
     return os.path.join(pedalboards, NAME)
 

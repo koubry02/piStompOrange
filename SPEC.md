@@ -114,7 +114,9 @@ journal in RAM, `vm.swappiness=1`, small dirty-page limits, unneeded timers mask
   NAM preset plays `NAM Models/Tone3000/_current.nam`, the IR loader `Speaker Cabinets IRs/piStompOrange/piStompOrange
   2x12.wav`, a cab IR made at build time by `cabir.py`), adds their tags to `pso-presets.json` and puts them in
   the bank in order. Every preset has an In (hum Auto; noise Auto on the high-gain and fuzz ones) and an Out.
-  Orange Crunch loads at power-on. 21 boards in all with Empty.
+  Orange Crunch loads at power-on. 22 boards in all: these, Empty, and mod-ui's own fallback `default.pedalboard`
+  (mod-ui loads it when a preset can't be read and copies one in when it is missing), rewritten as In straight to
+  Out in place of pi-Stomp's; mod-ui lists it as "Default", the agent leaves it out of the presets.
 - Starter amps (app, Tones, Amps): the 8 trending TONE3000 amps that have an A2 capture, one capture each,
   downloaded with the player's own account and saved under `NAM Models/Tone3000`. The image ships no TONE3000
   captures (each belongs to its maker).

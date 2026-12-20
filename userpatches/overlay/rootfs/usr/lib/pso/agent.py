@@ -154,7 +154,8 @@ def refresh_presets():
         boards = modui_get("/pedalboard/list")
     except Exception:  # noqa: BLE001
         return
-    boards = [b for b in boards if b.get("bundle") and not b.get("broken")]
+    boards = [b for b in boards if b.get("bundle") and not b.get("broken")
+              and os.path.basename(b["bundle"].rstrip("/")) != emptyboard.DEFAULT]   # mod-ui's fallback
     rank = {b: i for i, b in enumerate(order)}
     boards.sort(key=lambda b: (is_empty(b["bundle"]), rank.get(b["bundle"], 10_000), b.get("title", "").lower()))
     with LOCK:

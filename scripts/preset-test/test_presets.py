@@ -35,6 +35,7 @@ for b in (A, B, C):
 open(os.path.join(A, "snapshots.json"), "w").write("{}")
 agent.META = os.path.join(root, "pso-presets.json")
 agent.STATE["presets"] = [{"i": i, "title": os.path.basename(b)[0], "bundle": b} for i, b in enumerate((A, B, C))]
+real_refresh = agent.refresh_presets
 agent.refresh_presets = lambda: None
 
 agent.preset_meta_action("/api/preset/tags", {"bundle": A, "tags": ["Crunch", "crunch", "Lead!", ""]})
@@ -421,6 +422,15 @@ code, obj = get_route("/api/btaudio?check=1")
 check("Play along settings answer through the API (%s %s)" % (code, obj.get("error", "")), code == 200 and "problem" in obj)
 code, obj = get_route("/api/btaudio")
 check("and without the check", code == 200 and "problem" not in obj)
+
+# mod-ui lists its fallback default.pedalboard as "Default": not a preset of ours
+saved_get, saved_presets, saved_ensure = agent.modui_get, list(agent.STATE["presets"]), agent.emptyboard.ensure
+agent.emptyboard.ensure = lambda *a: False
+agent.modui_get = lambda path, timeout=5: [{"bundle": A, "title": "A"}, {"bundle": root + "/default.pedalboard/", "title": "Default"}]
+real_refresh()
+check("mod-ui's Default board isn't listed", [p["title"] for p in agent.STATE["presets"]] == ["A"])
+agent.modui_get, agent.emptyboard.ensure = saved_get, saved_ensure
+agent.STATE["presets"] = saved_presets
 
 print("ALL GOOD" if not fails else "%d FAILED" % fails)
 sys.exit(1 if fails else 0)
