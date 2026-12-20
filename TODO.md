@@ -46,6 +46,12 @@
         sync with the metronome and a count-in; quantized start and stop; loop length shown in the app
       - Keeps playing across preset changes; save and load loops; export a loop as a WAV to the phone
       - Within this CPU and RAM (the loop lives in memory; how long a loop fits is shown)
+- [ ] AIRSTEP Kat: XSONIC's own table says the Kat Edition has no Bluetooth MIDI (only the full AIRSTEP has it); its
+      Bluetooth is a bridge for the BTS app, and it talks to the Katana over USB as the USB host. So over Bluetooth
+      the pedal may see nothing from its switches without a Katana on the other end (maybe the amp's replies, which
+      learn would take). Try it once; if nothing comes, the ways left: a full AIRSTEP (Bluetooth MIDI, PC/CC), or the
+      pedal's USB-C as a USB device that looks like a Katana to the Kat (needs OTG on the Zero 3's USB-C and the
+      Katana's USB identity and SysEx replies; big, uncertain)
 - [ ] On the board with the AIRSTEP Kat: find it (Settings, Foot controllers, Find Bluetooth controllers),
       connect, and check that BlueZ turns it into a MIDI port (`aconnect -i -l`; the image check warns when
       bluetoothd has no MIDI support); what it sends with no Katana attached, in Channel and Effect mode, short and

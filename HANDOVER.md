@@ -321,6 +321,10 @@ again at full CPU speed.
 - MIDI is read from ALSA's sequencer, not JACK: a Bluetooth controller is a sequencer port only if Debian's bluetoothd
   has BlueZ's MIDI support (the image check warns). What the AIRSTEP Kat sends over Bluetooth with no Katana attached
   is not known yet; learn takes anything (CC, PC, notes, Roland SysEx), so the Kat setup works in whatever it sends.
+  Checked online (Dec 2026): Debian builds bluez with `--enable-midi` (bookworm 5.66 and sid 5.85 debian/rules), so
+  BLE MIDI devices become sequencer ports. XSONIC lists Bluetooth MIDI as missing on the Kat Edition: its Bluetooth
+  bridges the BTS app to the amp, the amp is on USB. No open project uses the Kat; Katana SysEx is documented in
+  snhirsch/katana-midi-bridge (`F0 41 dev 00 00 00 33 12 addr data sum F7`, editor mode `7F 00 00 01 = 01`).
   The UWE5622 must be peripheral (the app) and central (the Kat) at once: untested.
 - The app's MainActivity is `singleTask` so a zip opened from Files lands in the running app (`onNewIntent`).
 - Images: everything that ends up in the image lives in `userpatches/`; `bash -n` and `py_compile` must
