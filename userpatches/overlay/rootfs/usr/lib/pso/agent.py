@@ -943,6 +943,14 @@ def audio_backend():
     return info
 
 
+def interface_ok(ab=None):
+    """Audio runs on the interface and the interface is still plugged in (pulled out, JACK may not notice
+    until pso-audio-restart moves it to the stand-in, a few seconds later)."""
+    ab = audio_backend() if ab is None else ab
+    card = ab.get("CARD_ID", "")
+    return ab.get("BACKEND", "alsa") == "alsa" and bool(card) and os.path.exists("/proc/asound/" + card)
+
+
 def status():
     st = tune.load()
     p, n = tune.LADDER[st["rung"]]
@@ -967,7 +975,7 @@ def status():
             "temp": STATE["temp"],
             "board": STATE["board"], "presets": len(STATE["presets"]),
             "interface": ab.get("CARD_NAME") or ab.get("CARD_ID", ""),
-            "interface_ok": ab.get("BACKEND", "alsa") == "alsa" and bool(ab.get("CARD_ID")),
+            "interface_ok": interface_ok(ab),
             "ble": STATE["ble"], "join": join_result(),
         }
     return s
@@ -1023,9 +1031,8 @@ def guard():
         nonlocal last_tick, tripped
         now = time.time()
         dt, last_tick = now - last_tick, now
-        backend = audio_backend()
-        if backend.get("BACKEND", "alsa") != "alsa":
-            return
+        if not interface_ok():
+            return                  # no interface (or just pulled out): its dropouts say nothing about the buffer
         with LOCK:
             STATE["xruns_window"] = [t for t in STATE["xruns_window"] if now - t < FAIL_WINDOW]
             recent = len(STATE["xruns_window"])
@@ -2750,9 +2757,9 @@ def led_loop():
             ready = ble or wifi != "off"
             connected = now - STATE["last_client"] < 8 or STATE["ble_client"]
             ab = audio_backend()
-            interface_ok = ab.get("BACKEND", "alsa") == "alsa" and bool(ab.get("CARD_ID"))
+            iface = interface_ok(ab)
             wifi_wanted = conf.get("PSO_WIFI_MODE", "auto") != "off"
-            problem = not booting and (not interface_ok or (wifi_wanted and wifi == "off") or not ble)
+            problem = not booting and (not iface or (wifi_wanted and wifi == "off") or not ble)
             LEDS.show(*leds.pattern(booting, ready, connected, pairing_open(), problem))
         except Exception as e:  # noqa: BLE001
             log("leds:", e)

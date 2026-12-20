@@ -9,6 +9,10 @@ MOD pedalboard engine (the same mod-host + mod-ui that MODEP and pi-Stomp use), 
 Plug in power, your interface and your guitar. The pedal starts its own Wi-Fi hotspot
 and announces itself over Bluetooth; the app finds it and connects.
 
+The interface can go in after power-on and come out and back in while the pedal runs: the sound stops for about
+5 seconds while the pedal moves over, and the preset reloads as last saved (unsaved changes are lost). Without an
+interface the app shows "No interface" and the editor keeps working.
+
 | Image | Kernel | Default buffer | For |
 |---|---|---|---|
 | **v0.1 stable** | Armbian 6.18, low-latency preemption | 128 x 3 (about 13 ms round trip) | First test, maximum compatibility |
@@ -179,6 +183,7 @@ step by step, with the slowest parts and earlier starts.
   played and your order, Wi-Fi scan, home networks.
 - `python3 scripts/midi-test/test_midi.py`: MIDI ports and messages (Katana ones too), learn, mappings, tap tempo.
 - `python3 scripts/led-test/test_leds.py`: the board LED patterns against a fake `/sys/class/leds`.
+- `bash scripts/hotplug-test/test_hotplug.sh`: plugging the interface in and out while the pedal runs.
 - `scripts/image-check/check_image.sh piStompOrange-….img.xz`: a built image read without booting it (file
   owners, Wi-Fi and Bluetooth drivers, firmware and services). CI runs it before an image is released.
 

@@ -95,6 +95,7 @@ scripts/board-test/   board.py against a fake mod-ui
 scripts/preset-test/  agent.py's preset library (tags, setlists, zips with models, plays, order), Wi-Fi scan, home networks
 scripts/midi-test/    midi.py: ports, messages, Katana messages, learn, mappings, tap tempo, Bluetooth search
 scripts/led-test/     test_leds.py: board LED patterns (leds.py) against a fake /sys/class/leds
+scripts/hotplug-test/ test_hotplug.sh: interface plugged in and out (pso-audio-restart hotplug), fake /proc/asound
 scripts/image-check/  check_image.sh: a built .img.xz read with debugfs (ownership, Wi-Fi and Bluetooth pieces, services); CI runs it before release
 docs/UX-AUDIT.md      research on the big modelers, AI tells, Back rules, every control and what it does
 docs/STORE.md         which snapshots are the store screenshots, and the store text
@@ -150,6 +151,7 @@ python3 ../scripts/board-test/test_board.py  # board.py against a fake mod-ui
 python3 ../scripts/preset-test/test_presets.py  # preset library and Wi-Fi scan
 python3 ../scripts/led-test/test_leds.py      # board LED patterns
 python3 ../scripts/midi-test/test_midi.py     # MIDI foot controllers
+bash ../scripts/hotplug-test/test_hotplug.sh  # interface plugged in and out
 # image scripts (repo root)
 bash -n userpatches/customize-image.sh; python3 -m py_compile userpatches/overlay/rootfs/usr/lib/pso/*.py
 scripts/image-check/check_image.sh piStompOrange-v0.1.N-stable-orangepizero3.img.xz  # a built image, no boot

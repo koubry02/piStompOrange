@@ -50,7 +50,13 @@ User `pistomp` (uid 1000) owns the data in `/home/pistomp/data`, as pi-Stomp exp
      buffer from `tune.py boot`, writes `/etc/default/jack`. It turns the interface's "Direct Monitor"
      off (Scarlett), so the dry guitar doesn't mix with the pedal's sound (`PSO_DIRECT_MONITOR=keep` leaves it).
    - pi-Stomp's `jack-prep` falls back to a loopback card if the interface is missing,
-     so the editor still runs. A udev rule restarts the chain when the interface appears.
+     so the editor still runs. Plugging in and pulling out (udev, `pso-audio-restart hotplug add|remove`): the chain
+     restarts in order onto the interface when one that records appears while audio runs on the stand-in, onto the
+     stand-in when the interface audio runs on is gone, and once more when that same interface comes back before
+     JACK noticed (a loose cable). Events run one at a time and the state is checked again after each restart, so a
+     quick unplug and replug ends on the interface. A USB MIDI controller (no capture) or a second interface never
+     restarts audio. `interface_ok` (app: "No interface", the LEDs, the self-tuner) also needs the card still there,
+     so a pulled interface shows at once and its dropouts don't raise the buffer.
    - `CPUAffinity=1 2 3`. Everything else is limited to core 0 (`system.conf.d`).
 5. `mod-host` (cores 1-3), `mod-ui` loads the last board (`last.json`, first boot: NAM).
 6. `aw859a-wifi` (Armbian) loads `sprdwl_ng`, which loads the UWE5622 firmware; `aw859a-bluetooth`
@@ -736,7 +742,8 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
   `scripts/preset-test/test_presets.py` (tags, setlists, zip export and import with models and name clashes, most
   played and your own order, Wi-Fi scan parsing, home networks and the join result), `scripts/led-test/test_leds.py`,
   `scripts/midi-test/test_midi.py` (ports, messages, Katana messages, learn, every action, tap tempo, expression,
-  Bluetooth search).
+  Bluetooth search), `scripts/hotplug-test/test_hotplug.sh` (plugging the interface in and out against a fake
+  `/proc/asound` and systemctl).
 - Signed updates: the `update` job signs with `PSO_UPDATE_SECRET` when that repository secret exists, and the
   `build` job bakes the matching public key into the image.
 - `userpatches/customize-image.sh` runs inside the image: packages, users, overlay files (copied

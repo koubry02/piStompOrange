@@ -1,3 +1,6 @@
 KERNEL=="cpu_dma_latency", GROUP="audio", MODE="0660"
-# A USB audio interface plugged in after boot: move JACK onto it (no reboot needed).
-ACTION=="add", SUBSYSTEM=="sound", KERNEL=="controlC*", ENV{ID_BUS}=="usb", RUN+="/usr/bin/systemd-run --no-block --unit=pso-hotplug-%k /usr/local/sbin/pso-audio-restart hotplug"
+# A USB sound card plugged in or pulled out while the pedal runs: pso-audio-restart moves audio onto the
+# interface, or off one that is gone (a loopback stand-in keeps the editor working), and leaves MIDI-only
+# devices alone. One unit per event; the script takes them one at a time.
+ACTION=="add", SUBSYSTEM=="sound", KERNEL=="controlC*", ENV{ID_BUS}=="usb", RUN+="/usr/bin/systemd-run --no-block --collect --unit=pso-hotplug-add-%k-$env{SEQNUM} /usr/local/sbin/pso-audio-restart hotplug add %k"
+ACTION=="remove", SUBSYSTEM=="sound", KERNEL=="controlC*", RUN+="/usr/bin/systemd-run --no-block --collect --unit=pso-hotplug-remove-%k-$env{SEQNUM} /usr/local/sbin/pso-audio-restart hotplug remove %k"

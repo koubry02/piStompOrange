@@ -1,6 +1,8 @@
 # TODO
 
 ## Now
+- [ ] On the board after the next image: pull the interface out while playing (app says No interface, red LED), put
+      it back (sound back in about 5 s), wiggle it out and in fast, plug the AIRSTEP Kat over USB (no audio gap)
 - [ ] Screech in Playgnd and Metal 90s (pi-Stomp factory boards) that keeps going after changing preset. Findings,
       nothing changed yet:
       - A sound that outlives the preset is not the preset's own effects (mod-ui removes them on load). Likely
@@ -127,6 +129,9 @@
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
+
+- [x] Interface plugged in late, pulled out, put back (also quickly, a loose cable): audio follows, MIDI-only USB
+      devices and a second interface never restart it; "No interface" shows at once (scripts/hotplug-test)
 
 - [x] Effect picks: the add sheet shows the best ~116 of 545 effects (MOD forum, PiPedal ratings, CPU), "Show all effects" for the rest (docs/EFFECTS.md)
 - [x] Empty preset (In 1 to Out 1/2, no effects) to start from scratch: always there (written again if missing or

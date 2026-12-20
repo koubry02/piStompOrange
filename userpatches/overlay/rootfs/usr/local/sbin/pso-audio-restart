@@ -1,11 +1,80 @@
 #!/bin/bash
 # Restart the audio chain in order (jack -> mod-host -> mod-ui); mod-ui reloads the last board.
-# "hotplug": only when JACK is currently on the loopback fallback (interface was missing).
+#
+# "hotplug add|remove [controlCn]": udev saw a USB sound card come or go. Audio is restarted only when it runs on the
+# wrong thing: on the loopback stand-in while an interface is plugged in, or on an interface that is gone.
+# A USB MIDI controller (a sound card with no capture) never restarts audio. Events are handled one at a
+# time and the state is checked again after each restart, so a quick unplug and replug (a loose cable, a
+# hub that resets) always ends on the interface.
+#
+# Test hooks (scripts/hotplug-test): PSO_ASOUND, PSO_RUN, PSO_CONF, PSO_SYSTEMCTL, PSO_SETTLE.
 set -u
+ASOUND=${PSO_ASOUND:-/proc/asound}
+RUN=${PSO_RUN:-/run}
+CONF=${PSO_CONF:-/etc/pso/pso.conf}
+SYSTEMCTL=${PSO_SYSTEMCTL:-systemctl}
+SETTLE=${PSO_SETTLE:-2}
+
+restart() {
+	$SYSTEMCTL stop mod-ui.service mod-host.service
+	$SYSTEMCTL restart jack.service
+	$SYSTEMCTL start mod-host.service mod-ui.service pso-btsink.service
+}
+
+# The interface audio should run on: the one named in pso.conf, or (auto) the first USB card that records.
+# Empty when none is plugged in. Same choice as pso-audio-config.
+wanted() {
+	local dev c
+	dev=$(sed -n 's/^PSO_AUDIO_DEVICE=["'\'']\{0,1\}\([^"'\'' ]*\).*/\1/p' "$CONF" 2>/dev/null | tail -1)
+	if [[ -n $dev && $dev != auto ]]; then
+		[[ -e $ASOUND/$dev ]] && echo "$dev"
+		return 0
+	fi
+	for c in "$ASOUND"/card[0-9]*; do
+		[[ -e $c/usbid && -r $c/id ]] || continue
+		grep -qs Capture "$c"/stream0 || continue
+		cat "$c/id"; return 0
+	done
+}
+
+backend() { sed -n "s/^$1=//p" "$RUN/pistomp/jack-backend" 2>/dev/null; }
+
+hotplug() {
+	local event=${1:-add} kname=${2:-} since round restarted=0 want be card started came=""
+	since=$(date +%s)
+	# The card that came: its id (controlC1 -> /proc/asound/card1/id).
+	[[ $event == add && $kname == controlC* ]] && came=$(cat "$ASOUND/card${kname#controlC}/id" 2>/dev/null)
+	mkdir -p "$RUN/pso"
+	exec 9> "$RUN/pso/hotplug.lock"
+	flock 9
+	for round in 1 2 3; do
+		sleep "$SETTLE"        # let the card finish appearing, and let a burst of events pass
+		want=$(wanted)
+		be=$(backend BACKEND)
+		card=$(backend CARD_ID)
+		[[ -n $be ]] || break   # audio hasn't started yet (boot): it picks the interface itself
+		started=$(cat "$RUN/pso-jack-start" 2>/dev/null || echo 0)
+		if [[ -n $want && $be != alsa ]]; then
+			echo "pso-audio-restart: $want plugged in, moving audio onto it"
+		elif [[ $be == alsa && ( -z $card || ! -e $ASOUND/$card ) ]]; then
+			echo "pso-audio-restart: ${card:-the interface} is gone, audio goes on without it until it's back"
+		elif [[ $event == add && $restarted == 0 && $be == alsa && -n $came && $came == "$card" && $started -lt $since ]]; then
+			# The interface audio runs on was pulled and put back before anything noticed: JACK still holds
+			# the old, dead one.
+			echo "pso-audio-restart: $card is back, restarting audio on it"
+		elif [[ $event == remove && $restarted == 0 && $be != alsa && $started -ge $since ]]; then
+			# JACK noticed first and restarted itself on the stand-in: bring mod-host and mod-ui along.
+			echo "pso-audio-restart: ${card:-the interface} is gone, restarting the chain in order"
+		else
+			break
+		fi
+		restart
+		restarted=1
+	done
+}
+
 if [[ ${1:-} == hotplug ]]; then
-	sleep 2
-	grep -qs '^BACKEND=loopback' /run/pistomp/jack-backend || exit 0
+	hotplug "${2:-add}" "${3:-}"
+	exit 0
 fi
-systemctl stop mod-ui.service mod-host.service
-systemctl restart jack.service
-systemctl start mod-host.service mod-ui.service pso-btsink.service
+restart
