@@ -341,5 +341,20 @@ blk = [b for b in bd.snapshot()['blocks'] if b['id'] == ir]
 expect(blk and blk[0].get('files') == ['cabsim'], 'a block says what file it loads (an IR here): %s' % blk)
 expect(not any(b.get('files') for b in bd.snapshot()['blocks'] if b['id'] != ir), 'blocks with no file say nothing')
 
-print('ALL GOOD' if not fails else '%d FAILURES' % len(fails))
+print('-- settings with a few values')
+def kind(props=(), lo=0, hi=1, pts=()):
+    return B.control_kind({'properties': list(props), 'ranges': {'minimum': lo, 'maximum': hi},
+                           'scalePoints': [{'label': l, 'value': v} for l, v in pts]})
+expect(kind(['toggled']) == (True, []), 'toggled: a switch')
+expect(kind(['integer'], 0, 1) == (True, []), 'a whole number 0 or 1: a switch')
+expect(kind(['integer'], 1, 2) == (False, [{'label': '1', 'value': 1}, {'label': '2', 'value': 2}]), 'mode 1 or 2: a choice')
+expect([o['label'] for o in kind([], 0, 2, [('Soft', 0), ('Hard', 2), ('Mid', 1)])[1]] == ['Soft', 'Mid', 'Hard'],
+       'labelled points naming every value: a choice, in order, even without enumeration')
+expect(kind(['enumeration'], 0, 3, [('A', 0), ('B', 3)])[1] == [{'label': 'A', 'value': 0}, {'label': 'B', 'value': 3}], 'enumeration: its list')
+expect(kind([], 0, 10, [('0', 0), ('10', 10)]) == (False, []), 'a knob with two marks stays a knob')
+expect(kind([], 0, 1) == (False, []), 'a 0 to 1 knob stays a knob')
+expect(kind(['integer'], 0, 24) == (False, []), 'a whole number with many values stays a knob')
+expect([o['label'] for o in kind(['integer'], 0, 2, [('Off', 0)])[1]] == ['Off', '1', '2'], 'a label where there is one, the number elsewhere')
+
+print('ALL GOOD' if not fails else '%d FAILURES: %s' % (len(fails), fails))
 sys.exit(1 if fails else 0)

@@ -1,7 +1,6 @@
 # TODO
 
 ## Now
-- [ ] Block editor: settings with two or three values (on/off, mode 1/2) as a switch or a choice, not a knob
 - [ ] Out: a lane on Out 1 or Out 2 alone sets that jack's own level (Out 1/2 sets the pair); master input and
       master output levels for the whole pedal
 - [ ] Hum and noise Auto: better at finding hum and hiss, fewer artefacts (pso-routing.c, clean-test)
@@ -135,6 +134,8 @@
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
+
+- [x] Block editor: settings with a few values (on/off, mode 1 or 2, labelled steps) are switches and choices, not knobs
 
 - [x] Play along: "didn't send its settings (HTTP 500)" fixed (the route read a query it never parsed); a failed read now
       shows the pedal's own words

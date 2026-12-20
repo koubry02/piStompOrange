@@ -96,6 +96,32 @@ def category_of(info):
     return "utility"
 
 
+def control_kind(port):
+    """(toggle, options) for a control port. A setting with a few fixed values is a switch or a row of choices, not a
+    knob: an on/off (toggled, or a whole number 0 or 1), a list (enumeration, or labelled points that name every
+    whole number of the range), or a whole number with two to five values (mode 1 or 2, 1 to 3 voices)."""
+    props = port.get("properties") or []
+    r = port.get("ranges") or {}
+    lo, hi = r.get("minimum", 0.0), r.get("maximum", 1.0)
+    pts = [{"label": str(s.get("label", "")), "value": s.get("value")} for s in (port.get("scalePoints") or [])
+           if isinstance(s.get("value"), (int, float))]
+    pts.sort(key=lambda s: s["value"])
+    if "toggled" in props:
+        return True, []
+    if "enumeration" in props:
+        return False, pts
+    whole = all(float(v).is_integer() for v in (lo, hi)) and hi > lo
+    every = whole and hi - lo <= 15 and {float(s["value"]) for s in pts} == {float(v) for v in range(int(lo), int(hi) + 1)}
+    if pts and every:
+        return False, pts
+    if "integer" in props and whole and hi - lo <= 4:
+        if lo == 0 and hi == 1:
+            return True, []
+        labels = {float(s["value"]): s["label"] for s in pts}
+        return False, [{"label": labels.get(float(v)) or str(v), "value": v} for v in range(int(lo), int(hi) + 1)]
+    return False, []
+
+
 PICKS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "picks.json")
 
 
@@ -770,14 +796,13 @@ class Board:
                 continue
             r = port.get("ranges") or {}
             sym = port["symbol"]
+            toggle, options = control_kind(port)
             controls.append({
                 "symbol": sym, "name": port.get("shortName") or port.get("name") or sym,
                 "min": r.get("minimum", 0.0), "max": r.get("maximum", 1.0), "default": r.get("default", 0.0),
                 "value": values.get(sym, r.get("default", 0.0)),
-                "toggle": "toggled" in props, "integer": "integer" in props or "enumeration" in props,
-                "log": "logarithmic" in props,
-                "options": [{"label": s.get("label", ""), "value": s.get("value")}
-                            for s in (port.get("scalePoints") or [])] if "enumeration" in props else [],
+                "toggle": toggle, "integer": "integer" in props or "enumeration" in props or bool(options),
+                "log": "logarithmic" in props, "options": options,
                 "unit": ((port.get("units") or {}).get("symbol") or ""),
             })
         files = []
