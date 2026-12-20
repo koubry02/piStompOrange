@@ -193,7 +193,7 @@ trending, newest or your favorites, with search; scroll down for more, and for a
 size (Standard, Lite, Feather, Nano: smaller ones leave the pedal more room). "Play it now" sends a capture and makes it the amp in
 the factory NAM presets (a cab IR goes into the board's cab block); "Save to pedal" only stores it. **On the pedal** (in Tones
 or Settings) lists the amp captures and cabinet files the pedal has, which presets use each one and which is the
-default amp; make another the default, or delete one or several (Pick the unused ones). Delete names the presets
+default amp; rename one (the presets that use it follow), make another the default, or delete one or several (Pick the unused ones). Delete names the presets
 that lose the file first; the default amp stays.
 
 A2 files hold a Full and a Lite network; the pedal runs **A2-Lite**, which this CPU handles

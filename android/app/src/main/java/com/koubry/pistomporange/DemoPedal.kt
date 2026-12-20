@@ -381,6 +381,16 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                     .put("kept", JSONArray(kept.map { JSONObject().put("path", it).put("why", "it's the default amp; make another one the default first") }))
             }
             "/api/models/default" -> q["path"]?.let { defaultAmp = "NAM Models/$it" }
+            "/api/userfiles/rename" -> {
+                val f = files.firstOrNull { it.path == arg("path") } ?: throw Exception("not one of the pedal's amp or cabinet files")
+                val ext = "." + f.path.substringAfterLast('.')
+                val base = (arg("name") ?: "").trim().removeSuffix(ext).ifBlank { throw Exception("the new name is empty") }
+                val np = f.path.substringBeforeLast('/') + "/" + base + ext
+                if (files.any { it.path == np }) throw Exception("there's already a file called $base$ext there")
+                files[files.indexOf(f)] = f.copy(path = np)
+                if (defaultAmp == f.path) defaultAmp = np
+                return userFiles().put("ok", true).put("path", np).put("presets", JSONArray(f.presets)).put("missed", JSONArray())
+            }
             "/api/btaudio/forget" -> {
                 val a = bt.optJSONArray("devices") ?: JSONArray()
                 bt.put("devices", JSONArray((0 until a.length()).map { a.getJSONObject(it) }.filter { it.optString("address") != arg("address") }))

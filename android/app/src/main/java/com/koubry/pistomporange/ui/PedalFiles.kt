@@ -62,6 +62,7 @@ fun PedalFilesPage(vm: PedalViewModel, onBack: () -> Unit) {
     val picked = remember { mutableStateListOf<String>() }
     var open by remember { mutableStateOf<PedalFile?>(null) }
     var deleting by remember { mutableStateOf<List<PedalFile>?>(null) }
+    var renaming by remember { mutableStateOf<PedalFile?>(null) }
     Column(Modifier.fillMaxSize()) {
         Header("Amps and cabinets", onBack = onBack) {
             if (all != null && selecting) {
@@ -128,6 +129,9 @@ fun PedalFilesPage(vm: PedalViewModel, onBack: () -> Unit) {
                     if (f.current) Text("The default amp: the factory presets play it.", style = T.body2, modifier = Modifier.padding(top = 8.dp))
                     Text(if (f.presets.isEmpty()) "Not in any preset." else "In " + f.presets.joinToString(", ") + ".",
                         style = T.body2, modifier = Modifier.padding(top = 8.dp))
+                    TextButton(onClick = { open = null; renaming = f }, modifier = Modifier.padding(top = 8.dp)) {
+                        Text("Rename", style = T.button.copy(color = C.text))
+                    }
                     if (f.kind == "amp" && !f.current && f.path.endsWith(".nam", true)) TextButton(
                         onClick = { open = null; vm.makeDefaultAmp(f) }, modifier = Modifier.padding(top = 8.dp)) {
                         Text("Make it the default amp", style = T.button.copy(color = C.text))
@@ -139,6 +143,12 @@ fun PedalFilesPage(vm: PedalViewModel, onBack: () -> Unit) {
             },
             dismissButton = { TextButton(onClick = { open = null }) { Text("Close", style = T.button.copy(color = C.text2)) } },
         )
+    }
+    renaming?.let { f ->
+        NameDialog("Rename ${f.name}", f.name, "Rename", onDismiss = { renaming = null }) { n ->
+            renaming = null
+            if (n.isNotBlank() && n.trim() != f.name) vm.renamePedalFile(f, n.trim())
+        }
     }
     deleting?.let { list ->
         val used = list.flatMap { it.presets }.distinct()

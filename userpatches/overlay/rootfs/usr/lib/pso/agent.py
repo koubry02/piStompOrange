@@ -390,8 +390,13 @@ def _sha256(path):
 
 
 def _file_users():
-    """Which presets use which file: {rel path in user-files: [preset titles]}. A preset uses a file it names
-    in its .ttl, or links to (a factory board's default.nam goes through _current.nam to the real one)."""
+    """Which presets use which file: {rel path in user-files: [preset titles]}."""
+    return {rel: [t for _, t in bs] for rel, bs in _file_bundles().items()}
+
+
+def _file_bundles():
+    """{rel path in user-files: [(bundle, title)]}. A preset uses a file it names in its .ttl, or links to
+    (a factory board's default.nam goes through _current.nam to the real one)."""
     from urllib.parse import unquote
     with LOCK:
         presets = [(p["bundle"], p.get("title") or os.path.basename(p["bundle"])) for p in STATE["presets"]]
@@ -415,7 +420,7 @@ def _file_users():
                         if rel:
                             found.add(rel)
         for rel in found:
-            users.setdefault(rel, []).append(title)
+            users.setdefault(rel, []).append((bundle, title))
     return users
 
 
@@ -444,6 +449,102 @@ def user_files():
                             "presets": sorted(users.get(rel, []), key=str.lower), "current": rel == cur})
     out.sort(key=lambda f: (f["kind"], f["path"].lower()))
     return {"files": out}
+
+
+def _managed(rel):
+    """The real path of one of the app's amp or cabinet files, or None (a link, another kind, outside)."""
+    full = os.path.realpath(os.path.join(USER_FILES, str(rel)))
+    for t, _, ends in FILE_KINDS:
+        top = os.path.realpath(os.path.join(USER_FILES, t))
+        if (full.startswith(top + os.sep) and os.path.isfile(full) and full.lower().endswith(ends)
+                and not os.path.islink(os.path.join(USER_FILES, str(rel)))):
+            return full
+    return None
+
+
+def rename_user_file(rel, new_name):
+    """Renames a file in its folder and points every preset that uses it at the new name: the paths in its
+    .ttl and scene files (as written, plain or %-encoded), its links, and _current.nam. The preset playing is
+    loaded again so the editor holds the new path; with unsaved changes it is refused instead."""
+    from urllib.parse import quote, unquote
+    old = _managed(rel)
+    if not old:
+        raise ValueError("not one of the pedal's amp or cabinet files")
+    ext = os.path.splitext(old)[1]
+    base = re.sub(r"[^A-Za-z0-9 ._()+-]", "_", os.path.basename(str(new_name or ""))).strip(" .")
+    if base.lower().endswith(ext.lower()):
+        base = base[:-len(ext)].rstrip(" .")
+    if not base:
+        raise ValueError("the new name is empty")
+    new = os.path.join(os.path.dirname(old), base[:120] + ext)
+    if new == old:
+        return {"ok": True, "path": rel, "presets": [], **user_files()}
+    if os.path.lexists(new):
+        raise ValueError("there's already a file called %s there" % os.path.basename(new))
+    top = os.path.realpath(USER_FILES)
+    old_rel, new_rel = os.path.relpath(old, top), os.path.relpath(new, top)
+    using = _file_bundles().get(old_rel, [])
+    cur_link = os.path.join(USER_FILES, "NAM Models", "Tone3000", "_current.nam")
+    is_current = os.path.realpath(cur_link) == old
+    with LOCK:
+        playing = STATE.get("board_path")
+    hit_playing = any(b == playing for b, _ in using)
+    if hit_playing and getattr(BOARD, "edited", False):
+        title = next(t for b, t in using if b == playing)
+        raise ValueError("%s is playing with unsaved changes: save it or load it again first" % title)
+
+    os.rename(old, new)
+    if is_current:
+        tmp = cur_link + ".new"
+        if os.path.lexists(tmp):
+            os.remove(tmp)
+        os.symlink(os.path.relpath(new, os.path.dirname(cur_link)), tmp)
+        os.replace(tmp, cur_link)
+    real_users = os.path.realpath(USER_FILES)
+    token = re.compile("(?:%s|%s)/[^\"<>\n]+" % (re.escape(USER_FILES), re.escape(real_users)))
+
+    def swap(m):
+        t = m.group(0)
+        if os.path.realpath(unquote(t)) != old:
+            return t
+        # the same spelling as before: the folder part as written, the new name encoded the way the old one was
+        head = t[:len(t) - len(t.rsplit("/", 1)[1])]
+        tail = t.rsplit("/", 1)[1]
+        return head + (quote(os.path.basename(new)) if "%" in t else os.path.basename(new))
+
+    for bundle, _ in using:
+        for root, dirs, fns in os.walk(bundle):
+            for fn in fns + [d for d in dirs if os.path.islink(os.path.join(root, d))]:
+                full = os.path.join(root, fn)
+                if os.path.islink(full):
+                    target = os.readlink(full)
+                    # a link straight at the file (a link through _current.nam already follows it)
+                    if os.path.realpath(os.path.join(root, target)) == old:
+                        fixed = os.path.join(os.path.dirname(target), os.path.basename(new))
+                        tmp = full + ".pso-new"
+                        os.symlink(fixed, tmp)
+                        os.replace(tmp, full)
+                elif fn.endswith((".ttl", ".json")):
+                    try:
+                        text = open(full, encoding="utf-8").read()
+                    except (OSError, UnicodeDecodeError):
+                        continue
+                    out = token.sub(swap, text)
+                    if out != text:
+                        with open(full + ".pso-new", "w", encoding="utf-8") as f:
+                            f.write(out)
+                        os.replace(full + ".pso-new", full)
+    os.sync()
+    # The check: every preset that used the old name uses the new one now.
+    now = {b for b, _ in _file_bundles().get(new_rel, [])}
+    missed = [t for b, t in using if b not in now]
+    if hit_playing or (is_current and playing):
+        try:
+            modui_post("/pedalboard/load_bundle/", {"bundlepath": playing, "isDefault": "0"})
+        except Exception as e:  # noqa: BLE001
+            log("reload after rename:", e)
+    return {"ok": True, "path": new_rel, "presets": sorted((t for _, t in using), key=str.lower), "missed": missed,
+            **user_files()}
 
 
 def remove_user_files(paths):
@@ -1874,6 +1975,12 @@ class Api(BaseHTTPRequestHandler):
                     set_current_model(dest)
                 # What landed on the card, so the phone can check it before it lets go of its copy.
                 return self._send(200, {"ok": True, "path": dest, "size": os.path.getsize(dest), "sha256": _sha256(dest)})
+            if path == "/api/userfiles/rename":
+                body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
+                try:
+                    return self._send(200, rename_user_file(body.get("path"), body.get("name")))
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
             if path == "/api/userfiles/remove":
                 body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
                 return self._send(200, remove_user_files(body.get("paths")))

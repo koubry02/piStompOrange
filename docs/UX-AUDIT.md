@@ -182,7 +182,7 @@ in words ("Couldn't join Home: the password is wrong"); This phone's Wi-Fi fills
 and password, What the pedal hears lists networks (band, how strong); Add and join.
 Amps and cabinets (Settings or Tones, On the pedal): a kind row (Amps, Cabinets), search, "5 files, 2.4 MB",
 then one group per folder; a row is the file's name with "Default amp, in 3 presets, 283 KB" under it. Tap for
-what you can do (Make it the default amp, Delete); Select ticks several, Pick the unused ones, Delete N; Delete
+what you can do (Rename, Make it the default amp, Delete; after a rename it says how many presets followed); Select ticks several, Pick the unused ones, Delete N; Delete
 always asks and names the presets that lose the file. The default amp can't be ticked.
 Foot controllers: Connected (USB, Bluetooth), Bluetooth controllers (Find, Connect, x forgets), What the switches do
 (tap to change, x removes, Add a switch: press it, then pick), Last messages (what each switch sends, so you can see it

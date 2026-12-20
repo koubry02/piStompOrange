@@ -1050,6 +1050,29 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** A new name in the same folder; the pedal points every preset that uses the file at it, and checks. */
+    fun renamePedalFile(f: PedalFile, name: String) {
+        viewModelScope.launch {
+            busy = "Renaming ${f.name}…"
+            runCatching {
+                val r = link.post("/api/userfiles/rename", JSONObject().put("path", f.path).put("name", name).toString().toByteArray(),
+                    "application/json", 60000)
+                pedalFiles = PedalFile.list(r)
+                // "Play it now" remembers where a capture went: not under the old name any more.
+                onPedal.entries.removeAll { it.value.endsWith("/" + f.path) }
+                val n = r.optJSONArray("presets")?.length() ?: 0
+                val missed = r.optJSONArray("missed")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+                message = when {
+                    missed.isNotEmpty() -> "Renamed, but ${missed.joinToString(", ")} still ${if (missed.size == 1) "points" else "point"} at the old name"
+                    n == 0 -> "Renamed"
+                    n == 1 -> "Renamed, and the preset that uses it follows"
+                    else -> "Renamed, and the $n presets that use it follow"
+                }
+            }.onFailure { message = it.message }
+            busy = null
+        }
+    }
+
     /** The amp the factory presets play (_current.nam). */
     fun makeDefaultAmp(f: PedalFile) {
         viewModelScope.launch {

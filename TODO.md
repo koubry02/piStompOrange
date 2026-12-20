@@ -94,7 +94,8 @@
 
 ## Done
 - [x] Amps and cabinets on the pedal (20 Dec): list by kind and folder with the presets that use each file and the
-      default amp, make default, delete one or several (Pick the unused ones), never the default amp; the demo's
+      default amp, rename (every preset that uses it follows: .ttl and scene paths, links, _current.nam; checked;
+      the playing preset reloads, refused with unsaved changes), make default, delete one or several (Pick the unused ones), never the default amp; the demo's
       kept downloads leave the phone only when the pedal's SHA-256 of the upload matches
 - [x] Demo keeps TONE3000 downloads (Starter amps, saved or played captures and IRs) on the phone and sends them
       to the first real pedal that connects; Starter amps in the demo no longer hides the card for the real pedal

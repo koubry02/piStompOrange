@@ -189,6 +189,7 @@ are written but never read back over the network.
 | POST | `/api/command` | text: `load:N`, `next`, `prev`, `snap:N`, `wifi:on`, `wifi:off`, `apply`, `tune:reset` | `{ok}` |
 | POST | `/api/models` | raw `.nam` (or `.aidax` / `.json`, `.wav` IR), `?name=…&default=1` | saves to `NAM Models/Tone3000/` (`.wav` to `Speaker Cabinets IRs/Tone3000/`), synced; answers `{path, size, sha256}` of what is on the card (the app deletes its own copy only when the SHA-256 matches) |
 | GET | `/api/userfiles` | | `{files: [{path, name, kind (amp, cab, reverb), top, folder, size, mtime, presets[], current}]}`: `NAM Models` (.nam, .aidax, .json), `Aida DSP Models`, `Speaker Cabinets IRs` and `Reverb IRs` (.wav); `presets` are the titles that name the file in a .ttl or link to it (through `_current.nam` too); `current` is the default amp |
+| POST | `/api/userfiles/rename` | `{path, name}` | a new name in the same folder (its ending kept); every preset that uses the file follows: paths in its .ttl and .json files as written (plain or %-encoded), links straight at it, `_current.nam`; then checked (`missed` names any preset still on the old name) and the playing preset is loaded again; refused (400) for a taken or empty name, a file outside those folders, or when the playing preset uses it and has unsaved changes; answers `{path, presets, missed, files}` |
 | POST | `/api/userfiles/remove` | `{paths[]}` | deletes those files (only of those kinds, inside those folders, no links), never the default amp; empty subfolders go; answers `{removed, kept: [{path, why}], files}` |
 | GET | `/api/update` | | `{version, state, detail, at, can_go_back, signed_only}`; state: running, installing, trial, done, failed, rolled_back |
 | POST | `/api/update` | raw `pso-update.tar.gz`, `?sha256=&sig=` | 202; `pso-update apply` in its own unit; `sig` is the base64 Ed25519 signature from `pso-update.json` |
@@ -585,7 +586,8 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
 - **Amps and cabinets** (Settings, On the pedal; Tones, On the pedal): the pedal's amp captures and cabinet files
   by kind (Amps, Cabinets, Reverb IRs when there are any) and folder, search, count and size; each row says if it
   is the default amp, which presets use it, its size. Tap: where it is, the presets, Make it the default amp
-  (.nam), Delete. Select: tick several, Pick the unused ones, Delete N. Delete asks first and names the presets
+  (.nam), Rename (the presets that use it follow; refused while the playing preset uses it with unsaved
+  changes), Delete. Select: tick several, Pick the unused ones, Delete N. Delete asks first and names the presets
   that lose the file; the default amp can't be ticked or deleted.
 - **Tones (TONE3000)**: 25 a page, the next page loads on reaching the end (Show more if it fails); NAM groups have a
   capture size filter (Any, Standard, Lite, Feather, Nano: `sizes=` to the API, and the results filtered by their

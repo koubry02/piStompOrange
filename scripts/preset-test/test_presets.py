@@ -257,5 +257,52 @@ check("an emptied folder goes, the top one stays",
 check("what is left is listed back", sorted(f["path"] for f in r["files"]) ==
       sorted(f["path"] for f in agent.user_files()["files"]))
 
+# rename: the file, and every preset that uses it (.ttl paths as written, links, _current.nam), checked after
+reloads = []
+agent.modui_post = lambda path, fields, timeout=30: reloads.append(fields.get("bundlepath"))
+P3 = os.path.join(root, "P3.pedalboard")
+os.makedirs(os.path.join(P3, "effect-2"))
+os.symlink(os.path.join(uf2, "Speaker Cabinets IRs/Tone3000/V30.wav"), os.path.join(P3, "effect-2/ir.wav"))
+open(os.path.join(P3, "snapshots.json"), "w").write(json.dumps({"x": uf2 + "/Speaker Cabinets IRs/Tone3000/V30.wav"}))
+agent.STATE["presets"].append({"i": 2, "title": "Cab test", "bundle": P3})
+agent.STATE["board_path"] = P2
+agent.BOARD = types.SimpleNamespace(edited=True)
+try:
+    agent.rename_user_file("NAM Models/Tone3000/JCM.nam", "JCM 800 Lead")
+    check("a file in the playing preset with unsaved changes isn't renamed", False)
+except ValueError as e:
+    check("a file in the playing preset with unsaved changes isn't renamed", "unsaved" in str(e)
+          and os.path.exists(os.path.join(uf2, "NAM Models/Tone3000/JCM.nam")))
+agent.BOARD.edited = False
+r = agent.rename_user_file("NAM Models/Tone3000/JCM.nam", "JCM 800 Lead.nam")
+ttl = open(os.path.join(P2, "P2.ttl")).read()
+check("rename: new name with its ending kept once, the preset's encoded path follows, the playing preset reloads",
+      r["path"] == "NAM Models/Tone3000/JCM 800 Lead.nam" and r["presets"] == ["Mine"] and r["missed"] == []
+      and "NAM%20Models/Tone3000/JCM%20800%20Lead.nam" in ttl and "JCM.nam" not in ttl and reloads == [P2]
+      and os.path.exists(os.path.join(uf2, "NAM Models/Tone3000/JCM 800 Lead.nam")))
+r = agent.rename_user_file("Speaker Cabinets IRs/Tone3000/V30.wav", "V30 SM57")
+link = os.path.join(P3, "effect-2/ir.wav")
+check("rename a cabinet: a plain path in another preset, a link and a scene file follow",
+      sorted(r["presets"]) == ["Cab test", "Mine"] and r["missed"] == []
+      and os.path.realpath(link) == os.path.join(uf2, "Speaker Cabinets IRs/Tone3000/V30 SM57.wav")
+      and "V30 SM57.wav" in open(os.path.join(P3, "snapshots.json")).read()
+      and "/Speaker Cabinets IRs/Tone3000/V30 SM57.wav" in open(os.path.join(P2, "P2.ttl")).read())
+agent.STATE["board_path"] = P1
+reloads.clear()
+r = agent.rename_user_file("NAM Models/Tone3000/Plexi.nam", "Plexi Crunch")
+lst = {f["path"]: f for f in r["files"]}
+check("rename the default amp: _current.nam follows, the factory preset still uses it, and it reloads",
+      lst["NAM Models/Tone3000/Plexi Crunch.nam"]["current"] and lst["NAM Models/Tone3000/Plexi Crunch.nam"]["presets"] == ["Factory"]
+      and os.readlink(os.path.join(uf2, "NAM Models/Tone3000/_current.nam")) == "Plexi Crunch.nam" and reloads == [P1])
+for bad, what in ((("NAM Models/Tone3000/Plexi Crunch.nam", "JCM 800 Lead"), "a taken name"), (("NAM Models/Tone3000/Plexi Crunch.nam", " .. "), "an empty name"),
+                  (("../../etc/passwd", "x"), "a file outside"), (("NAM Models/Tone3000/_current.nam", "x"), "the default-amp link")):
+    try:
+        agent.rename_user_file(*bad)
+        check("rename refuses " + what, False)
+    except ValueError:
+        check("rename refuses " + what, True)
+r = agent.rename_user_file("NAM Models/Tone3000/Plexi Crunch.nam", "Bad/../../name?")
+check("a name with a folder in it stays in its folder", os.path.dirname(r["path"]) == "NAM Models/Tone3000")
+
 print("ALL GOOD" if not fails else "%d FAILED" % fails)
 sys.exit(1 if fails else 0)

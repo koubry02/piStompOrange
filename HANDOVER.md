@@ -85,7 +85,7 @@ android/app/src/main/java/com/koubry/pistomporange/
   ui/Library.kt       Presets: sort, style filter, setlists and their editor, preset menu (tags, volume, export),
                       Arrange presets, import preview dialog
   ui/Controllers.kt   Foot controllers page, learn dialog, action picker, setup for any controller
-  ui/PedalFiles.kt    Amps and cabinets on the pedal: list, which presets use each, default amp, delete
+  ui/PedalFiles.kt    Amps and cabinets on the pedal: list, which presets use each, default amp, rename, delete
   ui/Controls.kt      knobs, cells, buttons, rows; ui/Theme.kt tokens, category colours, Barlow font
 android/chaintest/    off-phone check of lanes and the board camera (JVM module compiling the app's plain files); scripts/chain-test/run.sh runs it
 android/app/src/test/ ScreensTest.kt (Paparazzi): every screen x 4 devices; PNGs in android/app/src/test/snapshots/images
