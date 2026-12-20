@@ -160,11 +160,16 @@ class PedalBle(private val context: Context) {
      */
     suspend fun readWifi(): JSONObject? = read(WIFI, 40_000)?.let { runCatching { JSONObject(it) }.getOrNull() }
 
+    suspend fun command(cmd: String): Boolean = write(COMMAND, cmd.toByteArray())
+
+    /** A home network for the pedal to join, {s, p}: paired phones only (an encrypted write). */
+    suspend fun sendHomeWifi(ssid: String, psk: String): Boolean =
+        write(WIFI, org.json.JSONObject().put("s", ssid).put("p", psk).toString().toByteArray(), 40_000)
+
     @Suppress("DEPRECATION")
-    suspend fun command(cmd: String): Boolean {
-        val c = char(COMMAND) ?: return false
-        val bytes = cmd.toByteArray()
-        return op { g ->
+    private suspend fun write(uuid: UUID, bytes: ByteArray, timeoutMs: Long? = null): Boolean {
+        val c = char(uuid) ?: return false
+        val run: (BluetoothGatt) -> Boolean = { g ->
             if (Build.VERSION.SDK_INT >= 33) {
                 g.writeCharacteristic(c, bytes, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == BluetoothGatt.GATT_SUCCESS
             } else {
@@ -172,7 +177,8 @@ class PedalBle(private val context: Context) {
                 c.value = bytes
                 g.writeCharacteristic(c)
             }
-        } != null
+        }
+        return op(timeoutMs ?: 8_000, run) != null
     }
 
     @Suppress("DEPRECATION")

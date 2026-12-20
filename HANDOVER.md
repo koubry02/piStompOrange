@@ -51,7 +51,11 @@ userpatches/extensions/pso-rt.sh  PREEMPT_RT kernel config
 userpatches/update-key.sh       CI only: Ed25519 key pair from the PSO_UPDATE_SECRET secret (signed updates)
 userpatches/overlay/rootfs/     files copied into the image
   usr/lib/pso/agent.py          HTTP API (port 8090), BLE, metronome, Bluetooth audio, TONE3000 uploads,
-                                preset library (tags, setlists, zip export/import, ~/data/pso-presets.json), Wi-Fi scan
+                                preset library (tags, setlists, plays, own order, zips with models and name clashes,
+                                ~/data/pso-presets.json), Wi-Fi scan, home networks (three, join result)
+  usr/lib/pso/midi.py           MIDI foot controllers: aseqdump on every input, learn, mappings (~/data/pso-midi.json),
+                                Katana (Roland DT1) messages by address, Bluetooth MIDI search/connect via bluetoothctl
+  etc/avahi/services/pso.service  mDNS `_pso._tcp` so the app finds the pedal on home Wi-Fi
   usr/lib/pso/board.py          live model of the current board from mod-ui's websocket; all lane edits
   usr/lib/pso/tune.py           self-tuning buffer (never changes while audio runs)
   usr/lib/pso/prepare_content.py  factory boards, NAM model prep
@@ -63,7 +67,9 @@ userpatches/overlay/rootfs/     files copied into the image
 android/app/src/main/java/com/koubry/pistomporange/
   PedalViewModel.kt   all app state and actions (one ViewModel)
   PedalLink.kt        HTTP to the pedal over the pedal Network
-  PedalBle.kt         BLE scan and fallback control
+  PedalBle.kt         BLE scan and fallback control; writes a home network to the Wi-Fi characteristic
+  HomeWifi.kt         Wi-Fi code parser, the phone's Wi-Fi name, PedalFinder (NsdManager for `_pso._tcp`)
+  Midi.kt             MIDI models (state, mapping, Kat steps) and the words for each action
   Models.kt           Block, Lane, Jack, Control, BlockDetail... (plain Kotlin)
   ChainPlan.kt        where every block, cable, "+" and label goes on the Board, and ChainMath (pan/zoom/reveal arithmetic); plain Kotlin, tested
   DemoGraph.kt        Kotlin port of board.py's graph rules, for demo mode and tests
@@ -76,12 +82,15 @@ android/app/src/main/java/com/koubry/pistomporange/
   ui/Chain.kt         the chain view (draws ChainPlan), BoardCamera (pan, fling, pinch, reveal), drag and drop, block menu, jack sheet
   ui/GigScreen.kt     stage view; ui/Tempo.kt tempo sheet; ui/Tuner.kt; ui/BtAudio.kt Play along
   ui/Screens.kt       Pedals, Tones, Settings pages, pedal status sheet, classic editor
-  ui/Library.kt       Presets: sort, style filter, setlists and their editor, preset menu (tags, volume, export)
+  ui/Library.kt       Presets: sort, style filter, setlists and their editor, preset menu (tags, volume, export),
+                      Arrange presets, import preview dialog
+  ui/Controllers.kt   Foot controllers page, learn dialog, action picker, AIRSTEP Kat setup
   ui/Controls.kt      knobs, cells, buttons, rows; ui/Theme.kt tokens, category colours, Barlow font
 android/chaintest/    off-phone check of lanes and the board camera (JVM module compiling the app's plain files); scripts/chain-test/run.sh runs it
 android/app/src/test/ ScreensTest.kt (Paparazzi): every screen x 4 devices; PNGs in android/app/src/test/snapshots/images
 scripts/board-test/   board.py against a fake mod-ui
-scripts/preset-test/  agent.py's preset library (tags, setlists, zip export/import) and Wi-Fi scan parsing
+scripts/preset-test/  agent.py's preset library (tags, setlists, zips with models, plays, order), Wi-Fi scan, home networks
+scripts/midi-test/    midi.py: ports, messages, Katana messages, learn, mappings, tap tempo, Bluetooth search
 scripts/led-test/     test_leds.py: board LED patterns (leds.py) against a fake /sys/class/leds
 scripts/image-check/  check_image.sh: a built .img.xz read with debugfs (ownership, Wi-Fi and Bluetooth pieces, services); CI runs it before release
 docs/UX-AUDIT.md      research on the big modelers, AI tells, Back rules, every control and what it does
@@ -137,6 +146,7 @@ Fast, local, no phone or emulator (in `android/` unless noted):
 python3 ../scripts/board-test/test_board.py  # board.py against a fake mod-ui
 python3 ../scripts/preset-test/test_presets.py  # preset library and Wi-Fi scan
 python3 ../scripts/led-test/test_leds.py      # board LED patterns
+python3 ../scripts/midi-test/test_midi.py     # MIDI foot controllers
 # image scripts (repo root)
 bash -n userpatches/customize-image.sh; python3 -m py_compile userpatches/overlay/rootfs/usr/lib/pso/*.py
 scripts/image-check/check_image.sh piStompOrange-v0.1.N-stable-orangepizero3.img.xz  # a built image, no boot
@@ -308,6 +318,11 @@ again at full CPU speed.
 - Bluetooth commands need a paired phone, and the pedal pairs only for 3 minutes after power-on. A phone that
   forgot the pairing needs the pedal switched off and on.
 - Demo mode is also the test fixture: keep `DemoPedal` answering every endpoint the app calls.
+- MIDI is read from ALSA's sequencer, not JACK: a Bluetooth controller is a sequencer port only if Debian's bluetoothd
+  has BlueZ's MIDI support (the image check warns). What the AIRSTEP Kat sends over Bluetooth with no Katana attached
+  is not known yet; learn takes anything (CC, PC, notes, Roland SysEx), so the Kat setup works in whatever it sends.
+  The UWE5622 must be peripheral (the app) and central (the Kat) at once: untested.
+- The app's MainActivity is `singleTask` so a zip opened from Files lands in the running app (`onNewIntent`).
 - Images: everything that ends up in the image lives in `userpatches/`; `bash -n` and `py_compile` must
   pass. Don't commit `__pycache__`.
 - Never copy into the image root with plain `cp -a` or `rsync -a`: the files keep the runner's uid, and a

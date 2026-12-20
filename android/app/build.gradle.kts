@@ -56,6 +56,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.github.mwiede:jsch:2.28.9")  // developer terminal (SSH)
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")  // Wi-Fi codes (Google Play services draws the camera)
 
     // Screen snapshots (Paparazzi, ScreensTest). The lane check is in :chaintest.
     testImplementation("junit:junit:4.13.2")

@@ -22,6 +22,34 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
         4 to listOf("Metal"), 5 to listOf("Crunch", "Blues"), 6 to listOf("Clean"), 7 to listOf("Ambient"), 9 to listOf("Lead"), 10 to listOf("Metal"))
     private val setlists = mutableListOf("Friday gig" to listOf("1", "0", "2", "9"))
     private var activeSetlist = ""
+    private val plays = mutableMapOf(0 to 41, 2 to 27, 1 to 19, 5 to 12, 4 to 9, 3 to 4)
+    private val order = mutableListOf<String>()
+    private val homeNets = mutableListOf("Home", "Rehearsal room")
+    // foot controllers: an AIRSTEP Kat over Bluetooth that sends Katana messages
+    private val midiMaps = mutableListOf(
+        JSONObject().put("key", "roland:00000033:60000030").put("label", "Katana setting 60 00 00 30").put("action", "stomp").put("arg", "drive").put("name", "A"),
+        JSONObject().put("key", "pc:0:1").put("label", "Program 1, channel 1").put("action", "next").put("name", "B"))
+    private var midiKat = true
+    private var midiLearnAt = 0L
+    private var midiLearnN = 0
+    private var midiFound = false
+    private fun midiState(): JSONObject {
+        val now = System.currentTimeMillis()
+        val learning = midiLearnAt > 0 && now - midiLearnAt < 1500
+        val learned = if (midiLearnAt > 0 && !learning) {
+            val addr = listOf("60000030", "60000040", "60000050", "60000060", "60000070")[midiLearnN % 5]
+            JSONObject().put("key", "roland:00000033:$addr").put("label", "Katana setting " + addr.chunked(2).joinToString(" "))
+                .put("heard", "Katana setting " + addr.chunked(2).joinToString(" ") + " = 1").put("from", "AIRSTEP Kat").put("every", false)
+        } else null
+        return JSONObject()
+            .put("inputs", JSONArray().apply { if (midiKat) put(JSONObject().put("name", "AIRSTEP Kat").put("kind", "bluetooth").put("port", "128:0")) })
+            .put("bluetooth", JSONArray().put(JSONObject().put("address", "F4:12:FA:00:00:01").put("name", "AIRSTEP Kat").put("connected", midiKat)))
+            .put("found", JSONArray().apply { if (midiFound) put(JSONObject().put("address", "F4:12:FA:00:00:02").put("name", "FS-1-WL").put("rssi", -58)) })
+            .put("scanning", false).put("mappings", JSONArray(midiMaps))
+            .put("last", JSONArray().put(JSONObject().put("label", "Katana setting 60 00 00 30 = 1").put("from", "AIRSTEP Kat").put("ago", 4.0))
+                .put(JSONObject().put("label", "Program 1, channel 1").put("from", "AIRSTEP Kat").put("ago", 9.5)))
+            .put("learning", learning).put("learned", learned ?: JSONObject.NULL)
+    }
     private fun keyOf(bundle: String) = bundle.trimEnd('/').substringAfterLast('/')
     private var current = 0
     private val scenes = mutableListOf("Rhythm", "Crunch", "Lead", "Ambient")
@@ -135,9 +163,10 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                 .toString()
             "/api/presets" -> JSONObject().put("current", "/demo/$current").put("presets", JSONArray().apply {
                 presets.forEachIndexed { i, t -> put(JSONObject().put("i", i).put("title", t).put("bundle", "/demo/$i")
-                    .put("tags", JSONArray(tags[i] ?: emptyList<String>())).put("mtime", 1797800000L + 3600L * ((i * 7) % 12))) }
+                    .put("tags", JSONArray(tags[i] ?: emptyList<String>())).put("mtime", 1797800000L + 3600L * ((i * 7) % 12))
+                    .put("plays", plays[i] ?: 0)) }
             }).put("setlists", JSONArray().apply { setlists.forEach { (n, b) -> put(JSONObject().put("name", n).put("bundles", JSONArray(b))) } })
-                .put("active", activeSetlist).toString()
+                .put("active", activeSetlist).put("order", JSONArray(order)).toString()
             "/api/scenes" -> JSONObject().put("current", scene).put("scenes", JSONArray().apply {
                 scenes.forEachIndexed { i, s -> put(JSONObject().put("i", i).put("name", s)) }
             }).toString()
@@ -174,6 +203,8 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                 .put("PSO_AP_BAND", "a").put("PSO_AP_CHANNEL", "36").put("PSO_COUNTRY", "NL").put("PSO_CLIENT_SSID", "").put("PSO_CLIENT_PSK", "")
                 .put("PSO_BUFFER", "auto").put("PSO_AUDIO_DEVICE", "auto").toString()
             "/api/btaudio" -> bt.toString()
+            "/api/midi" -> midiState().toString()
+            "/api/wifi/home" -> JSONObject().put("networks", JSONArray(homeNets)).put("join", if (homeNets.isEmpty()) "" else "Joined ${homeNets[0]}").toString()
             "/api/wifi/scan" -> JSONObject().put("networks", JSONArray().apply {
                 listOf(Triple("Home", 82, "5 GHz"), Triple("Home 2.4", 74, "2.4 GHz"), Triple("Galaxy S25 Ultra", 61, "5 GHz"), Triple("Neighbours", 30, "2.4 GHz"))
                     .forEach { (n, s, b) -> put(JSONObject().put("ssid", n).put("signal", s).put("secure", true).put("band", b)) }
@@ -237,7 +268,42 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             }
             "/api/setlist/remove" -> { setlists.removeAll { it.first == arg("name") }; if (activeSetlist == arg("name")) activeSetlist = "" }
             "/api/setlist/use" -> activeSetlist = arg("name")?.takeIf { n -> setlists.any { it.first == n } } ?: ""
-            "/api/preset/import" -> { presets.add("Imported preset"); return JSONObject().put("ok", true).put("added", 1) }
+            "/api/preset/import" -> {
+                if (q["preview"] != null) return JSONObject()
+                    .put("presets", JSONArray().put(JSONObject().put("name", "Plexi Lead.pedalboard").put("title", "Plexi Lead").put("clash", true))
+                        .put(JSONObject().put("name", "Night Drive.pedalboard").put("title", "Night Drive").put("clash", false)))
+                    .put("files", JSONArray().put(JSONObject().put("path", "NAM Models/Tone3000/Plexi 1959.nam").put("state", "different"))
+                        .put(JSONObject().put("path", "NAM Models/Tone3000/Night Drive.nam").put("state", "new"))
+                        .put(JSONObject().put("path", "Speaker Cabinets IRs/4x12 V30.wav").put("state", "same")))
+                val mode = q["mode"] ?: "keep"
+                presets.add("Night Drive")
+                if (mode == "keep") presets.add("Plexi Lead (2)")
+                return JSONObject().put("ok", true).put("added", if (mode == "keep") 2 else 1)
+                    .put("replaced", if (mode == "replace") 1 else 0).put("skipped", if (mode == "skip") 1 else 0)
+            }
+            "/api/midi/learn" -> { midiLearnN += if (midiLearnAt > 0) 1 else 0; midiLearnAt = System.currentTimeMillis(); return midiState() }
+            "/api/midi/learn/stop" -> { midiLearnAt = 0; return midiState() }
+            "/api/midi/scan" -> { midiFound = true; return midiState() }
+            "/api/midi/connect" -> { midiKat = true; return midiState() }
+            "/api/midi/forget" -> { midiKat = false; return midiState() }
+            "/api/midi/mappings" -> {
+                val a = o.optJSONArray("mappings") ?: JSONArray()
+                val new = (0 until a.length()).map { a.getJSONObject(it) }
+                if (o.optBoolean("merge")) midiMaps.removeAll { m -> new.any { it.optString("key") == m.optString("key") } } else midiMaps.clear()
+                midiMaps.addAll(new.map { it.put("label", it.optString("label").ifBlank { it.optString("key") }) })
+                return midiState()
+            }
+            "/api/wifi/home" -> {
+                val ssid = arg("ssid") ?: ""
+                homeNets.remove(ssid)
+                if (arg("op") != "remove") homeNets.add(0, ssid)
+                while (homeNets.size > 3) homeNets.removeAt(3)
+                return JSONObject().put("ok", true).put("networks", JSONArray(homeNets))
+            }
+            "/api/preset/order" -> {
+                val b = o.optJSONArray("bundles")
+                order.clear(); order.addAll((0 until (b?.length() ?: 0)).map { keyOf(b!!.optString(it)) })
+            }
             "/api/board/param" -> chain.firstOrNull { it.id == arg("id") }?.params?.firstOrNull { it.sym == arg("symbol") }
                 ?.let { it.value = arg("value")?.toDoubleOrNull() ?: it.value; edited = true }
             "/api/board/bypass" -> chain.firstOrNull { it.id == arg("id") }?.let { it.bypassed = arg("on") in listOf("1", "true"); version++ }

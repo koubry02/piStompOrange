@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
             arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
         else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
         if (!demoLaunch) permissions.launch(needed)
+        takeShared(intent)
         setContent {
             val full = vm.fullScreen
             LaunchedEffect(full) {
@@ -51,6 +52,31 @@ class MainActivity : ComponentActivity() {
             }
             App(vm, openUrl = { url -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } })
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        takeShared(intent)
+    }
+
+    /** A preset zip from another app: copied here at once (the right to read it can end with that app),
+     *  then added now if the pedal is connected, else as soon as it is. */
+    private fun takeShared(intent: Intent?) {
+        val uri = when (intent?.action) {
+            Intent.ACTION_VIEW -> intent.data
+            Intent.ACTION_SEND -> if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM)
+            else -> null
+        } ?: return
+        intent?.action = null   // not again on rotation
+        Thread {
+            val copy = runCatching {
+                val f = java.io.File(cacheDir, "shared-presets.zip")
+                contentResolver.openInputStream(uri)!!.use { i -> f.outputStream().use { i.copyTo(it) } }
+                Uri.fromFile(f)
+            }.getOrNull()
+            runOnUiThread { if (copy != null) vm.openSharedZip(this, copy) else vm.message = "Couldn't read that file" }
+        }.start()
     }
 
     override fun onResume() {

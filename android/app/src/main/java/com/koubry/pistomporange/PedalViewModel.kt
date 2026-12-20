@@ -22,13 +22,20 @@ const val FORGET_PEDAL_MS = 15_000L
 enum class Screen { Pedals, Board, Gig, Presets, Amps, Settings, Classic }
 enum class Link { None, Connecting, Wifi, Bluetooth }
 
-data class Preset(val i: Int, val title: String, val bundle: String = "", val tags: List<String> = emptyList(), val mtime: Long = 0) {
+data class Preset(val i: Int, val title: String, val bundle: String = "", val tags: List<String> = emptyList(), val mtime: Long = 0,
+                  val plays: Int = 0) {
     /** The bundle's folder name: what tags and setlists are keyed by on the pedal. */
     val key get() = bundle.trimEnd('/').substringAfterLast('/')
 }
 
 /** An ordered pick of presets for one gig: the step buttons and Gig mode go through it while it is in use. */
 data class Setlist(val name: String, val bundles: List<String>)
+
+/** What a preset zip would add, before it is added: its presets (and which names are taken here)
+ *  and its amp models and cabinet files (new here, the same as here, or different under the same name). */
+data class ImportPreview(val presets: List<Pair<String, Boolean>>, val files: List<Pair<String, String>>) {
+    val clashes get() = presets.count { it.second }
+}
 
 data class PedalStatus(
     val name: String = "", val variant: String = "", val wifi: String = "", val ssid: String = "",
@@ -92,6 +99,11 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     val found = mutableStateListOf<FoundPedal>()
     val presets = mutableStateListOf<Preset>()
     val setlists = mutableStateListOf<Setlist>()
+    /** Your own preset order (bundle folder names); presets not in it follow in bank order. */
+    val presetOrder = mutableStateListOf<String>()
+    var importPreview by mutableStateOf<ImportPreview?>(null)
+    /** A preset zip opened from another app before the pedal was connected: added once it is. */
+    var pendingImport by mutableStateOf<android.net.Uri?>(null)
     var activeSetlist by mutableStateOf("")
     var currentBundle by mutableStateOf("")
     var currentIndex by mutableStateOf(-1)
@@ -146,7 +158,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         pageFrom = if (screen != Screen.Settings) screen else null
         screen = Screen.Settings
         settingsPage = page
-        if (linkState == Link.Wifi) { loadConfig(); loadBtAudio() }
+        if (linkState == Link.Wifi) { loadConfig(); loadBtAudio(); if (page == "wifi") loadHomeNets() }
     }
 
     /**
@@ -179,6 +191,8 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     private var pruner: Job? = null
 
     fun startScan() {
+        runCatching { phoneWifiName(getApplication())?.takeIf { !it.startsWith("piStomp", true) }?.let { prefs.lastPhoneWifi = it } }
+        finder.start()
         if (!ble.available) return
         ble.startScan { p ->
             viewModelScope.launch {
@@ -197,7 +211,11 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun stopScan() { ble.stopScan(); pruner?.cancel() }
+    fun stopScan() { ble.stopScan(); pruner?.cancel(); finder.stop() }
+
+    /** Pedals on the phone's own Wi-Fi (they announce themselves): name to address. */
+    var lanPedals by mutableStateOf<List<Pair<String, String>>>(emptyList())
+    private val finder = PedalFinder(app) { l -> viewModelScope.launch { lanPedals = l } }
 
     // ---------------------------------------------------------------- connecting
     /** Wi-Fi via the SSID read over Bluetooth (falls back to the advertised name). */
@@ -328,6 +346,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
                 screen = Screen.Board
                 if (!prefs.toured) { prefs.toured = true; tourOpen = true }
                 startPolling()
+                pendingImport?.let { screen = Screen.Presets; importPresets(getApplication(), it) }
                 return
             }
             delay(1500)
@@ -400,7 +419,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             a?.optJSONObject(i)?.let { p ->
                 val t = p.optJSONArray("tags")
                 Preset(p.optInt("i"), p.optString("title"), p.optString("bundle"),
-                    (0 until (t?.length() ?: 0)).map { t!!.optString(it) }, p.optLong("mtime"))
+                    (0 until (t?.length() ?: 0)).map { t!!.optString(it) }, p.optLong("mtime"), p.optInt("plays"))
             }
         }
         currentBundle = o.optString("current")
@@ -412,6 +431,9 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (lists != setlists.toList()) { setlists.clear(); setlists.addAll(lists) }
         activeSetlist = o.optString("active")
+        val ord = o.optJSONArray("order")
+        val ol = (0 until (ord?.length() ?: 0)).map { ord!!.optString(it) }
+        if (ol != presetOrder.toList()) { presetOrder.clear(); presetOrder.addAll(ol) }
     }
 
     private suspend fun refreshBlePresets() {
@@ -507,6 +529,103 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             }.onSuccess { wifiNets = it }.onFailure { message = "The pedal couldn't look for networks: ${it.message}" }
             wifiScanning = false
         }
+    }
+
+    /** The networks the pedal joins, first one tried first (names only: passwords stay on the pedal). */
+    val homeNets = mutableStateListOf<String>()
+    var joinResult by mutableStateOf("")
+
+    fun loadHomeNets() = viewModelScope.launch {
+        runCatching { JSONObject(link.getJson("/api/wifi/home")) }.onSuccess { o ->
+            val a = o.optJSONArray("networks")
+            homeNets.clear(); homeNets.addAll((0 until (a?.length() ?: 0)).map { a!!.optString(it) })
+            joinResult = o.optString("join")
+        }
+    }
+
+    // ---------------------------------------------------------------- MIDI foot controllers
+    var midi by mutableStateOf<MidiState?>(null)
+
+    suspend fun loadMidi() {
+        runCatching { midi = MidiState.from(JSONObject(link.getJson("/api/midi"))) }
+    }
+
+    fun midiCall(path: String, body: JSONObject = JSONObject(), ok: String? = null) = viewModelScope.launch {
+        runCatching { midi = MidiState.from(link.post("/api/midi/$path", body.toString().toByteArray(), "application/json")) }
+            .onSuccess { ok?.let { message = it } }
+            .onFailure { message = it.message ?: "The pedal refused that" }
+    }
+
+    fun midiLearn() = midiCall("learn", JSONObject().put("seconds", 20))
+    fun midiStopLearning() = midiCall("learn/stop")
+    fun midiScan() = midiCall("scan", JSONObject().put("seconds", 10))
+    fun midiConnect(b: MidiBt) = midiCall("connect", JSONObject().put("address", b.address).put("name", b.name), "Connecting to ${b.name}")
+    fun midiForget(b: MidiBt) = midiCall("forget", JSONObject().put("address", b.address))
+
+    /** All mappings at once (merge: only those for the same switches change, as the Kat setup does). */
+    fun midiSave(maps: List<MidiMap>, merge: Boolean = false, ok: String? = "Saved") =
+        midiCall("mappings", JSONObject().put("mappings", JSONArray(maps.map { it.json() })).put("merge", merge), ok)
+
+    suspend fun blockControls(id: String): BlockDetail? =
+        runCatching { BlockDetail.from(JSONObject(link.getJson("/api/block?id=" + enc(id)))) }.getOrNull()
+
+    /** The phone's Wi-Fi name, or the last one it was on before it joined the pedal. */
+    fun phoneWifi(): String = runCatching { phoneWifiName(getApplication()) }.getOrNull()
+        ?.takeIf { !it.startsWith("piStomp", true) } ?: prefs.lastPhoneWifi
+
+    fun addHomeNet(ssid: String, psk: String) = viewModelScope.launch {
+        runCatching { link.post("/api/wifi/home", JSONObject().put("op", "add").put("ssid", ssid).put("psk", psk).toString().toByteArray(), "application/json") }
+            .onSuccess {
+                prefs.homeWifiSent = ssid
+                message = "Saved. The pedal tries $ssid now; if it can't get in, its own hotspot comes back."
+            }
+            .onFailure { message = it.message }
+    }
+
+    fun forgetHomeNet(ssid: String) = viewModelScope.launch {
+        runCatching { link.post("/api/wifi/home", JSONObject().put("op", "remove").put("ssid", ssid).put("join", false).toString().toByteArray(), "application/json") }
+            .onSuccess { homeNets.remove(ssid) }.onFailure { message = it.message }
+    }
+
+    /** Hands a home network to a pedal over Bluetooth (this phone stays on its own Wi-Fi), waits for it
+     *  to join, then connects to it there. */
+    fun sendHomeWifi(p: FoundPedal, ssid: String, psk: String) = viewModelScope.launch {
+        if (demo) { message = "The demo pedal joined $ssid"; return@launch }
+        busy = "Sending $ssid to ${p.name}…"
+        if (!ble.connect(p.address)) { busy = null; message = "Bluetooth connection failed"; return@launch }
+        val st = ble.read(PedalBle.STATUS)?.let { runCatching { JSONObject(it) }.getOrNull() }
+        if (st != null) pairForWifi(st)
+        if (!ble.bonded()) { busy = null; notPaired(); ble.disconnect(); return@launch }
+        if (!ble.sendHomeWifi(ssid, psk)) { busy = null; message = "The pedal didn't take it. Check the name and password."; ble.disconnect(); return@launch }
+        prefs.homeWifiSent = ssid
+        busy = "${p.name} is joining $ssid…"
+        delay(4000)
+        var o: JSONObject? = null
+        for (i in 1..30) {
+            o = ble.read(PedalBle.STATUS)?.let { runCatching { JSONObject(it) }.getOrNull() }
+            val j = o?.optString("j").orEmpty()
+            if (j.isNotEmpty() && (j.startsWith("Couldn't") || (o?.optString("w") == "client" && o.optString("ip").isNotBlank()))) break
+            delay(2500)
+        }
+        busy = null
+        val j = o?.optString("j").orEmpty()
+        if (o?.optString("w") == "client" && o.optString("ip").isNotBlank()) {
+            message = j.ifBlank { "Joined $ssid" }
+            if (phoneWifi() == ssid) { link.useAddress(o.optString("ip")); linkState = Link.Connecting; onConnected() }
+        } else message = j.ifBlank { "No answer from the pedal yet. It may still be trying; its hotspot comes back if it can't get in." }
+    }
+
+    /** The Wi-Fi code on a router's sticker or another phone's share screen, read by Google Play services. */
+    fun scanWifiCode(ctx: android.content.Context, onCode: (String, String) -> Unit) {
+        val opts = com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder()
+            .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE).build()
+        com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(ctx, opts).startScan()
+            .addOnSuccessListener { b ->
+                val w = b.wifi
+                val pair = if (w?.ssid != null) w.ssid!! to (w.password ?: "") else WifiCode.parse(b.rawValue ?: "")
+                if (pair == null) message = "That code isn't a Wi-Fi code" else onCode(pair.first, pair.second)
+            }
+            .addOnFailureListener { message = "The code scanner needs Google Play services: ${it.message}" }
     }
 
     private fun phoneCountry(): String? {
@@ -1359,6 +1478,17 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeSetlist(name: String) = libraryCall("/api/setlist/remove", JSONObject().put("name", name), "Setlist deleted")
 
+    /** The presets in your own order. */
+    fun presetsInOwnOrder(): List<Preset> {
+        val rank = presetOrder.withIndex().associate { (i, b) -> b to i }
+        return presets.sortedWith(compareBy({ rank[it.key] ?: Int.MAX_VALUE }, { it.i }))
+    }
+
+    fun savePresetOrder(order: List<Preset>) {
+        presetOrder.clear(); presetOrder.addAll(order.map { it.key })
+        libraryCall("/api/preset/order", JSONObject().put("bundles", JSONArray(order.map { it.bundle })), "Order saved")
+    }
+
     fun useSetlist(name: String) { activeSetlist = name; libraryCall("/api/setlist/use", JSONObject().put("name", name)) }
 
     /** One level for the whole preset (every output's Out block), saved with it. */
@@ -1382,19 +1512,52 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         }.onFailure { busy = null; message = "Couldn't export: ${it.message}" }
     }
 
-    /** A preset zip picked on the phone goes to the pedal; its presets are added next to the ones there. */
+    /** A preset zip picked on the phone goes to the pedal, which says what it holds (and what clashes)
+     *  before anything is added: the dialog then adds it with [importNow]. */
     fun importPresets(ctx: android.content.Context, uri: android.net.Uri) = viewModelScope.launch {
-        busy = "Adding presets"
+        if (link.demo == null && linkState != Link.Wifi) { pendingImport = uri; message = "Connect to the pedal over Wi-Fi to add these presets"; return@launch }
+        pendingImport = null
+        busy = "Sending the presets"
         runCatching {
-            val bytes = withContext(Dispatchers.IO) { ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() } }
-            if (bytes.size > 200 * 1024 * 1024) error("that file is too big")
-            link.post("/api/preset/import", bytes, "application/zip", 180000)
-        }.onSuccess { r ->
-            busy = null
-            val n = r.optInt("added")
-            message = if (n == 1) "1 preset added" else "$n presets added"
-            runCatching { refreshPresets() }
-        }.onFailure { busy = null; message = "Couldn't add presets: ${it.message}" }
+            // the pedal needs the size first; a share from some apps doesn't say it, so copy it here then
+            val (size, from) = withContext(Dispatchers.IO) {
+                val n = runCatching { ctx.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } }.getOrNull() ?: -1L
+                if (n >= 0) n to { ctx.contentResolver.openInputStream(uri)!! }
+                else {
+                    val f = java.io.File(ctx.cacheDir, "import.zip")
+                    ctx.contentResolver.openInputStream(uri)!!.use { i -> f.outputStream().use { i.copyTo(it) } }
+                    f.length() to { f.inputStream() }
+                }
+            }
+            if (size > 400L * 1024 * 1024) error("that file is too big")
+            val r = link.postStream("/api/preset/import?preview=1", size, 300000, from)
+            val pa = r.optJSONArray("presets")
+            val fa = r.optJSONArray("files")
+            ImportPreview((0 until (pa?.length() ?: 0)).map { pa!!.getJSONObject(it).let { p -> p.optString("title") to p.optBoolean("clash") } },
+                (0 until (fa?.length() ?: 0)).map { fa!!.getJSONObject(it).let { f -> f.optString("path") to f.optString("state") } })
+        }.onSuccess { busy = null; importPreview = it }
+            .onFailure { busy = null; message = "Couldn't read that zip: ${it.message}" }
+    }
+
+    /** A zip from another app: to the Presets screen, and on to the pedal (now, or once it is connected). */
+    fun openSharedZip(ctx: android.content.Context, uri: android.net.Uri) {
+        if (linkState == Link.Wifi || link.demo != null) screen = Screen.Presets
+        importPresets(ctx, uri)
+    }
+
+    /** Adds the zip the pedal is holding. mode, for a preset whose name is taken: keep (both), replace, skip. */
+    fun importNow(mode: String) = viewModelScope.launch {
+        importPreview = null
+        busy = "Adding presets"
+        runCatching { link.post("/api/preset/import?mode=$mode", ByteArray(0), "application/zip", 300000) }
+            .onSuccess { r ->
+                busy = null
+                val n = r.optInt("added")
+                message = (if (n == 1) "1 preset added" else "$n presets added") +
+                    (r.optInt("replaced").takeIf { it > 0 }?.let { ", $it replaced" } ?: "") +
+                    (r.optInt("skipped").takeIf { it > 0 }?.let { ", $it left out" } ?: "")
+                runCatching { refreshPresets() }
+            }.onFailure { busy = null; message = "Couldn't add presets: ${it.message}" }
     }
 
     fun exportTerminal(ctx: android.content.Context, text: String) {

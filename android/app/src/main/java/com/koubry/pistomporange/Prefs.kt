@@ -59,6 +59,16 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putString("hotspot_psk", v).apply()
 
     /** Address of a pedal on the user's own network (home Wi-Fi / phone hotspot / Ethernet). */
+    /** The phone's own Wi-Fi before it joined a pedal: offered as the pedal's home network. */
+    var lastPhoneWifi: String
+        get() = sp.getString("last_phone_wifi", "") ?: ""
+        set(v) = sp.edit().putString("last_phone_wifi", v).apply()
+
+    /** The last home network handed to a pedal. */
+    var homeWifiSent: String
+        get() = sp.getString("home_wifi_sent", "") ?: ""
+        set(v) = sp.edit().putString("home_wifi_sent", v).apply()
+
     var manualAddress: String
         get() = sp.getString("manual_addr", "") ?: ""
         set(v) = sp.edit().putString("manual_addr", v.trim()).apply()

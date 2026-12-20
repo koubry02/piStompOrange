@@ -24,20 +24,42 @@ if ! has_wlan; then
 fi
 if ! has_wlan; then warn "no wlan0 (driver not loaded?), trying again"; exit 1; fi
 
-if [[ -n ${PSO_CLIENT_SSID:-} && $mode != ap ]]; then
-	nmcli connection delete pso-client >/dev/null 2>&1
-	if [[ -n ${PSO_CLIENT_PSK:-} ]]; then
-		nmcli connection add type wifi ifname wlan0 con-name pso-client autoconnect no ssid "$PSO_CLIENT_SSID" \
-			802-11-wireless.powersave 2 wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$PSO_CLIENT_PSK" >/dev/null
-	else
-		nmcli connection add type wifi ifname wlan0 con-name pso-client autoconnect no ssid "$PSO_CLIENT_SSID" \
-			802-11-wireless.powersave 2 >/dev/null
-	fi
-	for _ in 1 2; do
-		if out=$(nmcli --wait 25 connection up pso-client 2>&1); then log "joined $PSO_CLIENT_SSID"; exit 0; fi
-		log "joining $PSO_CLIENT_SSID: $(tail -1 <<< "$out")"
+# Up to three remembered networks (home, rehearsal room, a phone's hotspot). The ones in range are
+# tried first, in the order the app keeps them; how it went is in /run/pso/join for the app.
+names=() psks=()
+for n in "" _2 _3; do
+	v="PSO_CLIENT_SSID$n"; k="PSO_CLIENT_PSK$n"
+	[[ -n ${!v:-} ]] && { names+=("${!v}"); psks+=("${!k:-}"); }
+done
+mkdir -p /run/pso
+if (( ${#names[@]} )) && [[ $mode != ap ]]; then
+	seen=$(nmcli -t -e no -f SSID device wifi list --rescan yes 2>/dev/null)
+	order=()
+	for i in "${!names[@]}"; do grep -qxF -- "${names[$i]}" <<< "$seen" && order+=("$i"); done
+	for i in "${!names[@]}"; do [[ " ${order[*]} " == *" $i "* ]] || order+=("$i"); done
+	tries=1; (( ${#names[@]} == 1 )) && tries=2
+	last=""
+	for i in "${order[@]}"; do
+		name=${names[$i]} psk=${psks[$i]}
+		nmcli connection delete pso-client >/dev/null 2>&1
+		if [[ -n $psk ]]; then
+			nmcli connection add type wifi ifname wlan0 con-name pso-client autoconnect no ssid "$name" \
+				802-11-wireless.powersave 2 wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$psk" >/dev/null
+		else
+			nmcli connection add type wifi ifname wlan0 con-name pso-client autoconnect no ssid "$name" \
+				802-11-wireless.powersave 2 >/dev/null
+		fi
+		for _ in $(seq 1 "$tries"); do
+			if out=$(nmcli --wait 25 connection up pso-client 2>&1); then
+				log "joined $name"; printf 'joined\t%s\t\n' "$name" > /run/pso/join; exit 0
+			fi
+			last=$(tail -1 <<< "$out" | tr '\t' ' ')
+			[[ -n $seen ]] && ! grep -qxF -- "$name" <<< "$seen" && last="not in range: $last"
+			log "joining $name: $last"
+		done
+		printf 'failed\t%s\t%s\n' "$name" "$last" > /run/pso/join
 	done
-	warn "could not join $PSO_CLIENT_SSID"
+	warn "could not join ${names[*]}"
 	[[ $mode == client ]] && exit 1
 fi
 

@@ -93,6 +93,8 @@ Predictive back is on (`enableOnBackInvokedCallback`).
 | Stage mode | connects over Bluetooth only, opens Gig; Wi-Fi stays off on the pedal |
 | Join the pedal's Wi-Fi | joins any network called piStomp-… without Bluetooth |
 | Try the demo | the whole app against a pretend pedal |
+| On this Wi-Fi | pedals the phone finds on its own network (mDNS); tap one to connect there |
+| Put a pedal on your Wi-Fi | sends a network (name and password, or a scanned Wi-Fi code) to the nearest pedal over Bluetooth, waits for it to join, then connects |
 | Address + Connect | for a pedal on your own network |
 | App settings | Settings, with a back arrow to Connect |
 
@@ -171,12 +173,21 @@ captures a bar at the bottom says "Playing ..." with Stop (your own amp back) an
 buttons turn into Stop and Keep.
 Settings is a short list in groups, each row opening its own page with a back arrow:
 **Pedal** (status, Startup time), **Screen**, **Sound** (Input level, Play along, Tempo and metronome, Latency), **Connection**
-(Pedal Wi-Fi, Hotspot password, Sign out other phones), **Amp captures** (TONE3000), **Developer** (Terminal), **More** (Classic editor, Restart,
+(Pedal Wi-Fi, Foot controllers, Hotspot password, Sign out other phones), **Amp captures** (TONE3000), **Developer** (Terminal), **More** (Classic editor, Restart,
 Shut down, Disconnect). Each row shows its current value on the right. Restart and Shut down ask first.
 **Screen** has Full screen and Keep the screen on (on by default: while the app is open, the phone doesn't lock).
 **Help**, Quick tour: the four pages shown after the first connection (Board, Gig, Presets, Tones), Skip, Back, Next,
-Start playing. Pedal Wi-Fi has Look for networks: the networks the pedal hears, tap one to fill in its name (with its
-band and how strong it is), then type its password once.
+Start playing. Pedal Wi-Fi, Networks to join: the three the pedal remembers (x forgets one) and how the last try went
+in words ("Couldn't join Home: the password is wrong"); This phone's Wi-Fi fills the name, Scan a Wi-Fi code fills name
+and password, What the pedal hears lists networks (band, how strong); Add and join.
+Foot controllers: Connected (USB, Bluetooth), Bluetooth controllers (Find, Connect, x forgets), What the switches do
+(tap to change, x removes, Add a switch: press it, then pick), Last messages (what each switch sends, so you can see it
+works). Set up an AIRSTEP Kat goes through A to E pressed and then held; for each it shows what it heard and a starting
+action, with Next, Press again and Skip. The action picker says what a switch does in a guitarist's words: Next preset,
+Drive on or off, Tap tempo, Moves Amp Gain; no MIDI terms except where the message itself is shown.
+Presets: sort adds Your order and Most played; Arrange presets moves them up and down. Adding a zip first says what's
+in it ("Add 2 presets?", the ones you already have, the models and cabinet files: new, already here, or the name of a
+different file of yours, which comes in under a new name), then Keep both, Replace mine, Leave those out.
 Terminal: the shell above only draws; a command line under it (with Enter) and a row of extra keys do the typing,
 because phone keyboards guess and compose inside a terminal. Export .txt saves the whole session; Log in again
 reconnects.

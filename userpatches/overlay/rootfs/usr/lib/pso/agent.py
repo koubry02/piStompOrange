@@ -26,6 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, "/usr/lib/pso")
 import tune  # noqa: E402
 import leds  # noqa: E402
+import midi  # noqa: E402
 from board import Board, http_json  # noqa: E402
 
 API_PORT = 8090
@@ -37,7 +38,8 @@ T3K_DIR = USER_FILES + "/NAM Models/Tone3000"
 T3K_IR_DIR = USER_FILES + "/Speaker Cabinets IRs/Tone3000"
 CONF = "/etc/pso/pso.conf"
 EDITABLE = {"PSO_WIFI_MODE", "PSO_AP_SSID", "PSO_AP_PSK", "PSO_AP_BAND", "PSO_AP_CHANNEL",
-            "PSO_CLIENT_SSID", "PSO_CLIENT_PSK", "PSO_BUFFER", "PSO_AUDIO_DEVICE", "PSO_LEDS", "PSO_COUNTRY"}
+            "PSO_CLIENT_SSID", "PSO_CLIENT_PSK", "PSO_CLIENT_SSID_2", "PSO_CLIENT_PSK_2",
+            "PSO_CLIENT_SSID_3", "PSO_CLIENT_PSK_3", "PSO_BUFFER", "PSO_AUDIO_DEVICE", "PSO_LEDS", "PSO_COUNTRY"}
 
 SERVICE_UUID = "7a3b0001-5d1e-4c8e-9b3a-2f0c1d5e7a10"
 STATUS_UUID = "7a3b0002-5d1e-4c8e-9b3a-2f0c1d5e7a10"
@@ -58,8 +60,11 @@ PAIR_UNTIL = 0.0          # Bluetooth pairing window (phone audio), set from the
 BLE_PAIR_UNTIL = 0.0      # pairing window for the app after power-on (needs someone at the pedal)
 
 
+MIDI_PAIR_UNTIL = 0.0     # while the pedal connects to a Bluetooth MIDI controller that asks to pair
+
+
 def pairing_open():
-    return time.time() < max(PAIR_UNTIL, BLE_PAIR_UNTIL)
+    return time.time() < max(PAIR_UNTIL, BLE_PAIR_UNTIL, MIDI_PAIR_UNTIL)
 LEDS = None
 STATE = {"xruns_total": 0, "xruns_window": [], "cpu": 0.0, "temp": 0.0, "board": "",
          "board_path": "", "last_load": 0.0, "presets": [], "ble": False,
@@ -147,12 +152,27 @@ def current_board():
     except Exception:  # noqa: BLE001
         return
     with LOCK:
+        played = path if path and STATE["board_path"] and path != STATE["board_path"] else None
         if path and path != STATE["board_path"]:
             STATE["board_path"] = path
             STATE["last_load"] = time.time()
             mark("t_sound")  # first preset playing after boot
         title = next((p["title"] for p in STATE["presets"] if p["bundle"] == path), None)
         STATE["board"] = title or (os.path.basename(path or "").replace(".pedalboard", ""))
+    if played:
+        count_play(played)
+
+
+def count_play(path):
+    """Most played sorting: one more for a preset each time it starts (not the one at power on)."""
+    try:
+        with META_LOCK:
+            m = read_meta()
+            name = os.path.basename(path.rstrip("/"))
+            m["plays"][name] = int(m["plays"].get(name, 0)) + 1
+            write_meta(m, sync=False)   # a lost count is no loss; no disk flush while playing
+    except (OSError, ValueError, TypeError):
+        pass
 
 
 def load_preset(i):
@@ -203,15 +223,18 @@ def read_meta():
     lists = [s for s in m.get("setlists", []) if isinstance(s, dict) and s.get("name")]
     for s in lists:
         s["bundles"] = [b for b in s.get("bundles", []) if isinstance(b, str)]
-    return {"tags": tags, "setlists": lists, "active": m.get("active") or ""}
+    plays = m.get("plays") if isinstance(m.get("plays"), dict) else {}
+    order = [b for b in m.get("order", []) if isinstance(b, str)]
+    return {"tags": tags, "setlists": lists, "active": m.get("active") or "", "plays": plays, "order": order}
 
 
-def write_meta(m):
+def write_meta(m, sync=True):
     tmp = META + ".part"
     with open(tmp, "w") as f:
         json.dump(m, f, indent=1)
     os.replace(tmp, META)
-    os.sync()
+    if sync:
+        os.sync()
     try:
         shutil.chown(META, "pistomp", "pistomp")
     except (OSError, LookupError):
@@ -250,6 +273,8 @@ def preset_meta_action(path, p):
             m["setlists"] = [s for s in m["setlists"] if s["name"] != p.get("name")]
             if m["active"] == p.get("name"):
                 m["active"] = ""
+        elif path == "/api/preset/order":
+            m["order"] = [os.path.basename(b.rstrip("/")) for b in p.get("bundles") or [] if isinstance(b, str)][:500]
         elif path == "/api/setlist/use":
             name = str(p.get("name") or "")
             m["active"] = name if any(s["name"] == name for s in m["setlists"]) else ""
@@ -266,60 +291,115 @@ def presets_listing():
         cur = STATE["board_path"]
     for p in presets:
         p["tags"] = m["tags"].get(os.path.basename(p["bundle"]), [])
+        p["plays"] = int(m["plays"].get(os.path.basename(p["bundle"]), 0) or 0)
         try:
             p["mtime"] = int(os.stat(p["bundle"] + "/manifest.ttl").st_mtime)
         except OSError:
             p["mtime"] = 0
-    return {"current": cur, "presets": presets, "setlists": m["setlists"], "active": m["active"]}
+    return {"current": cur, "presets": presets, "setlists": m["setlists"], "active": m["active"], "order": m["order"]}
+
+
+def _user_rel(path):
+    """A path inside user-files, relative to it (None for anything else)."""
+    real = os.path.realpath(path)
+    top = os.path.realpath(USER_FILES)
+    if real.startswith(top + os.sep) and os.path.isfile(real):
+        return os.path.relpath(real, top)
+    return None
+
+
+def _title_of(texts):
+    """The preset's name, as mod-ui wrote it in its .ttl (doap:name)."""
+    for t in texts:
+        m = re.search(r'doap:name\s+"((?:[^"\\]|\\.)*)"', t)
+        if m:
+            return m.group(1).replace('\\"', '"')
+    return ""
 
 
 def export_presets(bundles):
-    """A zip of preset bundles (scenes are inside each one) plus their tags, links followed."""
+    """A zip of preset bundles (scenes are inside each one), their tags, and the amp models and
+       cabinet files they use. A model the preset points at (even through _current.nam) goes in
+       under user-files/ with its real name, so the preset sounds the same on another pedal."""
     import io
     import zipfile
+    from urllib.parse import unquote
     m = read_meta()
     with LOCK:
         known = {p["bundle"] for p in STATE["presets"]}
     buf = io.BytesIO()
-    names = []
+    names, links, files = [], {}, set()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for b in bundles:
             if b not in known or not os.path.isdir(b):
                 continue
             name = os.path.basename(b.rstrip("/"))
             names.append(name)
-            for root, _, files in os.walk(b, followlinks=True):
-                for fn in files:
+            for root, dirs, fns in os.walk(b):
+                for d in list(dirs):            # a linked folder: its files go in as they are
+                    if os.path.islink(os.path.join(root, d)):
+                        fns.append(d)
+                        dirs.remove(d)
+                for fn in fns:
                     full = os.path.join(root, fn)
-                    if os.path.isfile(full):
-                        z.write(full, os.path.join(name, os.path.relpath(full, b)))
-        z.writestr("pso-presets.json", json.dumps({"tags": {n: m["tags"][n] for n in names if n in m["tags"]}}))
+                    arc = os.path.join(name, os.path.relpath(full, b))
+                    rel = _user_rel(full) if os.path.islink(full) else None
+                    if rel:
+                        links[arc] = rel
+                        files.add(rel)
+                        continue
+                    if os.path.isdir(full):
+                        for r2, _, f2 in os.walk(full, followlinks=True):
+                            for g in f2:
+                                z.write(os.path.join(r2, g), os.path.join(arc, os.path.relpath(os.path.join(r2, g), full)))
+                        continue
+                    if not os.path.isfile(full):
+                        continue
+                    z.write(full, arc)
+                    if fn.endswith(".ttl"):
+                        try:
+                            text = unquote(open(full, encoding="utf-8", errors="replace").read())
+                        except OSError:
+                            continue
+                        for p in re.findall(re.escape(USER_FILES) + r"/[^\"<>\n]+", text):
+                            rel = _user_rel(p)
+                            if rel:
+                                files.add(rel)
+        for rel in sorted(files):
+            z.write(os.path.join(USER_FILES, rel), "user-files/" + rel)
+        z.writestr("pso-presets.json", json.dumps({
+            "tags": {n: m["tags"][n] for n in names if n in m["tags"]}, "links": links, "files": sorted(files)}))
     if not names:
         raise ValueError("no presets to export")
     return buf.getvalue()
 
 
-def import_presets(data):
-    """Each .pedalboard folder in the zip goes to mod-ui's installer (it picks a free name)."""
+IMPORT_ZIP = DATA + "/.pso-import.zip"
+
+
+def _open_import(data):
     import io
     import zipfile
     try:
-        z = zipfile.ZipFile(io.BytesIO(data))
-    except zipfile.BadZipFile:
+        z = zipfile.ZipFile(io.BytesIO(data) if data is not None else IMPORT_ZIP)
+    except (zipfile.BadZipFile, OSError):
         raise ValueError("that file isn't a preset zip") from None
     members = [i for i in z.infolist() if not i.is_dir()]
-    if sum(i.file_size for i in members) > 400 * 1024 * 1024:
+    if sum(i.file_size for i in members) > 600 * 1024 * 1024:
         raise ValueError("that zip is too big")
-    tags = {}
+    meta = {}
     if "pso-presets.json" in z.namelist():
         try:
-            tags = json.loads(z.read("pso-presets.json")).get("tags") or {}
+            meta = json.loads(z.read("pso-presets.json")) or {}
         except ValueError:
-            tags = {}
-    groups = {}
+            meta = {}
+    groups, extra = {}, {}
     for i in members:
         parts = [s for s in i.filename.replace("\\", "/").split("/") if s not in ("", ".")]
         if ".." in parts:
+            continue
+        if parts and parts[0] == "user-files" and len(parts) > 1:
+            extra["/".join(parts[1:])] = i
             continue
         top = next((k for k, s in enumerate(parts[:-1]) if s.endswith(".pedalboard")), None)
         if top is None:
@@ -327,12 +407,125 @@ def import_presets(data):
         groups.setdefault(parts[top], []).append((i, "/".join(parts[top:])))
     if not groups:
         raise ValueError("no presets in that zip")
-    added = []
-    for name, files in groups.items():
+    return z, meta, groups, extra
+
+
+def _same_file(path, z, info):
+    import hashlib
+    if not os.path.isfile(path) or os.path.getsize(path) != info.file_size:
+        return False
+    h1, h2 = hashlib.sha256(), hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h1.update(chunk)
+    with z.open(info) as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h2.update(chunk)
+    return h1.digest() == h2.digest()
+
+
+def _file_states(z, extra):
+    """Each model or cabinet file in the zip: new here, the same as the one here, or different."""
+    out = {}
+    for rel, info in extra.items():
+        dest = os.path.join(USER_FILES, rel)
+        out[rel] = "new" if not os.path.exists(dest) else ("same" if _same_file(dest, z, info) else "different")
+    return out
+
+
+def _free_name(rel, z, info):
+    """'NAM Models/x.nam' taken by another file: 'NAM Models/x (2).nam', or the copy brought in before."""
+    stem, ext = os.path.splitext(rel)
+    n = 2
+    while os.path.exists(os.path.join(USER_FILES, "%s (%d)%s" % (stem, n, ext))):
+        if _same_file(os.path.join(USER_FILES, "%s (%d)%s" % (stem, n, ext)), z, info):
+            break
+        n += 1
+    return "%s (%d)%s" % (stem, n, ext)
+
+
+def import_preview(data):
+    """What an import would do, before it does it. The zip is kept until the import (or the next one)."""
+    z, meta, groups, extra = _open_import(data)
+    with LOCK:
+        have = {(p.get("title") or "").strip().lower() for p in STATE["presets"]}
+    presets = []
+    for name, members in sorted(groups.items()):
+        texts = [z.read(i).decode("utf-8", "replace") for i, arc in members
+                 if arc.endswith(".ttl") and not arc.endswith("manifest.ttl") and arc.count("/") == 1]
+        title = _title_of(texts) or name[:-len(".pedalboard")]
+        presets.append({"name": name, "title": title, "clash": title.strip().lower() in have})
+    states = _file_states(z, extra)
+    if data is not None:
+        tmp = IMPORT_ZIP + ".part"
+        with open(tmp, "wb") as f:
+            f.write(data)
+        os.replace(tmp, IMPORT_ZIP)
+    return {"presets": presets,
+            "files": [{"path": k, "state": v} for k, v in sorted(states.items())]}
+
+
+def import_presets(data=None, mode="keep"):
+    """Each .pedalboard folder in the zip goes to mod-ui's installer (it picks a free name). Models and
+       cabinet files go into user-files: one already here with other content keeps its name, the new one
+       gets a free name, and the preset is pointed at that. mode, for a preset whose name is taken:
+       keep (both), replace (the old one goes), skip. data None: the zip kept by import_preview."""
+    import io
+    import zipfile
+    z, meta, groups, extra = _open_import(data)
+    tags = meta.get("tags") if isinstance(meta.get("tags"), dict) else {}
+    links = meta.get("links") if isinstance(meta.get("links"), dict) else {}
+    with LOCK:
+        by_title = {}
+        for p in STATE["presets"]:
+            by_title.setdefault((p.get("title") or "").strip().lower(), p["bundle"])
+        cur = STATE["board_path"]
+    titles = {}
+    for name, members in groups.items():
+        texts = [z.read(i).decode("utf-8", "replace") for i, arc in members
+                 if arc.endswith(".ttl") and not arc.endswith("manifest.ttl") and arc.count("/") == 1]
+        titles[name] = (_title_of(texts) or name[:-len(".pedalboard")]).strip().lower()
+    going = [n for n in groups if not (mode == "skip" and titles[n] in by_title)]
+    # model and cabinet files first: a preset must find them when it loads
+    where = {}
+    for rel, state in (_file_states(z, extra).items() if going else ()):
+        dest = rel if state != "different" else _free_name(rel, z, extra[rel])
+        where[rel] = dest
+        if state != "same" and not os.path.exists(os.path.join(USER_FILES, dest)):
+            full = os.path.join(USER_FILES, dest)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with z.open(extra[rel]) as src, open(full + ".part", "wb") as out:
+                shutil.copyfileobj(src, out)
+            os.replace(full + ".part", full)
+            try:
+                shutil.chown(full, "pistomp", "pistomp")
+            except (OSError, LookupError):
+                pass
+    added, skipped, replaced = [], 0, 0
+    for name, members in sorted(groups.items()):
+        old = by_title.get(titles[name])
+        if old and mode == "skip":
+            skipped += 1
+            continue
+        if old and mode == "replace" and old != cur:
+            try:
+                modui_get("/pedalboard/remove/?bundlepath=" + urllib.parse.quote(old), timeout=15)
+                replaced += 1
+            except Exception:  # noqa: BLE001  (keep both, then)
+                old = None
+        else:
+            old = None
         one = io.BytesIO()
         with zipfile.ZipFile(one, "w", zipfile.ZIP_DEFLATED) as out:
-            for i, arc in files:
-                out.writestr(arc, z.read(i))
+            for i, arc in members:
+                body = z.read(i)
+                if arc.endswith(".ttl"):
+                    for rel, dest in where.items():
+                        if dest != rel:
+                            body = body.replace(("user-files/" + rel).encode(), ("user-files/" + dest).encode())
+                            body = body.replace(("user-files/" + urllib.parse.quote(rel)).encode(),
+                                                ("user-files/" + urllib.parse.quote(dest)).encode())
+                out.writestr(arc, body)
         req = urllib.request.Request(MODUI + "/pedalboard/install/", data=one.getvalue(),
                                      headers={"Content-Type": "application/octet-stream"})
         with urllib.request.urlopen(req, timeout=60) as r:
@@ -341,6 +534,34 @@ def import_presets(data):
             raise RuntimeError(res.get("error") or "the pedal could not add %s" % name)
         dest = res.get("bundle") or ""
         added.append(dest)
+        # the links the preset had to models (mod-ui saves a model as a link inside the preset)
+        for arc, rel in links.items():
+            if not isinstance(arc, str) or not arc.startswith(name + "/") or rel not in where:
+                continue
+            inner = arc[len(name) + 1:]
+            if ".." in inner.split("/") or not dest:
+                continue
+            lp = os.path.join(dest, inner)
+            target = os.path.join(USER_FILES, where[rel])
+            try:
+                os.makedirs(os.path.dirname(lp), exist_ok=True)
+                if os.path.lexists(lp):
+                    os.remove(lp)
+                os.symlink(os.path.relpath(target, os.path.dirname(lp)), lp)
+            except OSError:
+                pass
+        if old:   # the new copy takes the old one's place in setlists, and its tags if it brings none
+            with META_LOCK:
+                mt = read_meta()
+                ob, nb = os.path.basename(old), os.path.basename(dest)
+                for s in mt["setlists"]:
+                    s["bundles"] = [nb if b == ob else b for b in s["bundles"]]
+                if ob in mt["tags"]:
+                    mt["tags"].setdefault(nb, mt["tags"].pop(ob))
+                if ob in mt["plays"]:
+                    mt["plays"][nb] = mt["plays"].pop(ob)
+                mt["order"] = [nb if b == ob else b for b in mt["order"]]
+                write_meta(mt)
         if tags.get(name):
             preset_meta_action("/api/preset/tags", {"bundle": dest, "tags": tags[name]})
     for _ in range(10):          # mod-ui reads its list again in the background
@@ -350,8 +571,14 @@ def import_presets(data):
         if all(a in have for a in added):
             break
         time.sleep(0.5)
+    if data is None:
+        try:
+            os.remove(IMPORT_ZIP)
+        except OSError:
+            pass
     os.sync()
-    return {"ok": True, "added": len(added)}
+    return {"ok": True, "added": len(added), "skipped": skipped, "replaced": replaced,
+            "files": len(where)}
 
 
 def preset_volume(db):
@@ -491,7 +718,7 @@ def status():
             "board": STATE["board"], "presets": len(STATE["presets"]),
             "interface": ab.get("CARD_NAME") or ab.get("CARD_ID", ""),
             "interface_ok": ab.get("BACKEND", "alsa") == "alsa" and bool(ab.get("CARD_ID")),
-            "ble": STATE["ble"],
+            "ble": STATE["ble"], "join": join_result(),
         }
     return s
 
@@ -501,7 +728,7 @@ def compact_status():
     return {"n": s["name"], "v": s["variant"], "w": s["wifi"], "s": s["ssid"], "ip": s["ip"],
             "l": s["latency_ms"], "b": "%dx%d" % (s["period"], s["nperiods"]), "x": s["xruns_15m"],
             "c": s["cpu"], "t": s["temp"], "pb": s["board"][:24], "i": 1 if s["interface_ok"] else 0,
-            "p": s["pending"] is not None, "pw": pairing_open()}
+            "p": s["pending"] is not None, "pw": pairing_open(), "j": s["join"]}
 
 
 # ------------------------------------------------------------------ guard
@@ -613,6 +840,75 @@ def apply_buffer_now():
     return True
 
 
+HOME_SLOTS = (("PSO_CLIENT_SSID", "PSO_CLIENT_PSK"), ("PSO_CLIENT_SSID_2", "PSO_CLIENT_PSK_2"),
+              ("PSO_CLIENT_SSID_3", "PSO_CLIENT_PSK_3"))
+JOIN_FILE = "/run/pso/join"
+
+
+def home_networks(conf=None):
+    """The Wi-Fi networks the pedal joins (home, rehearsal room, phone hotspot), first one tried first."""
+    c = conf if conf is not None else tune.read_conf()
+    return [(c.get(sk, ""), c.get(pk, "")) for sk, pk in HOME_SLOTS if c.get(sk, "")]
+
+
+def home_network_set(op, ssid, psk="", join=True):
+    """add (it goes first; a known one keeps its password when none is given) or remove.
+       At most three. Passwords are never sent back: list shows names only."""
+    ssid = str(ssid or "")
+    nets = home_networks()
+    if op == "add":
+        old = dict(nets)
+        if not psk and ssid in old:
+            psk = old[ssid]
+        nets = [(ssid, psk)] + [n for n in nets if n[0] != ssid]
+    elif op == "remove":
+        nets = [n for n in nets if n[0] != ssid]
+    else:
+        raise KeyError(op)
+    nets = nets[:len(HOME_SLOTS)]
+    updates = {}
+    for k, (sk, pk) in enumerate(HOME_SLOTS):
+        updates[sk], updates[pk] = nets[k] if k < len(nets) else ("", "")
+    for k, v in updates.items():
+        if any(ord(c) < 32 or ord(c) == 127 for c in v):
+            raise ValueError("no line breaks or control characters")
+    if op == "add":
+        if not ssid or len(ssid.encode()) > 32:
+            raise ValueError("a network name has 1 to 32 characters")
+        if psk and not (8 <= len(psk) <= 63 and psk.isascii() or re.fullmatch(r"[0-9a-fA-F]{64}", psk)):
+            raise ValueError("a Wi-Fi password has 8 to 63 characters")
+        if tune.read_conf().get("PSO_WIFI_MODE", "auto") in ("ap", "off"):
+            updates["PSO_WIFI_MODE"] = "auto"
+    write_conf(updates)
+    if join:
+        try:
+            os.remove(JOIN_FILE)
+        except OSError:
+            pass
+        threading.Timer(1.5, set_wifi, args=("on",)).start()
+    return {"ok": True, "networks": [n[0] for n in nets]}
+
+
+def join_result():
+    """How the last try to join a network went, in words: pso-network writes it."""
+    try:
+        state, ssid, why = (open(JOIN_FILE).read().rstrip("\n").split("\t") + ["", ""])[:3]
+    except OSError:
+        return ""
+    if state == "joined":
+        return "Joined %s" % ssid
+    w = why.lower()
+    if "secrets were required" in w or "802-1x" in w or "psk" in w or "password" in w:
+        why = "the password is wrong"
+    elif "no network with ssid" in w or "not found" in w or "not in range" in w:
+        why = "it isn't in range"
+    elif "timeout" in w or "timed out" in w:
+        why = "it didn't answer in time"
+    else:
+        why = "it didn't let the pedal in"
+    return "Couldn't join %s: %s" % (ssid, why)
+
+
 def set_wifi(mode):
     if mode == "off":
         subprocess.Popen(["sh", "-c", "systemctl stop pso-hotspot.service; nmcli radio wifi off"])
@@ -649,7 +945,7 @@ def write_conf(updates):
     os.replace(tmp, CONF)
 
 
-SECRETS = ("PSO_AP_PSK", "PSO_CLIENT_PSK")
+SECRETS = ("PSO_AP_PSK", "PSO_CLIENT_PSK", "PSO_CLIENT_PSK_2", "PSO_CLIENT_PSK_3")
 FACTORY_PSK = "pistompwifi"
 
 
@@ -670,7 +966,7 @@ def check_config(updates):
             return None, "no line breaks or control characters"
         if k == "PSO_AP_PSK" and not (8 <= len(v) <= 63 and v.isascii()):
             return None, "the hotspot password needs 8 to 63 letters, digits or symbols"
-        if k == "PSO_CLIENT_PSK" and not (8 <= len(v) <= 63 and v.isascii() or re.fullmatch(r"[0-9a-fA-F]{64}", v)):
+        if k.startswith("PSO_CLIENT_PSK") and not (8 <= len(v) <= 63 and v.isascii() or re.fullmatch(r"[0-9a-fA-F]{64}", v)):
             return None, "a Wi-Fi password has 8 to 63 characters"
         if k == "PSO_COUNTRY" and not re.fullmatch(r"([A-Z]{2})?", v):
             return None, "the Wi-Fi country is two capital letters, such as NL or US"
@@ -678,7 +974,7 @@ def check_config(updates):
             return None, "the hotspot band is a (5 GHz) or bg (2.4 GHz)"
         if k == "PSO_AP_CHANNEL" and not re.fullmatch(r"[0-9]{1,3}", v):
             return None, "the hotspot channel is a number"
-        if k in ("PSO_AP_SSID", "PSO_CLIENT_SSID") and len(v.encode()) > 32:
+        if (k == "PSO_AP_SSID" or k.startswith("PSO_CLIENT_SSID")) and len(v.encode()) > 32:
             return None, "a network name has 32 characters at most"
         out[k] = v
     return out, None
@@ -732,6 +1028,65 @@ def command(cmd):
         tune.save({**tune.load(), "rung": tune.default_rung(), "pending": None, "floor": 0, "clean_s": 0.0})
         return apply_buffer_now()
     return False
+
+
+# ------------------------------------------------------------------ MIDI controllers
+def midi_stomp(target):
+    """An effect on or off from a foot switch: a block (its id) or the first block of a kind (drive,
+       modulation, delay, reverb...) in whatever preset is playing."""
+    snap = BOARD.snapshot()
+    blocks = snap.get("blocks") or []
+    b = next((x for x in blocks if x["id"] == target), None) or next((x for x in blocks if x["category"] == target), None)
+    if b:
+        BOARD.set_param(b["id"], ":bypass", 0.0 if b["bypassed"] else 1.0)
+
+
+def midi_scene_step(d):
+    lst = modui_get("/snapshot/list") or {}
+    ids = sorted(int(k) for k in lst)
+    if not ids:
+        return
+    try:
+        cur = modui_get("/snapshot/name?id=current")
+        cur = cur.get("name") if isinstance(cur, dict) else cur
+    except Exception:  # noqa: BLE001
+        cur = None
+    at = next((i for i in ids if lst[str(i)] == cur), ids[0] if d > 0 else ids[-1])
+    modui_get("/snapshot/load?id=%d" % ids[(ids.index(at) + d) % len(ids)], timeout=15)
+
+
+def midi_pairing(seconds):
+    global MIDI_PAIR_UNTIL
+    MIDI_PAIR_UNTIL = time.time() + seconds
+    sh(["bluetoothctl", "pairable", "on"])
+
+
+MIDI = midi.Midi(DATA + "/pso-midi.json", {
+    "step": lambda d: step_preset(d),
+    "load": lambda i: load_preset(int(i)),
+    "scene": lambda i: modui_get("/snapshot/load?id=%d" % int(i), timeout=15),
+    "scene_step": lambda d: midi_scene_step(d),
+    "stomp": lambda t: midi_stomp(t),
+    "tempo": lambda bpm: BOARD.set_tempo(bpm),
+    "knob": lambda inst, sym, v: BOARD.set_param(inst, sym, v),
+    "allow_pairing": lambda s: midi_pairing(s),
+}, log)
+
+
+def midi_action(path, p):
+    if path == "/api/midi/learn":
+        return MIDI.learn(p.get("seconds", 20))
+    if path == "/api/midi/learn/stop":
+        return MIDI.stop_learning()
+    if path == "/api/midi/mappings":
+        return MIDI.set_mappings(p.get("mappings") or [], replace_keys=bool(p.get("merge")))
+    if path == "/api/midi/scan":
+        return MIDI.scan(int(p.get("seconds", 10)))
+    if path == "/api/midi/connect":
+        return MIDI.connect(p.get("address", ""), p.get("name", ""))
+    if path == "/api/midi/forget":
+        return MIDI.forget(p.get("address", ""))
+    raise KeyError(path)
 
 
 def btaudio_status():
@@ -1144,6 +1499,10 @@ class Api(BaseHTTPRequestHandler):
                 return self._send(200, btaudio_status())
             if path == "/api/wifi/scan":
                 return self._send(200, wifi_scan())
+            if path == "/api/midi":
+                return self._send(200, MIDI.status())
+            if path == "/api/wifi/home":
+                return self._send(200, {"networks": [n[0] for n in home_networks()], "join": join_result()})
             if path == "/api/tuner":
                 return self._send(200, TUNER.read())
             if path == "/api/levels":
@@ -1237,19 +1596,46 @@ class Api(BaseHTTPRequestHandler):
             if path == "/api/metronome":
                 body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
                 return self._send(200, METRONOME.set({**q, **body}))
-            if path in ("/api/preset/tags", "/api/setlist/save", "/api/setlist/remove", "/api/setlist/use"):
+            if path in ("/api/preset/tags", "/api/preset/order", "/api/setlist/save", "/api/setlist/remove", "/api/setlist/use"):
                 body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
                 return self._send(200, preset_meta_action(path, {**q, **body}))
+            if path.startswith("/api/midi/"):
+                body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
+                return self._send(200, midi_action(path, {**q, **body}))
+            if path == "/api/wifi/home":
+                body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
+                return self._send(200, home_network_set(body.get("op", "add"), body.get("ssid"), body.get("psk", ""),
+                                                        join=body.get("join", True) is not False))
             if path == "/api/preset/volume":
                 body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
                 return self._send(200, preset_volume({**q, **body}.get("db", 0)))
             if path == "/api/preset/import":
-                if length <= 0 or length > 200 * 1024 * 1024:
+                # ?preview=1 with the zip: what it holds and what clashes; the zip is kept.
+                # Then no body and ?mode=keep|replace|skip imports the kept zip.
+                mode = q.get("mode") if q.get("mode") in ("keep", "replace", "skip") else "keep"
+                if length == 0 and not q.get("preview"):
+                    return self._send(200, import_presets(None, mode))
+                if length <= 0 or length > 400 * 1024 * 1024:
+                    return self._send(400, {"error": "bad size"})
+                if q.get("preview"):       # straight to disk: models make big zips
+                    got = 0
+                    with open(IMPORT_ZIP + ".part", "wb") as f:
+                        while got < length:
+                            chunk = self.rfile.read(min(1 << 20, length - got))
+                            if not chunk:
+                                break
+                            f.write(chunk)
+                            got += len(chunk)
+                    if got != length:
+                        return self._send(400, {"error": "upload cut short"})
+                    os.replace(IMPORT_ZIP + ".part", IMPORT_ZIP)
+                    return self._send(200, import_preview(None))
+                if length > 200 * 1024 * 1024:
                     return self._send(400, {"error": "bad size"})
                 data = self.rfile.read(length)
                 if len(data) != length:
                     return self._send(400, {"error": "upload cut short"})
-                return self._send(200, import_presets(data))
+                return self._send(200, import_presets(data, mode))
             if path.startswith("/api/board/") or path.startswith("/api/scene/") or path == "/api/preset/save":
                 body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
                 res = board_action(path, body, q)
@@ -1511,6 +1897,14 @@ def run_ble():
             return json.dumps({"s": c.get("PSO_AP_SSID") or identity(), "p": c.get("PSO_AP_PSK") or FACTORY_PSK,
                                "m": c.get("PSO_WIFI_MODE", "auto"), "k": api_token()}, separators=(",", ":")).encode()
 
+        def WriteValue(self, value, options):
+            """A home network from a paired phone, {"s": name, "p": password}: the pedal joins it."""
+            try:
+                o = json.loads(bytes(value).decode())
+                home_network_set("add", o.get("s"), o.get("p") or "")
+            except (ValueError, AttributeError, KeyError) as e:
+                raise InvalidArgs(str(e) or "bad network") from None
+
     class CommandChar(Characteristic):
         def WriteValue(self, value, options):
             cmd = bytes(value).decode(errors="ignore")
@@ -1636,7 +2030,7 @@ def run_ble():
     pr_c = PresetsChar(svc, 1, PRESETS_UUID, ["read"])
     # Commands and the Wi-Fi password need an encrypted link, which needs a paired phone.
     cm_c = CommandChar(svc, 2, COMMAND_UUID, ["encrypt-write"])
-    wf_c = WifiChar(svc, 3, WIFI_UUID, ["encrypt-read"])
+    wf_c = WifiChar(svc, 3, WIFI_UUID, ["encrypt-read", "encrypt-write"])
     svc.characteristics = [st_c, pr_c, cm_c, wf_c]
     app.services = [svc]
     adv = Advertisement()
@@ -2016,6 +2410,7 @@ def main():
     threading.Thread(target=BOARD.prefetch_plugins, daemon=True).start()
     for target in (http_server, cpu_sampler, guard, board_poller, led_loop, boot_recorder):
         threading.Thread(target=target, daemon=True).start()
+    MIDI.start()
     log("API on port %d" % API_PORT)
     try:
         run_ble()  # returns only if Bluetooth is unavailable or fails

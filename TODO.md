@@ -24,8 +24,6 @@
       presets built as scenes of one board) and a crossfade; revisit with the CPU numbers from the board
 - [ ] On the board: preset zip export and import (a factory board and one of yours), tags and setlists survive a
       restart, Next in Gig follows the setlist, Preset volume sets and saves the Out level
-- [ ] Preset zips carry the NAM models and IRs they use (today only the boards, scenes and tags; a model the other
-      pedal lacks shows as missing in the block); import shows what's inside first and asks on a name clash
 - [ ] Try the touch pass on the phone and tablet: pan and fling feel, pinch around the fingers, double-tap, editor scroll bar, header value while dragging
 - [ ] Test lanes on the board: Split/Mixer plugin load in mod-ui, CPU of four lanes with NAM on two
 - [ ] TONE3000: check the size filter against the live API (the app also filters the results itself)
@@ -42,38 +40,32 @@
       ones and some without NAM (lowest CPU); acoustic sim and bass
 - [ ] A2 amps in the image itself, if TONE3000 creators allow redistribution (credit in the image); until then
       Starter amps in the app fetch them with the player's own TONE3000 account
-- [ ] Give the pedal your home Wi-Fi from the phone, without typing it (now: Settings, Pedal Wi-Fi lists the networks
-      the pedal hears, pick one and type the password once)
-      - The network the phone is on is filled in (name; Android doesn't hand apps saved passwords)
-      - Scan the QR code Android shows under Wi-Fi, Share (name and password in one go), or paste it
-      - Sent over the encrypted Bluetooth link (paired phones) or the pedal's Wi-Fi; the pedal tries it, says
-        whether it joined, and falls back to its own hotspot if not; several home networks remembered
-      - Then the app finds the pedal on the home network by itself (mDNS `piStomp-XXXX.local`)
 - [ ] A full looper
       - Record, overdub, play, stop, undo and redo, clear; from footswitches, MIDI and the app
       - Several layers and tracks; half speed, reverse, fade out; record before or after the effects; tempo
         sync with the metronome and a count-in; quantized start and stop; loop length shown in the app
       - Keeps playing across preset changes; save and load loops; export a loop as a WAV to the phone
       - Within this CPU and RAM (the loop lives in memory; how long a loop fits is shown)
-- [ ] MIDI control over USB and Bluetooth, for every common foot controller
-      - USB MIDI and Bluetooth MIDI (BLE) controllers and expression pedals; several at once
-      - Learn from the app: press a switch, pick what it does (preset, scene, stomp on/off, tap tempo, tuner,
-        looper, a knob for an expression pedal); ranges and curves; saved per preset or for all
-      - Ready-made setups for popular boards: XSONIC AIRSTEP (also the Kat editions for BOSS Katana; the owner
-        has one), M-VAVE Chocolate, BOSS FS-1-WL and EV-1-WL, Paint Audio MIDI Captain, Morningstar,
-        Line 6 FBV, Sonicake/Cuvave, and generic class-compliant ones
-      - Wireless first for the AIRSTEP (it has Bluetooth): the pedal connects to it as a Bluetooth MIDI device
-        while still serving the app over Bluetooth LE; check the UWE5622 does both at once, USB as the fallback
-      - Find out what the AIRSTEP Kat sends (it is made to talk to a Katana over USB, and its MIDI may need
-        switching on in the AIRSTEP app); if it only speaks the Katana's own messages, translate those
-      - Bluetooth HID page turners (they act as a keyboard) work too
+- [ ] On the board with the AIRSTEP Kat: find it (Settings, Foot controllers, Find Bluetooth controllers),
+      connect, and check that BlueZ turns it into a MIDI port (`aconnect -i -l`; the image check warns when
+      bluetoothd has no MIDI support); what it sends with no Katana attached, in Channel and Effect mode, short and
+      long presses (Last messages); that the app's own Bluetooth link keeps working while the Kat is connected
+      (UWE5622 as peripheral and central at once); reconnect after the Kat is switched off and on; USB as the fallback
+- [ ] MIDI, still open:
+      - Ready-made setups for other boards (M-VAVE Chocolate, BOSS FS-1-WL and EV-1-WL, Paint Audio MIDI
+        Captain, Morningstar, Line 6 FBV, Sonicake/Cuvave); today they work through learn
+      - Curves for expression pedals, mappings per preset, tuner and looper actions
+      - Bluetooth HID page turners (they act as a keyboard)
       - MIDI out (program change, clock) to drive other gear in sync
-- [ ] Presets, still open: sort by most played and drag to reorder; open a zip shared from another app
+- [ ] On the board: a preset zip with a model and a cabinet file into a second pedal (files land in user-files,
+      a different file with the same name comes in as "name (2)" and the preset uses it), Replace mine and Leave
+      those out; Most played counts; a zip opened from Files or shared from a chat
+- [ ] On the board: Put a pedal on your Wi-Fi over Bluetooth (the phone stays on home Wi-Fi), three remembered
+      networks (the one in range wins), "Couldn't join: the password is wrong", the pedal under On this Wi-Fi
+      (mDNS `_pso._tcp`), the Wi-Fi code scanner (Google Play services)
 - [ ] Updates, still open:
       - On the board: update from the app, from home Wi-Fi, "Go back", the automatic return when the agent doesn't
         answer, a power cut during an update, a signed update (and one refused when the signature is wrong)
-      - Add the repository secret `PSO_UPDATE_SECRET` (any long random text) so CI signs updates; images built
-        with it take signed updates only
       - Full updates (kernel, packages, plugins, content): A/B root partitions, trial boot, automatic return.
         Plan: two root partitions (A and B, about 3 GB each) and a data partition, U-Boot picks the slot from
         `armbianEnv.txt` with a boot counter (`bootcount`, `altbootcmd`), the update writes the other slot from a
@@ -92,6 +84,16 @@
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
+- [x] Dev round (20 Dec): preset zips carry the amp models and cabinet files their presets use (the real file
+      behind `_current.nam`), import shows what's inside first (presets, names you already have, files new, the
+      same or different) and asks: keep both, replace yours, leave those out; a different file with a taken name
+      comes in under a free name; Most played and Your order (Arrange presets); preset zips open from other apps;
+      home Wi-Fi: three remembered networks (the one in range first), the join result in words, this phone's
+      Wi-Fi name, Wi-Fi code scan, Put a pedal on your Wi-Fi over Bluetooth, pedals on the phone's Wi-Fi found by
+      mDNS; MIDI foot controllers: USB and Bluetooth (BLE MIDI) controllers, learn, mappings (next and previous
+      preset, a preset, program number, scene, next scene, effect on or off by kind or block, tap tempo,
+      expression to a knob), Katana messages matched by setting, AIRSTEP Kat quick setup, last messages monitor,
+      remembered Bluetooth controllers reconnect by themselves
 - [x] Dev round (19 Dec): terminal typing in a native command line with Enter and extra keys, xterm.js only draws,
       Export .txt, Log in again; "Update available" on start (Board and Pedals) with signed updates (Ed25519 from
       the `PSO_UPDATE_SECRET` secret) and new services in an update enabled; drop a block onto another lane, lane

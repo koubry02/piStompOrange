@@ -33,6 +33,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.outlined.Close
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -103,7 +107,9 @@ fun Field(label: String, value: String, onChange: (String) -> Unit, secret: Bool
 @Composable
 fun PedalsScreen(vm: PedalViewModel) {
     var address by remember { mutableStateOf(vm.prefs.manualAddress) }
+    var homeWifi by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { vm.checkUpdatesQuietly() }
+    if (homeWifi) HomeWifiDialog(vm) { homeWifi = false }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(Modifier.widthIn(max = 560.dp).fillMaxSize().padding(horizontal = 16.dp)) {
             item {
@@ -117,6 +123,18 @@ fun PedalsScreen(vm: PedalViewModel) {
                 Spacer(Modifier.height(4.dp))
             }
             items(vm.found.sortedByDescending { it.rssi }, key = { it.address }) { p -> PedalRow(vm, p); Hairline() }
+            if (vm.lanPedals.isNotEmpty()) item { SectionHeader("On this Wi-Fi") }
+            items(vm.lanPedals, key = { "lan" + it.first }) { (name, host) ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable { vm.connectAddress(host) }.padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(name, style = T.heading)
+                        Text(host, style = T.body2)
+                    }
+                    Btn("Connect", { vm.connectAddress(host) }, kind = Kind.Primary)
+                }
+                Hairline()
+            }
             item {
                 if (vm.found.isEmpty()) Row(Modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (vm.ble.available) {
@@ -130,6 +148,10 @@ fun PedalsScreen(vm: PedalViewModel) {
                 Btn("Join the pedal's Wi-Fi", { vm.connectWifi(null) }, Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
                 Btn("Try the demo", { vm.startDemo() }, Modifier.fillMaxWidth())
+                if (vm.found.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Btn("Put a pedal on your Wi-Fi", { homeWifi = true }, Modifier.fillMaxWidth())
+                }
                 SectionHeader("Pedal on another network")
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Field("Address", address, { address = it }, modifier = Modifier.weight(1f))
@@ -139,6 +161,46 @@ fun PedalsScreen(vm: PedalViewModel) {
                 Text("For example pistomp-4f2a.local or 192.168.1.50", style = T.small)
                 Spacer(Modifier.height(24.dp))
                 ListRow("App settings", chevron = true, onClick = { vm.go(Screen.Settings) })
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+/** Hands your Wi-Fi to a pedal nearby over Bluetooth: this phone stays on its own network the whole time. */
+@Composable
+fun HomeWifiDialog(vm: PedalViewModel, onDismiss: () -> Unit) {
+    val pedals = vm.found.sortedByDescending { it.rssi }
+    var pick by remember { mutableStateOf(pedals.firstOrNull()) }
+    var ssid by remember { mutableStateOf(vm.phoneWifi()) }
+    var psk by remember { mutableStateOf("") }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(C.bg).navigationBarsPadding()) {
+            Header("Put a pedal on your Wi-Fi", onBack = onDismiss) {}
+            Column(Modifier.fillMaxSize().widthIn(max = 560.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+                Text("The pedal joins this network from now on, and makes its own hotspot again when it's out of range. " +
+                    "It goes over Bluetooth, so the phone needs to be paired with the pedal.", style = T.body2)
+                if (pedals.size > 1) {
+                    SectionHeader("Pedal")
+                    pedals.forEach { p ->
+                        Row(Modifier.fillMaxWidth().clip(R4).background(if (p == pick) C.raised else C.bg).clickable { pick = p }
+                            .padding(horizontal = 8.dp, vertical = 12.dp)) {
+                            Text(p.name, style = T.body.copy(color = if (p == pick) C.accent else C.text))
+                        }
+                    }
+                }
+                SectionHeader("Network")
+                AddHomeNet(vm, ssid, { ssid = it }, psk, { psk = it }, pedalScan = false)
+                Btn("Send to ${pick?.name ?: "the pedal"}", {
+                    val p = pick
+                    when {
+                        p == null -> vm.message = "No pedal nearby"
+                        ssid.isBlank() -> vm.message = "Type or pick the network's name first"
+                        psk.isNotEmpty() && psk.length !in 8..63 -> vm.message = "A Wi-Fi password has 8 to 63 characters"
+                        else -> { onDismiss(); vm.sendHomeWifi(p, ssid.trim(), psk) }
+                    }
+                }, Modifier.fillMaxWidth().padding(top = 16.dp), kind = Kind.Primary)
                 Spacer(Modifier.height(24.dp))
             }
         }
@@ -401,6 +463,7 @@ fun SettingsScreen(vm: PedalViewModel) {
                 "updates" -> UpdatesPage(vm, onPedal, back)
                 "level" -> Page("Input level", back) { InputLevelPage(vm) }
                 "terminal" -> TerminalPage(vm, back)
+                "controllers" -> ControllersPage(vm, back)
                 else -> SettingsMain(vm, onPedal, connected)
             }
         }
@@ -464,6 +527,12 @@ private fun SettingsMain(vm: PedalViewModel, onPedal: Boolean, connected: Boolea
             if (onPedal) {
                 ListRow("Pedal Wi-Fi", detail = "Hotspot or your network", value = when (vm.config["PSO_WIFI_MODE"]) {
                     "ap" -> "Own hotspot"; "client" -> "Joins a network"; else -> "Automatic" }, chevron = true, onClick = { vm.settingsPage = "wifi" })
+                Hairline()
+            }
+            if (onPedal) {
+                ListRow("Foot controllers", detail = "MIDI switches and pedals, USB or Bluetooth, such as the AIRSTEP Kat",
+                    value = vm.midi?.inputs?.size?.takeIf { it > 0 }?.let { if (it == 1) vm.midi!!.inputs[0].name else "$it connected" },
+                    chevron = true, onClick = { vm.settingsPage = "controllers" })
                 Hairline()
             }
             ListRow("Hotspot password", detail = if (onPedal) "Change the password of the pedal's own hotspot" else "What this phone uses to join the pedal's own hotspot", chevron = true,
@@ -530,15 +599,15 @@ private fun WifiPage(vm: PedalViewModel, onBack: () -> Unit) = Page("Pedal Wi-Fi
     var apSsid by remember(c) { mutableStateOf(c["PSO_AP_SSID"] ?: "") }
     var apPsk by remember(c) { mutableStateOf(c["PSO_AP_PSK"] ?: "") }
     var band by remember(c) { mutableStateOf(c["PSO_AP_BAND"] ?: "a") }
-    var cSsid by remember(c) { mutableStateOf(c["PSO_CLIENT_SSID"] ?: "") }
-    var cPsk by remember(c) { mutableStateOf(c["PSO_CLIENT_PSK"] ?: "") }
+    var cSsid by remember { mutableStateOf("") }
+    var cPsk by remember { mutableStateOf("") }
     val modes = listOf("auto", "ap", "client")
     Text("How the pedal gets on Wi-Fi", style = T.label, modifier = Modifier.padding(bottom = 8.dp))
     Segmented(listOf("Automatic", "Own hotspot", "Join a network"), modes.indexOf(mode).coerceAtLeast(0), { mode = modes[it] })
     Text(when (mode) {
         "ap" -> "The pedal always makes its own hotspot. Your phone joins it."
-        "client" -> "The pedal only joins the network below, for example your phone's hotspot or home Wi-Fi."
-        else -> "The pedal joins the network below when it's in range, otherwise it makes its own hotspot. Best for most people."
+        "client" -> "The pedal only joins the networks below, for example your home Wi-Fi or your phone's hotspot."
+        else -> "The pedal joins one of the networks below when it's in range, otherwise it makes its own hotspot. Best for most people."
     }, style = T.body2, modifier = Modifier.padding(top = 8.dp))
     if (mode != "client") {
         SectionHeader("Pedal hotspot")
@@ -552,34 +621,72 @@ private fun WifiPage(vm: PedalViewModel, onBack: () -> Unit) = Page("Pedal Wi-Fi
             style = T.body2, modifier = Modifier.padding(top = 8.dp))
     }
     if (mode != "ap") {
-        SectionHeader("Network to join")
-        // Phones can't hand over saved Wi-Fi passwords, so the pedal looks for networks and you type the password once.
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 4.dp)) {
-            Text(if (vm.wifiNets == null) "Pick your home Wi-Fi from what the pedal hears, or type its name."
-                else if (vm.wifiNets!!.isEmpty()) "The pedal hears no networks here. Type the name instead."
-                else "Networks the pedal hears", style = T.body2, modifier = Modifier.weight(1f))
-            Spacer(Modifier.width(8.dp))
-            if (vm.wifiScanning) CircularProgressIndicator(color = C.accent, modifier = Modifier.size(24.dp))
-            else SmallButton(if (vm.wifiNets == null) "Look for networks" else "Look again") { vm.scanWifi() }
+        SectionHeader("Networks to join")
+        if (vm.joinResult.isNotBlank()) Text(vm.joinResult, style = T.body2.copy(color = if (vm.joinResult.startsWith("Joined")) C.text2 else C.warn),
+            modifier = Modifier.padding(bottom = 6.dp))
+        if (vm.homeNets.isEmpty()) Text("None yet. Add your home Wi-Fi below.", style = T.body2)
+        vm.homeNets.forEachIndexed { i, n ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(n, style = T.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (i == 0 && vm.homeNets.size > 1) Text("Tried first when several are in range", style = T.small)
+                }
+                IconBtn(Icons.Outlined.Close, "Forget $n", { vm.forgetHomeNet(n) }, tint = C.text3)
+            }
         }
+        AddHomeNet(vm, cSsid, { cSsid = it }, cPsk, { cPsk = it })
+        Btn("Add and join", {
+            if (cSsid.isBlank()) vm.message = "Type or pick the network's name first"
+            else if (cPsk.isNotEmpty() && cPsk.length !in 8..63) vm.message = "A Wi-Fi password has 8 to 63 characters"
+            else { vm.addHomeNet(cSsid.trim(), cPsk); cSsid = ""; cPsk = "" }
+        }, Modifier.fillMaxWidth().padding(top = 8.dp))
+        Text("The pedal remembers three networks. The newest is tried first.", style = T.small, modifier = Modifier.padding(top = 6.dp))
+    }
+    Btn("Save and restart Wi-Fi", {
+        if (apPsk.isNotEmpty() && apPsk.length !in 8..63) vm.message = "The hotspot password needs 8 to 63 characters"
+        else vm.saveConfig(mapOf("PSO_WIFI_MODE" to mode, "PSO_AP_SSID" to apSsid, "PSO_AP_PSK" to apPsk, "PSO_AP_BAND" to band,
+            "PSO_AP_CHANNEL" to (if (band == "a") "36" else "6")))
+    }, Modifier.fillMaxWidth().padding(top = 20.dp), kind = Kind.Primary)
+    Text("The app reconnects by itself after a few seconds.", style = T.small, modifier = Modifier.padding(top = 8.dp))
+}
+
+/** Name and password of a network for the pedal, without typing where it can be helped: the phone's own
+ *  Wi-Fi, the Wi-Fi code on a router or another phone, or a network the pedal hears. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun AddHomeNet(vm: PedalViewModel, ssid: String, onSsid: (String) -> Unit, psk: String, onPsk: (String) -> Unit, pedalScan: Boolean = true) {
+    val ctx = LocalContext.current
+    val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        val n = vm.phoneWifi()
+        if (n.isNotBlank()) onSsid(n) else vm.message = if (ok) "The phone isn't on a Wi-Fi network right now" else "Android tells the Wi-Fi name only with location allowed"
+    }
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SmallButton("This phone's Wi-Fi") {
+            val n = vm.phoneWifi()
+            if (n.isNotBlank()) onSsid(n) else askLocation.launch(android.Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+        SmallButton("Scan a Wi-Fi code") { vm.scanWifiCode(ctx) { n, p -> onSsid(n); onPsk(p) } }
+        if (pedalScan) {
+            if (vm.wifiScanning) CircularProgressIndicator(color = C.accent, modifier = Modifier.size(24.dp))
+            else SmallButton(if (vm.wifiNets == null) "What the pedal hears" else "Look again") { vm.scanWifi() }
+        }
+    }
+    if (pedalScan) {
+        if (vm.wifiNets?.isEmpty() == true) Text("The pedal hears no networks here.", style = T.body2, modifier = Modifier.padding(top = 6.dp))
         vm.wifiNets?.forEach { n ->
-            val on = n.ssid == cSsid
-            Row(Modifier.fillMaxWidth().clip(R4).background(if (on) C.raised else C.bg).clickable { cSsid = n.ssid }
+            val on = n.ssid == ssid
+            Row(Modifier.fillMaxWidth().clip(R4).background(if (on) C.raised else C.bg).clickable { onSsid(n.ssid) }
                 .padding(horizontal = 8.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(n.ssid, style = T.body.copy(color = if (on) C.accent else C.text), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Text(listOfNotNull(n.band, if (n.secure) null else "open", when { n.signal >= 70 -> "strong"; n.signal >= 40 -> "good"; else -> "weak" })
                     .joinToString(", "), style = T.small)
             }
         }
-        Field("Network name", cSsid, { cSsid = it })
-        Field("Password (empty keeps the current one)", cPsk, { cPsk = it }, secret = true)
     }
-    Btn("Save and restart Wi-Fi", {
-        if (apPsk.isNotEmpty() && apPsk.length !in 8..63) vm.message = "The hotspot password needs 8 to 63 characters"
-        else vm.saveConfig(mapOf("PSO_WIFI_MODE" to mode, "PSO_AP_SSID" to apSsid, "PSO_AP_PSK" to apPsk, "PSO_AP_BAND" to band,
-            "PSO_AP_CHANNEL" to (if (band == "a") "36" else "6"), "PSO_CLIENT_SSID" to cSsid, "PSO_CLIENT_PSK" to cPsk))
-    }, Modifier.fillMaxWidth().padding(top = 20.dp), kind = Kind.Primary)
-    Text("The app reconnects by itself after a few seconds.", style = T.small, modifier = Modifier.padding(top = 8.dp))
+    Field("Network name", ssid, onSsid)
+    Field("Password", psk, onPsk, secret = true)
+    Text("Phones can't hand over a saved Wi-Fi password, so type it once or scan the code.", style = T.small)
 }
 
 @Composable

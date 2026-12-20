@@ -124,7 +124,7 @@ journal in RAM, `vm.swappiness=1`, small dirty-page limits, unneeded timers mask
 | `PSO_AP_SSID` | empty = board name | Hotspot name |
 | `PSO_AP_PSK` | `pistompwifi` | Hotspot password, 8 to 63 characters. The first phone that connects replaces the factory one with 14 random letters and digits (no 0/O, 1/l/I) and keeps it; Settings, Hotspot password shows it there. The pedal is headless, so nothing is made up on the pedal itself |
 | `PSO_AP_BAND`, `PSO_AP_CHANNEL` | `a`, `36` | 5 GHz (out of Bluetooth's way). If hostapd can't start it (no country, chip refuses), `pso-hotspot` starts 2.4 GHz channel 6 instead and warns; `/api/status` `band` says which runs. `bg` for 2.4 GHz |
-| `PSO_CLIENT_SSID`, `PSO_CLIENT_PSK` | empty | Network to join first in `auto` |
+| `PSO_CLIENT_SSID`, `PSO_CLIENT_PSK` (and `_2`, `_3`) | empty | Up to three networks to join (home, rehearsal room, a phone's hotspot); the first is the newest. Set through `/api/wifi/home` or the Bluetooth Wi-Fi characteristic |
 | `PSO_COUNTRY` | empty | Two-letter Wi-Fi country (`NL`, `US` ...) for the hotspot (`iw reg set` and hostapd `country_code`); empty = world rules, where 5 GHz usually can't start. The app fills it from the phone (mobile network, SIM, then language settings) when empty; no Wi-Fi restart, used from the next start |
 
 Hotspot: `pso-hotspot.service` (started by `pso-network`), hostapd plus dnsmasq on `wlan0`, pedal at
@@ -132,12 +132,24 @@ Hotspot: `pso-hotspot.service` (started by `pso-network`), hostapd plus dnsmasq 
 takes it back when it stops (client mode). NetworkManager's own AP mode (wpa_supplicant) comes up on the UWE5622,
 but the driver never passes a phone's join up to it, so no phone can connect; hostapd works (tested on the board).
 The driver refuses the WMM queue settings (`res=-95` in the log), which is harmless.
-`auto` tries the client network twice for 25 s, then starts the hotspot.
+`auto` scans, tries the remembered networks it hears first (then the rest) for 25 s each (one network: twice),
+then starts the hotspot. How it went is in `/run/pso/join` (`joined`/`failed`, name, nmcli's last line); the agent
+turns it into words (`join` in `/api/status` and `/api/wifi/home`, `j` in the Bluetooth status): "Joined Home",
+"Couldn't join Home: the password is wrong" (or "it isn't in range", "it didn't answer in time").
+On any network the pedal announces itself over mDNS as `_pso._tcp` on port 8090 (avahi,
+`/etc/avahi/services/pso.service`); the app's Pedals screen lists those under "On this Wi-Fi".
 
 `GET /api/wifi/scan` lists the networks the pedal hears (`nmcli device wifi list --rescan yes`; while the hotspot
 holds the radio, `iw dev wlan0 scan ap-force`), strongest first, without hidden ones and its own hotspot:
 `{networks: [{ssid, signal 0-100, secure, band}]}`. The app's Pedal Wi-Fi page offers them for "Network to join";
-the password is typed once (Android doesn't give apps saved passwords).
+the password is typed once (Android doesn't give apps saved passwords), or comes from a Wi-Fi code (`WIFI:S:..;P:..;;`,
+on a router's sticker or another phone's Share screen) read by Google Play services' code scanner. "This phone's Wi-Fi"
+fills the name of the network the phone is on (Android tells it only with the location permission; the last one
+before the phone joined a pedal is kept). `GET /api/wifi/home` gives `{networks: [names], join}`; `POST` with
+`{op: add|remove, ssid, psk, join}` adds one in front (a known one keeps its password when none is given) or forgets
+one; adding restarts Wi-Fi unless `join` is false. "Put a pedal on your Wi-Fi" on the Pedals screen sends
+`{s, p}` to the Bluetooth Wi-Fi characteristic (paired phones), reads the status until the pedal says it joined (or
+not), then connects to it there when the phone is on the same network.
 
 `pso.conf` is a shell file that root's scripts load, so the agent writes every value in single quotes
 (`shlex.quote`) and rejects control characters: nothing typed in the app can run as a command. Passwords
@@ -148,13 +160,20 @@ are written but never read back over the network.
 | Method | Path | Body / query | Result |
 |---|---|---|---|
 | GET | `/api/status` | | name, variant, kernel, wifi, ssid, ip, period, nperiods, latency_ms, pending, xruns, xruns_15m, cpu (max of cores 1-3), temp, board, interface, interface_ok, ble |
-| GET | `/api/presets` | | `{current, presets: [{i, title, bundle, tags, mtime}], setlists: [{name, bundles}], active}` (bank order, then the rest; see Preset library) |
-| GET | `/api/preset/export` | `?all=1` or `?bundles=a|b` | a zip: each `.pedalboard` folder (scenes are inside it) and `pso-presets.json` with their tags |
-| POST | `/api/preset/import` | raw zip (200 MB at most) | `{ok, added}`; each `.pedalboard` folder goes to mod-ui's `/pedalboard/install/` (it picks a free name) |
+| GET | `/api/presets` | | `{current, presets: [{i, title, bundle, tags, mtime, plays}], setlists: [{name, bundles}], active, order}` (bank order, then the rest; see Preset library) |
+| GET | `/api/preset/export` | `?all=1` or `?bundles=a|b` | a zip: each `.pedalboard` folder (scenes are inside it), `user-files/...` with the models and cabinet files they use, and `pso-presets.json` (`tags`, `links`, `files`) |
+| POST | `/api/preset/import` | `?preview=1` and the zip (400 MB at most, written straight to `~/data/.pso-import.zip`) | `{presets: [{name, title, clash}], files: [{path, state: new|same|different}]}` |
+| POST | `/api/preset/import` | `?mode=keep|replace|skip`, no body: the zip kept by the preview (or a raw zip, 200 MB) | `{ok, added, replaced, skipped, files}`; see Preset library |
+| POST | `/api/preset/order` | `{bundles[]}` | your own order (Presets, Your order) |
 | POST | `/api/preset/tags` | `{bundle, tags[]}` | up to 8 tags of 24 characters |
 | POST | `/api/setlist/save` / `remove` / `use` | `{name, bundles[], old?}` / `{name}` / `{name}` (empty: all presets) | |
 | POST | `/api/preset/volume` | `{db}` | every output pair's Out level (-30 to +12 dB), then the preset is saved |
 | GET | `/api/wifi/scan` | | networks the pedal hears (see Wi-Fi) |
+| GET/POST | `/api/wifi/home` | `{op, ssid, psk, join}` | remembered networks (names only) and the last join result (see Wi-Fi) |
+| GET | `/api/midi` | | `{inputs, bluetooth, found, scanning, mappings, last, learning, learned}` (see MIDI foot controllers) |
+| POST | `/api/midi/learn`, `/learn/stop` | `{seconds}` | listen for the next message |
+| POST | `/api/midi/mappings` | `{mappings[], merge}` | all mappings, or with `merge` only those for the same messages |
+| POST | `/api/midi/scan`, `/connect`, `/forget` | `{seconds}` / `{address, name}` / `{address}` | Bluetooth MIDI controllers |
 | GET | `/api/snapshots` | | mod-ui snapshot list |
 | GET | `/api/tune` | | tuning state |
 | GET | `/api/config` | | editable keys of pso.conf; passwords come back empty, `PSO_AP_PSK_DEFAULT` = `1` while the factory hotspot password is in use |
@@ -222,10 +241,54 @@ through mod-ui, so the classic editor, mod-host and the app stay in sync.
 Tags and setlists are the agent's, in `~/data/pso-presets.json` (`{tags: {bundle-folder: [..]}, setlists: [{name,
 bundles: [bundle-folder, ..]}], active}`), keyed by the bundle's folder name, which stays the same when a preset is
 saved again. `next` / `prev` (Gig, footswitch commands) go through the setlist in use, in its order; from a preset
-outside it, Next starts it. Export follows links (factory boards are links), so the zip plays on another pedal that
-has the same plugins and models; NAM models and IRs are not in it yet. Import skips paths that climb out of the zip.
+outside it, Next starts it. `plays` counts how often each preset started (not the one at power on; written without
+a disk flush, a lost count is no loss); `order` is your own order (Arrange presets in the app).
+
+Export follows links (factory boards are links) and takes the files the presets use: a link inside a bundle that
+leads into `user-files` (mod-ui saves a model as a link in the effect's folder; factory boards point at
+`_current.nam`, which leads on to the real capture) goes in as `user-files/<path of the real file>` and is listed in
+`links` (`{"Board.pedalboard/effect-1/default.nam": "NAM Models/Tone3000/Plexi.nam"}`); a `user-files` path written in
+a `.ttl` (cabinet files) goes in too. Import first writes the files: one already there with the same content is used
+as it is, a missing one is written, one with the same name and other content is kept and the new one gets a free
+name (`Plexi (2).nam`, or the copy brought in before), and the presets' `.ttl` paths are changed to it. Then each
+`.pedalboard` folder goes to mod-ui's `/pedalboard/install/` (it picks a free name) and the links are made again in
+the new bundle. A preset whose name is taken: `keep` adds it beside yours, `replace` removes yours first (not the
+one playing; the new one takes its place in setlists and keeps its tags and plays), `skip` leaves it out (and its
+files, when nothing else comes in). Import skips paths that climb out of the zip. The app shows the preview (presets,
+names you already have, files new, the same or different) and asks before anything is added. A zip opened or shared
+from another app (Files, a chat) is copied into the app and added once the pedal is connected over Wi-Fi.
 Every save (preset, scene, tags, import, Preset volume) is followed by `sync`: pulling the plug is how a pedal is
 switched off.
+
+## MIDI foot controllers
+
+`midi.py` in the agent. Every MIDI input on ALSA's sequencer (`aconnect -i -l`, without System, Midi Through,
+mod-host, JACK and the like) is read by one `aseqdump -p port,port..`, started again when the ports change; USB
+controllers show as `usb` (a sound card), Bluetooth ones as `bluetooth` (the port belongs to bluetoothd: BlueZ's MIDI
+support makes a connected BLE MIDI device a sequencer port). A message gets a key: `pc:ch:n`, `cc:ch:n`,
+`note:ch:n`, a Roland "set" message (DT1, `F0 41 dev model 12 addr4 value.. sum F7`, checksum checked)
+`roland:model:addr`, anything else `sysex:hex`. Roland messages are matched by the setting they change, so a Kat
+switch that sends a Katana's BOOST on and off is one mapping. Mappings live in `~/data/pso-midi.json`:
+`{key, action, arg, every, name}`; actions `next`, `prev`, `preset` (index), `program` (the preset with the program
+number, for `pc:ch:*`), `scene` (number), `scene_next`, `stomp` (a block kind such as `drive`, `modulation`,
+`delay`, `reverb`, the first of it in whatever preset plays, or a block id), `tap` (tap tempo from the last gaps,
+to the board tempo), `knob` (`{id, symbol, min, max}`, CC 0-127 across the range: expression pedals). A CC or note
+switch fires when it goes down; its release (value 0) is skipped unless `every` (switches that send on and off by
+turns). Learn listens up to 20 s, keeps the first message and what follows for a second, and says what it heard and
+whether the switch lets go by itself (then `every` is off); nothing fires meanwhile. The last eight messages are kept
+for the app's monitor.
+
+Bluetooth controllers: Find runs `bluetoothctl --timeout 10 scan le` and keeps devices with the BLE MIDI service
+(`03b80e5a-ede8-4b33-a751-6ce34ec4c700`) or a name with AIRSTEP or MIDI. Connect trusts and connects (pairing allowed
+for 40 s, for controllers that ask), and remembers it; every 15 s a remembered one that isn't connected is tried
+again, so switching it back on is enough. Forget disconnects and untrusts it. The image check warns when bluetoothd
+has no MIDI support.
+
+App: Settings, Foot controllers: what is connected (USB or Bluetooth), Bluetooth controllers (remembered, found, Find),
+What the switches do (tap to change, x to remove, Add a switch learns one), Last messages. "Set up an AIRSTEP Kat"
+asks for A to E pressed and then held, learns whatever the Kat sends in the mode it's in, and offers a starting point
+for each (A previous preset, B next preset, C next scene, D tap tempo, E drive; held: modulation, delay, reverb,
+compressor, scene 1), which you change on the spot or skip; Save merges them with the other mappings.
 
 ## Tuner
 
@@ -366,7 +429,9 @@ gives the screen back.
 - **Bluetooth LE**: Status and Presets are readable by anyone nearby (nothing secret in them). Commands
   (`encrypt-write`) and the hotspot name and password (`encrypt-read`) need an encrypted link, which needs a paired
   phone. The pedal pairs (Just Works) only in the 3 minutes after Bluetooth comes up at power-on, or in the play-along
-  window opened from the app; the adapter isn't pairable outside them. The green LED blinks fast while pairing is open.
+  window opened from the app, or for 40 s while it connects to a Bluetooth MIDI controller (some ask to pair); the
+  adapter isn't pairable outside them. The green LED blinks fast while pairing is open. A home network written to the
+  Wi-Fi characteristic (`encrypt-write`) also needs a paired phone; passwords never come back over the network.
   A paired phone reads the hotspot password when it connects, so it keeps working after the password changes.
 - **SSH**: keys only, for every user (`/etc/ssh/sshd_config.d/pso.conf`). The app's terminal adds its own key for
   root, and only from the hotspot.
@@ -455,18 +520,20 @@ Advertises the board name and service `7a3b0001-5d1e-4c8e-9b3a-2f0c1d5e7a10`.
 
 | UUID suffix | Characteristic | Flags | Content |
 |---|---|---|---|
-| `0002` | Status | read, notify (2 s) | JSON `{n,v,w,s,ip,l,b,x,c,t,pb,i,p}` |
+| `0002` | Status | read, notify (2 s) | JSON `{n,v,w,s,ip,l,b,x,c,t,pb,i,p,pw,j}` (`j`: the last try to join a network, in words) |
 | `0003` | Presets | read (long) | JSON `{c: current, p: [[i, title], …]}` |
 | `0004` | Command | encrypted write (paired phones) | `load:N`, `next`, `prev`, `snap:N`, `wifi:on|off|restart`, `apply`, `btpair` |
-| `0005` | Wi-Fi | encrypted read (paired phones) | JSON `{s: hotspot name, p: password, m: mode, k: API key}` |
+| `0005` | Wi-Fi | encrypted read and write (paired phones) | read: JSON `{s: hotspot name, p: password, m: mode, k: API key}`; write: `{s, p}`, a network to join (added first, Wi-Fi restarts) |
 
 Status carries `pw: true` while pairing is open. Bluetooth cannot reboot or change settings. See Security.
 Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
 
 ## Android app
 
-- minSdk 29, target 35. Permissions: Bluetooth scan/connect (no location), Wi-Fi state,
-  network change, internet.
+- minSdk 29, target 35. Permissions: Bluetooth scan/connect, Wi-Fi state, network change, internet, location (asked only
+  when "This phone's Wi-Fi" needs the network's name; Android 11 and older also for Bluetooth scans). Opens zips
+  (`application/zip`, View and Send) as presets to add. Google Play services' code scanner reads Wi-Fi codes (no camera
+  permission: Play services shows the camera).
 - **Pedals**: BLE scan for the service UUID; also "Connect without Bluetooth" (SSID prefix
   `piStomp-`) and a manual address for pedals on your own network.
 - **Connect**: `WifiNetworkSpecifier` (SSID from BLE, saved password). The pedal network is
@@ -487,16 +554,18 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
   **Gig**: preset, scenes, stomps, tempo, tuner, backing track; the
   pads share the screen height (96 to 200 dp on a tablet, 84 to 120 dp on a phone), so on a tablet in landscape
   they fill the screen; with a setlist in use the preset pads are its presets. **Presets** (a grid of cards on a tablet):
-  search, sort (Bank order, A to Z, Last saved), a style filter from the tags, setlists as a row of buttons (the one picked is
+  search, sort (Bank order, Your order, A to Z, Last saved, Most played), a style filter from the tags, setlists as a row of buttons (the one picked is
   in use; hold it, or Change, to edit: order, take out, add), and per preset (hold it or its ⋮): Play it, Tags,
-  Setlists, Preset volume (the preset playing), Export. ⋮ in the header: New setlist, Add presets from a file (a zip
-  picked on the phone), Export all presets (share sheet). **Tones**, **Settings** (Wi-Fi, buffer, Bluetooth audio,
+  Setlists, Preset volume (the preset playing), Export. ⋮ in the header: New setlist, Arrange presets (your own order:
+  up and down, A to Z), Add presets from a file (a zip picked on the phone; what's in it first, then Keep both,
+  Replace mine or Leave those out for names you have), Export all presets (share sheet). **Tones**, **Settings** (Wi-Fi, buffer, Bluetooth audio,
   TONE3000, classic editor, power). Phone portrait, landscape and tablet layouts (≥ 720 dp: side by side).
   Demo mode runs every screen against an in-app pretend pedal (`DemoPedal.kt`).
 - **Pedal status** (sheet from the Board's latency chip or Settings): latency, CPU, temperature,
   dropouts, pending buffer change with Apply; Restart audio, Restart pedal and Turn off (both asked first). Works over
   Wi-Fi, or over Bluetooth when Wi-Fi is off.
-- **Pedals nearby**: a pedal not heard over Bluetooth for 15 s leaves the list (switched off); one restarted or turned
+- **Pedals nearby**: "On this Wi-Fi" lists pedals found by mDNS (`_pso._tcp`, NsdManager) on the phone's own network;
+  "Put a pedal on your Wi-Fi" hands a network to a pedal over Bluetooth (see Wi-Fi). A pedal not heard over Bluetooth for 15 s leaves the list (switched off); one restarted or turned
   off from the app leaves it at once.
 - **Classic editor**: mod-ui in a WebView bound to the pedal network (Board ⋮ or Settings, More).
 - **Quick tour**: four pages (Board, Gig, Presets, Tones) after the first pedal connects over Wi-Fi, and from
@@ -567,8 +636,10 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
   effect browser, tempo and pedal status sheets have snapshots too; so do the quick tour and the presets with a
   setlist. docs/STORE.md lists the ones that serve as store screenshots.
 - Pedal-side checks without a pedal: `scripts/board-test/test_board.py` (lane edits against a fake mod-ui),
-  `scripts/preset-test/test_presets.py` (tags, setlists, zip export and import, Wi-Fi scan parsing),
-  `scripts/led-test/test_leds.py`.
+  `scripts/preset-test/test_presets.py` (tags, setlists, zip export and import with models and name clashes, most
+  played and your own order, Wi-Fi scan parsing, home networks and the join result), `scripts/led-test/test_leds.py`,
+  `scripts/midi-test/test_midi.py` (ports, messages, Katana messages, learn, every action, tap tempo, expression,
+  Bluetooth search).
 - Signed updates: the `update` job signs with `PSO_UPDATE_SECRET` when that repository secret exists, and the
   `build` job bakes the matching public key into the image.
 - `userpatches/customize-image.sh` runs inside the image: packages, users, overlay files (copied

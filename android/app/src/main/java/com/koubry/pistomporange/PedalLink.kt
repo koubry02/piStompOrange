@@ -159,6 +159,26 @@ class PedalLink(context: Context) {
             } finally { c.disconnect() }
         }
 
+    /** A big upload (a preset zip with models) straight from a file, not held in memory. */
+    suspend fun postStream(path: String, size: Long, timeoutMs: Int, open: () -> java.io.InputStream): JSONObject =
+        withContext(Dispatchers.IO) {
+            demo?.let { return@withContext it.post(path, "") }
+            val c = open(apiUrl + path)
+            try {
+                c.requestMethod = "POST"
+                c.doOutput = true
+                c.readTimeout = timeoutMs
+                c.setRequestProperty("Content-Type", "application/zip")
+                if (size >= 0) c.setFixedLengthStreamingMode(size) else c.setChunkedStreamingMode(1 shl 16)
+                open().use { input -> c.outputStream.use { input.copyTo(it, 1 shl 16) } }
+                val text = (if (c.responseCode in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: "{}"
+                val obj = runCatching { JSONObject(text) }.getOrDefault(JSONObject())
+                if (c.responseCode == 401) throw NoKey()
+                if (c.responseCode !in 200..299) throw Exception(obj.optString("error", "HTTP ${c.responseCode}"))
+                obj
+            } finally { c.disconnect() }
+        }
+
     suspend fun command(cmd: String): Boolean = post("/api/command", cmd.toByteArray()).optBoolean("ok")
 
     suspend fun uploadModel(name: String, bytes: ByteArray, makeDefault: Boolean): JSONObject =

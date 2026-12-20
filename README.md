@@ -72,8 +72,11 @@ is the quickest way to report a problem.
 
 ### Other ways to connect
 
-- **Phone hotspot or home Wi-Fi:** set it in the app (Settings → Pedal Wi-Fi). The pedal
-  tries that network first and falls back to its own hotspot if it isn't in range.
+- **Home Wi-Fi or a phone's hotspot:** on the Pedals screen, "Put a pedal on your Wi-Fi" sends it over Bluetooth
+  while your phone stays on its own Wi-Fi ("This phone's Wi-Fi" fills the name; "Scan a Wi-Fi code" reads the code on
+  a router's sticker or on another phone's Wi-Fi Share screen, so you don't type the password). Or Settings → Pedal
+  Wi-Fi when connected. The pedal remembers three networks, tries the ones in range, says whether it got in ("the
+  password is wrong") and falls back to its own hotspot. On your Wi-Fi the app lists it under "On this Wi-Fi".
 - **Ethernet:** plug a cable in; the pedal takes an address by DHCP and answers on
   `http://pistomp-xxxx.local`.
 - **Off the pedal's own hotspot** (home Wi-Fi, Ethernet, a phone's hotspot) the pedal only answers phones that
@@ -86,6 +89,17 @@ is the quickest way to report a problem.
 - **SSH from a computer:** keys only, no passwords. Put your computer's public key in
   `/home/pistomp/.ssh/authorized_keys` (or `/root/.ssh/authorized_keys`) from the app's terminal, then
   `ssh pistomp@10.42.0.1`. A screen and keyboard on the board still log in with `pistomp` / `pistomp`.
+
+## Foot controllers (MIDI)
+
+Settings → Foot controllers. Plug a USB MIDI controller into the pedal, or Find Bluetooth controllers and Connect
+(a remembered one reconnects by itself when you switch it on). Add a switch: press it, then pick what it does: next
+or previous preset, a preset, a scene, next scene, an effect on or off (a kind, such as Drive or Delay, in every
+preset, or one block), tap tempo, or a knob for an expression pedal. Last messages shows what each switch sends.
+
+**AIRSTEP Kat:** "Set up an AIRSTEP Kat" asks for switches A to E, pressed and then held, learns whatever the Kat
+sends in the mode it's set to (Katana messages too) and suggests what each does; change any, skip the ones you don't
+use. Over Bluetooth if your pedal's Bluetooth takes MIDI controllers (being checked on the board), USB otherwise.
 
 ## Play along
 
@@ -131,11 +145,14 @@ cab block.
 
 Presets: the pedal starts on **Orange Crunch**, one of 14 ready-made NAM presets (Clean, Glass, Edge, Crunch,
 Rhythm, Lead, High Gain, Doom, Blues, Funk, Ambient, Country, Plexi, Solo Boost) at the top of the list, next to
-pi-Stomp's factory boards. On Presets: search, sort (bank order, A to Z, last saved), filter by style, and hold a
-preset (or tap its ⋮) for Tags, Setlists, Preset volume (how loud it is next to the others, saved with it) and
-Export. Setlists put presets in playing order for a gig; while one is in use, Next and Previous and the Gig pads go
-through it. ⋮ at the top: New setlist, Add presets from a file (a zip), Export all presets (a zip to Drive, mail or
-another pedal; scenes and tags go with them, the NAM models and IRs not yet). Tones → Starter amps fetches eight popular A2 amp captures from TONE3000 in one go
+pi-Stomp's factory boards. On Presets: search, sort (bank order, your order, A to Z, last saved, most played),
+filter by style, and hold a preset (or tap its ⋮) for Tags, Setlists, Preset volume (how loud it is next to the
+others, saved with it) and Export. Setlists put presets in playing order for a gig; while one is in use, Next and
+Previous and the Gig pads go through it. ⋮ at the top: New setlist, Arrange presets (your order), Add presets from a
+file, Export all presets (a zip to Drive, mail or another pedal, with scenes, tags and the amp models and cabinet
+files they use). Adding a zip shows what's in it first and asks what to do with names you already have (keep both,
+replace yours, leave those out); a model with the name of a different one of yours comes in under a new name. A zip
+opened from Files or shared from a chat goes to the pedal too. Tones → Starter amps fetches eight popular A2 amp captures from TONE3000 in one go
 (needs the phone on the internet). The NAM block also plays AIDA-X models (`.json`, `.aidax`).
 
 Settings, Screen: Full screen hides the status bar; Keep the screen on (on by default) stops the phone
@@ -151,7 +168,9 @@ step by step, with the slowest parts and earlier starts.
   phone (portrait, landscape) and a Tab S6 Lite (both ways), in `android/app/src/test/snapshots/images`.
   `verifyPaparazziDebug` compares against them (CI runs it on every app change).
 - `python3 scripts/board-test/test_board.py`: the pedal's `board.py` against a fake mod-ui.
-- `python3 scripts/preset-test/test_presets.py`: tags, setlists, preset zip export and import, Wi-Fi scan.
+- `python3 scripts/preset-test/test_presets.py`: tags, setlists, preset zips with models and name clashes, most
+  played and your order, Wi-Fi scan, home networks.
+- `python3 scripts/midi-test/test_midi.py`: MIDI ports and messages (Katana ones too), learn, mappings, tap tempo.
 - `python3 scripts/led-test/test_leds.py`: the board LED patterns against a fake `/sys/class/leds`.
 - `scripts/image-check/check_image.sh piStompOrange-….img.xz`: a built image read without booting it (file
   owners, Wi-Fi and Bluetooth drivers, firmware and services). CI runs it before an image is released.

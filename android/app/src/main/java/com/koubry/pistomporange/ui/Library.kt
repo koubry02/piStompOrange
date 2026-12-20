@@ -65,7 +65,7 @@ import com.koubry.pistomporange.Setlist
 /** Tags a guitarist reaches for first; any other can be typed. */
 private val COMMON_TAGS = listOf("Clean", "Crunch", "Lead", "Metal", "Blues", "Ambient", "Acoustic", "Bass", "Fun", "Live")
 
-enum class PresetSort(val label: String) { Bank("Bank order"), Name("A to Z"), Saved("Last saved") }
+enum class PresetSort(val label: String) { Bank("Bank order"), Own("Your order"), Name("A to Z"), Saved("Last saved"), Played("Most played") }
 
 /** A choice button that is on or off; long-press does a second thing where there is one (edit a setlist). */
 @OptIn(ExperimentalFoundationApi::class)
@@ -86,6 +86,7 @@ fun PresetsScreen(vm: PedalViewModel) {
     var tag by remember { mutableStateOf<String?>(null) }
     var menuFor by remember { mutableStateOf<Preset?>(null) }
     var editing by remember { mutableStateOf<Setlist?>(null) }
+    var arranging by remember { mutableStateOf(false) }
     val wifi = vm.linkState == Link.Wifi
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { vm.importPresets(ctx, it) } }
     val inList = vm.setlists.firstOrNull { it.name == vm.activeSetlist }
@@ -96,6 +97,7 @@ fun PresetsScreen(vm: PedalViewModel) {
                 IconBtn(Icons.Outlined.MoreVert, "More", { more = true })
                 DropdownMenu(more, { more = false }, containerColor = C.raised) {
                     MenuItem("New setlist") { more = false; editing = Setlist("", emptyList()) }
+                    MenuItem("Arrange presets") { more = false; arranging = true }
                     MenuItem("Add presets from a file") { more = false; pick.launch(arrayOf("application/zip", "application/octet-stream")) }
                     MenuItem("Export all presets") { more = false; vm.exportPresets(ctx, null) }
                 }
@@ -133,6 +135,8 @@ fun PresetsScreen(vm: PedalViewModel) {
             PresetSort.Bank -> vm.presets.toList()
             PresetSort.Name -> vm.presets.sortedBy { it.title.lowercase() }
             PresetSort.Saved -> vm.presets.sortedByDescending { it.mtime }
+            PresetSort.Played -> vm.presets.sortedWith(compareByDescending<Preset> { it.plays }.thenBy { it.i })
+            PresetSort.Own -> vm.presetsInOwnOrder()
         }
         val shown = base.withIndex().filter { (_, p) ->
             (q.isBlank() || p.title.contains(q, true)) && (tag == null || p.tags.any { it.equals(tag, true) })
@@ -161,6 +165,81 @@ fun PresetsScreen(vm: PedalViewModel) {
     if (saveAs) SaveDialog(vm) { saveAs = false }
     menuFor?.let { p -> PresetMenu(vm, p) { menuFor = null } }
     editing?.let { s -> SetlistEditor(vm, s) { editing = null } }
+    if (arranging) ArrangePresets(vm) { arranging = false; sort = PresetSort.Own }
+    vm.importPreview?.let { ImportDialog(vm, it) }
+}
+
+/** Your own order of every preset: Your order in the sort button shows it. */
+@Composable
+private fun ArrangePresets(vm: PedalViewModel, onDismiss: () -> Unit) {
+    val order = remember { mutableStateListOf<Preset>().apply { addAll(vm.presetsInOwnOrder()) } }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(C.bg).navigationBarsPadding()) {
+            Header("Arrange presets", onBack = onDismiss) {
+                SmallButton("A to Z") { val a = order.sortedBy { it.title.lowercase() }; order.clear(); order.addAll(a) }
+                Spacer(Modifier.width(6.dp))
+                SmallButton("Save", primary = true) { onDismiss(); vm.savePresetOrder(order.toList()) }
+            }
+            LazyColumn(Modifier.fillMaxSize().widthIn(max = 720.dp)) {
+                itemsIndexed(order, key = { _, p -> p.key + p.i }) { i, p ->
+                    Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("%02d".format(i + 1), style = T.value.copy(color = C.text3), modifier = Modifier.width(40.dp))
+                        Text(p.title, style = T.body, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        IconBtn(Icons.Outlined.KeyboardArrowUp, "Earlier", { order.add(i - 1, order.removeAt(i)) }, enabled = i > 0)
+                        IconBtn(Icons.Outlined.KeyboardArrowDown, "Later", { order.add(i + 1, order.removeAt(i)) }, enabled = i < order.size - 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** What a preset zip holds, before it is added. A name that is taken: keep both, replace yours, or leave it out. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun ImportDialog(vm: PedalViewModel, pv: com.koubry.pistomporange.ImportPreview) {
+    var mode by remember { mutableStateOf("keep") }
+    val fresh = pv.files.count { it.second == "new" }
+    val same = pv.files.count { it.second == "same" }
+    val other = pv.files.count { it.second == "different" }
+    AlertDialog(
+        onDismissRequest = { vm.importPreview = null }, containerColor = C.raised, shape = R6,
+        title = { Text(if (pv.presets.size == 1) "Add ${pv.presets[0].first}?" else "Add ${pv.presets.size} presets?",
+            style = T.heading, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (pv.presets.size > 1) pv.presets.forEach { (t, clash) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                        Text(t, style = T.body, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        if (clash) Text("You have one", style = T.small.copy(color = C.text2))
+                    }
+                }
+                if (pv.files.isNotEmpty()) {
+                    val n = pv.files.size
+                    Text(buildString {
+                        append(if (n == 1) "It brings 1 amp model or cabinet file" else "It brings $n amp models and cabinet files")
+                        val parts = listOfNotNull(fresh.takeIf { it > 0 }?.let { "$it new" }, same.takeIf { it > 0 }?.let { "$it you already have" })
+                        if (parts.isNotEmpty()) append(": " + parts.joinToString(", "))
+                        append(".")
+                        if (other > 0) append(if (other == 1) " One has the name of a different file of yours; it comes in under a new name and yours stays."
+                            else " $other have the names of different files of yours; they come in under new names and yours stay.")
+                    }, style = T.body2, modifier = Modifier.padding(top = 10.dp))
+                }
+                if (pv.clashes > 0) {
+                    Text(if (pv.clashes == 1 && pv.presets.size == 1) "You already have a preset with this name."
+                        else if (pv.clashes == 1) "You already have one of these names." else "You already have ${pv.clashes} of these names.",
+                        style = T.body2, modifier = Modifier.padding(top = 10.dp, bottom = 8.dp))
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Choice("Keep both", mode == "keep") { mode = "keep" }
+                        Choice("Replace mine", mode == "replace") { mode = "replace" }
+                        Choice("Leave those out", mode == "skip") { mode = "skip" }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { vm.importNow(mode) }) { Text("Add", style = T.button.copy(color = C.accent)) } },
+        dismissButton = { TextButton(onClick = { vm.importPreview = null }) { Text("Cancel", style = T.button.copy(color = C.text2)) } },
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)

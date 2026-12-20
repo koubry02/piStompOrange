@@ -99,6 +99,88 @@ try:
 except ValueError:
     check("a file that isn't a zip is refused", True)
 
+# models and cabinet files travel with the preset
+uf = os.path.join(root, "user-files")
+agent.USER_FILES = uf
+agent.IMPORT_ZIP = os.path.join(root, ".pso-import.zip")
+os.makedirs(os.path.join(uf, "NAM Models/Tone3000"))
+os.makedirs(os.path.join(uf, "Speaker Cabinets IRs"))
+open(os.path.join(uf, "NAM Models/Tone3000/Plexi.nam"), "w").write("plexi")
+os.symlink("Plexi.nam", os.path.join(uf, "NAM Models/Tone3000/_current.nam"))
+open(os.path.join(uf, "Speaker Cabinets IRs/4x12.wav"), "w").write("cab")
+os.makedirs(os.path.join(B, "effect-1"))
+os.symlink("../../user-files/NAM Models/Tone3000/_current.nam", os.path.join(B, "effect-1/default.nam"))
+open(os.path.join(B, "B.ttl"), "w").write('<> doap:name "Bee" .\n')
+open(os.path.join(B, "effect-1/effect.ttl"), "w").write(
+    '<x> <ir> "%s/Speaker%%20Cabinets%%20IRs/4x12.wav" .\n' % uf.replace(" ", "%20"))
+data = agent.export_presets([B])
+zb = zipfile.ZipFile(io.BytesIO(data))
+pm = json.loads(zb.read("pso-presets.json"))
+check("export takes the model a preset points at (its real name, not _current) and the cabinet in its .ttl",
+      "user-files/NAM Models/Tone3000/Plexi.nam" in zb.namelist()
+      and "user-files/Speaker Cabinets IRs/4x12.wav" in zb.namelist()
+      and pm["links"] == {"B.pedalboard/effect-1/default.nam": "NAM Models/Tone3000/Plexi.nam"}
+      and "B.pedalboard/effect-1/default.nam" not in zb.namelist())
+# the same pedal, the model changed under the same name since: the incoming one is kept beside it
+open(os.path.join(uf, "NAM Models/Tone3000/Plexi.nam"), "w").write("plexi v2")
+agent.STATE["presets"] = [{"i": 0, "title": "Bee", "bundle": B}]
+agent.STATE["board_path"] = ""
+pv = agent.import_preview(data)
+check("preview: the preset's name, that it clashes, and each file new, same or different",
+      pv["presets"] == [{"name": "B.pedalboard", "title": "Bee", "clash": True}]
+      and {f["path"]: f["state"] for f in pv["files"]} == {"NAM Models/Tone3000/Plexi.nam": "different",
+                                                         "Speaker Cabinets IRs/4x12.wav": "same"}
+      and os.path.exists(agent.IMPORT_ZIP))
+sent.clear()
+res = agent.import_presets(None, "skip")
+check("skip leaves a clashing preset alone", res["added"] == 0 and res["skipped"] == 1 and sent == [])
+removed = []
+agent.modui_get = lambda path, timeout=5: removed.append(path) or True
+dest = os.path.join(root, "new.pedalboard")
+os.makedirs(dest)
+
+
+class Got(Answer):
+    def read(self):
+        return json.dumps({"ok": True, "result": {"ok": True, "bundle": dest}}).encode()
+
+
+bodies = []
+
+
+def install2(req, timeout=0):
+    bodies.append(zipfile.ZipFile(io.BytesIO(req.data)))
+    return Got()
+
+
+agent.urllib.request.urlopen = install2
+agent.preset_meta_action("/api/setlist/save", {"name": "Set", "bundles": [B]})
+agent.import_presets(data, "replace")
+renamed = os.path.join(uf, "NAM Models/Tone3000/Plexi (2).nam")
+link = os.path.join(dest, "effect-1/default.nam")
+check("replace takes the old preset out first and gives its place in setlists to the new one",
+      any("pedalboard/remove" in r for r in removed)
+      and agent.read_meta()["setlists"][-1]["bundles"] == ["new.pedalboard"])
+check("a different model with a taken name comes in under a free name, and the preset points at it",
+      open(renamed).read() == "plexi" and open(os.path.join(uf, "NAM Models/Tone3000/Plexi.nam")).read() == "plexi v2"
+      and os.path.islink(link) and os.path.realpath(link) == os.path.realpath(renamed))
+check("the same cabinet file is not copied again, and the .ttl still names it",
+      sorted(os.listdir(os.path.join(uf, "Speaker Cabinets IRs"))) == ["4x12.wav"]
+      and b"4x12.wav" in bodies[0].read("B.pedalboard/effect-1/effect.ttl"))
+
+# most played and your own order
+agent.STATE["presets"] = [{"i": 0, "title": "A", "bundle": A}, {"i": 1, "title": "C", "bundle": C}]
+agent.modui_text = lambda path, timeout=5: C
+agent.STATE["board_path"] = A
+agent.current_board()
+agent.modui_text = lambda path, timeout=5: A
+agent.current_board()
+agent.current_board()
+agent.preset_meta_action("/api/preset/order", {"bundles": [C, A]})
+lst = agent.presets_listing()
+check("each start of a preset counts once; your own order is kept",
+      [p["plays"] for p in lst["presets"]] == [1, 1] and lst["order"] == ["C.pedalboard", "A.pedalboard"])
+
 out = {"nmcli": "Home\\:Net:82:WPA2:5180 MHz\nOpen:40::2412 MHz\nHome\\:Net:30:WPA2:2437 MHz\n:20:WPA2:2412 MHz\npiStomp-AB12:99:WPA2:5180 MHz"}
 agent.sh = lambda cmd, timeout=10: out.get(cmd[0], "")
 agent.tune.read_conf = lambda: {}
@@ -109,6 +191,36 @@ check("Wi-Fi scan: escaped names, strongest first, hidden and own hotspot left o
 out = {"iw": "BSS aa(on wlan0)\n\tfreq: 2412\n\tsignal: -55.00 dBm\n\tSSID: Cafe\n\tRSN:\t * Version: 1"}
 check("Wi-Fi scan falls back to the driver while the hotspot owns the radio",
       agent.wifi_scan()["networks"] == [{"ssid": "Cafe", "signal": 90, "secure": True, "band": "2.4 GHz"}])
+
+# home networks: three remembered, newest first, a known one keeps its password, names only back
+agent.CONF = os.path.join(root, "pso.conf")
+open(agent.CONF, "w").write("PSO_WIFI_MODE=ap\n")
+import importlib.util  # noqa: E402
+spec = importlib.util.spec_from_file_location("tune_fresh", os.path.join(os.path.dirname(agent.__file__), "tune.py"))
+tune_fresh = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tune_fresh)
+agent.tune.read_conf = lambda: tune_fresh.read_conf(agent.CONF)
+agent.set_wifi = lambda mode: True
+agent.JOIN_FILE = os.path.join(root, "join")
+for n, k in (("Home", "homepass1"), ("Room", "roompass1"), ("Phone", ""), ("Home", "")):
+    res = agent.home_network_set("add", n, k, join=False)
+c = agent.tune.read_conf()
+check("home networks: newest first, at most three, a known one keeps its password, mode leaves hotspot-only",
+      res["networks"] == ["Home", "Phone", "Room"] and c["PSO_CLIENT_PSK"] == "homepass1"
+      and c["PSO_CLIENT_PSK_3"] == "roompass1" and c["PSO_WIFI_MODE"] == "auto")
+agent.home_network_set("remove", "Phone", join=False)
+c = agent.tune.read_conf()
+check("forgetting one closes the gap", agent.home_networks(c) == [("Home", "homepass1"), ("Room", "roompass1")]
+      and c.get("PSO_CLIENT_SSID_3") == "")
+try:
+    agent.home_network_set("add", "Bad", "short", join=False)
+    check("a password under 8 characters is refused", False)
+except ValueError:
+    check("a password under 8 characters is refused", True)
+open(agent.JOIN_FILE, "w").write("failed\tHome\tError: Connection activation failed: Secrets were required, but not provided.\n")
+j1 = agent.join_result()
+open(agent.JOIN_FILE, "w").write("joined\tHome\t\n")
+check("the join result in words", j1 == "Couldn't join Home: the password is wrong" and agent.join_result() == "Joined Home")
 
 print("ALL GOOD" if not fails else "%d FAILED" % fails)
 sys.exit(1 if fails else 0)

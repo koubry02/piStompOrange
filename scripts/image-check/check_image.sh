@@ -78,5 +78,15 @@ fi
 dbg "ls -p /etc/pso" | grep -q '/key\.pem/' && bad "a private key in /etc/pso"
 dbg "cat /etc/pso/update-key.pem" 2>/dev/null | grep -q 'PRIVATE KEY' && bad "the update key in the image is a private key"
 
+# Bluetooth MIDI controllers (AIRSTEP Kat) need BlueZ built with its MIDI support: a warning, not a failure.
+for b in /usr/libexec/bluetooth/bluetoothd /usr/lib/bluetooth/bluetoothd; do
+	if exists "$b"; then
+		dbg "dump $b $work/bluetoothd" >/dev/null
+		grep -qai "03b80e5a-ede8-4b33-a751-6ce34ec4c700" "$work/bluetoothd" \
+			|| echo "WARNING: bluetoothd has no MIDI support; Bluetooth MIDI controllers won't connect (USB ones still do)"
+		break
+	fi
+done
+
 if ((fails)); then echo "$fails problem(s) in $img"; exit 1; fi
 echo "image OK: $(basename "$img") (kernel $kver)"
