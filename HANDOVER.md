@@ -59,7 +59,9 @@ userpatches/overlay/rootfs/     files copied into the image
   usr/lib/pso/board.py          live model of the current board from mod-ui's websocket; all lane edits
                                 (also effect groups `category_of`, and capture/restore of unsaved edits across an audio restart)
   usr/lib/pso/tune.py           self-tuning buffer (never changes while audio runs)
-  usr/lib/pso/prepare_content.py  factory boards, NAM model prep
+  usr/lib/pso/prepare_content.py  factory presets in (all other boards out), NAM model prep
+  usr/lib/pso/presets/          the 20 factory presets, written by scripts/presets/make_presets.py (do not edit by hand)
+  usr/lib/pso/cabir.py          the built-in cab IR (piStompOrange 2x12.wav), made at build time
   usr/lib/pso/emptyboard.py       the Empty preset (written by the image and again by the agent when needed)
   usr/lib/pso/pso-tuner.c       JACK tuner (YIN)
   usr/lib/pso/pso-click.c       JACK metronome
@@ -97,6 +99,8 @@ scripts/preset-test/  agent.py's preset library (tags, setlists, zips with model
 scripts/midi-test/    midi.py: ports, messages, Katana messages, learn, mappings, tap tempo, Bluetooth search
 scripts/led-test/     test_leds.py: board LED patterns (leds.py) against a fake /sys/class/leds
 scripts/hotplug-test/ test_hotplug.sh: interface plugged in and out (pso-audio-restart hotplug), fake /proc/asound
+scripts/presets/      make_presets.py writes the 20 factory presets from plugins.json (the plugins' ports, made by lv2db.py
+                      from the plugin bundle's TTL); test_factory.py checks them (CI runs it)
 scripts/image-check/  check_image.sh: a built .img.xz read with debugfs (ownership, Wi-Fi and Bluetooth pieces, services); CI runs it before release
 docs/UX-AUDIT.md      research on the big modelers, AI tells, Back rules, every control and what it does
 docs/STORE.md         which snapshots are the store screenshots, and the store text
@@ -153,6 +157,7 @@ python3 ../scripts/preset-test/test_presets.py  # preset library and Wi-Fi scan
 python3 ../scripts/led-test/test_leds.py      # board LED patterns
 python3 ../scripts/midi-test/test_midi.py     # MIDI foot controllers
 bash ../scripts/hotplug-test/test_hotplug.sh  # interface plugged in and out
+python3 ../scripts/presets/test_factory.py    # factory presets
 # image scripts (repo root)
 bash -n userpatches/customize-image.sh; python3 -m py_compile userpatches/overlay/rootfs/usr/lib/pso/*.py
 scripts/image-check/check_image.sh piStompOrange-v0.1.N-stable-orangepizero3.img.xz  # a built image, no boot

@@ -19,7 +19,7 @@ fs=$work/root.ext4
 fails=0
 bad() { echo "FAIL: $*"; fails=$((fails + 1)); }
 dbg() { debugfs -R "$1" "$fs" 2>/dev/null; }
-exists() { dbg "stat $1" | grep -q '^Inode:'; }
+exists() { dbg "stat \"$1\"" | grep -q '^Inode:'; }
 owner() { dbg "stat $1" | sed -n 's/.*User: *\([0-9]*\).*/\1/p' | head -1; }
 
 # Everything outside /home belongs to root. A copy that keeps the build runner's uid breaks
@@ -58,10 +58,12 @@ done
 lv2=$(dbg "ls -p /home/pistomp/.lv2" | cut -d/ -f6 | grep -c '\.lv2$')
 ((lv2 > 20)) || bad "only $lv2 plugin bundles in /home/pistomp/.lv2"
 dbg "cat /etc/default/cpufrequtils" | grep -qE '^(MIN|MAX)_SPEED=0' && bad "cpufrequtils caps the CPU (a 0 limit means the lowest speed)"
-# Ready-to-play presets (pi-Stomp's boards plus the Orange ones).
+# The 20 factory presets and Empty, nothing else; the files the NAM preset loads.
 pbs=$(dbg "ls -p /home/pistomp/data/.pedalboards" | cut -d/ -f6 | grep -c '\.pedalboard$')
-((pbs >= 25)) || bad "only $pbs presets"
-exists /home/pistomp/data/.pedalboards/Orange_Crunch.pedalboard/NAM.ttl || bad "no Orange presets"
+((pbs == 21)) || bad "$pbs presets, not the 20 factory ones and Empty"
+exists /home/pistomp/data/.pedalboards/Orange_Crunch.pedalboard/Orange_Crunch.ttl || bad "no factory presets"
+exists "/home/pistomp/data/user-files/Speaker Cabinets IRs/piStompOrange/piStompOrange 2x12.wav" || bad "no built-in cab IR"
+exists /home/pistomp/data/user-files/"NAM Models/Tone3000/_current.nam" || bad "no default amp for the NAM preset"
 exists /home/pistomp/.lv2/neural_amp_modeler.lv2/pso-build.txt || echo "note: NAM is pi-Stomp's build, not the Cortex-A53 one"
 exists /etc/sudoers.d/010-pistomp && bad "pistomp still has password-free sudo"
 dbg "cat /etc/pso/pso.conf" | grep -q '^PSO_AP_BAND=a' || bad "hotspot not on 5 GHz by default"

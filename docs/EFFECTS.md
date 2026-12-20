@@ -18,8 +18,8 @@ update carries it.
 - One of each where several do the same thing; mono over stereo copies for a mono guitar chain.
 - CPU on the Cortex-A53: heavy effects (Aether, Noise repellent, big synth-style tools) left out;
   Dragonfly Hall is kept but marked heavier.
-- Kept whatever TONE3000 placement and the Orange presets use (NAM, AIDA-X, IR loader cabsim,
-  CollisionDrive, C* Eq10, DIE Reverb).
+- Kept whatever TONE3000 placement and the factory presets use (NAM, AIDA-X, IR loader cabsim, C* Eq10,
+  DIE Reverb; `scripts/presets/test_factory.py` checks that every effect in a factory preset is a pick).
 
 Left out on purpose: synths and MIDI tools, test tones, recorders, switchboxes, Steve Harris comb and
 Glame filters, Airwindows console tools, duplicate mono/stereo variants, effects with no clear guitar use.
@@ -70,7 +70,7 @@ Sources: [MOD forum, plugin recommendations](https://forum.mod.audio/t/plug-ins-
 | Schrammel OJD | OCD-style overdrive |
 | TS-M1N3 | Tube Screamer neural capture (GuitarML) |
 | GxTubeScreamer | TS9 circuit model |
-| CollisionDrive | Versatile drive, used in the Orange presets |
+| CollisionDrive | Versatile drive |
 | GxSD1 | Boss SD-1 model |
 | GxSD2Lead | Boss SD-2 lead channel model |
 | Open Big Muff | Big Muff fuzz (MOD) |
@@ -104,7 +104,7 @@ Sources: [MOD forum, plugin recommendations](https://forum.mod.audio/t/plug-ins-
 | Effect | Why |
 |---|---|
 | x42-eq - Parametric Equalizer Mono | Full parametric EQ with cuts; recommended on the MOD forum |
-| C* Eq10 - 10-band equalizer | 10-band graphic EQ, used in the Orange presets |
+| C* Eq10 - 10-band equalizer | 10-band graphic EQ, used in the factory presets |
 | ZamEQ2 | Two-band parametric EQ |
 | ZamGEQ31 | 31-band graphic EQ |
 | GxGraphicEQ | Graphic EQ (Guitarix) |
@@ -162,7 +162,7 @@ Sources: [MOD forum, plugin recommendations](https://forum.mod.audio/t/plug-ins-
 | Effect | Why |
 |---|---|
 | Shiroverb | Shimmer reverb; the most liked reverb on the MOD forum |
-| DIE Reverb | Ardour's light reverb, used in the Orange presets |
+| DIE Reverb | Ardour's light reverb, used in the factory presets |
 | Dragonfly Plate Reverb | Plate (Dragonfly, well rated) |
 | Dragonfly Room Reverb | Room (Dragonfly) |
 | Dragonfly Hall Reverb | Hall (Dragonfly); heavier on CPU |

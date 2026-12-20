@@ -106,10 +106,15 @@ journal in RAM, `vm.swappiness=1`, small dirty-page limits, unneeded timers mask
   Saved `quality_scale` values in factory boards set to 0.25 too.
 - Bundled A1 captures classified at build time: WaveNet with 16+ channels (or LSTM with
   hidden size > 20) is "standard", too heavy for this CPU, and deleted (about 100 MB).
-- 14 ready-to-play "Orange" presets made at build time (`prepare_content.py`) from pi-Stomp's NAM board
-  (CollisionDrive, NAM, Eq10, cabsim, a-reverb, stereo gain), each with its own drive, NAM levels, EQ, cab and
-  reverb: Clean, Glass, Edge, Crunch, Rhythm, Lead, High Gain, Doom, Blues, Funk, Ambient, Country, Plexi, Solo
-  Boost. They come first in the bank; Orange Crunch loads at power-on. 30 boards in all.
+- 20 factory presets, written by `scripts/presets/make_presets.py` (from the plugins' own TTL: `plugins.json`)
+  into `usr/lib/pso/presets/` and checked by `scripts/presets/test_factory.py` (up to date, every value in range,
+  every input wired once, no stereo into mono, effects in playing order, every amp into a cab, only DIE Reverb after
+  NAM since NAM can put out NaN on load, every effect a pick). `prepare_content.py` removes every other board (the
+  plugin bundle's pi-Stomp boards; Empty stays), copies these in, links the files they load from user-files (the
+  NAM preset plays `NAM Models/Tone3000/_current.nam`, the IR loader `Speaker Cabinets IRs/piStompOrange/piStompOrange
+  2x12.wav`, a cab IR made at build time by `cabir.py`), adds their tags to `pso-presets.json` and puts them in
+  the bank in order. Every preset has an In (hum Auto; noise Auto on the high-gain and fuzz ones) and an Out.
+  Orange Crunch loads at power-on. 21 boards in all with Empty.
 - Starter amps (app, Tones, Amps): the 8 trending TONE3000 amps that have an A2 capture, one capture each,
   downloaded with the player's own account and saved under `NAM Models/Tone3000`. The image ships no TONE3000
   captures (each belongs to its maker).

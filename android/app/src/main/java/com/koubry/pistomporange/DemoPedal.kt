@@ -17,13 +17,22 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                          val category: String, var bypassed: Boolean, val params: List<P>, var file: Pair<String, String>? = null,
                          val role: String? = null)
 
-    private val presets = mutableListOf("Friedman Crunch", "Clean Machine", "Plexi Lead", "Ambient Swells", "Modern Metal",
-        "Blues Breaker", "Funk Comp", "Shoegaze Wall", "Acoustic Sim", "Edge Delay", "Djent Tight", "Jazz Box")
-    private val tags = mutableMapOf(0 to listOf("Crunch"), 1 to listOf("Clean"), 2 to listOf("Lead"), 3 to listOf("Ambient", "Clean"),
-        4 to listOf("Metal"), 5 to listOf("Crunch", "Blues"), 6 to listOf("Clean"), 7 to listOf("Ambient"), 9 to listOf("Lead"), 10 to listOf("Metal"))
-    private val setlists = mutableListOf("Friday gig" to listOf("1", "0", "2", "9"))
+    // the factory presets (scripts/presets/make_presets.py), as the pedal has them, then one of the player's own:
+    // Gig Rig, the four-lane board the demo plays
+    private val presets = mutableListOf("Clean Sparkle", "Edge of Breakup", "Orange Crunch", "Plexi Crunch", "Blues Lead",
+        "Rock Rhythm", "Modern Metal", "Lead Delay", "Ambient Wet and Dry", "Funk Wah",
+        "Country Slapback", "Jazz Warm", "Fuzz Rock", "Doom Fuzz", "Vibe Trip", "Surf Tremolo",
+        "Octave Lead", "NAM Amp and IR", "Two Amps Stereo", "Bass DI", "Gig Rig")
+    private val tags = mutableMapOf(0 to listOf("Clean"), 1 to listOf("Crunch", "Clean"),
+        2 to listOf("Crunch", "Rock"), 3 to listOf("Crunch", "Rock"), 4 to listOf("Lead", "Blues"),
+        5 to listOf("Rock", "High gain"), 6 to listOf("High gain", "Metal"), 7 to listOf("Lead", "Rock"),
+        8 to listOf("Ambient", "Lanes"), 9 to listOf("Clean", "Funk"), 10 to listOf("Clean", "Country"),
+        11 to listOf("Clean", "Jazz"), 12 to listOf("Fuzz", "Rock"), 13 to listOf("Fuzz", "High gain"),
+        14 to listOf("Modulation", "Crunch"), 15 to listOf("Clean", "Modulation"), 16 to listOf("Fuzz", "Lead"),
+        17 to listOf("NAM", "Crunch"), 18 to listOf("Lanes", "Crunch"), 19 to listOf("Bass"), 20 to listOf("Live", "NAM"))
+    private val setlists = mutableListOf("Friday gig" to listOf("20", "1", "2", "7"))
     private var activeSetlist = ""
-    private val plays = mutableMapOf(0 to 41, 2 to 27, 1 to 19, 5 to 12, 4 to 9, 3 to 4)
+    private val plays = mutableMapOf(20 to 41, 2 to 27, 1 to 19, 7 to 12, 0 to 9, 9 to 4)
     private val order = mutableListOf<String>()
     private val homeNets = mutableListOf("Home", "Rehearsal room")
     // amp captures and cabinet files on the demo pedal: path, size in bytes, presets that use it
@@ -71,7 +80,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             .put("learning", learning).put("learned", learned ?: JSONObject.NULL)
     }
     private fun keyOf(bundle: String) = bundle.trimEnd('/').substringAfterLast('/')
-    private var current = 0
+    private var current = 20
     /** On the Empty preset (listed last, after [presets]): In 1 straight to Out 1 and 2, to build from scratch. */
     private var onEmpty = false
     private val title get() = if (onEmpty) "Empty" else presets[current]
@@ -315,14 +324,14 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             "/api/setlist/use" -> activeSetlist = arg("name")?.takeIf { n -> setlists.any { it.first == n } } ?: ""
             "/api/preset/import" -> {
                 if (q["preview"] != null) return JSONObject()
-                    .put("presets", JSONArray().put(JSONObject().put("name", "Plexi Lead.pedalboard").put("title", "Plexi Lead").put("clash", true))
+                    .put("presets", JSONArray().put(JSONObject().put("name", "Lead Delay.pedalboard").put("title", "Lead Delay").put("clash", true))
                         .put(JSONObject().put("name", "Night Drive.pedalboard").put("title", "Night Drive").put("clash", false)))
                     .put("files", JSONArray().put(JSONObject().put("path", "NAM Models/Tone3000/Plexi 1959.nam").put("state", "different"))
                         .put(JSONObject().put("path", "NAM Models/Tone3000/Night Drive.nam").put("state", "new"))
                         .put(JSONObject().put("path", "Speaker Cabinets IRs/4x12 V30.wav").put("state", "same")))
                 val mode = q["mode"] ?: "keep"
                 presets.add("Night Drive")
-                if (mode == "keep") presets.add("Plexi Lead (2)")
+                if (mode == "keep") presets.add("Lead Delay (2)")
                 return JSONObject().put("ok", true).put("added", if (mode == "keep") 2 else 1)
                     .put("replaced", if (mode == "replace") 1 else 0).put("skipped", if (mode == "skip") 1 else 0)
             }

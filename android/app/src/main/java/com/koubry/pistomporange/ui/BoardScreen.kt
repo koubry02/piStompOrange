@@ -179,7 +179,7 @@ private fun PanelHandle(vertical: Boolean, onDrag: (Float) -> Unit, onEnd: () ->
     }
 }
 
-/** "04  Friedman Crunch": number in the accent, name in italic while it has unsaved edits. */
+/** "04  Orange Crunch": number in the accent, name in italic while it has unsaved edits. */
 @Composable
 fun PresetHeader(vm: PedalViewModel) {
     var menu by remember { mutableStateOf(false) }

@@ -2,14 +2,14 @@
 
 ## Now
 - [ ] Hum and noise Auto: better at finding hum and hiss, fewer artefacts (pso-routing.c, clean-test)
-- [ ] 20 new factory presets in place of the old ones: every style and feature, logical order, each block with its
-      model or IR, levels matched, tags; the same set in the demo
+- [ ] On the board after the next image: play each of the 20 factory presets, levels close to each other, no
+      clicks on change; NAM Amp and IR plays the amp picked on TONE3000
 - [ ] On the board after the next image: pull the interface out while playing (app says No interface, red LED), put
       it back (sound back in about 5 s), wiggle it out and in fast, plug the AIRSTEP Kat over USB (no audio gap)
 - [ ] Screech in Playgnd and Metal 90s after the update, that kept going after a preset change: three causes fixed,
       check on the board. Each load now clears the old preset first (`/reset`: the old effects kept playing); the
       update no longer swaps the In/Out plugin under a running mod-host (staged until the next audio start); an
-      unconnected port reads its default instead of crashing. Both boards go with the new factory presets. If it
+      unconnected port reads its default instead of crashing. Both boards are gone with the new factory presets. If it
       still happens: `journalctl -u mod-host -b`, `jack_lsp -c`.
 - [ ] On the board after the next update: TONE3000 Play it now on a preset with an amp sim, with no amp, a full rig
       with the cab on, a pedal and an IR; Stop puts each back; a NAM amp+cab block keeps its name after saving
@@ -111,6 +111,9 @@
 
 ## Done
 
+- [x] 20 factory presets in place of pi-Stomp's boards and the old Orange ones: every style (clean, crunch, lead,
+      high gain, fuzz, ambient, funk, country, jazz, bass), every kind of block, two with lanes, one with NAM and an
+      IR; tags, the same set in the demo; `scripts/presets/test_factory.py` checks them
 - [x] Pedal update finishing: the new In/Out/Split/Mixer wait for the next audio start (staged, put in before
       mod-host starts); the Updates page says "Updated. Restart audio to finish" with the button and the old version
 

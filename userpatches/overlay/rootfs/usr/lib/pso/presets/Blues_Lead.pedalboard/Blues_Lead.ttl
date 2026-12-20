@@ -1,0 +1,590 @@
+@prefix atom:  <http://lv2plug.in/ns/ext/atom#> .
+@prefix doap:  <http://usefulinc.com/ns/doap#> .
+@prefix ingen: <http://drobilla.net/ns/ingen#> .
+@prefix lv2:   <http://lv2plug.in/ns/lv2core#> .
+@prefix midi:  <http://lv2plug.in/ns/ext/midi#> .
+@prefix mod:   <http://moddevices.com/ns/mod#> .
+@prefix pedal: <http://moddevices.com/ns/modpedal#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+
+_:b1
+    ingen:tail <capture_1> ;
+    ingen:head <pso_in_1/in> .
+
+_:b2
+    ingen:tail <pso_in_1/out> ;
+    ingen:head <ts/in> .
+
+_:b3
+    ingen:tail <ts/out> ;
+    ingen:head <amp/in> .
+
+_:b4
+    ingen:tail <amp/out> ;
+    ingen:head <cab/In> .
+
+_:b5
+    ingen:tail <cab/Out> ;
+    ingen:head <delay/in> .
+
+_:b6
+    ingen:tail <delay/out> ;
+    ingen:head <reverb/in0> .
+
+_:b7
+    ingen:tail <delay/out> ;
+    ingen:head <reverb/in1> .
+
+_:b8
+    ingen:tail <reverb/out0> ;
+    ingen:head <pso_out_1/in_l> .
+
+_:b9
+    ingen:tail <reverb/out1> ;
+    ingen:head <pso_out_1/in_r> .
+
+_:b10
+    ingen:tail <pso_out_1/out_l> ;
+    ingen:head <playback_1> .
+
+_:b11
+    ingen:tail <pso_out_1/out_r> ;
+    ingen:head <playback_2> .
+
+<pso_in_1>
+    ingen:canvasX 0.0 ;
+    ingen:canvasY 100.0 ;
+    ingen:enabled true ;
+    ingen:polyphonic false ;
+    lv2:microVersion 3 ;
+    lv2:minorVersion 0 ;
+    mod:builderVersion 0 ;
+    mod:releaseNumber 0 ;
+    lv2:port <pso_in_1/in> ,
+             <pso_in_1/out> ,
+             <pso_in_1/gain> ,
+             <pso_in_1/hum> ,
+             <pso_in_1/noise> ,
+             <pso_in_1/noise_thresh> ,
+             <pso_in_1/noise_depth> ,
+             <pso_in_1/master> ,
+             <pso_in_1/hum_found> ,
+             <pso_in_1/noise_floor> ,
+             <pso_in_1/hum_lines> ,
+             <pso_in_1/:bypass> ;
+    lv2:prototype <https://github.com/koubry02/piStompOrange#in> ;
+    pedal:instanceNumber 1 ;
+    pedal:preset <> ;
+    a ingen:Block .
+
+<pso_in_1/in>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<pso_in_1/out>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<pso_in_1/gain>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<pso_in_1/hum>
+    ingen:value 1.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<pso_in_1/noise>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<pso_in_1/noise_thresh>
+    ingen:value -70.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<pso_in_1/noise_depth>
+    ingen:value 15.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<pso_in_1/master>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<pso_in_1/hum_found>
+    a lv2:ControlPort ,
+        lv2:OutputPort .
+
+<pso_in_1/noise_floor>
+    a lv2:ControlPort ,
+        lv2:OutputPort .
+
+<pso_in_1/hum_lines>
+    a lv2:ControlPort ,
+        lv2:OutputPort .
+
+<pso_in_1/:bypass>
+    ingen:value 0 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<ts>
+    ingen:canvasX 300.0 ;
+    ingen:canvasY 100.0 ;
+    ingen:enabled true ;
+    ingen:polyphonic false ;
+    lv2:microVersion 3 ;
+    lv2:minorVersion 28 ;
+    mod:builderVersion 0 ;
+    mod:releaseNumber 0 ;
+    lv2:port <ts/in> ,
+             <ts/out> ,
+             <ts/fslider0_> ,
+             <ts/fslider1_> ,
+             <ts/fslider2_> ,
+             <ts/:bypass> ;
+    lv2:prototype <http://guitarix.sourceforge.net/plugins/gxts9#ts9sim> ;
+    pedal:instanceNumber 2 ;
+    pedal:preset <> ;
+    a ingen:Block .
+
+<ts/in>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<ts/out>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<ts/fslider0_>
+    ingen:value -8.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<ts/fslider1_>
+    ingen:value 550.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<ts/fslider2_>
+    ingen:value 0.450000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<ts/:bypass>
+    ingen:value 0 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<amp>
+    ingen:canvasX 580.0 ;
+    ingen:canvasY 100.0 ;
+    ingen:enabled true ;
+    ingen:polyphonic false ;
+    lv2:microVersion 0 ;
+    lv2:minorVersion 35 ;
+    mod:builderVersion 0 ;
+    mod:releaseNumber 0 ;
+    lv2:port <amp/in> ,
+             <amp/out> ,
+             <amp/BYPASS> ,
+             <amp/GAIN> ,
+             <amp/BASS> ,
+             <amp/TREBLE> ,
+             <amp/VOLUME> ,
+             <amp/:bypass> ;
+    lv2:prototype <http://guitarix.sourceforge.net/plugins/gx_supersonic_#_supersonic_> ;
+    pedal:instanceNumber 3 ;
+    pedal:preset <> ;
+    a ingen:Block .
+
+<amp/in>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<amp/out>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<amp/BYPASS>
+    ingen:value 1.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<amp/GAIN>
+    ingen:value 0.450000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<amp/BASS>
+    ingen:value 0.500000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<amp/TREBLE>
+    ingen:value 0.500000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<amp/VOLUME>
+    ingen:value 0.300000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<amp/:bypass>
+    ingen:value 0 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<cab>
+    ingen:canvasX 860.0 ;
+    ingen:canvasY 100.0 ;
+    ingen:enabled true ;
+    ingen:polyphonic false ;
+    lv2:microVersion 1 ;
+    lv2:minorVersion 1 ;
+    mod:builderVersion 0 ;
+    mod:releaseNumber 0 ;
+    lv2:port <cab/In> ,
+             <cab/Out> ,
+             <cab/Attenuation> ,
+             <cab/Model> ,
+             <cab/:bypass> ;
+    lv2:prototype <http://VeJaPlugins.com/plugins/Release/cabsim> ;
+    pedal:instanceNumber 4 ;
+    pedal:preset <> ;
+    a ingen:Block .
+
+<cab/In>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<cab/Out>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<cab/Attenuation>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<cab/Model>
+    ingen:value 8.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<cab/:bypass>
+    ingen:value 0 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<delay>
+    ingen:canvasX 1140.0 ;
+    ingen:canvasY 100.0 ;
+    ingen:enabled true ;
+    ingen:polyphonic false ;
+    lv2:microVersion 3 ;
+    lv2:minorVersion 28 ;
+    mod:builderVersion 0 ;
+    mod:releaseNumber 0 ;
+    lv2:port <delay/in> ,
+             <delay/out> ,
+             <delay/BPM> ,
+             <delay/FEEDBACK> ,
+             <delay/GAIN> ,
+             <delay/HIGHPASS> ,
+             <delay/HOWPASS> ,
+             <delay/LEVEL> ,
+             <delay/MODE> ,
+             <delay/NOTES> ,
+             <delay/:bypass> ;
+    lv2:prototype <http://guitarix.sourceforge.net/plugins/gx_digital_delay_#_digital_delay_> ;
+    pedal:instanceNumber 5 ;
+    pedal:preset <> ;
+    a ingen:Block .
+
+<delay/in>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<delay/out>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<delay/BPM>
+    ingen:value 96.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<delay/FEEDBACK>
+    ingen:value 20.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<delay/GAIN>
+    ingen:value 100.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<delay/HIGHPASS>
+    ingen:value 150.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<delay/HOWPASS>
+    ingen:value 4000.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<delay/LEVEL>
+    ingen:value 20.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<delay/MODE>
+    ingen:value 2.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<delay/NOTES>
+    ingen:value 8.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<delay/:bypass>
+    ingen:value 0 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<reverb>
+    ingen:canvasX 1420.0 ;
+    ingen:canvasY 100.0 ;
+    ingen:enabled true ;
+    ingen:polyphonic false ;
+    lv2:microVersion 4 ;
+    lv2:minorVersion 2 ;
+    mod:builderVersion 0 ;
+    mod:releaseNumber 0 ;
+    lv2:port <reverb/in0> ,
+             <reverb/in1> ,
+             <reverb/out0> ,
+             <reverb/out1> ,
+             <reverb/blend> ,
+             <reverb/roomsz> ,
+             <reverb/enable> ,
+             <reverb/:bypass> ;
+    lv2:prototype <urn:distrho:a-reverb> ;
+    pedal:instanceNumber 6 ;
+    pedal:preset <> ;
+    a ingen:Block .
+
+<reverb/in0>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<reverb/in1>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<reverb/out0>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<reverb/out1>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<reverb/blend>
+    ingen:value 0.180000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<reverb/roomsz>
+    ingen:value 0.600000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<reverb/enable>
+    ingen:value 1.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<reverb/:bypass>
+    ingen:value 0 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<pso_out_1>
+    ingen:canvasX 1700.0 ;
+    ingen:canvasY 100.0 ;
+    ingen:enabled true ;
+    ingen:polyphonic false ;
+    lv2:microVersion 2 ;
+    lv2:minorVersion 0 ;
+    mod:builderVersion 0 ;
+    mod:releaseNumber 0 ;
+    lv2:port <pso_out_1/in_l> ,
+             <pso_out_1/in_r> ,
+             <pso_out_1/out_l> ,
+             <pso_out_1/out_r> ,
+             <pso_out_1/level> ,
+             <pso_out_1/pan> ,
+             <pso_out_1/mute> ,
+             <pso_out_1/level_l> ,
+             <pso_out_1/level_r> ,
+             <pso_out_1/master> ,
+             <pso_out_1/:bypass> ;
+    lv2:prototype <https://github.com/koubry02/piStompOrange#out> ;
+    pedal:instanceNumber 7 ;
+    pedal:preset <> ;
+    a ingen:Block .
+
+<pso_out_1/in_l>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<pso_out_1/in_r>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<pso_out_1/out_l>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<pso_out_1/out_r>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<pso_out_1/level>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<pso_out_1/pan>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<pso_out_1/mute>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<pso_out_1/level_l>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<pso_out_1/level_r>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<pso_out_1/master>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<pso_out_1/:bypass>
+    ingen:value 0 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<:bpb>
+    ingen:value 4.000000 ;
+    lv2:index 0 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<:bpm>
+    ingen:value 96.000000 ;
+    lv2:index 1 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<:rolling>
+    ingen:value 0 ;
+    lv2:index 2 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<capture_1>
+    a lv2:AudioPort ,
+        lv2:InputPort ;
+    lv2:index 5 ;
+    lv2:name "Capture 1" ;
+    lv2:portProperty lv2:connectionOptional ;
+    lv2:symbol "capture_1" .
+
+<capture_2>
+    a lv2:AudioPort ,
+        lv2:InputPort ;
+    lv2:index 6 ;
+    lv2:name "Capture 2" ;
+    lv2:portProperty lv2:connectionOptional ;
+    lv2:symbol "capture_2" .
+
+<playback_1>
+    a lv2:AudioPort ,
+        lv2:OutputPort ;
+    lv2:index 7 ;
+    lv2:name "Playback 1" ;
+    lv2:portProperty lv2:connectionOptional ;
+    lv2:symbol "playback_1" .
+
+<playback_2>
+    a lv2:AudioPort ,
+        lv2:OutputPort ;
+    lv2:index 8 ;
+    lv2:name "Playback 2" ;
+    lv2:portProperty lv2:connectionOptional ;
+    lv2:symbol "playback_2" .
+
+<>
+    doap:name "Blues Lead" ;
+    pedal:unitName "" ;
+    pedal:unitModel "" ;
+    pedal:width 3000 ;
+    pedal:height 2000 ;
+    pedal:addressings <addressings.json> ;
+    pedal:version 0 ;
+    ingen:polyphony 1 ;
+    ingen:arc _:b1 ,
+        _:b2 ,
+        _:b3 ,
+        _:b4 ,
+        _:b5 ,
+        _:b6 ,
+        _:b7 ,
+        _:b8 ,
+        _:b9 ,
+        _:b10 ,
+        _:b11 ;
+    ingen:block <pso_in_1> ,
+        <ts> ,
+        <amp> ,
+        <cab> ,
+        <delay> ,
+        <reverb> ,
+        <pso_out_1> ;
+    ingen:port <:bpb> ,
+        <:bpm> ,
+        <:rolling> ,
+        <capture_1> ,
+        <capture_2> ,
+        <playback_1> ,
+        <playback_2> ;
+    lv2:port <:bpb> ,
+        <:bpm> ,
+        <:rolling> ,
+        <capture_1> ,
+        <capture_2> ,
+        <playback_1> ,
+        <playback_2> ;
+    a lv2:Plugin ,
+        ingen:Graph ,
+        pedal:Pedalboard .

@@ -153,9 +153,12 @@ Tones: TONE3000 captures grouped the way TONE3000 files them (amps, amp + cab, p
 outboard), trending, newest or your favorites. Cab IRs go to the pedal's IR folder and load into the
 cab block.
 
-Presets: the pedal starts on **Orange Crunch**, one of 14 ready-made NAM presets (Clean, Glass, Edge, Crunch,
-Rhythm, Lead, High Gain, Doom, Blues, Funk, Ambient, Country, Plexi, Solo Boost) at the top of the list, next to
-pi-Stomp's factory boards. **Empty** sits on top of the list: In straight to Out, to build a preset from scratch;
+Presets: the pedal starts on **Orange Crunch**, one of 20 factory presets that between them use every kind of
+block: Clean Sparkle, Edge of Breakup, Orange Crunch, Plexi Crunch, Blues Lead, Rock Rhythm, Modern Metal, Lead
+Delay, Ambient Wet and Dry (two lanes), Funk Wah, Country Slapback, Jazz Warm, Fuzz Rock, Doom Fuzz, Vibe Trip,
+Surf Tremolo, Octave Lead, NAM Amp and IR (your TONE3000 amp through the built-in cab IR), Two Amps Stereo (two
+lanes) and Bass DI. Each is tagged and in playing order: dynamics, drive, amp, cab, EQ, modulation, delay, reverb.
+**Empty** sits on top of the list: In straight to Out, to build a preset from scratch;
 Save from it makes a new preset, so Empty stays empty (the footswitches skip it). On Presets: search, sort (bank order, your order, A to Z, last saved, most played),
 filter by style, and hold a preset (or tap its ⋮) for Tags (tap one, or type a new one), Setlists, Preset volume (how loud it is next to the
 others, saved with it) and Export. Setlists put presets in playing order for a gig; while one is in use, Next and

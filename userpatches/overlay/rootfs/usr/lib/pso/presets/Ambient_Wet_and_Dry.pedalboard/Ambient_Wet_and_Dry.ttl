@@ -1,0 +1,1017 @@
+@prefix atom:  <http://lv2plug.in/ns/ext/atom#> .
+@prefix doap:  <http://usefulinc.com/ns/doap#> .
+@prefix ingen: <http://drobilla.net/ns/ingen#> .
+@prefix lv2:   <http://lv2plug.in/ns/lv2core#> .
+@prefix midi:  <http://lv2plug.in/ns/ext/midi#> .
+@prefix mod:   <http://moddevices.com/ns/mod#> .
+@prefix pedal: <http://moddevices.com/ns/modpedal#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+
+_:b1
+    ingen:tail <capture_1> ;
+    ingen:head <pso_in_1/in> .
+
+_:b2
+    ingen:tail <pso_in_1/out> ;
+    ingen:head <comp/in_l> .
+
+_:b3
+    ingen:tail <comp/out_l> ;
+    ingen:head <amp/in> .
+
+_:b4
+    ingen:tail <amp/out> ;
+    ingen:head <cab/In> .
+
+_:b5
+    ingen:tail <cab/Out> ;
+    ingen:head <split/in_l> .
+
+_:b6
+    ingen:tail <cab/Out> ;
+    ingen:head <split/in_r> .
+
+_:b7
+    ingen:tail <split/b_l> ;
+    ingen:head <delay/in_l> .
+
+_:b8
+    ingen:tail <split/b_l> ;
+    ingen:head <delay/in_r> .
+
+_:b9
+    ingen:tail <delay/out_l> ;
+    ingen:head <reverb/lv2_audio_in_1> .
+
+_:b10
+    ingen:tail <delay/out_r> ;
+    ingen:head <reverb/lv2_audio_in_2> .
+
+_:b11
+    ingen:tail <split/a_l> ;
+    ingen:head <mixer/a_l> .
+
+_:b12
+    ingen:tail <split/a_r> ;
+    ingen:head <mixer/a_r> .
+
+_:b13
+    ingen:tail <reverb/lv2_audio_out_1> ;
+    ingen:head <mixer/b_l> .
+
+_:b14
+    ingen:tail <reverb/lv2_audio_out_2> ;
+    ingen:head <mixer/b_r> .
+
+_:b15
+    ingen:tail <mixer/out_l> ;
+    ingen:head <pso_out_1/in_l> .
+
+_:b16
+    ingen:tail <mixer/out_r> ;
+    ingen:head <pso_out_1/in_r> .
+
+_:b17
+    ingen:tail <pso_out_1/out_l> ;
+    ingen:head <playback_1> .
+
+_:b18
+    ingen:tail <pso_out_1/out_r> ;
+    ingen:head <playback_2> .
+
+<pso_in_1>
+    ingen:canvasX 0.0 ;
+    ingen:canvasY 100.0 ;
+    ingen:enabled true ;
+    ingen:polyphonic false ;
+    lv2:microVersion 3 ;
+    lv2:minorVersion 0 ;
+    mod:builderVersion 0 ;
+    mod:releaseNumber 0 ;
+    lv2:port <pso_in_1/in> ,
+             <pso_in_1/out> ,
+             <pso_in_1/gain> ,
+             <pso_in_1/hum> ,
+             <pso_in_1/noise> ,
+             <pso_in_1/noise_thresh> ,
+             <pso_in_1/noise_depth> ,
+             <pso_in_1/master> ,
+             <pso_in_1/hum_found> ,
+             <pso_in_1/noise_floor> ,
+             <pso_in_1/hum_lines> ,
+             <pso_in_1/:bypass> ;
+    lv2:prototype <https://github.com/koubry02/piStompOrange#in> ;
+    pedal:instanceNumber 1 ;
+    pedal:preset <> ;
+    a ingen:Block .
+
+<pso_in_1/in>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<pso_in_1/out>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<pso_in_1/gain>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<pso_in_1/hum>
+    ingen:value 1.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<pso_in_1/noise>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<pso_in_1/noise_thresh>
+    ingen:value -70.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<pso_in_1/noise_depth>
+    ingen:value 15.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<pso_in_1/master>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<pso_in_1/hum_found>
+    a lv2:ControlPort ,
+        lv2:OutputPort .
+
+<pso_in_1/noise_floor>
+    a lv2:ControlPort ,
+        lv2:OutputPort .
+
+<pso_in_1/hum_lines>
+    a lv2:ControlPort ,
+        lv2:OutputPort .
+
+<pso_in_1/:bypass>
+    ingen:value 0 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<comp>
+    ingen:canvasX 300.0 ;
+    ingen:canvasY 100.0 ;
+    ingen:enabled true ;
+    ingen:polyphonic false ;
+    lv2:microVersion 0 ;
+    lv2:minorVersion 0 ;
+    mod:builderVersion 0 ;
+    mod:releaseNumber 0 ;
+    lv2:port <comp/in_l> ,
+             <comp/out_l> ,
+             <comp/bypass> ,
+             <comp/level_in> ,
+             <comp/threshold> ,
+             <comp/ratio> ,
+             <comp/attack> ,
+             <comp/release> ,
+             <comp/makeup> ,
+             <comp/knee> ,
+             <comp/mix> ,
+             <comp/meter_in> ,
+             <comp/meter_out> ,
+             <comp/clip_in> ,
+             <comp/clip_out> ,
+             <comp/compression> ,
+             <comp/:bypass> ;
+    lv2:prototype <http://calf.sourceforge.net/plugins/MonoCompressor> ;
+    pedal:instanceNumber 2 ;
+    pedal:preset <> ;
+    a ingen:Block .
+
+<comp/in_l>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<comp/out_l>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<comp/bypass>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<comp/level_in>
+    ingen:value 1.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<comp/threshold>
+    ingen:value 0.150000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<comp/ratio>
+    ingen:value 2.500000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<comp/attack>
+    ingen:value 20.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<comp/release>
+    ingen:value 250.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<comp/makeup>
+    ingen:value 1.400000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<comp/knee>
+    ingen:value 2.828430 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<comp/mix>
+    ingen:value 1.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<comp/meter_in>
+    a lv2:ControlPort ,
+        lv2:OutputPort .
+
+<comp/meter_out>
+    a lv2:ControlPort ,
+        lv2:OutputPort .
+
+<comp/clip_in>
+    a lv2:ControlPort ,
+        lv2:OutputPort .
+
+<comp/clip_out>
+    a lv2:ControlPort ,
+        lv2:OutputPort .
+
+<comp/compression>
+    a lv2:ControlPort ,
+        lv2:OutputPort .
+
+<comp/:bypass>
+    ingen:value 0 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<amp>
+    ingen:canvasX 580.0 ;
+    ingen:canvasY 100.0 ;
+    ingen:enabled true ;
+    ingen:polyphonic false ;
+    lv2:microVersion 0 ;
+    lv2:minorVersion 35 ;
+    mod:builderVersion 0 ;
+    mod:releaseNumber 0 ;
+    lv2:port <amp/in> ,
+             <amp/out> ,
+             <amp/BYPASS> ,
+             <amp/GAIN> ,
+             <amp/BASS> ,
+             <amp/TREBLE> ,
+             <amp/VOLUME> ,
+             <amp/:bypass> ;
+    lv2:prototype <http://guitarix.sourceforge.net/plugins/gx_supersonic_#_supersonic_> ;
+    pedal:instanceNumber 3 ;
+    pedal:preset <> ;
+    a ingen:Block .
+
+<amp/in>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<amp/out>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<amp/BYPASS>
+    ingen:value 1.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<amp/GAIN>
+    ingen:value 0.150000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<amp/BASS>
+    ingen:value 0.500000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<amp/TREBLE>
+    ingen:value 0.550000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<amp/VOLUME>
+    ingen:value 0.350000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<amp/:bypass>
+    ingen:value 0 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<cab>
+    ingen:canvasX 860.0 ;
+    ingen:canvasY 100.0 ;
+    ingen:enabled true ;
+    ingen:polyphonic false ;
+    lv2:microVersion 1 ;
+    lv2:minorVersion 1 ;
+    mod:builderVersion 0 ;
+    mod:releaseNumber 0 ;
+    lv2:port <cab/In> ,
+             <cab/Out> ,
+             <cab/Attenuation> ,
+             <cab/Model> ,
+             <cab/:bypass> ;
+    lv2:prototype <http://VeJaPlugins.com/plugins/Release/cabsim> ;
+    pedal:instanceNumber 4 ;
+    pedal:preset <> ;
+    a ingen:Block .
+
+<cab/In>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<cab/Out>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<cab/Attenuation>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<cab/Model>
+    ingen:value 8.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<cab/:bypass>
+    ingen:value 0 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<split>
+    ingen:canvasX 1140.0 ;
+    ingen:canvasY 100.0 ;
+    ingen:enabled true ;
+    ingen:polyphonic false ;
+    lv2:microVersion 2 ;
+    lv2:minorVersion 0 ;
+    mod:builderVersion 0 ;
+    mod:releaseNumber 0 ;
+    lv2:port <split/in_l> ,
+             <split/in_r> ,
+             <split/a_l> ,
+             <split/a_r> ,
+             <split/b_l> ,
+             <split/b_r> ,
+             <split/c_l> ,
+             <split/c_r> ,
+             <split/d_l> ,
+             <split/d_r> ,
+             <split/type> ,
+             <split/route> ,
+             <split/freq> ,
+             <split/:bypass> ;
+    lv2:prototype <https://github.com/koubry02/piStompOrange#split> ;
+    pedal:instanceNumber 5 ;
+    pedal:preset <> ;
+    a ingen:Block .
+
+<split/in_l>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<split/in_r>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<split/a_l>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<split/a_r>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<split/b_l>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<split/b_r>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<split/c_l>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<split/c_r>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<split/d_l>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<split/d_r>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<split/type>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<split/route>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<split/freq>
+    ingen:value 800.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<split/:bypass>
+    ingen:value 0 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<delay>
+    ingen:canvasX 1420.0 ;
+    ingen:canvasY 320.0 ;
+    ingen:enabled true ;
+    ingen:polyphonic false ;
+    lv2:microVersion 6 ;
+    lv2:minorVersion 2 ;
+    mod:builderVersion 0 ;
+    mod:releaseNumber 0 ;
+    lv2:port <delay/in_l> ,
+             <delay/in_r> ,
+             <delay/out_l> ,
+             <delay/out_r> ,
+             <delay/tempo_host> ,
+             <delay/tempo_user> ,
+             <delay/tempo_mode> ,
+             <delay/tap> ,
+             <delay/mix> ,
+             <delay/feedback> ,
+             <delay/crossf> ,
+             <delay/low_on> ,
+             <delay/low_f> ,
+             <delay/low_q> ,
+             <delay/high_on> ,
+             <delay/high_f> ,
+             <delay/high_q> ,
+             <delay/div_l> ,
+             <delay/div_r> ,
+             <delay/tempo_out> ,
+             <delay/:bypass> ;
+    lv2:prototype <https://ca9.eu/lv2/bolliedelay> ;
+    pedal:instanceNumber 6 ;
+    pedal:preset <> ;
+    a ingen:Block .
+
+<delay/in_l>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<delay/in_r>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<delay/out_l>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<delay/out_r>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<delay/tempo_host>
+    ingen:value 120.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<delay/tempo_user>
+    ingen:value 120.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<delay/tempo_mode>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<delay/tap>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<delay/mix>
+    ingen:value 100.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<delay/feedback>
+    ingen:value 55.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<delay/crossf>
+    ingen:value 40.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<delay/low_on>
+    ingen:value 1.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<delay/low_f>
+    ingen:value 250.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<delay/low_q>
+    ingen:value 1.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<delay/high_on>
+    ingen:value 1.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<delay/high_f>
+    ingen:value 3500.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<delay/high_q>
+    ingen:value 1.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<delay/div_l>
+    ingen:value 3.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<delay/div_r>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<delay/tempo_out>
+    a lv2:ControlPort ,
+        lv2:OutputPort .
+
+<delay/:bypass>
+    ingen:value 0 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<reverb>
+    ingen:canvasX 1700.0 ;
+    ingen:canvasY 320.0 ;
+    ingen:enabled true ;
+    ingen:polyphonic false ;
+    lv2:microVersion 0 ;
+    lv2:minorVersion 2 ;
+    mod:builderVersion 0 ;
+    mod:releaseNumber 0 ;
+    lv2:port <reverb/lv2_audio_in_1> ,
+             <reverb/lv2_audio_in_2> ,
+             <reverb/lv2_audio_out_1> ,
+             <reverb/lv2_audio_out_2> ,
+             <reverb/damping> ,
+             <reverb/density> ,
+             <reverb/bandwidth> ,
+             <reverb/decay> ,
+             <reverb/predelay> ,
+             <reverb/size> ,
+             <reverb/gain> ,
+             <reverb/mix> ,
+             <reverb/earlymix> ,
+             <reverb/:bypass> ;
+    lv2:prototype <http://distrho.sf.net/plugins/MVerb> ;
+    pedal:instanceNumber 7 ;
+    pedal:preset <> ;
+    a ingen:Block .
+
+<reverb/lv2_audio_in_1>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<reverb/lv2_audio_in_2>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<reverb/lv2_audio_out_1>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<reverb/lv2_audio_out_2>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<reverb/damping>
+    ingen:value 40.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<reverb/density>
+    ingen:value 70.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<reverb/bandwidth>
+    ingen:value 60.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<reverb/decay>
+    ingen:value 85.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<reverb/predelay>
+    ingen:value 20.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<reverb/size>
+    ingen:value 90.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<reverb/gain>
+    ingen:value 100.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<reverb/mix>
+    ingen:value 100.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<reverb/earlymix>
+    ingen:value 40.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<reverb/:bypass>
+    ingen:value 0 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<mixer>
+    ingen:canvasX 1980.0 ;
+    ingen:canvasY 100.0 ;
+    ingen:enabled true ;
+    ingen:polyphonic false ;
+    lv2:microVersion 2 ;
+    lv2:minorVersion 0 ;
+    mod:builderVersion 0 ;
+    mod:releaseNumber 0 ;
+    lv2:port <mixer/a_l> ,
+             <mixer/a_r> ,
+             <mixer/b_l> ,
+             <mixer/b_r> ,
+             <mixer/c_l> ,
+             <mixer/c_r> ,
+             <mixer/d_l> ,
+             <mixer/d_r> ,
+             <mixer/out_l> ,
+             <mixer/out_r> ,
+             <mixer/a_level> ,
+             <mixer/a_pan> ,
+             <mixer/a_polarity> ,
+             <mixer/b_level> ,
+             <mixer/b_pan> ,
+             <mixer/b_polarity> ,
+             <mixer/c_level> ,
+             <mixer/c_pan> ,
+             <mixer/c_polarity> ,
+             <mixer/d_level> ,
+             <mixer/d_pan> ,
+             <mixer/d_polarity> ,
+             <mixer/level> ,
+             <mixer/:bypass> ;
+    lv2:prototype <https://github.com/koubry02/piStompOrange#merge> ;
+    pedal:instanceNumber 8 ;
+    pedal:preset <> ;
+    a ingen:Block .
+
+<mixer/a_l>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<mixer/a_r>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<mixer/b_l>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<mixer/b_r>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<mixer/c_l>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<mixer/c_r>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<mixer/d_l>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<mixer/d_r>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<mixer/out_l>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<mixer/out_r>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<mixer/a_level>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<mixer/a_pan>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<mixer/a_polarity>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<mixer/b_level>
+    ingen:value -6.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<mixer/b_pan>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<mixer/b_polarity>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<mixer/c_level>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<mixer/c_pan>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<mixer/c_polarity>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<mixer/d_level>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<mixer/d_pan>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<mixer/d_polarity>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<mixer/level>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<mixer/:bypass>
+    ingen:value 0 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<pso_out_1>
+    ingen:canvasX 2260.0 ;
+    ingen:canvasY 100.0 ;
+    ingen:enabled true ;
+    ingen:polyphonic false ;
+    lv2:microVersion 2 ;
+    lv2:minorVersion 0 ;
+    mod:builderVersion 0 ;
+    mod:releaseNumber 0 ;
+    lv2:port <pso_out_1/in_l> ,
+             <pso_out_1/in_r> ,
+             <pso_out_1/out_l> ,
+             <pso_out_1/out_r> ,
+             <pso_out_1/level> ,
+             <pso_out_1/pan> ,
+             <pso_out_1/mute> ,
+             <pso_out_1/level_l> ,
+             <pso_out_1/level_r> ,
+             <pso_out_1/master> ,
+             <pso_out_1/:bypass> ;
+    lv2:prototype <https://github.com/koubry02/piStompOrange#out> ;
+    pedal:instanceNumber 9 ;
+    pedal:preset <> ;
+    a ingen:Block .
+
+<pso_out_1/in_l>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<pso_out_1/in_r>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<pso_out_1/out_l>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<pso_out_1/out_r>
+    a lv2:AudioPort ,
+        lv2:OutputPort .
+
+<pso_out_1/level>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<pso_out_1/pan>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<pso_out_1/mute>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<pso_out_1/level_l>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<pso_out_1/level_r>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<pso_out_1/master>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<pso_out_1/:bypass>
+    ingen:value 0 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<:bpb>
+    ingen:value 4.000000 ;
+    lv2:index 0 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<:bpm>
+    ingen:value 80.000000 ;
+    lv2:index 1 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<:rolling>
+    ingen:value 0 ;
+    lv2:index 2 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<capture_1>
+    a lv2:AudioPort ,
+        lv2:InputPort ;
+    lv2:index 5 ;
+    lv2:name "Capture 1" ;
+    lv2:portProperty lv2:connectionOptional ;
+    lv2:symbol "capture_1" .
+
+<capture_2>
+    a lv2:AudioPort ,
+        lv2:InputPort ;
+    lv2:index 6 ;
+    lv2:name "Capture 2" ;
+    lv2:portProperty lv2:connectionOptional ;
+    lv2:symbol "capture_2" .
+
+<playback_1>
+    a lv2:AudioPort ,
+        lv2:OutputPort ;
+    lv2:index 7 ;
+    lv2:name "Playback 1" ;
+    lv2:portProperty lv2:connectionOptional ;
+    lv2:symbol "playback_1" .
+
+<playback_2>
+    a lv2:AudioPort ,
+        lv2:OutputPort ;
+    lv2:index 8 ;
+    lv2:name "Playback 2" ;
+    lv2:portProperty lv2:connectionOptional ;
+    lv2:symbol "playback_2" .
+
+<>
+    doap:name "Ambient Wet and Dry" ;
+    pedal:unitName "" ;
+    pedal:unitModel "" ;
+    pedal:width 3000 ;
+    pedal:height 2000 ;
+    pedal:addressings <addressings.json> ;
+    pedal:version 0 ;
+    ingen:polyphony 1 ;
+    ingen:arc _:b1 ,
+        _:b2 ,
+        _:b3 ,
+        _:b4 ,
+        _:b5 ,
+        _:b6 ,
+        _:b7 ,
+        _:b8 ,
+        _:b9 ,
+        _:b10 ,
+        _:b11 ,
+        _:b12 ,
+        _:b13 ,
+        _:b14 ,
+        _:b15 ,
+        _:b16 ,
+        _:b17 ,
+        _:b18 ;
+    ingen:block <pso_in_1> ,
+        <comp> ,
+        <amp> ,
+        <cab> ,
+        <split> ,
+        <delay> ,
+        <reverb> ,
+        <mixer> ,
+        <pso_out_1> ;
+    ingen:port <:bpb> ,
+        <:bpm> ,
+        <:rolling> ,
+        <capture_1> ,
+        <capture_2> ,
+        <playback_1> ,
+        <playback_2> ;
+    lv2:port <:bpb> ,
+        <:bpm> ,
+        <:rolling> ,
+        <capture_1> ,
+        <capture_2> ,
+        <playback_1> ,
+        <playback_2> ;
+    a lv2:Plugin ,
+        ingen:Graph ,
+        pedal:Pedalboard .

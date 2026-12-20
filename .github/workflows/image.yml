@@ -81,6 +81,7 @@ jobs:
           find userpatches/overlay/rootfs -name __pycache__ -prune -exec rm -rf {} +
           for f in $(grep -rlE '^#!/bin/bash' userpatches/overlay/rootfs); do bash -n "$f"; done
           bash scripts/hotplug-test/test_hotplug.sh
+          python3 -B scripts/presets/test_factory.py
           for f in $(find userpatches/overlay/rootfs -name '*.py'); do python3 -m py_compile "$f"; done
           find userpatches/overlay/rootfs -name __pycache__ -prune -exec rm -rf {} +
           mkdir -p out pack
