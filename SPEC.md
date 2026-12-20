@@ -544,7 +544,7 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
 - **Board**: chain, block editor, scenes, tempo, tuner. The block editor's size is the player's: drag the bar on
   its top edge (portrait) or left edge (landscape), 25 to 90 % of the board, kept for next time; dragging it
   nearly shut closes the block. Tapping the preset name opens Presets, on the Board and in Gig; picking a preset there
-  goes back to where you came from. Save asks first: Save (this preset) or Save as new (under the name typed). A block
+  goes back to where you came from. Save asks first: Save (this preset) or Save as new (under the name typed); a new one gets the tags of the preset it came from, which Change swaps for others before saving (the app sets them with `/api/preset/tags` on the bundle the save returns). A block
   dropped somewhere along a plain lane shows there at once while the pedal rewires (`movedLocally`). Scenes: hold one
   for Store, Save as new, Rename and Delete. The effect list shows why it didn't load, with Try again. On a phone held
   upright a long plain lane (no Split, nothing else on its row) wraps onto rows of as many blocks as fit at 85 %
@@ -557,7 +557,7 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
   pads share the screen height (96 to 200 dp on a tablet, 84 to 120 dp on a phone), so on a tablet in landscape
   they fill the screen; with a setlist in use the preset pads are its presets. **Presets** (a grid of cards on a tablet):
   search, sort (Bank order, Your order, A to Z, Last saved, Most played), a style filter from the tags, setlists as a row of buttons (the one picked is
-  in use; hold it, or Change, to edit: order, take out, add), and per preset (hold it or its ⋮): Play it, Tags,
+  in use; hold it, or Change, to edit: order, take out, add), and per preset (hold it or its ⋮): Play it, Tags (common ones and every tag in use to tap, New tag to type one, Add or Enter; up to 8),
   Setlists, Preset volume (the preset playing), Export. ⋮ in the header: New setlist, Arrange presets (your own order:
   up and down, A to Z), Add presets from a file (a zip picked on the phone; what's in it first, then Keep both,
   Replace mine or Leave those out for names you have), Export all presets (share sheet). **Tones**, **Settings** (Wi-Fi, buffer, Bluetooth audio,

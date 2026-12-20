@@ -1225,8 +1225,29 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { runCatching { refreshScenes() } }
     }
 
-    fun savePreset(title: String, asNew: Boolean) = boardCall("/api/preset/save",
-        JSONObject().put("title", title).put("asNew", if (asNew) 1 else 0), okMessage = if (asNew) "Saved as $title" else "Preset saved")
+    /** Save, or save as new; a new one gets [tags] (the app picks the playing preset's by default). */
+    fun savePreset(title: String, asNew: Boolean, tags: List<String> = emptyList()) {
+        val before = presets.map { it.key }.toSet()
+        boardCall("/api/preset/save", JSONObject().put("title", title).put("asNew", if (asNew) 1 else 0),
+            okMessage = if (asNew) "Saved as $title" else "Preset saved") { r ->
+            if (asNew && tags.isNotEmpty()) viewModelScope.launch { tagNewPreset(r, title, before, tags) }
+        }
+    }
+
+    /** The pedal says where the new preset went; if it doesn't, it's the new one with that name once the list has it. */
+    private suspend fun tagNewPreset(r: JSONObject, title: String, before: Set<String>, tags: List<String>) {
+        var bundle = r.optJSONObject("res")?.optString("bundlepath").orEmpty()
+        repeat(6) {
+            if (bundle.isNotBlank()) return@repeat
+            delay(700)
+            runCatching { refreshPresets() }
+            bundle = presets.firstOrNull { it.key !in before && it.title.equals(title, true) }?.bundle.orEmpty()
+        }
+        if (bundle.isNotBlank()) libraryCall("/api/preset/tags", JSONObject().put("bundle", bundle).put("tags", JSONArray(tags)))
+    }
+
+    /** Tags in use on any preset, A to Z. */
+    fun tagsInUse(): List<String> = presets.flatMap { it.tags }.distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
 
     /** Null while the effect list loads, or why it didn't come. */
     var pluginsError by mutableStateOf<String?>(null)

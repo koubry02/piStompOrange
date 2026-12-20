@@ -229,6 +229,9 @@ fun PresetHeader(vm: PedalViewModel) {
 fun SaveDialog(vm: PedalViewModel, onDismiss: () -> Unit) {
     val current = vm.status.board
     var name by remember { mutableStateOf(current) }
+    // A new preset starts with the tags of the one it came from.
+    var tags by remember { mutableStateOf(vm.presets.firstOrNull { it.i == vm.currentIndex }?.tags ?: emptyList()) }
+    var picking by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss, containerColor = C.raised, shape = R6,
         title = { Text("Save preset", style = T.heading) },
@@ -239,11 +242,16 @@ fun SaveDialog(vm: PedalViewModel, onDismiss: () -> Unit) {
                 Text(if (current.isBlank()) "Save as new keeps these settings as a new preset."
                     else "Save replaces $current with what you hear now. Save as new keeps $current as it was.",
                     style = T.body2, modifier = Modifier.padding(top = 10.dp))
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (tags.isEmpty()) "Tags for the new one: none" else "Tags for the new one: " + tags.joinToString(", "),
+                        style = T.body2, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { picking = true }) { Text("Change", style = T.button.copy(color = C.text)) }
+                }
             }
         },
         confirmButton = {
             Row {
-                TextButton(onClick = { onDismiss(); vm.savePreset(name.trim(), true) }, enabled = name.isNotBlank()) {
+                TextButton(onClick = { onDismiss(); vm.savePreset(name.trim(), true, tags) }, enabled = name.isNotBlank()) {
                     Text("Save as new", style = T.button.copy(color = C.text))
                 }
                 if (current.isNotBlank()) TextButton(onClick = { onDismiss(); vm.savePreset(name.trim().ifBlank { current }, false) }) {
@@ -253,6 +261,7 @@ fun SaveDialog(vm: PedalViewModel, onDismiss: () -> Unit) {
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", style = T.button.copy(color = C.text2)) } },
     )
+    if (picking) TagsDialog(vm, "Tags for the new preset", tags, { picking = false }, confirm = "Done") { tags = it }
 }
 
 /** Latency in quiet grey; turns into a warning only when something is wrong. Opens the status sheet. */

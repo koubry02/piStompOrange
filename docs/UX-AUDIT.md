@@ -155,12 +155,12 @@ landscape is all big targets with nothing empty below.
 
 ### Presets, Tones, Settings
 
-Presets: tap loads (asks about unsaved edits outside Gig); Save asks Save or Save as new. Search; a sort button that
+Presets: tap loads (asks about unsaved edits outside Gig); Save asks Save or Save as new; Save as new shows the tags it will get (the playing preset's) with Change. Search; a sort button that
 says what it does (Bank order, A to Z, Last saved, tap for the next); a row of styles from the tags (Any style, then
 each tag, tap one to filter). Setlists as a row above (All presets, then each list; the one picked is in use, so Next
 and the Gig pads go through it); hold a setlist or tap Change to edit it on its own page (order with up and down,
 take out, tap the rest to add; Rename, Delete asks first). Each preset: hold it, or its ⋮, for Play it, Tags (common
-styles to tap, Other tag to type one), Setlists (a switch per list), Preset volume (only for the one playing; a slider
+styles and every tag in use to tap, a New tag field with Add or Enter), Setlists (a switch per list), Preset volume (only for the one playing; a slider
 in dB, Set and save), Export. The header ⋮: New setlist, Add presets from a file, Export all presets. On a tablet the
 presets are cards in columns, so a whole set is visible at once. Tones: group chips (Amps,
 Amp + cab, Pedals, Cab IRs, Outboard), Trending / Newest / Favorites, a capture size row for NAM groups (Any size,

@@ -48,6 +48,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -122,7 +128,7 @@ fun PresetsScreen(vm: PedalViewModel) {
                 SmallButton("Change") { editing = inList }
             }
         }
-        val allTags = vm.presets.flatMap { it.tags }.distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
+        val allTags = vm.tagsInUse()
         if (allTags.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -265,7 +271,7 @@ private fun PresetMenu(vm: PedalViewModel, p: Preset, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     var page by remember { mutableStateOf("") }
     when (page) {
-        "tags" -> TagsDialog(p, onDismiss) { vm.setTags(p, it) }
+        "tags" -> TagsDialog(vm, "Tags for ${p.title}", p.tags, onDismiss) { vm.setTags(p, it) }
         "lists" -> SetlistsDialog(vm, p, onDismiss)
         "volume" -> VolumeDialog(vm, p, onDismiss)
         else -> AlertDialog(
@@ -290,30 +296,44 @@ private fun MenuLine(text: String, onClick: () -> Unit) {
     Text(text, style = T.body, modifier = Modifier.fillMaxWidth().clip(R4).clickable(onClick = onClick).padding(vertical = 14.dp, horizontal = 4.dp))
 }
 
+/**
+ * Pick tags: the common ones and every tag already on a preset, or type a new one and Add (or Enter).
+ * Up to 8 per preset.
+ */
 @Composable
-private fun TagsDialog(p: Preset, onDismiss: () -> Unit, onSave: (List<String>) -> Unit) {
-    val chosen = remember { mutableStateListOf<String>().apply { addAll(p.tags) } }
-    var typing by remember { mutableStateOf(false) }
-    val offered = (COMMON_TAGS + p.tags).distinctBy { it.lowercase() }
+fun TagsDialog(vm: PedalViewModel, title: String, initial: List<String>, onDismiss: () -> Unit, confirm: String = "Save", onSave: (List<String>) -> Unit) {
+    val chosen = remember { mutableStateListOf<String>().apply { addAll(initial) } }
+    var typed by remember { mutableStateOf("") }
+    val offered = (COMMON_TAGS + vm.tagsInUse()).distinctBy { it.lowercase() }
+    fun add() {
+        val clean = typed.trim().take(24)
+        if (clean.isNotBlank() && chosen.none { it.equals(clean, true) } && chosen.size < 8) chosen.add(offered.firstOrNull { it.equals(clean, true) } ?: clean)
+        typed = ""
+    }
     AlertDialog(
         onDismissRequest = onDismiss, containerColor = C.raised, shape = R6,
-        title = { Text("Tags for ${p.title}", style = T.heading, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        title = { Text(title, style = T.heading, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(typed, { typed = it.take(24) }, singleLine = true, textStyle = T.body, shape = R4,
+                        label = { Text("New tag", style = T.small) }, modifier = Modifier.weight(1f),
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { add() }),
+                        colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = C.line, focusedBorderColor = C.text2, cursorColor = C.accent))
+                    TextButton(onClick = { add() }, enabled = typed.isNotBlank() && chosen.size < 8) { Text("Add", style = T.button.copy(color = C.accent)) }
+                }
+                Spacer(Modifier.height(10.dp))
                 FlowChoices(offered + chosen.filter { c -> offered.none { it.equals(c, true) } }, chosen) { t ->
                     val had = chosen.firstOrNull { it.equals(t, true) }
                     if (had != null) chosen.remove(had) else if (chosen.size < 8) chosen.add(t)
                 }
-                TextButton(onClick = { typing = true }) { Text("Other tag", style = T.button.copy(color = C.text)) }
+                if (chosen.size >= 8) Text("8 tags is the most a preset takes.", style = T.small, modifier = Modifier.padding(top = 8.dp))
             }
         },
-        confirmButton = { TextButton(onClick = { onDismiss(); onSave(chosen.toList()) }) { Text("Save", style = T.button.copy(color = C.accent)) } },
+        confirmButton = { TextButton(onClick = { onDismiss(); onSave(chosen.toList()) }) { Text(confirm, style = T.button.copy(color = C.accent)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", style = T.button.copy(color = C.text2)) } },
     )
-    if (typing) NameDialog("New tag", "", "Add", onDismiss = { typing = false }) { t ->
-        val clean = t.trim().take(24)
-        if (clean.isNotBlank() && chosen.none { it.equals(clean, true) } && chosen.size < 8) chosen.add(clean)
-    }
 }
 
 /** Choice buttons that wrap onto as many lines as they need. */

@@ -90,6 +90,8 @@
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
+- [x] Preset tags (20 Dec): New tag field in Tags (Add or Enter), every tag in use offered; Save as new takes the
+      playing preset's tags, Change picks others before saving
 - [x] Foot controller setup for any controller (20 Dec): "Set up a controller" replaces the AIRSTEP Kat setup; press
       each switch in turn (or hold for a long press), name it, keep the suggested action or pick another, save
 - [x] Dev round (20 Dec): preset zips carry the amp models and cabinet files their presets use (the real file
