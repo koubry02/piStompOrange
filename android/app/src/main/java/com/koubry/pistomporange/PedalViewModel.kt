@@ -1310,6 +1310,8 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     /** Where the effect browser puts the next block. */
     sealed class AddTarget {
         data class After(val ref: String?, val lane: Int? = null) : AddTarget()
+        data class Before(val ref: String) : AddTarget()
+        data class Replace(val ref: String) : AddTarget()
         data class NewLane(val inputs: List<String>, val outputs: List<String>) : AddTarget()
     }
     var addTarget by mutableStateOf<AddTarget>(AddTarget.After(null))
@@ -1318,6 +1320,8 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         busy = "Adding block…"
         val body = when (val t = addTarget) {
             is AddTarget.After -> JSONObject().put("uri", uri).put("after", t.ref ?: "input").apply { t.lane?.let { put("lane", it) } } to "/api/board/add"
+            is AddTarget.Before -> JSONObject().put("uri", uri).put("before", t.ref) to "/api/board/add"
+            is AddTarget.Replace -> JSONObject().put("uri", uri).put("id", t.ref) to "/api/board/replace"
             is AddTarget.NewLane -> JSONObject().put("uri", uri).put("inputs", org.json.JSONArray(t.inputs)).put("outputs", org.json.JSONArray(t.outputs)) to "/api/board/newlane"
         }
         boardCall(body.second, body.first) { r -> r.optString("id").takeIf { it.isNotBlank() }?.let { select(it) } }

@@ -205,6 +205,31 @@ class DemoGraph {
         else { wire(src, insOf(id)); wire(outsOf(id), hwOut) }
     }
 
+    /** A block right before [before]: it takes what fed [before], channel by channel, and feeds it (board.py add_before). */
+    fun addBefore(id: String, ins: Int, outs: Int, before: String) {
+        val insB = insOf(before)
+        add(id, "block", ins, outs, nodes[before]?.y ?: 0.0)
+        val feeds = conns.filter { it.second in insB }.sortedWith(compareBy({ insB.indexOf(it.second) }, { it.first }))
+        feeds.forEach { disconnect(it.first, it.second) }
+        val src = feeds.map { it.first }.distinct()
+        wire(src, insOf(id), src.any { kind(node(it)) == "split" })
+        wire(outsOf(id), insB)
+    }
+
+    /** [old] swapped for a new block [id] in the same place (board.py replace). */
+    fun replace(old: String, id: String, ins: Int, outs: Int) {
+        require(kind(old) == "block") { "only an effect can be replaced" }
+        val insO = insOf(old); val outsO = outsOf(old)
+        val feeds = conns.filter { it.second in insO }.sortedWith(compareBy({ insO.indexOf(it.second) }, { it.first }))
+        val goes = conns.filter { it.first in outsO }
+        add(id, "block", ins, outs, nodes[old]?.y ?: 0.0)
+        (feeds + goes).forEach { disconnect(it.first, it.second) }
+        val src = feeds.map { it.first }.distinct()
+        wire(src, insOf(id), src.any { kind(node(it)) == "split" })
+        group(goes.map { it.second }.toSet()).values.forEach { wire(outsOf(id), it) }
+        removeNode(old)
+    }
+
     /** A lane with no blocks yet: input(s) wired straight to output(s); remove takes it away. */
     fun emptyLane(inputs: List<String>, outputs: List<String>, remove: Boolean = false) {
         val i = inputs.sortedBy { jackNo(it) }; val o = outputs.sortedBy { jackNo(it) }

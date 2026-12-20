@@ -113,8 +113,8 @@ Predictive back is on (`enableOnBackInvokedCallback`).
 | + after the scenes | new scene from the current settings |
 | Block | opens its editor (slides up; the chain stays visible) |
 | Hold a block and drag sideways | moves it; an orange line marks where it lands; dropped onto another lane of a Split, it goes to the end of that lane |
-| Hold a block and let go | menu: Turn on/off, Add effect after, Split into lanes here (or Move to lane B…), Move left, Move right, Remove |
-| Hold the Split | Add effect on lane A/B…, Add a lane, Remove lane…, Move split left/right, Remove lanes |
+| Hold a block and let go (same menu as the editor's ⋮) | menu: Turn on/off, Replace (the effect browser opens on the block's type), Add effect before, Add effect after, Split into lanes here (or Move to lane B…), Move left, Move right, Remove |
+| Hold the Split | Add effect before the split, Add effect on lane A/B…, Add a lane, Remove lane…, Move split left/right, Remove lanes |
 | Hold the Mixer | Move mixer left/right, Add effect after, Remove lanes |
 | "+" right after a lane's last block | effect browser; adds after that block (every lane has one) |
 | "+" on an empty Split lane | effect browser; first block of that lane; hold it to remove the lane (asks first); later lanes move up a letter |

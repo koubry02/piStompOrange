@@ -225,7 +225,8 @@ through mod-ui, so the classic editor, mod-host and the app stay in sync.
 | POST | `/api/board/file` | `{id, uri, path}` | websocket `patch_set` (NAM model, IR) |
 | POST | `/api/board/remove` / `move` | `{id}` / `{id, dir}` | reconnects around / swaps neighbours |
 | POST | `/api/board/moveby` | `{id, steps}` | drag and drop: along a plain stretch of lane one jump (taken out once, put in once); past a Split or Mixer step by step |
-| POST | `/api/board/add` | `{uri, after, lane?}` | after a block, an interface input, or on one lane of a Split |
+| POST | `/api/board/add` | `{uri, after, lane?}` or `{uri, before}` | after a block, an interface input, or on one lane of a Split; or right before a block or Split (takes what fed it, channel by channel) |
+| POST | `/api/board/replace` | `{id, uri}` → `{id}` | swap an effect for another in the same place: same feeds and destinations, channel by channel; the old one goes |
 | POST | `/api/board/split` | `{id, lanes}` | Split before the block, Mixer after it; the block stays on lane A, other lanes start empty |
 | POST | `/api/board/addlane` / `removelane` | `{id}` / `{id, lane}` | lanes B to D (four at most) |
 | POST | `/api/board/tolane` | `{id, split, lane}` | move a block to the end of another lane |

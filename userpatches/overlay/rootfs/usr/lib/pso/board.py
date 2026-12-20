@@ -795,10 +795,10 @@ class Board:
             self._wire(outs, group)
         self._settle()
 
-    def _add_instance(self, uri, near=None, dy=0.0):
+    def _add_instance(self, uri, near=None, dy=0.0, dx=None):
         inst = self.new_instance(uri)
         with self.lock:
-            x = self.plugins.get(near, {}).get("x", 0.0) + (300.0 if dy == 0 else 0.0)
+            x = self.plugins.get(near, {}).get("x", 0.0) + (dx if dx is not None else 300.0 if dy == 0 else 0.0)
             y = self.plugins.get(near, {}).get("y", 200.0) + dy
         res = http_json("/effect/add%s?uri=%s&x=%f&y=%f" % (inst, urllib.parse.quote(uri, safe=""), x, y), timeout=30)
         if res is False or res is None:
@@ -848,6 +848,43 @@ class Board:
             self._wire(src, ins)
             self._wire(outs, PLAYBACKS)
         return inst
+
+    def add_before(self, uri, before):
+        """Add a block right before `before`: it takes what fed `before`, channel by channel, and feeds it."""
+        ins_b, _ = self.audio_ports(before)
+        inst = self._add_instance(uri, before, dx=-300.0)
+        with self.lock:
+            feeds = sorted(((a, b) for a, b in self.conns if b in ins_b), key=lambda c: (ins_b.index(c[1]), c[0]))
+        for a, b in feeds:
+            self._disconnect(a, b)
+        src = list(dict.fromkeys(a for a, _ in feeds))
+        ins, outs = self.audio_ports(inst)
+        self._wire(src, ins, any(self.kind(self._node(p)) == "split" for p in src))
+        self._wire(outs, ins_b)
+        self._settle()
+        return inst
+
+    def replace(self, inst, uri):
+        """Swap an effect for another in the same place: the new one takes the old one's feeds and
+        destinations, channel by channel (mono for stereo and back follows the usual rules)."""
+        if self.kind(inst) != "block":
+            raise RuntimeError("only an effect can be replaced")
+        ins_o, outs_o = self.audio_ports(inst)
+        with self.lock:
+            feeds = sorted(((a, b) for a, b in self.conns if b in ins_o), key=lambda c: (ins_o.index(c[1]), c[0]))
+            goes = [(a, b) for a, b in self.conns if a in outs_o]
+        new = self._add_instance(uri, inst, dx=0.0)
+        for a, b in feeds + goes:
+            self._disconnect(a, b)
+        src = list(dict.fromkeys(a for a, _ in feeds))
+        ins, outs = self.audio_ports(new)
+        self._wire(src, ins, any(self.kind(self._node(p)) == "split" for p in src))
+        for group in self._group({b for _, b in goes}).values():
+            self._wire(outs, group)
+        http_json("/effect/remove%s" % inst, timeout=30)
+        self._wait_for(lambda: inst not in self.plugins)
+        self._settle()
+        return new
 
     def empty_lane(self, inputs, outputs, remove=False):
         """A lane with no blocks yet: the input(s) wired straight to the output(s), so it plays dry until

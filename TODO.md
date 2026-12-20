@@ -96,6 +96,8 @@
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
+- [x] Block menu (hold a block, or ⋮ in its editor): Replace (the effect list opens on the block's type, any other type
+      a tap away), Add effect before; Add effect before the split on a Split (board.py and the demo, both checked)
 - [x] Preset change race (20 Dec): one load at a time, the newest pick wins, Next steps on from the preset on its way;
       the stereo fix after a load stops when another preset starts loading and saves only into its own preset
       (before, the old preset's effects could keep playing beside a dry signal, and get saved into the new one)

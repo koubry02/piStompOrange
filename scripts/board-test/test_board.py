@@ -175,6 +175,28 @@ B.http_json = real
 expect(len(calls) == 1 and not saved, 'a load during the fix stops it and nothing is saved (%d calls)' % len(calls))
 bd.loading = False
 
+# Add before a block, then replace a block: the new one takes the old one's place channel by channel.
+bd.loading = False
+bd._on_message(None, 'remove :all')
+m1 = add('m1', 'mono'); s1 = add('s1', 'st')
+for a, b in [('/graph/capture_1', m1 + '/in'), (m1 + '/out', s1 + '/in_l'), (m1 + '/out', s1 + '/in_r'),
+             (s1 + '/out_l', '/graph/playback_1'), (s1 + '/out_r', '/graph/playback_2')]:
+    fake_http('/effect/connect%s,%s' % (a, b))
+bd._add_instance = lambda uri, near=None, dy=0.0, dx=None: add('n_' + uri + '_%d' % len(bd.plugins), uri)
+pre = bd.add_before('st', s1); show('stereo block added before s1')
+expect(has(m1 + '/out', pre + '/in_l') and has(m1 + '/out', pre + '/in_r') and has(pre + '/out_l', s1 + '/in_l')
+       and has(pre + '/out_r', s1 + '/in_r') and not has(m1 + '/out', s1 + '/in_l'), 'add before: takes what fed s1, feeds s1 both sides')
+first = bd.add_before('mono', m1); show('mono block added before the first block')
+expect(has('/graph/capture_1', first + '/in') and has(first + '/out', m1 + '/in') and not has('/graph/capture_1', m1 + '/in'),
+       'add before the first block: In 1 feeds the new one')
+rep = bd.replace(pre, 'm2s'); show('stereo block replaced by mono-in stereo-out')
+expect(pre not in bd.plugins and has(m1 + '/out', rep + '/in') and has(rep + '/out_l', s1 + '/in_l') and has(rep + '/out_r', s1 + '/in_r'),
+       'replace: same feeds and destinations, both sides kept')
+rep2 = bd.replace(s1, 'mono'); show('last stereo block replaced by a mono one')
+expect(has(rep2 + '/out', '/graph/playback_1') and has(rep2 + '/out', '/graph/playback_2') and has(rep + '/out_l', rep2 + '/in')
+       and has(rep + '/out_r', rep2 + '/in'), 'replace stereo with mono: sums in, plays to both outputs')
+del bd._add_instance
+
 # The effect list as mod-ui sends it: no ports, an I/O type (1 mono, 2 stereo, 0 anything else, 3 instrument,
 # 4 MIDI). Mono in and stereo out is type 0, so it is looked up; a generator (no audio in) and MIDI tools stay out.
 PORTS.update({'gen': ([], ['out'])})

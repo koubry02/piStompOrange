@@ -178,6 +178,35 @@ class ChainTest {
             val sp = board().first.filter { it.isSplit }.maxBy { it.row }.id
             post("/api/board/add", "uri" to "demo:Chorus", "after" to sp, "lane" to 1)
         }
+        step("before Chorus on lane B: Phaser (the lane starts with it now)", dir) {
+            post("/api/board/add", "uri" to "demo:Phaser", "before" to idOf("Chorus"))
+            val bs = board().first
+            val ph = bs.first { it.name == "Phaser" }
+            val sp = bs.filter { it.isSplit }.maxBy { it.row }
+            if (idOf("Chorus") !in ph.next || sp.lanes.first { it.lane == 1 }.next != listOf(ph.id) || ph.row != sp.lanes.first { it.lane == 1 }.row) {
+                println("   FAIL Phaser is not between the split and Chorus on lane B"); failures++
+            }
+        }
+        step("before the first block of lane 1: Noise Gate (fed by In 1 now)", dir) {
+            val first = board().first.filter { it.row == 0 && !it.isSplit }.minBy { it.col }
+            post("/api/board/add", "uri" to "demo:Noise Gate", "before" to first.id)
+            val bs = board().first
+            val g = bs.first { it.name == "Noise Gate" && it.id != "/graph/gate" }
+            if (first.id !in g.next || g.col != 0 || board().second.none { it.id == "/graph/capture_1" && g.id in it.links }) {
+                println("   FAIL Noise Gate is not first on lane 1"); failures++
+            }
+        }
+        step("replace Phaser with Ping Pong Delay (same place on lane B)", dir) {
+            val sp = board().first.filter { it.isSplit }.maxBy { it.row }
+            val lane = sp.lanes.first { it.lane == 1 }
+            post("/api/board/replace", "id" to idOf("Phaser"), "uri" to "demo:Ping Pong Delay")
+            val bs = board().first
+            val td = bs.first { it.name == "Ping Pong Delay" }
+            val laneNow = bs.first { it.id == sp.id }.lanes.first { it.lane == 1 }
+            if (bs.any { it.name == "Phaser" } || laneNow.next != listOf(td.id) || idOf("Chorus") !in td.next || td.row != lane.row) {
+                println("   FAIL Ping Pong Delay did not take Phaser's place"); failures++
+            }
+        }
         step("add lane C to the first split", dir) { post("/api/board/addlane", "id" to "/graph/split") }
         step("lane C: Octaver", dir) { post("/api/board/add", "uri" to "demo:Octaver", "after" to "/graph/split", "lane" to 2) }
         step("+ after the reverb on lane B", dir) { post("/api/board/add", "uri" to "demo:Plate Reverb", "after" to "/graph/reverb") }

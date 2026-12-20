@@ -120,7 +120,8 @@ follow the tempo.
 ## Editing the chain
 
 Tap a block to open its editor; close it with × or Back. Hold a block and drag it sideways to move
-it, or onto another lane; hold and let go for its menu. Hold a knob (or tap its value) to open it full screen: a big
+it, or onto another lane; hold and let go for its menu (also under ⋮ in the editor): Replace swaps the effect for
+another in the same place (the list opens on the same type of effect), Add effect before and after. Hold a knob (or tap its value) to open it full screen: a big
 slider, fine steps, type a value, Reset. Hold a scene to store, rename or delete it. Save asks whether to replace the preset
 or save as a new one. Pedal status (tap the latency) has Restart audio, Restart pedal and Turn off.
 

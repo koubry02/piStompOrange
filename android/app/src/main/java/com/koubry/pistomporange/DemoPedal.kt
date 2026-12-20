@@ -342,14 +342,16 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                 version++; edited = true
                 return JSONObject().put("ok", true).put("moved", moved)
             }
-            "/api/board/add", "/api/board/newlane" -> {
+            "/api/board/add", "/api/board/newlane", "/api/board/replace" -> {
                 val uri = arg("uri") ?: "demo:Gain"
                 val name = uri.removePrefix("demo:")
                 val id = "/graph/" + name.lowercase().replace(Regex("[^a-z0-9]"), "_") + "_" + version
                 val cat = PLUGINS.firstOrNull { it.first == name }?.third ?: "utility"
                 blocks[id] = B(id, uri, name, name, "Demo", cat, false, listOf(P("level", "Level", -24.0, 12.0, 0.0, 0.0, "dB")))
                 val stereo = cat in setOf("delay", "reverb", "modulation")
-                if (p == "/api/board/newlane") g.newLane(id, 1, if (stereo) 2 else 1, list(o, "inputs"), list(o, "outputs"))
+                if (p == "/api/board/replace") { val old = arg("id") ?: ""; g.replace(old, id, if (stereo) 2 else 1, if (stereo) 2 else 1); blocks.remove(old) }
+                else if (p == "/api/board/newlane") g.newLane(id, 1, if (stereo) 2 else 1, list(o, "inputs"), list(o, "outputs"))
+                else if (!arg("before").isNullOrBlank()) g.addBefore(id, if (stereo) 2 else 1, if (stereo) 2 else 1, arg("before")!!)
                 else g.addAfter(id, if (stereo) 2 else 1, if (stereo) 2 else 1, arg("after"), arg("lane")?.toIntOrNull())
                 version++; edited = true
                 return JSONObject().put("ok", true).put("id", id)

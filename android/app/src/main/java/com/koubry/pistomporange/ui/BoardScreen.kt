@@ -470,11 +470,14 @@ fun PowerButton(on: Boolean, color: Color, onClick: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddBlockSheet(vm: PedalViewModel, onDismiss: () -> Unit) {
-    var cat by remember { mutableStateOf<String?>(null) }
-    var q by remember { mutableStateOf("") }
     val t = vm.addTarget
+    // Replace opens on the effect type of the block it replaces; any other type is one tap away.
+    var cat by remember { mutableStateOf((t as? PedalViewModel.AddTarget.Replace)?.let { r -> vm.blocks.firstOrNull { it.id == r.ref }?.category }) }
+    var q by remember { mutableStateOf("") }
     val title = when (t) {
         is PedalViewModel.AddTarget.NewLane -> "First effect on the new lane (${jackLabel(t.inputs, true)})"
+        is PedalViewModel.AddTarget.Replace -> "Replace ${vm.blocks.firstOrNull { it.id == t.ref }?.name ?: "this effect"}"
+        is PedalViewModel.AddTarget.Before -> "Add before ${vm.blocks.firstOrNull { it.id == t.ref }?.name ?: "this effect"}"
         is PedalViewModel.AddTarget.After -> {
             val ref = vm.blocks.firstOrNull { it.id == t.ref }
             when {
@@ -490,12 +493,13 @@ private fun AddBlockSheet(vm: PedalViewModel, onDismiss: () -> Unit) {
             SearchField(q, { q = it }, "Search effects", Modifier.padding(16.dp))
             Row(Modifier.fillMaxSize()) {
                 val present = C.categories.filter { c -> vm.plugins.any { it.category == c } }
+                val shown = cat?.takeIf { it in present }
                 LazyColumn(Modifier.width(132.dp).fillMaxHeight()) {
-                    item { CatRow("All", null, cat == null) { cat = null } }
-                    items(present) { c -> CatRow(C.categoryName(c), c, cat == c) { cat = c } }
+                    item { CatRow("All", null, shown == null) { cat = null } }
+                    items(present) { c -> CatRow(C.categoryName(c), c, shown == c) { cat = c } }
                 }
                 Box(Modifier.width(1.dp).fillMaxHeight().background(C.line))
-                val list = vm.plugins.filter { (cat == null || it.category == cat) && (q.isBlank() || it.name.contains(q, true) || it.brand.contains(q, true)) }
+                val list = vm.plugins.filter { (shown == null || it.category == shown) && (q.isBlank() || it.name.contains(q, true) || it.brand.contains(q, true)) }
                 LazyColumn(Modifier.weight(1f).fillMaxHeight()) {
                     if (vm.plugins.isEmpty()) item {
                         val err = vm.pluginsError

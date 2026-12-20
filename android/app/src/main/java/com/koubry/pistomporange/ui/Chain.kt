@@ -517,6 +517,7 @@ fun PedalViewModel.sectionOf(b: Block): Pair<Block, Int>? {
 fun BlockMenu(vm: PedalViewModel, b: Block, close: () -> Unit) {
     when {
         b.isSplit -> {
+            MenuItem("Add effect before the split") { close(); vm.startAdd(PedalViewModel.AddTarget.Before(b.id)) }
             b.lanes.forEach { l -> MenuItem("Add effect on lane ${l.letter}") { close(); vm.startAdd(PedalViewModel.AddTarget.After(b.id, l.lane)) } }
             if (b.lanes.size < 4) MenuItem("Add a lane") { close(); vm.addLane(b.id) }
             b.lanes.filter { it.lane > 0 }.forEach { l -> MenuItem("Remove lane ${l.letter}", C.bad) { close(); vm.confirmLane = b to l.lane } }
@@ -532,6 +533,8 @@ fun BlockMenu(vm: PedalViewModel, b: Block, close: () -> Unit) {
         }
         else -> {
             MenuItem(if (b.bypassed) "Turn on" else "Turn off") { close(); vm.setBypass(b.id, !b.bypassed) }
+            MenuItem("Replace") { close(); vm.startAdd(PedalViewModel.AddTarget.Replace(b.id)) }
+            MenuItem("Add effect before") { close(); vm.startAdd(PedalViewModel.AddTarget.Before(b.id)) }
             MenuItem("Add effect after") { close(); vm.startAdd(PedalViewModel.AddTarget.After(b.id)) }
             val sec = vm.sectionOf(b)
             if (sec == null) MenuItem("Split into lanes here") { close(); vm.splitAt(b.id) }

@@ -1678,6 +1678,8 @@ def board_action(path, body, q):
         BOARD.set_file(p["id"], p["uri"], p["path"])
         return {"ok": True}
     if path == "/api/board/add":
+        if p.get("before"):
+            return {"ok": True, "id": BOARD.add_before(p["uri"], p["before"])}
         return {"ok": True, "id": BOARD.add_after(p["uri"], p.get("after") or "input", p.get("lane"))}
     if path == "/api/board/split":
         return {"ok": True, "id": BOARD.split(p["id"], int(p.get("lanes", 2)))}
@@ -1702,6 +1704,8 @@ def board_action(path, body, q):
         return {"ok": True}
     if path == "/api/board/moveby":
         return {"ok": True, "moved": BOARD.move_by(p["id"], int(p.get("steps", 0)))}
+    if path == "/api/board/replace":
+        return {"ok": True, "id": BOARD.replace(p["id"], p["uri"])}
     if path == "/api/board/remove":
         BOARD.remove(p["id"])
         return {"ok": True}
