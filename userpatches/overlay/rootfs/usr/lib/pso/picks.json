@@ -1,0 +1,701 @@
+{
+ "about": "The effects the app shows first, the best per kind. Picked from MOD forum and PiPedal ratings; see docs/EFFECTS.md.",
+ "picks": [
+  {
+   "uri": "http://github.com/mikeoliphant/neural-amp-modeler-lv2",
+   "name": "Neural Amp Modeler",
+   "category": "nam",
+   "why": "Real amp captures; the sound the pedal is built around"
+  },
+  {
+   "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+   "name": "AIDA-X",
+   "category": "nam",
+   "why": "Neural amp captures, lighter than NAM"
+  },
+  {
+   "uri": "urn:brummer:ratatouille",
+   "name": "Ratatouille",
+   "category": "amp",
+   "why": "Two NAM or AIDA-X captures blended, with an IR"
+  },
+  {
+   "uri": "http://guitarix.sourceforge.net/plugins/gx_supersonic_#_supersonic_",
+   "name": "GxSupersonic",
+   "category": "amp",
+   "why": "Guitarix circuit model; praised on the MOD forum as the easiest amp to dial in"
+  },
+  {
+   "uri": "http://guitarix.sourceforge.net/plugins/gx_amp#GUITARIX",
+   "name": "GxAmplifier-X",
+   "category": "amp",
+   "why": "Guitarix's full amp with tube and tone stack choice; called amazing on the MOD forum"
+  },
+  {
+   "uri": "http://guitarix.sourceforge.net/plugins/gx_plexi_#_plexi_",
+   "name": "GxPlexi",
+   "category": "amp",
+   "why": "Plexi circuit model"
+  },
+  {
+   "uri": "https://github.com/brummer10/VintageAC30",
+   "name": "VintageAC30",
+   "category": "amp",
+   "why": "AC30 circuit model (brummer)"
+  },
+  {
+   "uri": "http://guitarix.sourceforge.net/plugins/XTinyTerror_#_tinyterror_",
+   "name": "XTinyTerror",
+   "category": "amp",
+   "why": "Orange Tiny Terror model, crunch"
+  },
+  {
+   "uri": "http://guitarix.sourceforge.net/plugins/XDarkTerror_#_darkterror_",
+   "name": "XDarkTerror",
+   "category": "amp",
+   "why": "Orange Dark Terror model, high gain"
+  },
+  {
+   "uri": "urn:distrho:SwankyAmp",
+   "name": "Swanky Amp",
+   "category": "amp",
+   "why": "Easy tube amp with a good clean to crunch range"
+  },
+  {
+   "uri": "https://github.com/brummer10/FatFrog#_FatFrog_",
+   "name": "FatFrog",
+   "category": "amp",
+   "why": "Fat clean to crunch amp (brummer)"
+  },
+  {
+   "uri": "http://guitarix.sourceforge.net/plugins/gx_ampegsvt_#_ampegsvt_",
+   "name": "GxSVT",
+   "category": "amp",
+   "why": "Bass amp model"
+  },
+  {
+   "uri": "http://moddevices.com/plugins/mod-devel/cabsim-IR-loader",
+   "name": "IR loader cabsim",
+   "category": "cab",
+   "why": "Cab IR loader, the one TONE3000 IRs go into"
+  },
+  {
+   "uri": "https://mod.audio/plugins/ConvolutionLoader",
+   "name": "Convolution Loader",
+   "category": "cab",
+   "why": "Stereo IR loader for long IRs and rooms"
+  },
+  {
+   "uri": "http://gareus.org/oss/lv2/zeroconvolv#CfgMono",
+   "name": "x42 - IR Convolver Mono",
+   "category": "cab",
+   "why": "Low-latency IR loader"
+  },
+  {
+   "uri": "http://VeJaPlugins.com/plugins/Release/veja-1960-cab",
+   "name": "British 1960A",
+   "category": "cab",
+   "why": "Ready-made 4x12 cab, no IR needed"
+  },
+  {
+   "uri": "http://VeJaPlugins.com/plugins/Release/BassCab",
+   "name": "Bass Cabinets",
+   "category": "cab",
+   "why": "Ready-made bass cabs"
+  },
+  {
+   "uri": "http://VeJaPlugins.com/plugins/Release/cabsim",
+   "name": "Cabinet",
+   "category": "cab",
+   "why": "Ready-made guitar cabs"
+  },
+  {
+   "uri": "https://github.com/jatinchowdhury18/KlonCentaur",
+   "name": "ChowCentaur",
+   "category": "drive",
+   "why": "Klon Centaur circuit model"
+  },
+  {
+   "uri": "https://github.com/JanosGit/Schrammel_OJD",
+   "name": "Schrammel OJD",
+   "category": "drive",
+   "why": "OCD-style overdrive"
+  },
+  {
+   "uri": "https://github.com/GuitarML/TS-M1N3",
+   "name": "TS-M1N3",
+   "category": "drive",
+   "why": "Tube Screamer neural capture (GuitarML)"
+  },
+  {
+   "uri": "http://guitarix.sourceforge.net/plugins/gxts9#ts9sim",
+   "name": "GxTubeScreamer",
+   "category": "drive",
+   "why": "TS9 circuit model"
+  },
+  {
+   "uri": "https://github.com/brummer10/CollisionDrive",
+   "name": "CollisionDrive",
+   "category": "drive",
+   "why": "Versatile drive, used in the Orange presets"
+  },
+  {
+   "uri": "http://guitarix.sourceforge.net/plugins/gx_sd1sim_#_sd1sim_",
+   "name": "GxSD1",
+   "category": "drive",
+   "why": "Boss SD-1 model"
+  },
+  {
+   "uri": "http://guitarix.sourceforge.net/plugins/gx_sd2lead_#_sd2lead_",
+   "name": "GxSD2Lead",
+   "category": "drive",
+   "why": "Boss SD-2 lead channel model"
+  },
+  {
+   "uri": "http://moddevices.com/plugins/mod-devel/BigMuffPi",
+   "name": "Open Big Muff",
+   "category": "drive",
+   "why": "Big Muff fuzz (MOD)"
+  },
+  {
+   "uri": "http://moddevices.com/plugins/mod-devel/DS1",
+   "name": "DS1",
+   "category": "drive",
+   "why": "Boss DS-1 (MOD)"
+  },
+  {
+   "uri": "https://github.com/brummer10/MetalTone",
+   "name": "MetalTone",
+   "category": "drive",
+   "why": "Boss MT-2 model"
+  },
+  {
+   "uri": "urn:brummer:bluesbreaker",
+   "name": "bluesbreaker",
+   "category": "drive",
+   "why": "Bluesbreaker pedal model"
+  },
+  {
+   "uri": "http://guitarix.sourceforge.net/plugins/gx_fuzzface_#_fuzzface_",
+   "name": "GxFuzzFaceJH-2",
+   "category": "drive",
+   "why": "Fuzz Face model"
+  },
+  {
+   "uri": "http://guitarix.sourceforge.net/plugins/gx_rangem_#_rangem_",
+   "name": "GxRangemaster",
+   "category": "drive",
+   "why": "Treble booster model"
+  },
+  {
+   "uri": "https://github.com/brummer10/Rumor",
+   "name": "Rumor",
+   "category": "drive",
+   "why": "Fuzz-distortion (brummer)"
+  },
+  {
+   "uri": "http://remaincalm.org/plugins/paranoia",
+   "name": "paranoia",
+   "category": "drive",
+   "why": "Fuzz praised on the MOD forum"
+  },
+  {
+   "uri": "http://ssj71.github.io/infamousPlugins/plugs.html#hip2b",
+   "name": "the infamous Hip2B",
+   "category": "drive",
+   "why": "Square-wave fuzz praised on the MOD forum"
+  },
+  {
+   "uri": "https://github.com/brummer10/LittleFly.lv2",
+   "name": "LittleFly",
+   "category": "drive",
+   "why": "Light overdrive (brummer)"
+  },
+  {
+   "uri": "http://guitarix.sourceforge.net/plugins/gxbooster#booster",
+   "name": "GxBooster",
+   "category": "drive",
+   "why": "Clean boost"
+  },
+  {
+   "uri": "http://moddevices.com/plugins/mod-devel/System-Compressor",
+   "name": "Compressor",
+   "category": "dynamics",
+   "why": "Simple compressor, few knobs"
+  },
+  {
+   "uri": "http://moddevices.com/plugins/mod-devel/Advanced-Compressor",
+   "name": "Compressor Advanced",
+   "category": "dynamics",
+   "why": "Compressor with every control"
+  },
+  {
+   "uri": "http://moddevices.com/plugins/mod-devel/System-NoiseGate",
+   "name": "Noise Gate",
+   "category": "dynamics",
+   "why": "Simple gate"
+  },
+  {
+   "uri": "http://moddevices.com/plugins/mod-devel/Advanced-NoiseGate",
+   "name": "Noise Gate Advanced",
+   "category": "dynamics",
+   "why": "Gate with a key input"
+  },
+  {
+   "uri": "urn:zamaudio:ZamComp",
+   "name": "ZamComp",
+   "category": "dynamics",
+   "why": "Clean, transparent compressor"
+  },
+  {
+   "uri": "http://calf.sourceforge.net/plugins/MonoCompressor",
+   "name": "Calf Mono Compressor",
+   "category": "dynamics",
+   "why": "Classic compressor"
+  },
+  {
+   "uri": "http://github.com/bernhardrusch/molot-lite-mono-lv2",
+   "name": "Molot Lite Mono",
+   "category": "dynamics",
+   "why": "Colourful glue compressor"
+  },
+  {
+   "uri": "http://hippie.lt/lv2/gate",
+   "name": "abGate",
+   "category": "dynamics",
+   "why": "Light gate"
+  },
+  {
+   "uri": "http://moddevices.com/plugins/mda/Limiter",
+   "name": "MDA Limiter",
+   "category": "dynamics",
+   "why": "Simple limiter"
+  },
+  {
+   "uri": "http://gareus.org/oss/lv2/fil4#mono",
+   "name": "x42-eq - Parametric Equalizer Mono",
+   "category": "eq",
+   "why": "Full parametric EQ with cuts; recommended on the MOD forum"
+  },
+  {
+   "uri": "http://moddevices.com/plugins/caps/Eq10",
+   "name": "C* Eq10 - 10-band equalizer",
+   "category": "eq",
+   "why": "10-band graphic EQ, used in the Orange presets"
+  },
+  {
+   "uri": "urn:zamaudio:ZamEQ2",
+   "name": "ZamEQ2",
+   "category": "eq",
+   "why": "Two-band parametric EQ"
+  },
+  {
+   "uri": "urn:zamaudio:ZamGEQ31",
+   "name": "ZamGEQ31",
+   "category": "eq",
+   "why": "31-band graphic EQ"
+  },
+  {
+   "uri": "http://guitarix.sourceforge.net/plugins/gx_graphiceq_#_graphiceq_",
+   "name": "GxGraphicEQ",
+   "category": "eq",
+   "why": "Graphic EQ (Guitarix)"
+  },
+  {
+   "uri": "http://distrho.sf.net/plugins/3BandEQ",
+   "name": "3 Band EQ",
+   "category": "eq",
+   "why": "Bass, mid, treble"
+  },
+  {
+   "uri": "https://code.google.com/p/lkjb-plugins/luftikus",
+   "name": "Luftikus",
+   "category": "eq",
+   "why": "Air and warmth shelves"
+  },
+  {
+   "uri": "http://guitarix.sourceforge.net/plugins/gxtilttone#tilttone",
+   "name": "GxTiltTone",
+   "category": "eq",
+   "why": "One-knob tilt EQ"
+  },
+  {
+   "uri": "http://moddevices.com/plugins/mod-devel/HighPassFilter",
+   "name": "HighPassFilter",
+   "category": "eq",
+   "why": "Cut the low end"
+  },
+  {
+   "uri": "http://moddevices.com/plugins/mod-devel/LowPassFilter",
+   "name": "LowPassFilter",
+   "category": "eq",
+   "why": "Cut the fizz"
+  },
+  {
+   "uri": "http://guitarix.sourceforge.net/plugins/gx_gcb_95_#_gcb_95_",
+   "name": "GxCrybabyGCB95",
+   "category": "eq",
+   "why": "Crybaby wah model"
+  },
+  {
+   "uri": "http://guitarix.sourceforge.net/plugins/gxautowah#wah",
+   "name": "GxWah",
+   "category": "eq",
+   "why": "Wah for an expression pedal"
+  },
+  {
+   "uri": "http://guitarix.sourceforge.net/plugins/gxautowah#autowah",
+   "name": "GxAutoWah",
+   "category": "eq",
+   "why": "Auto wah"
+  },
+  {
+   "uri": "http://rakarrack.sourceforge.net/effects.html#MuTroMojo",
+   "name": "rkr MuTroMojo",
+   "category": "eq",
+   "why": "Envelope filter (Mu-Tron style)"
+  },
+  {
+   "uri": "http://guitarix.sourceforge.net/plugins/gx_chorus_stereo#_chorus_stereo",
+   "name": "GxChorus-Stereo",
+   "category": "modulation",
+   "why": "Stereo chorus"
+  },
+  {
+   "uri": "http://calf.sourceforge.net/plugins/MultiChorus",
+   "name": "Calf Multi Chorus",
+   "category": "modulation",
+   "why": "Lush multi-voice chorus"
+  },
+  {
+   "uri": "http://jpcima.sdf1.org/lv2/string-machine-chorus",
+   "name": "String machine chorus",
+   "category": "modulation",
+   "why": "String-ensemble chorus"
+  },
+  {
+   "uri": "urn:hvcc:Dimension_IV",
+   "name": "Dimension IV",
+   "category": "modulation",
+   "why": "Dimension-D style chorus"
+  },
+  {
+   "uri": "https://github.com/ninodewit/SHIRO-Plugins/plugins/harmless",
+   "name": "Harmless",
+   "category": "modulation",
+   "why": "Tremolo and stereo shimmer (SHIRO)"
+  },
+  {
+   "uri": "https://github.com/ninodewit/SHIRO-Plugins/plugins/larynx",
+   "name": "Larynx",
+   "category": "modulation",
+   "why": "Vibrato (SHIRO)"
+  },
+  {
+   "uri": "http://calf.sourceforge.net/plugins/Phaser",
+   "name": "Calf Phaser",
+   "category": "modulation",
+   "why": "Phaser"
+  },
+  {
+   "uri": "http://rakarrack.sourceforge.net/effects.html#aphas",
+   "name": "rkr Analog Phaser",
+   "category": "modulation",
+   "why": "Analog-style phaser (Rakarrack)"
+  },
+  {
+   "uri": "http://guitarix.sourceforge.net/plugins/gx_phaser#_phaser",
+   "name": "GxPhaser",
+   "category": "modulation",
+   "why": "Phase 90 style"
+  },
+  {
+   "uri": "http://calf.sourceforge.net/plugins/Flanger",
+   "name": "Calf Flanger",
+   "category": "modulation",
+   "why": "Flanger"
+  },
+  {
+   "uri": "http://moddevices.com/plugins/mda/ThruZero",
+   "name": "MDA ThruZero",
+   "category": "modulation",
+   "why": "Tape flanger"
+  },
+  {
+   "uri": "http://moddevices.com/plugins/tap/tremolo",
+   "name": "TAP Tremolo",
+   "category": "modulation",
+   "why": "Simple tremolo"
+  },
+  {
+   "uri": "http://guitarix.sourceforge.net/plugins/gxtubetremelo#tubetremelo",
+   "name": "GxTubeTremelo",
+   "category": "modulation",
+   "why": "Amp-style tube tremolo"
+  },
+  {
+   "uri": "http://rakarrack.sourceforge.net/effects.html#Otrem",
+   "name": "rkr OpticalTrem",
+   "category": "modulation",
+   "why": "Optical tremolo"
+  },
+  {
+   "uri": "http://rakarrack.sourceforge.net/effects.html#Vibe",
+   "name": "rkr Vibe",
+   "category": "modulation",
+   "why": "Uni-Vibe"
+  },
+  {
+   "uri": "http://moddevices.com/plugins/mda/Leslie",
+   "name": "MDA Leslie",
+   "category": "modulation",
+   "why": "Rotary speaker"
+  },
+  {
+   "uri": "http://moddevices.com/plugins/tap/rotspeak",
+   "name": "TAP Rotary Speaker",
+   "category": "modulation",
+   "why": "Rotary speaker"
+  },
+  {
+   "uri": "http://gareus.org/oss/lv2/b_whirl#mod",
+   "name": "setBfree Whirl Speaker",
+   "category": "modulation",
+   "why": "Best rotary speaker of the lot (setBfree)"
+  },
+  {
+   "uri": "https://github.com/ninodewit/SHIRO-Plugins/plugins/modulay",
+   "name": "Modulay",
+   "category": "delay",
+   "why": "Modulated delay (SHIRO); a MOD favourite"
+  },
+  {
+   "uri": "http://plugin.org.uk/swh-plugins/tapeDelay",
+   "name": "Tape Delay Simulation",
+   "category": "delay",
+   "why": "Tape echo with wow"
+  },
+  {
+   "uri": "urn:hvcc:Echomatica",
+   "name": "Echomatica",
+   "category": "delay",
+   "why": "Tape echo"
+  },
+  {
+   "uri": "https://ca9.eu/lv2/bolliedelay",
+   "name": "Bollie Delay",
+   "category": "delay",
+   "why": "Tempo delay"
+  },
+  {
+   "uri": "http://calf.sourceforge.net/plugins/VintageDelay",
+   "name": "Calf Vintage Delay",
+   "category": "delay",
+   "why": "Analog-style delay"
+  },
+  {
+   "uri": "http://remaincalm.org/plugins/avocado",
+   "name": "avocado",
+   "category": "delay",
+   "why": "Glitchy reverse buffer"
+  },
+  {
+   "uri": "http://remaincalm.org/plugins/floaty",
+   "name": "floaty",
+   "category": "delay",
+   "why": "Pitchy ambient delay"
+  },
+  {
+   "uri": "urn:juce:TalDub3",
+   "name": "Tal-Dub-3",
+   "category": "delay",
+   "why": "Dub delay"
+  },
+  {
+   "uri": "http://guitarix.sourceforge.net/plugins/gx_digital_delay_#_digital_delay_",
+   "name": "Gxdigital_delay",
+   "category": "delay",
+   "why": "Clean digital delay"
+  },
+  {
+   "uri": "http://guitarix.sourceforge.net/plugins/gx_echo_stereo#_echo_stereo",
+   "name": "GxEcho-Stereo",
+   "category": "delay",
+   "why": "Stereo echo"
+  },
+  {
+   "uri": "http://moddevices.com/plugins/mda/DubDelay",
+   "name": "MDA DubDelay",
+   "category": "delay",
+   "why": "Dub delay"
+  },
+  {
+   "uri": "https://github.com/ninodewit/SHIRO-Plugins/plugins/shiroverb",
+   "name": "Shiroverb",
+   "category": "reverb",
+   "why": "Shimmer reverb; the most liked reverb on the MOD forum"
+  },
+  {
+   "uri": "urn:distrho:a-reverb",
+   "name": "DIE Reverb",
+   "category": "reverb",
+   "why": "Ardour's light reverb, used in the Orange presets"
+  },
+  {
+   "uri": "urn:dragonfly:plate",
+   "name": "Dragonfly Plate Reverb",
+   "category": "reverb",
+   "why": "Plate (Dragonfly, well rated)"
+  },
+  {
+   "uri": "urn:dragonfly:room",
+   "name": "Dragonfly Room Reverb",
+   "category": "reverb",
+   "why": "Room (Dragonfly)"
+  },
+  {
+   "uri": "https://github.com/michaelwillis/dragonfly-reverb",
+   "name": "Dragonfly Hall Reverb",
+   "category": "reverb",
+   "why": "Hall (Dragonfly); heavier on CPU"
+  },
+  {
+   "uri": "http://distrho.sf.net/plugins/MVerb",
+   "name": "MVerb",
+   "category": "reverb",
+   "why": "Classic studio reverb"
+  },
+  {
+   "uri": "http://moddevices.com/plugins/tal-reverb-2",
+   "name": "TAL-Reverb-II",
+   "category": "reverb",
+   "why": "Smooth, light reverb"
+  },
+  {
+   "uri": "urn:juce:TalReverb3",
+   "name": "Tal-Reverb-III",
+   "category": "reverb",
+   "why": "Plate-style reverb"
+  },
+  {
+   "uri": "http://guitarix.sourceforge.net/plugins/gx_zita_rev1_stereo#_zita_rev1_stereo",
+   "name": "GxZita_rev1-Stereo",
+   "category": "reverb",
+   "why": "Zita hall"
+  },
+  {
+   "uri": "http://calf.sourceforge.net/plugins/Reverb",
+   "name": "Calf Reverb",
+   "category": "reverb",
+   "why": "General reverb"
+  },
+  {
+   "uri": "http://moddevices.com/plugins/caps/Plate",
+   "name": "C* Plate - Versatile plate reverb",
+   "category": "reverb",
+   "why": "Light plate"
+  },
+  {
+   "uri": "http://faust-lv2.googlecode.com/Freaktail",
+   "name": "Freaktail",
+   "category": "reverb",
+   "why": "Big ambient tail"
+  },
+  {
+   "uri": "https://hannesbraun.net/ns/lv2/airwindows/galactic",
+   "name": "Galactic",
+   "category": "reverb",
+   "why": "Huge ambient space (Airwindows)"
+  },
+  {
+   "uri": "http://www.openavproductions.com/artyfx#roomy",
+   "name": "Roomy",
+   "category": "reverb",
+   "why": "Easiest reverb, three knobs"
+  },
+  {
+   "uri": "http://guitarix.sourceforge.net/plugins/gx_shimmizita_#_shimmizita_",
+   "name": "Gxshimmizita",
+   "category": "reverb",
+   "why": "Shimmer reverb"
+  },
+  {
+   "uri": "http://rakarrack.sourceforge.net/effects.html#reve",
+   "name": "rkr Reverb",
+   "category": "reverb",
+   "why": "Rakarrack reverb, praised on the MOD forum"
+  },
+  {
+   "uri": "http://moddevices.com/plugins/mod-devel/SuperCapo",
+   "name": "Super Capo",
+   "category": "pitch",
+   "why": "Pitch up in tune"
+  },
+  {
+   "uri": "http://moddevices.com/plugins/mod-devel/SuperWhammy",
+   "name": "Super Whammy",
+   "category": "pitch",
+   "why": "Whammy for an expression pedal"
+  },
+  {
+   "uri": "http://moddevices.com/plugins/mod-devel/Harmonizer2",
+   "name": "Harmonizer2",
+   "category": "pitch",
+   "why": "Harmonies in key"
+  },
+  {
+   "uri": "http://moddevices.com/plugins/mod-devel/Drop",
+   "name": "Drop",
+   "category": "pitch",
+   "why": "Drop tuning"
+  },
+  {
+   "uri": "http://guitarix.sourceforge.net/plugins/gx_oc_2_#_oc_2_",
+   "name": "GxOC-2",
+   "category": "pitch",
+   "why": "Boss OC-2 octave"
+  },
+  {
+   "uri": "https://github.com/ninodewit/SHIRO-Plugins/plugins/pitchotto",
+   "name": "Pitchotto",
+   "category": "pitch",
+   "why": "Pitch shift (SHIRO)"
+  },
+  {
+   "uri": "http://romain-hennequin.fr/plugins/mod-devel/Freeze",
+   "name": "Mr. Freeze",
+   "category": "pitch",
+   "why": "Freeze a note"
+  },
+  {
+   "uri": "http://moddevices.com/plugins/sooperlooper",
+   "name": "SooperLooper",
+   "category": "utility",
+   "why": "Looper"
+  },
+  {
+   "uri": "http://radig.com/plugins/loopor",
+   "name": "Loopor",
+   "category": "utility",
+   "why": "Simple looper"
+  },
+  {
+   "uri": "http://moddevices.com/plugins/mod-devel/Gain",
+   "name": "Gain",
+   "category": "utility",
+   "why": "Level"
+  },
+  {
+   "uri": "http://moddevices.com/plugins/mod-devel/mod-volume",
+   "name": "Volume",
+   "category": "utility",
+   "why": "Volume pedal"
+  },
+  {
+   "uri": "http://gareus.org/oss/lv2/tuna#mod",
+   "name": "Instrument Tuner",
+   "category": "utility",
+   "why": "Tuner"
+  }
+ ]
+}

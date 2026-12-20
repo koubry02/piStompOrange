@@ -105,6 +105,11 @@ class ScreensTest(private val device: String) {
     @Test fun systemSheet() = shot("sheet-system") { systemOpen = true }
     @Test fun tempoSheet() = shot("sheet-tempo") { tempoOpen = true }
     @Test fun addSheet() { vm.loadPlugins(); waitFor("plugins") { vm.plugins.isNotEmpty() }; shot("sheet-add") { adding = true } }
+    /** Replace opens on the block's kind: the picks, then "Show all effects". */
+    @Test fun replaceSheet() {
+        vm.loadPlugins(); waitFor("plugins") { vm.plugins.isNotEmpty() }
+        shot("sheet-replace") { addTarget = PedalViewModel.AddTarget.Replace("/graph/drive"); adding = true }
+    }
     @Test fun tour() = shot("tour") { tourOpen = true }
     @Test fun presets() = shot("presets") { go(Screen.Presets) }
     @Test fun presetsSetlist() = shot("presets-setlist") { go(Screen.Presets); useSetlist("Friday gig") }

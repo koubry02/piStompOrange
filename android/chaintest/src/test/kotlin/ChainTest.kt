@@ -337,4 +337,18 @@ class ChainTest {
         println(if (failures == 0) "ALL GOOD" else "$failures FAILURES")
         assertEquals("Empty preset checks failed", 0, failures)
     }
+
+    @Test
+    fun effectPicks() {
+        val a = org.json.JSONArray(demo.get("/api/plugins"))
+        val list = (0 until a.length()).map { PluginEntry.from(a.getJSONObject(it)) }
+        check(list.any { it.best } && list.any { !it.best }) { "the demo lists picks and other effects" }
+        check(list.filter { it.best }.map { it.category }.toSet().containsAll(listOf("nam", "cab", "drive", "reverb"))) { "picks cover the main kinds" }
+        check(PluginEntry.from(JSONObject().put("uri", "x").put("name", "Old")).best) { "an older pedal marks none: every effect counts" }
+        // A non-pick added from "Show all effects" is a normal block with its kind.
+        post("/api/board/add", "uri" to "demo:Decimator", "after" to "/graph/capture_1")
+        check(board().first.any { it.name == "Decimator" && it.category == "drive" }) { "a non-pick adds like any effect" }
+        println(if (failures == 0) "ALL GOOD" else "$failures FAILURES")
+        assertEquals("Effect pick checks failed", 0, failures)
+    }
 }

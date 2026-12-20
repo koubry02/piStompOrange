@@ -1,9 +1,6 @@
 # TODO
 
 ## Now
-- [ ] Visual parametric EQ, like Fruity Parametric EQ 2: a drawn curve with draggable band points (frequency, gain),
-      pinch for Q, band types (bell, shelf, cut), the spectrum behind it if cheap; on a good LV2 parametric EQ
-- [ ] Curate the effect list: keep the best of each kind and hide the junk, from online recommendations and ratings
       (MOD forum, pi-Stomp community, reviews) and CPU on the A53; write down the picks and why
 - [ ] On the board after the next update: TONE3000 Play it now on a preset with an amp sim, with no amp, a full rig
       with the cab on, a pedal and an IR; Stop puts each back; a NAM amp+cab block keeps its name after saving
@@ -104,6 +101,8 @@
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
+
+- [x] Effect picks: the add sheet shows the best ~116 of 545 effects (MOD forum, PiPedal ratings, CPU), "Show all effects" for the rest (docs/EFFECTS.md)
 - [x] Empty preset (In 1 to Out 1/2, no effects) to start from scratch: always there (written again if missing or
       saved over), never saved over (Save makes a new preset), stepped past by the footswitches, on top in the app
 - [x] TONE3000: the list keeps its place and search after opening a tone; NAM / AIDA-X choice; Play it now puts each

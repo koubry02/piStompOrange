@@ -218,7 +218,7 @@ through mod-ui, so the classic editor, mod-host and the app stay in sync.
 |---|---|---|---|
 | GET | `/api/board` | | blocks with `col`/`row`/`next` (and `lanes`, `mixer` on a Split), `ins` (with `next` blocks, `direct` outputs and `gain`), `outs` (with `level`, `pan`, `mute`), `edited`, `bpm` |
 | GET | `/api/block?id=` | | controls (range, default, unit, toggle, enum, log) and file parameters |
-| GET | `/api/plugins` | | audio effects by category; fetched once in the background after start and kept in `/var/lib/pso/plugins.json` until a plugin folder changes (mod-ui needs up to a minute to build it). mod-ui's `/effect/list` has no ports, only `iotype` (1 mono, 2 stereo, 0 anything else, 3 instrument, 4 MIDI): 1 and 2 are in, 0 is looked up with `/effect/get` (mono in, stereo out is 0), a failed lookup (4 s) keeps the effect and the list is built again next time, kept after three tries |
+| GET | `/api/plugins` | | audio effects by category, each with `best` (one of the picks in `/usr/lib/pso/picks.json`, see docs/EFFECTS.md; no picks file: all best); fetched once in the background after start and kept in `/var/lib/pso/plugins.json` until a plugin folder changes (mod-ui needs up to a minute to build it). mod-ui's `/effect/list` has no ports, only `iotype` (1 mono, 2 stereo, 0 anything else, 3 instrument, 4 MIDI): 1 and 2 are in, 0 is looked up with `/effect/get` (mono in, stereo out is 0), a failed lookup (4 s) keeps the effect and the list is built again next time, kept after three tries |
 | GET | `/api/files?types=` | | NAM models / IRs from user files |
 | POST | `/api/board/param` | `{id, symbol, value}` | websocket `param_set` |
 | POST | `/api/board/bypass` | `{id, on}` | |

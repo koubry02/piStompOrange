@@ -495,14 +495,18 @@ private fun AddBlockSheet(vm: PedalViewModel, onDismiss: () -> Unit) {
             Text(title, style = T.heading, modifier = Modifier.padding(horizontal = 16.dp))
             SearchField(q, { q = it }, "Search effects", Modifier.padding(16.dp))
             Row(Modifier.fillMaxSize()) {
-                val present = C.categories.filter { c -> vm.plugins.any { it.category == c } }
+                // The picks first; every effect with "Show all effects" or a search.
+                val hidden = vm.plugins.count { !it.best }
+                val base = if (vm.allEffects || hidden == 0 || q.isNotBlank()) vm.plugins else vm.plugins.filter { it.best }
+                val present = C.categories.filter { c -> base.any { it.category == c } }
                 val shown = cat?.takeIf { it in present }
                 LazyColumn(Modifier.width(132.dp).fillMaxHeight()) {
                     item { CatRow("All", null, shown == null) { cat = null } }
                     items(present) { c -> CatRow(C.categoryName(c), c, shown == c) { cat = c } }
                 }
                 Box(Modifier.width(1.dp).fillMaxHeight().background(C.line))
-                val list = vm.plugins.filter { (shown == null || it.category == shown) && (q.isBlank() || it.name.contains(q, true) || it.brand.contains(q, true)) }
+                val list = base.filter { (shown == null || it.category == shown) && (q.isBlank() || it.name.contains(q, true) || it.brand.contains(q, true)) }
+                    .sortedBy { !it.best }
                 LazyColumn(Modifier.weight(1f).fillMaxHeight()) {
                     if (vm.plugins.isEmpty()) item {
                         val err = vm.pluginsError
@@ -519,6 +523,11 @@ private fun AddBlockSheet(vm: PedalViewModel, onDismiss: () -> Unit) {
                             Text(p.name, style = T.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (p.brand.isNotBlank()) Text(p.brand, style = T.small, maxLines = 1)
                         }
+                    }
+                    if (hidden > 0 && q.isBlank()) item {
+                        Text(if (vm.allEffects) "Show the best only" else "Show all effects ($hidden more)",
+                            style = T.label.copy(color = C.accent),
+                            modifier = Modifier.fillMaxWidth().clickable { vm.allEffects = !vm.allEffects }.padding(horizontal = 16.dp, vertical = 16.dp))
                     }
                 }
             }

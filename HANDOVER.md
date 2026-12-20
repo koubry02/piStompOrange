@@ -262,6 +262,8 @@ start), preset zips with models and IRs, a demo video.
     board through Remote Control (`claude remote-control` in tmux, folder `/root/work`).
 16. "Do the API login token too": a key per pedal for the API off the hotspot, the editor and file manager behind
     a firewall, "Sign out other phones" (SPEC "Security").
+- "Curate the best of the best. No shitty stuff": `picks.json` (116 of 545) marks `best` in `/api/plugins`; the add
+  sheet shows those, "Show all effects" the rest. Reasons and sources in docs/EFFECTS.md. Visual EQ dropped for now.
 
 ## 8. Suggested next steps, in order
 

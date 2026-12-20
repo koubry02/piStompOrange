@@ -1,6 +1,6 @@
 """Off-board check of board.py: a fake mod-ui answers /effect/* calls by replaying them as websocket
 messages, so every lane edit runs the real code. Run: python3 scripts/board-test/test_board.py"""
-import sys, types, re, urllib.parse
+import json, sys, types, re, urllib.parse
 sys.modules['websocket'] = types.ModuleType('websocket')
 import os
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../userpatches/overlay/rootfs/usr/lib/pso'))
@@ -252,6 +252,27 @@ B.http_json = lambda path, *a, **k: listed if path == '/effect/list' else real(p
 names = sorted(p['name'] for p in bd.list_plugins())
 B.http_json = real
 expect(names == ['Amp', 'Chorus', 'Plate'] and bd.plugin_list is not None, 'mod-ui answering again: the real list, kept (%s)' % names)
+
+# The picks: the best effects of each kind, marked so the app shows them first; the rest stay listed.
+picks = json.load(open(B.PICKS_FILE))['picks']
+uris = [p['uri'] for p in picks]
+expect(len(uris) == len(set(uris)) and all(p.get('why') and p.get('name') for p in picks), 'picks: no doubles, each has a name and a reason')
+cats = {p['category'] for p in picks}
+expect(cats >= {'nam', 'amp', 'cab', 'drive', 'dynamics', 'eq', 'modulation', 'delay', 'reverb', 'pitch', 'utility'},
+       'picks cover every kind of effect (%s)' % sorted(cats))
+expect(B.PICKS == set(uris), 'picks.json is read at start')
+for need in ('http://github.com/mikeoliphant/neural-amp-modeler-lv2', 'http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic',
+             'http://moddevices.com/plugins/mod-devel/cabsim-IR-loader', 'https://github.com/brummer10/CollisionDrive',
+             'http://moddevices.com/plugins/caps/Eq10', 'urn:distrho:a-reverb'):
+    expect(need in B.PICKS, 'picks keep what TONE3000 and the Orange presets use: ' + need)
+saved = B.PICKS
+B.PICKS = {'st'}
+marks = {p['uri']: p['best'] for p in bd.list_plugins()}
+expect(marks == {'mono': False, 'st': True, 'm2s': False}, 'every effect is listed, the picks marked best (%s)' % marks)
+B.PICKS = set()
+expect(all(p['best'] for p in bd.list_plugins()), 'no picks file: every effect counts as best, nothing is hidden')
+B.PICKS = saved
+expect(B.load_picks('/nonexistent/picks.json') == set(), 'a missing picks file is no error')
 
 print('ALL GOOD' if not fails else '%d FAILURES' % len(fails))
 sys.exit(1 if fails else 0)

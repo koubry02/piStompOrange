@@ -50,6 +50,22 @@ CATEGORY_MAP = [
 ]
 
 
+PICKS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "picks.json")
+
+
+def load_picks(path=PICKS_FILE):
+    """The effects the app shows first: the best of each kind (picks.json, the reasons in docs/EFFECTS.md).
+    The rest stay installed, for presets that use them and for "Show all effects"."""
+    try:
+        with open(path) as f:
+            return {p["uri"] for p in json.load(f).get("picks", []) if p.get("uri")}
+    except (OSError, ValueError, AttributeError, TypeError, KeyError):
+        return set()
+
+
+PICKS = load_picks()
+
+
 def http_json(path, data=None, timeout=15):
     req = urllib.request.Request(MODUI + path, data=data)
     with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -359,7 +375,13 @@ class Board:
         return key
 
     def list_plugins(self):
-        """The effect list. mod-ui takes a long while to build it on this CPU, so it is fetched once in the
+        """The effect list, each marked best (one of the picks) or not. With no picks file every effect is
+        best, so nothing is hidden."""
+        out = self._list_plugins()
+        return [dict(p, best=(not PICKS) or p.get("uri") in PICKS) for p in out]
+
+    def _list_plugins(self):
+        """mod-ui takes a long while to build the list on this CPU, so it is fetched once in the
         background after start (prefetch_plugins) and kept on disk until the plugin folders change."""
         with self.plugin_lock:
             if self.plugin_list is not None:

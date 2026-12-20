@@ -133,9 +133,11 @@ data class BlockDetail(
     }
 }
 
-data class PluginEntry(val uri: String, val name: String, val brand: String, val category: String) {
+/** One effect the pedal has. [best]: one of the picks the add sheet shows first (an older pedal marks none: all count). */
+data class PluginEntry(val uri: String, val name: String, val brand: String, val category: String, val best: Boolean = true) {
     companion object {
-        fun from(o: JSONObject) = PluginEntry(o.optString("uri"), o.optString("name"), o.optString("brand"), o.optString("category", "utility"))
+        fun from(o: JSONObject) = PluginEntry(o.optString("uri"), o.optString("name"), o.optString("brand"),
+            o.optString("category", "utility"), o.optBoolean("best", true))
     }
 }
 

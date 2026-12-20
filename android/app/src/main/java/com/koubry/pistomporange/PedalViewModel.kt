@@ -1475,6 +1475,8 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Null while the effect list loads, or why it didn't come. */
     var pluginsError by mutableStateOf<String?>(null)
+    /** The add sheet lists every effect the pedal has, not only the picks. */
+    var allEffects by mutableStateOf(false)
     private var pluginsJob: kotlinx.coroutines.Job? = null
 
     fun loadPlugins() {

@@ -221,7 +221,8 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             "/api/metronome" -> JSONObject(metro.toString()).put("bpm", bpm).toString()
             "/api/block" -> block(q["id"] ?: "").toString()
             "/api/plugins" -> JSONArray().apply {
-                PLUGINS.forEach { (n, b, c) -> put(JSONObject().put("uri", "demo:" + n).put("name", n).put("brand", b).put("category", c)) }
+                PLUGINS.forEach { (n, b, c) -> put(JSONObject().put("uri", "demo:" + n).put("name", n).put("brand", b).put("category", c).put("best", true)) }
+                MORE.forEach { (n, b, c) -> put(JSONObject().put("uri", "demo:" + n).put("name", n).put("brand", b).put("category", c).put("best", false)) }
             }.toString()
             "/api/files" -> JSONObject().put("ok", true).put("files", JSONArray().apply {
                 listOf("Tone3000/Friedman DSM EL84 MV10.nam", "Tone3000/Mesa Mark IIC+ Lead.nam", "Tone3000/Plexi 1959 Jumped.nam",
@@ -370,7 +371,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                 // Like the pedal: a block added for a TONE3000 capture is named for its role (NAM_amp_cab -> "NAM amp+cab").
                 val role = arg("role")?.takeIf { it in ROLES }
                 val id = if (role != null) "/graph/" + role + "_" + version else "/graph/" + name.lowercase().replace(Regex("[^a-z0-9]"), "_") + "_" + version
-                val cat = PLUGINS.firstOrNull { it.first == name }?.third ?: "utility"
+                val cat = (PLUGINS + MORE).firstOrNull { it.first == name }?.third ?: "utility"
                 blocks[id] = B(id, uri, ROLES[role]?.second ?: name, name, "Demo", cat, false, listOf(P("level", "Level", -24.0, 12.0, 0.0, 0.0, "dB")),
                     when (cat) { "nam" -> "Model" to ""; "cab" -> "IR" to ""; else -> null }, ROLES[role]?.first)
                 val stereo = cat in setOf("delay", "reverb", "modulation")
@@ -480,6 +481,11 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             Triple("Tape Delay", "TAP", "delay"), Triple("Ping Pong Delay", "Calf", "delay"),
             Triple("Dragonfly Hall", "Dragonfly", "reverb"), Triple("Plate Reverb", "MOD", "reverb"),
             Triple("Octaver", "Guitarix", "pitch"), Triple("Gain", "MOD", "utility"),
+        )
+        /** Installed but not among the picks: listed with "Show all effects". */
+        val MORE = listOf(
+            Triple("Glame Bandpass Filter", "Steve Harris", "eq"), Triple("Comb Delay Line", "Steve Harris", "delay"),
+            Triple("Decimator", "Steve Harris", "drive"), Triple("Ringmod with LFO", "Steve Harris", "modulation"),
         )
     }
 

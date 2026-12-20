@@ -281,3 +281,7 @@ Kept on purpose: vertical drag on knob cells (the convention players know from h
 FabFilter-style plugins), and no swipe to change presets in Gig view (an accidental swipe mid-song costs
 more than it saves).
 
+
+Effect list: 545 effects was a wall of junk (test tones, recorders, five copies of one filter). The add sheet
+now shows the picks, the best of each kind (docs/EFFECTS.md), with one plain "Show all effects (N more)" row
+at the end of the list; a search always covers every effect.
