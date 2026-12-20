@@ -1,7 +1,10 @@
 # TODO
 
 ## Now
-- [ ] On the board after the next flash: Play along gives sound (phone paired, plays), also after "Restart audio now"; if not, `journalctl -b -u pso-btsink -u pso-bluealsa`
+- [ ] On the board after the next flash: Add effect lists the effects (the agent read mod-ui's list wrongly: it has no
+      ports, only `iotype`, so every effect was left out); Play along gives sound (phone paired, plays), also after
+      "Restart audio now"; if not, Play along now says why (receiver, player, no music link, not reaching the
+      outputs), and `journalctl -b -u pso-btsink -u pso-bluealsa` has the rest
 - [ ] On the board after the next flash: hotspot on 5 GHz once the app has set the country (`/api/status` band), 2.4 GHz fallback without a country; first connection replaces the factory password and reconnects, a paired second phone joins by itself
 - [ ] Audio engine slow to start and restart (reported on the board while the CPU was at 480 MHz): measure again at full speed (Settings, Startup time; `systemd-analyze critical-chain mod-ui.service`)
 - [x] Images with the lanes work (v0.1.10, v0.2.10): flashed, no Bluetooth and no hotspot; fixed (root ownership)
@@ -90,6 +93,8 @@
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
+- [x] Fixes (20 Dec): Add effect was always empty on the pedal (mod-ui's `/effect/list` gives `iotype`, not ports);
+      Play along shows only a device with a music link as playing, says why there's no sound, Restart Bluetooth audio
 - [x] Preset tags (20 Dec): New tag field in Tags (Add or Enter), every tag in use offered; Save as new takes the
       playing preset's tags, Change picks others before saving
 - [x] Foot controller setup for any controller (20 Dec): "Set up a controller" replaces the AIRSTEP Kat setup; press

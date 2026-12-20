@@ -136,6 +136,8 @@ data class BtDevice(val address: String, val name: String, val connected: Boolea
 data class BtAudio(
     val enabled: Boolean, val mode: String, val volume: Int, val pan: Int, val device: String, val codec: String,
     val pairing: Boolean, val devices: List<BtDevice> = emptyList(),
+    /** Why no music is heard, in words; blank when nothing looks wrong. */
+    val problem: String = "", val playing: Boolean? = null,
 ) {
     companion object {
         fun from(o: JSONObject): BtAudio {
@@ -143,7 +145,8 @@ data class BtAudio(
             return BtAudio(o.optBoolean("enabled", true), o.optString("mode", "balanced"), o.optInt("volume", 70),
                 o.optInt("pan"), o.optString("device"), o.optString("codec"), o.optBoolean("pairing"),
                 (0 until (d?.length() ?: 0)).mapNotNull { i -> d?.optJSONObject(i)?.let {
-                    BtDevice(it.optString("address"), it.optString("name"), it.optBoolean("connected")) } })
+                    BtDevice(it.optString("address"), it.optString("name"), it.optBoolean("connected")) } },
+                o.optString("problem"), if (o.has("playing")) o.optBoolean("playing") else null)
         }
     }
 }

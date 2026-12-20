@@ -289,7 +289,10 @@ class Board:
     # ------------------------------------------------------------ plugin info
     def info(self, uri):
         if uri not in self.info_cache:
-            self.info_cache[uri] = http_json("/effect/get?uri=" + urllib.parse.quote(uri, safe=""))
+            r = http_json("/effect/get?uri=" + urllib.parse.quote(uri, safe=""))
+            if not isinstance(r, dict):
+                return {}            # not kept: asked again next time
+            self.info_cache[uri] = r
         return self.info_cache[uri]
 
     def audio_ports(self, inst):
@@ -331,19 +334,19 @@ class Board:
                     pass
             raw = http_json("/effect/list", timeout=120) or []
             out = []
-            for p in raw:
-                aud = (p.get("ports") or {}).get("audio") or {}
-                if not aud.get("input") or not aud.get("output"):
-                    continue  # only audio effects belong in a guitar chain
-                if p.get("uri") in (SPLIT_URI, MIXER_URI) + IO_URIS:
+            self._list_unsure = False
+            for p in raw if isinstance(raw, list) else []:
+                if not isinstance(p, dict) or p.get("uri") in (SPLIT_URI, MIXER_URI) + IO_URIS:
                     continue  # lanes are made with "Split into lanes", not from the effect list
+                if not self._audio_effect(p):
+                    continue  # only audio effects belong in a guitar chain
                 out.append({"uri": p.get("uri"), "name": p.get("name") or p.get("label"),
                             "brand": p.get("brand", ""), "category": category_of(p),
                             "tags": p.get("category") or []})
             out.sort(key=lambda p: (p["category"], (p["name"] or "").lower()))
             if out:
                 self.plugin_list = out
-                if self.plugin_cache:
+                if self.plugin_cache and not self._list_unsure:
                     try:
                         tmp = self.plugin_cache + ".tmp"
                         with open(tmp, "w") as f:
@@ -352,6 +355,26 @@ class Board:
                     except OSError:
                         pass
             return out
+
+    def _audio_effect(self, p):
+        """Audio in and audio out. mod-ui's list gives no ports, only an I/O type (1 mono, 2 stereo); 0 also
+        covers mono in, stereo out (many reverbs), so those are looked up one by one (once, then on disk)."""
+        aud = (p.get("ports") or {}).get("audio")
+        if aud is None:
+            io = p.get("iotype")
+            if io in (1, 2):
+                return True
+            if io not in (0, None):
+                return False          # instruments and MIDI tools
+            try:
+                info = self.info(p.get("uri"))
+            except Exception:  # noqa: BLE001
+                info = {}
+            if not info.get("ports"):
+                self._list_unsure = True   # mod-ui busy: keep it listed, and don't keep this list on disk
+                return True
+            aud = info["ports"].get("audio") or {}
+        return bool(aud.get("input")) and bool(aud.get("output"))
 
     def prefetch_plugins(self):
         """Have the effect list ready before anyone opens "Add effect"."""

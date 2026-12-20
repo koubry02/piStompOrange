@@ -1347,13 +1347,34 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------- Bluetooth audio in
     var btAudio by mutableStateOf<BtAudio?>(null)
 
-    fun loadBtAudio() {
-        viewModelScope.launch { runCatching { btAudio = BtAudio.from(JSONObject(link.getJson("/api/btaudio"))) } }
+    private var btLoad: Job? = null
+    private var btTouched = 0L
+
+    /** [poll]: skipped while a change is on its way or one is still loading, so a slider never jumps back. */
+    fun loadBtAudio(poll: Boolean = false) {
+        if (poll && (btLoad?.isActive == true || btJob?.isActive == true || System.currentTimeMillis() - btTouched < 2500)) return
+        btLoad = viewModelScope.launch {
+            val started = System.currentTimeMillis()
+            runCatching { BtAudio.from(JSONObject(link.getJson("/api/btaudio"))) }.onSuccess { b ->
+                if (!poll || btTouched < started) btAudio = b
+            }
+        }
+    }
+
+    /** Starts the pedal's Bluetooth audio receiver and player again. */
+    fun restartBtAudio() {
+        viewModelScope.launch {
+            busy = "Restarting Bluetooth audio"
+            runCatching { btAudio = BtAudio.from(link.post("/api/btaudio/restart", ByteArray(0), timeoutMs = 20000)) }
+                .onFailure { message = it.message }
+            busy = null
+        }
     }
 
     private var btJob: Job? = null
     fun setBtAudio(enabled: Boolean? = null, mode: String? = null, volume: Int? = null, pan: Int? = null) {
         val cur = btAudio ?: return
+        btTouched = System.currentTimeMillis()
         btAudio = cur.copy(enabled = enabled ?: cur.enabled, mode = mode ?: cur.mode, volume = volume ?: cur.volume, pan = pan ?: cur.pan)
         btJob?.cancel()
         btJob = viewModelScope.launch {

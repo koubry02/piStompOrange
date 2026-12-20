@@ -1089,18 +1089,68 @@ def midi_action(path, p):
     raise KeyError(path)
 
 
+def _jack_ports():
+    """JACK's port names, or None when JACK can't be asked (then nothing is concluded from it)."""
+    env = dict(os.environ, JACK_PROMISCUOUS_SERVER="jack", JACK_NO_START_SERVER="1")
+    try:
+        r = subprocess.run(["jack_lsp"], capture_output=True, text=True, timeout=5, env=env)
+    except Exception:  # noqa: BLE001
+        return None
+    return r.stdout if r.returncode == 0 and r.stdout.strip() else None
+
+
+def _classic_links():
+    """Addresses connected over classic Bluetooth (BR/EDR), the kind music needs; None if btmgmt can't tell.
+    A phone connected over BLE for the app alone is not in it."""
+    out = sh(["btmgmt", "con"])
+    if not out:
+        return None
+    return {m.group(1).upper() for m in re.finditer(r"([0-9A-Fa-f:]{17})\s+type\s+BR/EDR", out)}
+
+
+def btaudio_problem(c, connected, pcms, running):
+    """Why there is no sound, in words, or "" when nothing looks wrong."""
+    if c.get("PSO_BT_AUDIO", "on") == "off":
+        return ""
+    # "activating" is a restart on its way (JACK restarts take Bluetooth audio with them): not a problem yet.
+    if sh(["systemctl", "is-active", "pso-bluealsa.service"]) in ("failed", "inactive"):
+        return "The pedal's Bluetooth audio receiver isn't running."
+    if sh(["systemctl", "is-active", "pso-btsink.service"]) in ("failed", "inactive"):
+        return "The pedal isn't passing Bluetooth audio to its outputs (its player isn't running)."
+    # A phone on classic Bluetooth that can send music, with no music link: it connected for calls or nothing.
+    # A phone on BLE for the app alone, or a foot controller, doesn't count; once music is linked a PCM exists,
+    # playing or not.
+    classic = _classic_links() if connected and not pcms else None
+    senders = [n for a, n in connected.items() if classic and a.upper() in classic
+               and "Audio Source" in sh(["bluetoothctl", "info", a])]
+    if senders:
+        names = ", ".join(sorted(senders))
+        return ("%s is connected, but not as a speaker. On it, open Bluetooth settings, tap %s and turn on Media audio, "
+                "or pick %s as the sound output." % (names, identity(), identity()))
+    ports = _jack_ports() if running else None
+    if ports is not None and "alsa-jack" not in ports:
+        return "Music comes in over Bluetooth but doesn't reach the pedal's outputs."
+    return ""
+
+
 def btaudio_status():
     c = tune.read_conf()
-    dev, codec = "", ""
+    dev, codec, running = "", "", False
+    connected = {}
     for line in sh(["bluetoothctl", "devices", "Connected"]).splitlines():
         parts = line.split(" ", 2)
         if len(parts) == 3 and parts[0] == "Device":
-            dev = parts[2]
-    pcms = sh(["bluealsa-cli", "list-pcms"]).split()
+            connected[parts[1]] = parts[2]
+    # Only a device with an audio stream is playing: a phone connected for the app alone (BLE) is not.
+    pcms = [x for x in sh(["bluealsa-cli", "list-pcms"]).split() if "a2dp" in x]
     if pcms:
-        m = re.search(r"Selected codec:\s*(\S+)", sh(["bluealsa-cli", "info", pcms[0]]))
+        info = sh(["bluealsa-cli", "info", pcms[0]])
+        m = re.search(r"Selected codec:\s*(\S+)", info)
         codec = m.group(1) if m else ""
-    connected = {l.split(" ", 2)[1] for l in sh(["bluetoothctl", "devices", "Connected"]).splitlines() if l.startswith("Device ")}
+        running = bool(re.search(r"Running:\s*true", info))
+        m = re.search(r"dev_([0-9A-F_]{17})", pcms[0])
+        addr = m.group(1).replace("_", ":") if m else ""
+        dev = connected.get(addr) or addr or "A phone"
     devices = []
     for line in sh(["bluetoothctl", "devices", "Paired"]).splitlines():
         parts = line.split(" ", 2)
@@ -1108,7 +1158,17 @@ def btaudio_status():
             devices.append({"address": parts[1], "name": parts[2], "connected": parts[1] in connected})
     return {"enabled": c.get("PSO_BT_AUDIO", "on") != "off", "mode": c.get("PSO_BT_MODE", "balanced"),
             "volume": int(float(c.get("PSO_BT_VOLUME", "70") or 70)), "pan": int(float(c.get("PSO_BT_PAN", "0") or 0)),
-            "device": dev, "codec": codec, "pairing": time.time() < PAIR_UNTIL, "devices": devices}
+            "device": dev, "codec": codec, "playing": running, "pairing": time.time() < PAIR_UNTIL, "devices": devices,
+            "problem": btaudio_problem(c, connected, pcms, running)}
+
+
+def btaudio_restart():
+    """Both Bluetooth audio services again, and the level once the player is back."""
+    try:
+        subprocess.run(["systemctl", "restart", "pso-bluealsa.service", "pso-btsink.service"], timeout=15)
+    except subprocess.TimeoutExpired:
+        pass
+    return btaudio_status()
 
 
 def btaudio_forget(address):
@@ -1590,6 +1650,8 @@ class Api(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True})
             if path == "/api/btaudio/pair":
                 return self._send(200, btaudio_pair())
+            if path == "/api/btaudio/restart":
+                return self._send(200, btaudio_restart())
             if path == "/api/btaudio/forget":
                 body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
                 return self._send(200, btaudio_forget({**q, **body}.get("address", "")))

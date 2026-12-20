@@ -1,5 +1,6 @@
 package com.koubry.pistomporange.ui
 
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -33,7 +34,12 @@ internal fun panLabel(p: Int) = when { p == 0 -> "C"; p < 0 -> "L$p".replace("-"
 fun PlayAlongPage(vm: PedalViewModel, onBack: () -> Unit) {
     val b = vm.btAudio
     var forget by remember { mutableStateOf<BtDevice?>(null) }
-    LaunchedEffect(b?.pairing) { while (b?.pairing == true) { delay(3000); vm.loadBtAudio() } }
+    // Every few seconds while open: a phone starting to play, or something that stops the sound, shows up here.
+    // Only while the app is in front.
+    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { while (true) { delay(3000); vm.loadBtAudio(poll = true) } }
+    }
     Column(Modifier.fillMaxSize()) {
         Header("Play along", onBack = onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
@@ -45,8 +51,10 @@ fun PlayAlongPage(vm: PedalViewModel, onBack: () -> Unit) {
             Hairline()
             if (!b.enabled) return@Column
 
+            if (b.problem.isNotBlank()) Notice(b.problem, C.warn, "Restart Bluetooth audio") { vm.restartBtAudio() }
             SectionHeader("Playing now")
-            if (b.device.isNotBlank()) ListRow(b.device, detail = b.codec.ifBlank { null }?.let { "Codec $it" })
+            if (b.device.isNotBlank()) ListRow(b.device, detail = listOfNotNull(b.playing?.let { if (it) "Playing" else "Connected, not playing" }, b.codec.ifBlank { null }?.let { "codec $it" })
+                .joinToString(", ").ifBlank { null })
             else Text("Nothing is playing. On your phone, open Bluetooth and pick ${vm.status.name}, then play something.", style = T.body2)
             LevelSlider("Volume", b.volume.toFloat(), 0f..100f, "${b.volume}") { vm.setBtAudio(volume = it.toInt()) }
             LevelSlider("Pan", b.pan.toFloat(), -100f..100f, panLabel(b.pan)) { vm.setBtAudio(pan = (it / 5).toInt() * 5) }

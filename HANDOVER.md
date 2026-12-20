@@ -270,6 +270,11 @@ Later the owner reported: Play along pairs but no sound, Audio engine slow to st
 no preset. Fixed for the next image: pso-btsink comes back with JACK, BlueALSA gets only codecs it has, the preset
 name (bare-path answer from mod-ui), no 8 s wait for a missing interface on restarts. Startup time to be measured
 again at full CPU speed.
+On 20 Dec the owner reported Add effect never fills and Play along connects with no sound. Add effect: mod-ui's
+`/effect/list` (TreeFallSound and upstream) sends `iotype`, never `ports`; board.py filtered on ports, so every effect
+was dropped and nothing was ever cached (fixed, board-test has the real format). Play along: cause not known from
+here; the status now says why (`problem`), and "Playing now" lists only a device with an A2DP link (before, any
+connected device, a phone on BLE for the app too, showed as playing).
 
 0. Read Startup time on the board after the first boot trims and go after the slowest step (likely mod-ui).
 1. Flash the next Images build unpacked (v0.1.13 / v0.2.13 or later: the hostapd hotspot) (it passed `check_image.sh`) and check hotspot and Bluetooth on both boards. If

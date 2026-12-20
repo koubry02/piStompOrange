@@ -59,7 +59,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
     private var devOn = false
     private var bpm = 120.0
     private var bt = JSONObject().put("enabled", true).put("mode", "balanced").put("volume", 72).put("pan", 0)
-        .put("device", "Galaxy Tab S6 Lite").put("codec", "SBC-XQ").put("pairing", false)
+        .put("device", "Galaxy Tab S6 Lite").put("codec", "SBC-XQ").put("playing", true).put("pairing", false)
         .put("devices", JSONArray().put(JSONObject().put("address", "A4:30:7A:11:22:33").put("name", "Galaxy Tab S6 Lite").put("connected", true))
             .put(JSONObject().put("address", "F0:5C:77:44:55:66").put("name", "Galaxy S25 Ultra").put("connected", false)))
 
@@ -377,6 +377,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             }
             "/api/btaudio" -> { listOf("enabled", "mode", "volume", "pan").forEach { k -> if (o.has(k)) bt.put(k, o.get(k)) } ; return bt }
             "/api/btaudio/pair" -> bt.put("pairing", true)
+            "/api/btaudio/restart" -> { bt.put("problem", ""); return bt }
         }
         return JSONObject().put("ok", true)
     }

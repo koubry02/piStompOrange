@@ -149,5 +149,30 @@ expect(has('/graph/capture_2', fz + '/in_r') and has(fz + '/out_r', '/graph/play
 expect(saved == [1], 'the fixed board is saved once')
 expect(bd.fix_stereo() == 0, 'a second pass changes nothing')
 
+# The effect list as mod-ui sends it: no ports, an I/O type (1 mono, 2 stereo, 0 anything else, 3 instrument,
+# 4 MIDI). Mono in and stereo out is type 0, so it is looked up; a generator (no audio in) and MIDI tools stay out.
+PORTS.update({'gen': ([], ['out'])})
+listed = [{'uri': 'mono', 'name': 'Amp', 'category': ['Simulator'], 'iotype': 1},
+          {'uri': 'st', 'name': 'Chorus', 'category': ['Modulator'], 'iotype': 2},
+          {'uri': 'm2s', 'name': 'Plate', 'category': ['Reverb'], 'iotype': 0},
+          {'uri': 'gen', 'name': 'Drone', 'category': ['Generator'], 'iotype': 0},
+          {'uri': 'synth', 'name': 'Synth', 'category': ['Instrument'], 'iotype': 3},
+          {'uri': 'arp', 'name': 'Arp', 'category': ['MIDI'], 'iotype': 4},
+          {'uri': B.SPLIT_URI, 'name': 'Split', 'iotype': 2}]
+real = B.http_json
+B.http_json = lambda path, *a, **k: listed if path == '/effect/list' else real(path, *a, **k)
+bd.plugin_list = None; bd.plugin_cache = None
+names = sorted(p['name'] for p in bd.list_plugins())
+B.http_json = real
+expect(names == ['Amp', 'Chorus', 'Plate'], "effect list in mod-ui's own format: mono, stereo, mono-to-stereo (%s)" % names)
+# mod-ui busy at boot: a lookup that fails keeps the effect listed and the list isn't kept on disk.
+import tempfile
+bd.plugin_list = None; bd.info_cache = {}; bd.plugin_cache = os.path.join(tempfile.mkdtemp(), 'plugins.json')
+B.http_json = lambda path, *a, **k: listed if path == '/effect/list' else (_ for _ in ()).throw(TimeoutError('busy'))
+names = sorted(p['name'] for p in bd.list_plugins())
+B.http_json = real
+expect('Plate' in names and not os.path.exists(bd.plugin_cache), 'a failed lookup keeps the effect and the list is not saved (%s)' % names)
+expect('m2s' not in bd.info_cache, 'a failed lookup is not remembered')
+
 print('ALL GOOD' if not fails else '%d FAILURES' % len(fails))
 sys.exit(1 if fails else 0)
