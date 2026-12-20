@@ -213,7 +213,7 @@ through mod-ui, so the classic editor, mod-host and the app stay in sync.
 |---|---|---|---|
 | GET | `/api/board` | | blocks with `col`/`row`/`next` (and `lanes`, `mixer` on a Split), `ins` (with `next` blocks, `direct` outputs and `gain`), `outs` (with `level`, `pan`, `mute`), `edited`, `bpm` |
 | GET | `/api/block?id=` | | controls (range, default, unit, toggle, enum, log) and file parameters |
-| GET | `/api/plugins` | | audio effects by category; fetched once in the background after start and kept in `/var/lib/pso/plugins.json` until a plugin folder changes (mod-ui needs up to a minute to build it). mod-ui's `/effect/list` has no ports, only `iotype` (1 mono, 2 stereo, 0 anything else, 3 instrument, 4 MIDI): 1 and 2 are in, 0 is looked up with `/effect/get` (mono in, stereo out is 0), a failed lookup keeps the effect and the list is then not kept on disk |
+| GET | `/api/plugins` | | audio effects by category; fetched once in the background after start and kept in `/var/lib/pso/plugins.json` until a plugin folder changes (mod-ui needs up to a minute to build it). mod-ui's `/effect/list` has no ports, only `iotype` (1 mono, 2 stereo, 0 anything else, 3 instrument, 4 MIDI): 1 and 2 are in, 0 is looked up with `/effect/get` (mono in, stereo out is 0), a failed lookup (4 s) keeps the effect and the list is built again next time, kept after three tries |
 | GET | `/api/files?types=` | | NAM models / IRs from user files |
 | POST | `/api/board/param` | `{id, symbol, value}` | websocket `param_set` |
 | POST | `/api/board/bypass` | `{id, on}` | |
@@ -234,7 +234,7 @@ through mod-ui, so the classic editor, mod-host and the app stay in sync.
 | GET/POST | `/api/scenes`, `/api/scene/load|save|saveas|rename|remove` | | mod-ui snapshots (a preset keeps at least one) |
 | POST | `/api/preset/save` | `{title, asNew}` | |
 | POST | `/api/tuner/start?ref=` / GET `/api/tuner` / POST `/api/tuner/stop` | | note, cents, Hz, input dB |
-| GET/POST | `/api/btaudio`, POST `/api/btaudio/pair` | `{enabled, mode, volume, pan}` | also `device` (only one with a music link), `codec`, `playing`, `problem` (why no music is heard, in words, or "") |
+| GET/POST | `/api/btaudio`, POST `/api/btaudio/pair` | `{enabled, mode, volume, pan}` | also `device` (only one with a music link; with several, the one playing), `codec`, `playing`; with `?check=1` also `problem` (why no music is heard, in words, or ""; it runs several processes and a JACK client, so only the Play along page asks) |
 | POST | `/api/btaudio/restart` | | restarts `pso-bluealsa` and `pso-btsink`, then the status |
 
 ## Preset library
@@ -498,7 +498,7 @@ receiver (`pso-bluealsa`) or the player (`pso-btsink`) failed or stopped ("activ
 can send music (Audio Source) is on classic Bluetooth (`btmgmt con`, BR/EDR) with no A2DP link (turn on Media audio;
 a phone on BLE for the app alone doesn't count); music runs (`bluealsa-cli info`: Running) but no `alsa-jack` port is
 in JACK (skipped when `jack_lsp` can't answer). The app shows it over Playing now with Restart Bluetooth audio and
-asks every 3 s while the page is in front (not while a slider change is on its way). Pairing opens for 2 minutes from the app (Just Works, auto-trusted); outside that window the
+asks every 3 s while the page is in front (not while a slider change is on its way; the app-wide poll every 6 s skips that too and doesn't ask for `problem`). Pairing opens for 2 minutes from the app (Just Works, auto-trusted); outside that window the
 agent rejects new devices. Device class: audio / loudspeaker.
 
 ## Board LEDs

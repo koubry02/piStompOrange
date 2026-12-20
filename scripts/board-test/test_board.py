@@ -173,6 +173,16 @@ names = sorted(p['name'] for p in bd.list_plugins())
 B.http_json = real
 expect('Plate' in names and not os.path.exists(bd.plugin_cache), 'a failed lookup keeps the effect and the list is not saved (%s)' % names)
 expect('m2s' not in bd.info_cache, 'a failed lookup is not remembered')
+expect(bd.plugin_list is None, 'a list with guesses is built again next time')
+B.http_json = lambda path, *a, **k: listed if path == '/effect/list' else (_ for _ in ()).throw(TimeoutError('busy'))
+bd.list_plugins(); bd.list_plugins()
+B.http_json = real
+expect(bd.plugin_list is not None and os.path.exists(bd.plugin_cache), 'after three tries the list is kept')
+bd.plugin_list = None; bd._list_tries = 0; os.remove(bd.plugin_cache)
+B.http_json = lambda path, *a, **k: listed if path == '/effect/list' else real(path, *a, **k)
+names = sorted(p['name'] for p in bd.list_plugins())
+B.http_json = real
+expect(names == ['Amp', 'Chorus', 'Plate'] and bd.plugin_list is not None, 'mod-ui answering again: the real list, kept (%s)' % names)
 
 print('ALL GOOD' if not fails else '%d FAILURES' % len(fails))
 sys.exit(1 if fails else 0)

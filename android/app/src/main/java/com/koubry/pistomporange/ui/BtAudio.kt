@@ -38,7 +38,7 @@ fun PlayAlongPage(vm: PedalViewModel, onBack: () -> Unit) {
     // Only while the app is in front.
     val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
-        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { while (true) { delay(3000); vm.loadBtAudio(poll = true) } }
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { while (true) { delay(3000); vm.loadBtAudio(poll = true, check = true) } }
     }
     Column(Modifier.fillMaxSize()) {
         Header("Play along", onBack = onBack)

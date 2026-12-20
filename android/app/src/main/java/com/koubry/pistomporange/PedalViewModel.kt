@@ -401,7 +401,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
                     // The pedal got a new key from another phone: this one has to meet it again.
                     if (it is NoKey) { message = it.message; disconnect() }
                 }
-                if (n % 6 == 3) { loadBtAudio(); loadMetronome() }
+                if (n % 6 == 3) { loadBtAudio(poll = true); loadMetronome() }
                 n++
                 delay(1000)
             }
@@ -1350,13 +1350,17 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     private var btLoad: Job? = null
     private var btTouched = 0L
 
-    /** [poll]: skipped while a change is on its way or one is still loading, so a slider never jumps back. */
-    fun loadBtAudio(poll: Boolean = false) {
+    /**
+     * [poll]: skipped while a change is on its way or one is still loading, so a slider never jumps back.
+     * [check]: the pedal also works out why no music is heard (only the Play along page asks: it costs the pedal).
+     */
+    fun loadBtAudio(poll: Boolean = false, check: Boolean = false) {
         if (poll && (btLoad?.isActive == true || btJob?.isActive == true || System.currentTimeMillis() - btTouched < 2500)) return
         btLoad = viewModelScope.launch {
             val started = System.currentTimeMillis()
-            runCatching { BtAudio.from(JSONObject(link.getJson("/api/btaudio"))) }.onSuccess { b ->
-                if (!poll || btTouched < started) btAudio = b
+            runCatching { JSONObject(link.getJson("/api/btaudio" + if (check) "?check=1" else "")) }.onSuccess { o ->
+                val b = BtAudio.from(o).let { if (o.has("problem")) it else it.copy(problem = btAudio?.problem.orEmpty()) }
+                if (btTouched < started) btAudio = b
             }
         }
     }

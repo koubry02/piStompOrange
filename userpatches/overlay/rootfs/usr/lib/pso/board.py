@@ -287,9 +287,9 @@ class Board:
         self.ws.send(text)
 
     # ------------------------------------------------------------ plugin info
-    def info(self, uri):
+    def info(self, uri, timeout=15):
         if uri not in self.info_cache:
-            r = http_json("/effect/get?uri=" + urllib.parse.quote(uri, safe=""))
+            r = http_json("/effect/get?uri=" + urllib.parse.quote(uri, safe=""), timeout=timeout)
             if not isinstance(r, dict):
                 return {}            # not kept: asked again next time
             self.info_cache[uri] = r
@@ -344,9 +344,12 @@ class Board:
                             "brand": p.get("brand", ""), "category": category_of(p),
                             "tags": p.get("category") or []})
             out.sort(key=lambda p: (p["category"], (p["name"] or "").lower()))
-            if out:
+            # A list with guesses in it (mod-ui was busy) is handed out but built again next time; after three
+            # tries a plugin that never answers stays a guess and the list is kept.
+            self._list_tries = getattr(self, "_list_tries", 0) + 1
+            if out and (not self._list_unsure or self._list_tries >= 3):
                 self.plugin_list = out
-                if self.plugin_cache and not self._list_unsure:
+                if self.plugin_cache:
                     try:
                         tmp = self.plugin_cache + ".tmp"
                         with open(tmp, "w") as f:
@@ -367,7 +370,7 @@ class Board:
             if io not in (0, None):
                 return False          # instruments and MIDI tools
             try:
-                info = self.info(p.get("uri"))
+                info = self.info(p.get("uri"), timeout=4)
             except Exception:  # noqa: BLE001
                 info = {}
             if not info.get("ports"):
@@ -381,7 +384,8 @@ class Board:
         while True:
             if self.connected:
                 try:
-                    if self.list_plugins():
+                    self.list_plugins()
+                    if self.plugin_list is not None:
                         return
                 except Exception as e:  # noqa: BLE001
                     self.log("effect list: %s" % e)

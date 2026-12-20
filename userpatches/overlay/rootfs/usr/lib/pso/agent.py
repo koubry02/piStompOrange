@@ -1133,7 +1133,8 @@ def btaudio_problem(c, connected, pcms, running):
     return ""
 
 
-def btaudio_status():
+def btaudio_status(check=False):
+    """[check]: also work out `problem` (several processes and a JACK client): only the Play along page asks."""
     c = tune.read_conf()
     dev, codec, running = "", "", False
     connected = {}
@@ -1142,24 +1143,32 @@ def btaudio_status():
         if len(parts) == 3 and parts[0] == "Device":
             connected[parts[1]] = parts[2]
     # Only a device with an audio stream is playing: a phone connected for the app alone (BLE) is not.
+    # With more than one linked, the one whose music runs.
     pcms = [x for x in sh(["bluealsa-cli", "list-pcms"]).split() if "a2dp" in x]
-    if pcms:
-        info = sh(["bluealsa-cli", "info", pcms[0]])
+    for pcm in pcms:
+        info = sh(["bluealsa-cli", "info", pcm])
+        run = bool(re.search(r"Running:\s*true", info))
+        if dev and not run:
+            continue
         m = re.search(r"Selected codec:\s*(\S+)", info)
         codec = m.group(1) if m else ""
-        running = bool(re.search(r"Running:\s*true", info))
-        m = re.search(r"dev_([0-9A-F_]{17})", pcms[0])
+        running = run
+        m = re.search(r"dev_([0-9A-F_]{17})", pcm)
         addr = m.group(1).replace("_", ":") if m else ""
         dev = connected.get(addr) or addr or "A phone"
+        if run:
+            break
     devices = []
     for line in sh(["bluetoothctl", "devices", "Paired"]).splitlines():
         parts = line.split(" ", 2)
         if len(parts) == 3 and parts[0] == "Device":
             devices.append({"address": parts[1], "name": parts[2], "connected": parts[1] in connected})
-    return {"enabled": c.get("PSO_BT_AUDIO", "on") != "off", "mode": c.get("PSO_BT_MODE", "balanced"),
-            "volume": int(float(c.get("PSO_BT_VOLUME", "70") or 70)), "pan": int(float(c.get("PSO_BT_PAN", "0") or 0)),
-            "device": dev, "codec": codec, "playing": running, "pairing": time.time() < PAIR_UNTIL, "devices": devices,
-            "problem": btaudio_problem(c, connected, pcms, running)}
+    out = {"enabled": c.get("PSO_BT_AUDIO", "on") != "off", "mode": c.get("PSO_BT_MODE", "balanced"),
+           "volume": int(float(c.get("PSO_BT_VOLUME", "70") or 70)), "pan": int(float(c.get("PSO_BT_PAN", "0") or 0)),
+           "device": dev, "codec": codec, "playing": running, "pairing": time.time() < PAIR_UNTIL, "devices": devices}
+    if check:
+        out["problem"] = btaudio_problem(c, connected, pcms, running)
+    return out
 
 
 def btaudio_restart():
@@ -1168,7 +1177,7 @@ def btaudio_restart():
         subprocess.run(["systemctl", "restart", "pso-bluealsa.service", "pso-btsink.service"], timeout=15)
     except subprocess.TimeoutExpired:
         pass
-    return btaudio_status()
+    return btaudio_status(check=True)
 
 
 def btaudio_forget(address):
@@ -1556,7 +1565,7 @@ class Api(BaseHTTPRequestHandler):
                 return self._send(200, {"scenes": [{"i": int(k), "name": v} for k, v in sorted(lst.items(), key=lambda kv: int(kv[0]))],
                                         "current": cur.get("name") if isinstance(cur, dict) else cur})
             if path == "/api/btaudio":
-                return self._send(200, btaudio_status())
+                return self._send(200, btaudio_status(check=q.get("check") == "1"))
             if path == "/api/wifi/scan":
                 return self._send(200, wifi_scan())
             if path == "/api/midi":
