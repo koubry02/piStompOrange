@@ -18,15 +18,20 @@
  * sockets instead.
  *
  * Hum and noise on In work sample by sample, with no added delay:
- *   Hum    narrow notches (3 Hz wide) on the mains frequency and its harmonics up to the 12th. Auto listens
- *          for 50 Hz or 60 Hz hum, learns which harmonics carry it and notches only those (a harmonic with
- *          no hum on it keeps the guitar's tone). Manual 50 Hz or 60 Hz notches every harmonic.
+ *   Hum    narrow notches on the mains frequency and its harmonics up to the 20th (the buzz of a single
+ *          coil reaches well past 1 kHz); 3 Hz wide up to the 4th harmonic, wider in step above it. Auto
+ *          listens for 50 Hz or 60 Hz hum, learns which harmonics carry it and notches only those (a harmonic
+ *          with no hum on it keeps the guitar's tone). Manual 50 Hz or 60 Hz notches every harmonic. Both
+ *          follow the mains as it drifts (49.5 to 50.5 Hz, 59.4 to 60.6 Hz), so the high harmonics, which
+ *          drift 20 times as far, stay in their notches.
  *   Noise  the signal is split at 2 kHz (the two halves add back exactly). Each half is turned down only
  *          while it is close to its own noise floor: between notes the whole input goes down (a soft
  *          gate), and as a note dies away its top end, where the hiss is, goes down first. The release
  *          follows the playing: fast after a note stopped short, slow while a note dies away. Auto learns
  *          the floor from the quietest moments of the last ten seconds and picks the depth from it;
  *          Manual takes a level and a depth.
+ *   A preset change makes a new In: it starts from what the last one learnt (mains, harmonics, floor), so
+ *   the hum and hiss don't come back for a few seconds after every change.
  */
 #include <lv2/core/lv2.h>
 #include <math.h>
@@ -167,7 +172,7 @@ static void merge_run(LV2_Handle h, uint32_t n) {
 enum { I_IN, I_OUT, I_GAIN, I_HUM, I_NOISE, I_THRESH, I_DEPTH, I_HUM_FOUND, I_FLOOR, I_HUM_LINES, I_MASTER, I_NPORTS };
 enum { HUM_OFF, HUM_AUTO, HUM_50, HUM_60 };
 enum { NOISE_OFF, NOISE_AUTO, NOISE_MANUAL };
-#define NH 12         /* harmonics listened to and notched: up to 600 Hz (50) or 720 Hz (60) */
+#define NH 20         /* harmonics listened to and notched: up to 1 kHz (50) or 1.2 kHz (60) */
 #define SEGS 5        /* noise floor: the quietest of the last SEGS segments of SEG_S seconds */
 #define SEG_S 2.0
 
@@ -187,20 +192,31 @@ static inline double bd_run(Bd *f, double x) {
     return y;
 }
 
-/* Listening for hum: one-second Hann-windowed Goertzel bins (1 Hz apart) on every harmonic of 50 and 60 Hz,
+/* Listening for hum: one-second Hann-windowed Goertzel bins (1 Hz apart) on every harmonic of the mains,
  * each with a bin 3 Hz either side. Hum is a steady, needle-thin line exactly there; a note is never that
- * steady or that exact, and spreads into the bins beside it. */
-#define HB (2 * NH * 3)       /* [mains 2][harmonic NH][-3 Hz, on, +3 Hz] */
+ * steady or that exact, and spreads into the bins beside it. The bins 1 Hz either side tell how far the
+ * line is off (exact for a Hann window); the bins follow the mains as it drifts. */
+#define NB 5                  /* bins per harmonic: -3, -1, on, +1, +3 Hz */
+#define HB (2 * NH * NB)      /* [mains 2][harmonic NH][bin NB] */
+static const double BIN_OFF[NB] = { -3.0, -1.0, 0.0, 1.0, 3.0 };
 typedef struct { double c, s1, s2; } Gz;
 
-typedef struct {
+/* What the last In learnt, for the next one (a preset change): one per process, the last to learn wins. */
+static struct { int hum, found, score[2][NH]; double f0[2]; int floor; float floor_[2]; } mem;
+void pso_in_forget(void) { memset(&mem, 0, sizeof mem); }    /* for the tests */
+
+typedef struct In In;
+static void tune_bins(In *s, int m);
+
+struct In {
     float *p[I_NPORTS], def[I_NPORTS];
     float fs, g;
     /* hum */
     int mains, nh;            /* notches set for 50 or 60 Hz (0: none), how many fit below fs/2 */
+    double f0[2], tuned;      /* the mains as heard (50 and 60 Hz grids); what the notches are tuned to */
     Bd notch[NH];
     float on[NH];             /* each notch faded in and out on its own */
-    float det_lp; int det_k;  /* listening runs at a quarter of the rate, after a low-pass */
+    float det_lp[2], c_det; int det_k;   /* listening runs at a quarter of the rate, after a low-pass */
     Gz gz[HB];
     double wc, ws, wr, wi;    /* the Hann window's cosine, turned one step per sample */
     uint32_t pw_n, pw_len;
@@ -213,7 +229,14 @@ typedef struct {
     float seg_min[2], ring[2][SEGS], floor_[2];
     uint32_t seg_n, seg_len; int learnt;
     float c_split, c_ms, c_lvl, c_open, c_fast, c_slow, c_ef, c_es;
-} In;
+};
+
+/* The listening bins of one mains, on its harmonics as heard now. */
+static void tune_bins(In *s, int m) {
+    for (int k = 0; k < NH; k++)
+        for (int j = 0; j < NB; j++)
+            s->gz[NB * (NH * m + k) + j].c = 2.0 * cos(2.0 * M_PI * (s->f0[m] * (k + 1) + BIN_OFF[j]) / (s->fs / 4.0));
+}
 
 static LV2_Handle in_new(const LV2_Descriptor *d, double fs, const char *path, const LV2_Feature *const *f) {
     (void)d; (void)path; (void)f;
@@ -223,18 +246,26 @@ static LV2_Handle in_new(const LV2_Descriptor *d, double fs, const char *path, c
     defaults(s->p, s->def, dv, I_NPORTS);
     s->p[I_IN] = s->p[I_OUT] = NULL;
     s->pw_len = (uint32_t)(fs / 4.0);                    /* one second at a quarter of the rate: 1 Hz bins */
-    for (int i = 0; i < HB; i++) {
-        int m = i / (NH * 3), k = i / 3 % NH;
-        double hz = (m ? 60.0 : 50.0) * (k + 1) + 3.0 * (i % 3 - 1);
-        s->gz[i].c = 2.0 * cos(2.0 * M_PI * hz / (fs / 4.0));
+    s->c_det = 1.f - expf(-2.f * (float)M_PI * 1500.f / s->fs);   /* two poles at 1.5 kHz before the quarter rate */
+    s->f0[0] = 50.0; s->f0[1] = 60.0;
+    if (mem.hum) {
+        s->found = s->vote = mem.found; s->votes = 10;
+        memcpy(s->score, mem.score, sizeof s->score);
+        s->f0[0] = mem.f0[0]; s->f0[1] = mem.f0[1];
     }
+    tune_bins(s, 0); tune_bins(s, 1);
     s->wc = 1.0; s->ws = 0.0; s->wr = cos(2.0 * M_PI / s->pw_len); s->wi = sin(2.0 * M_PI / s->pw_len);
     s->seg_len = (uint32_t)(fs * SEG_S);
     for (int b = 0; b < 2; b++) {
         s->seg_min[b] = 1.f; s->gn[b] = 1.f;
         s->ms[b] = 1e-5f;     /* starts high and falls to the real level, so the first minimum is a real one */
         for (int k = 0; k < SEGS; k++) s->ring[b][k] = 1.f;
+        if (mem.floor) {
+            s->floor_[b] = mem.floor_[b];
+            for (int k = 0; k < SEGS; k++) s->ring[b][k] = mem.floor_[b];
+        }
     }
+    s->learnt = mem.floor;
     float t = 1.f / s->fs;
     s->c_split = 1.f - expf(-2.f * (float)M_PI * 2000.f * t);
     s->c_ms    = 1.f - expf(-t / 0.050f);   /* noise floor measure: 50 ms */
@@ -250,24 +281,32 @@ static LV2_Handle in_new(const LV2_Descriptor *d, double fs, const char *path, c
 
 static void in_connect(LV2_Handle h, uint32_t port, void *data) { if (port < I_NPORTS) ((In *)h)->p[port] = data; }
 
-static void set_mains(In *s, int hz) {
-    s->mains = hz; s->nh = 0;
-    for (int k = 0; k < NH && hz && hz * (k + 1) < s->fs * 0.45f; k++, s->nh++)
-        bd_notch(&s->notch[k], (double)hz * (k + 1), 3.0, s->fs);
+/* The notches on the mains as heard: 3 Hz wide up to the 4th harmonic, then wider in step (15 Hz at the 20th),
+ * so a harmonic stays in its notch however exactly the mains is followed. retune keeps the filters' state, so
+ * following the mains never clicks. */
+static void set_mains(In *s, int hz, int retune) {
+    double f = hz == 60 ? s->f0[1] : s->f0[0];
+    s->mains = hz; s->nh = 0; s->tuned = f;
+    for (int k = 0; k < NH && hz && f * (k + 1) < s->fs * 0.45f; k++, s->nh++) {
+        double z1 = s->notch[k].z1, z2 = s->notch[k].z2;
+        bd_notch(&s->notch[k], f * (k + 1), 3.0 * fmax(1.0, (k + 1) / 4.0), s->fs);
+        if (retune) { s->notch[k].z1 = z1; s->notch[k].z2 = z2; }
+    }
 }
 
 /* A harmonic both mains share (300, 600 Hz) says nothing about which one it is. */
 static int shared(int m, int k) { return ((m ? 60 : 50) * (k + 1)) % 300 == 0; }
 
 /* Auto, a second at a time: which mains hums (at least two of its own harmonics stand 10 dB over the bins
- * beside them and the other mains' don't; four such seconds settle it, ten change it later), and which
- * harmonics carry it (each learnt on its own, so a harmonic with no hum on it keeps the guitar's tone). */
-static void listen_hum(In *s, float x) {
-    s->det_lp += 0.05f * (x - s->det_lp) + 1e-25f;        /* about 400 Hz at 48 kHz (the tiny offset keeps
-                                                             silence from turning into slow denormals) */
+ * beside them and the other mains' don't; four such seconds settle it, ten change it later), which harmonics
+ * carry it (each learnt on its own, so a harmonic with no hum on it keeps the guitar's tone), and where the
+ * mains is right now. Manual (force 50 or 60) only follows where its mains is. */
+static void listen_hum(In *s, float x, int force) {
+    s->det_lp[0] += s->c_det * (x - s->det_lp[0]) + 1e-25f;   /* the tiny offset keeps silence from turning */
+    s->det_lp[1] += s->c_det * (s->det_lp[0] - s->det_lp[1]); /* into slow denormals */
     if (++s->det_k < 4) return;
     s->det_k = 0;
-    double v = (0.5 - 0.5 * s->wc) * s->det_lp;
+    double v = (0.5 - 0.5 * s->wc) * s->det_lp[1];
     double c = s->wc * s->wr - s->ws * s->wi;
     s->ws = s->ws * s->wr + s->wc * s->wi; s->wc = c;
     for (int i = 0; i < HB; i++) {
@@ -282,15 +321,19 @@ static void listen_hum(In *s, float x) {
         pw[i] = g->s1 * g->s1 + g->s2 * g->s2 - g->c * g->s1 * g->s2;
         g->s1 = g->s2 = 0.0;
     }
-    int line[2][NH], lines[2] = { 0, 0 };
+    int line[2][NH], lines[2] = { 0, 0 }, all = 0;
     for (int m = 0; m < 2; m++)
         for (int k = 0; k < NH; k++) {
-            double *b = &pw[3 * (NH * m + k)];
-            line[m][k] = b[1] > least && b[1] > 10.0 * (b[0] + b[2]);
+            double *b = &pw[NB * (NH * m + k)];
+            line[m][k] = (s->f0[m] * (k + 1) + 4.0) * 8.0 < s->fs && b[2] > least && b[2] > 10.0 * (b[0] + b[4]);
             if (line[m][k] && !shared(m, k)) lines[m]++;
         }
     int win = lines[0] >= 2 && lines[1] < 2 ? 50 : lines[1] >= 2 && lines[0] < 2 ? 60 : 0;
-    if (win) {
+    if (force) {
+        int m = force == 60;
+        for (int k = 0; k < NH; k++) all += line[m][k];
+        win = all ? force : 0;
+    } else if (win) {
         int m = win == 60;
         s->votes = win == s->vote ? s->votes + 1 : 1;
         s->vote = win;
@@ -299,6 +342,27 @@ static void listen_hum(In *s, float x) {
             int *sc = &s->score[m][k];
             *sc = line[m][k] ? (*sc < 8 ? *sc + 1 : 8) : (*sc > 0 ? *sc - 1 : 0);
         }
+    }
+    if (win) {                                            /* where the mains is: each line's offset, by power */
+        int m = win == 60;
+        double sum = 0.0, wsum = 0.0, nom = m ? 60.0 : 50.0;
+        for (int k = 0; k < NH; k++) {
+            if (!line[m][k]) continue;
+            double *b = &pw[NB * (NH * m + k)], a = sqrt(b[1]), o = sqrt(b[2]), c = sqrt(b[3]);
+            double d = 2.0 * (c - a) / (a + 2.0 * o + c);   /* Hz off the bin */
+            sum += b[2] * (s->f0[m] + d / (k + 1)); wsum += b[2];
+        }
+        if (wsum > 0.0) {
+            s->f0[m] += 0.5 * (sum / wsum - s->f0[m]);
+            s->f0[m] = fmin(nom * 1.01, fmax(nom * 0.99, s->f0[m]));
+            tune_bins(s, m);
+        }
+        if (!force) {
+            mem.found = s->found;
+            memcpy(mem.score, s->score, sizeof mem.score);
+            mem.hum = 1;
+        }
+        mem.f0[0] = s->f0[0]; mem.f0[1] = s->f0[1];
     }
     s->pw_n = 0; s->wc = 1.0; s->ws = 0.0;
 }
@@ -316,8 +380,9 @@ static void track_floor(In *s) {
         if (m > 1e-5f) m = 1e-5f;                          /* a floor above -50 dBFS is playing, not noise */
         if (m < 1e-12f) m = 1e-12f;
         s->floor_[b] = !s->learnt || m < s->floor_[b] ? m : fminf(m, s->floor_[b] * 1.2589f);
+        mem.floor_[b] = s->floor_[b];
     }
-    s->learnt = 1;
+    s->learnt = mem.floor = 1;
 }
 
 static void in_run(LV2_Handle h, uint32_t n) {
@@ -336,7 +401,8 @@ static void in_run(LV2_Handle h, uint32_t n) {
     }
     float most = 0.f;
     for (int k = 0; k < NH; k++) most = fmaxf(most, s->on[k]);
-    if (swap && most < 0.001f) set_mains(s, want);         /* fade out, swap, fade back in */
+    if (swap && most < 0.001f) set_mains(s, want, 0);      /* fade out, swap, fade back in */
+    else if (s->mains && fabs(s->f0[s->mains == 60] - s->tuned) > 0.001) set_mains(s, s->mains, 1);
     int notching = s->nh && (lines || most > 1e-4f);
     /* Noise: twice the floor (+6 dB, RMS) is the threshold. Auto picks the depth from the floor: the more
      * hiss, the deeper (6 to 24 dB). Manual sets the full band's threshold and the depth by hand, and keeps
@@ -354,12 +420,16 @@ static void in_run(LV2_Handle h, uint32_t n) {
     float depth = powf(10.f, -depth_db / 20.f);
     for (uint32_t i = 0; i < n; i++) {
         float v = x[i];
-        if (hum == HUM_AUTO) listen_hum(s, v);
+        if (hum != HUM_OFF) listen_hum(s, v, hum == HUM_AUTO ? 0 : want);
         if (notching) {
             double z = v + 1e-18, w;
             for (int k = 0; k < s->nh; k++) {
+                if (on_to[k] == 0.f && s->on[k] < 1e-6f) {  /* off: skipped, and starts afresh when it fades in */
+                    s->on[k] = 0.f; s->notch[k].z1 = s->notch[k].z2 = 0.0;
+                    continue;
+                }
                 s->on[k] += 0.0005f * (on_to[k] - s->on[k]);
-                w = bd_run(&s->notch[k], z);              /* always run, so fading in never clicks */
+                w = bd_run(&s->notch[k], z);
                 z += (double)s->on[k] * (w - z);
             }
             v = (float)z;

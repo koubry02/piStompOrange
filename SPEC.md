@@ -442,14 +442,21 @@ The In block also takes out mains hum and hiss, sample by sample with no added d
 (dB), which mod-ui sends as `output_set` and `board.py` keeps with the jack's values. All default to Off, so presets
 made before sound the same.
 
-- **Hum.** 3 Hz wide notches (double-precision biquads) on the mains frequency and its harmonics up to the 12th.
-  Auto listens at a quarter of the sample rate with one-second Hann-windowed Goertzel bins (1 Hz apart) on every
-  harmonic of 50 and 60 Hz and on the bins 3 Hz either side: hum is a steady line exactly there, a note isn't. A
-  mains wins a second when two of its own harmonics (300 and 600 Hz count for neither) stand 10 dB over their
+- **Hum.** Notches (double-precision biquads) on the mains frequency and its harmonics up to the 20th (1 kHz at 50
+  Hz, 1.2 kHz at 60: a single coil's buzz reaches that far): 3 Hz wide up to the 4th, then wider in step (15 Hz at
+  the 20th). Auto listens at a quarter of the sample rate (after two poles at 1.5 kHz) with one-second Hann-windowed
+  Goertzel bins (1 Hz apart) on every harmonic of 50 and 60 Hz and on the bins 3 Hz either side: hum is a steady line
+  exactly there, a note isn't. The bins 1 Hz either side say how far each line is off (2(c-a)/(a+2b+c), exact for
+  Hann): the mains is followed as it drifts (within 1%), listening bins and notches with it (retuned keeping the
+  filters' state, so no click), in Auto and Manual. Without that a mains 0.2 Hz off left the 9th harmonic uncut. A
+  mains wins a second when two of its own harmonics (300, 600, 900 and 1200 Hz count for neither) stand 10 dB over their
   neighbours and the other's don't; four such seconds settle it, ten change it. Busy playing decides nothing, so
   Auto settles in the pauses (and the hum is there before you play). Each harmonic is learnt on its own (on after 3
   clear seconds, off again at 0), so only harmonics that carry hum are notched; Manual notches all of them. Notches
-  fade in and out (no clicks), and a change of mains fades out, swaps and fades back.
+  fade in and out (no clicks; a notch that is off isn't run), and a change of mains fades out, swaps and fades back.
+- **Across preset changes.** Each preset has its own In, so a preset change makes a new one. What the last In learnt
+  (mains, its drift, the harmonics, the noise floor) is kept in the plugin library (one per mod-host process; the
+  last to learn wins) and a new In starts from it: no hum or hiss for the first seconds after a change.
 - **Noise.** Split at 2 kHz with a one-pole crossover (low + high add back exactly). Each half has its own RMS level
   (5 ms) and noise floor, and a 1:3 downward expander below twice its floor (+6 dB), down to the depth: between notes
   the whole input goes down, and as a note dies away its top end goes first. The gain opens in 1 ms; it closes in
@@ -460,6 +467,8 @@ made before sound the same.
   the full band and the top end.
 - **Checked** by `scripts/clean-test/test_clean.py` (builds the plugin, feeds it made-up notes, hum and hiss through
   its LV2 entry points): Off is untouched; 50 and 60 Hz found and their six harmonics learnt; hum cut 70 dB or more;
+  buzz on a drifted mains (50.2 and 59.8 Hz, odd harmonics to the 19th) cut 50 dB or more, Auto and Manual; after a
+  preset change the hum and hiss are down from the first second;
   notes within 1.5 dB (a note next to an empty harmonic within 0.1 dB); no hum made up from notes near 100/120/150/180
   Hz; -80 dB hum found between notes and kept through 40 s of non-stop playing; hiss down about 15 dB between notes,
   the top end 6 dB as notes die away, notes untouched, no delay, a stopped note's hiss gone within 40 ms, a ringing

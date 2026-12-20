@@ -140,7 +140,8 @@ instrument on input 2: it starts empty and plays the input as it is until you ad
 Levels: a small meter sits under each In and Out on the board (the label turns red when it clips). Tap an In for
 its trim (-24 to +24 dB) and an Out for the level, balance and mute of that pair of outputs, with a live meter;
 they're saved with the preset. The In also takes out hum and hiss, with no delay: Hum on Auto finds 50 or 60 Hz
-hum and the harmonics it sits on and takes out only those; Noise on Auto learns your hiss and turns it down between
+hum and the harmonics it sits on (up to about 1 kHz, following the mains as it drifts) and takes out only those,
+and keeps what it learnt when you change presets; Noise on Auto learns your hiss and turns it down between
 notes and as notes die away (Manual: set the level and depth yourself). Settings → Input level helps set the interface's gain knob: play your loudest part
 for 10 seconds and it says turn up, turn down or good (peaks between -12 and -6 dB).
 

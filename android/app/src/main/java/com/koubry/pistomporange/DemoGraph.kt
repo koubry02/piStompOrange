@@ -33,7 +33,7 @@ class DemoGraph {
             JSONObject().put("gain", inGain[jack] ?: 0.0).put("hum", c.optInt("hum")).put("noise", c.optInt("noise"))
                 .put("noise_thresh", c.optDouble("noise_thresh", -70.0)).put("noise_depth", c.optDouble("noise_depth", 15.0))
                 .put("clean", true).apply {
-                    when (c.optInt("hum")) { 1 -> put("hum_found", 50).put("hum_lines", 5); 2 -> put("hum_found", 50).put("hum_lines", 12); 3 -> put("hum_found", 60).put("hum_lines", 12) }
+                    when (c.optInt("hum")) { 1 -> put("hum_found", 50).put("hum_lines", 5); 2 -> put("hum_found", 50).put("hum_lines", 20); 3 -> put("hum_found", 60).put("hum_lines", 20) }
                     if (c.optInt("noise") > 0) put("noise_floor", -72.0)
                 }
         }

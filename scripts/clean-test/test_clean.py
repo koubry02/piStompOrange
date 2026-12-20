@@ -48,7 +48,10 @@ PORTS = {"gain": 2, "hum": 3, "noise": 4, "thresh": 5, "depth": 6, "hum_found": 
 
 
 class In:
-    def __init__(self, **values):
+    def __init__(self, fresh=True, **values):
+        """fresh: as on a new pedal (else it starts from what the last In learnt, as after a preset change)"""
+        if fresh:
+            lib.pso_in_forget()
         self.h = IN.instantiate(C.pointer(IN), FS, b"", None)
         self.c = {k: C.c_float(0.0) for k in PORTS}  # master (10) left unconnected: its default
         self.c["thresh"].value, self.c["depth"].value = -70.0, 15.0
@@ -122,7 +125,7 @@ for mains in (50, 60):
     p = In(hum=1.0)
     y = p.run(n + h + hiss(sec))
     check("Auto finds %d Hz hum" % mains, p["hum_found"] == mains, "found %s" % p["hum_found"])
-    check("... and learns the six harmonics that carry it (of twelve)", p["hum_lines"] == 6, "%d" % p["hum_lines"])
+    check("... and learns the six harmonics that carry it (of twenty)", p["hum_lines"] == 6, "%d" % p["hum_lines"])
     tail = slice(12 * FS, sec * FS)
     yh = In(hum=float(2 if mains == 50 else 3)).run(h)[tail]   # the hum alone through the same notches
     cut = [band(h[tail], mains * k) - band(yh, mains * k) for k in (1, 2, 3, 5)]
@@ -130,6 +133,35 @@ for mains in (50, 60):
     lost = [band(n[tail], f, 3) - band(In(hum=float(2 if mains == 50 else 3)).run(n)[tail], f, 3) for f in (82.41, 110.0, 146.83, 196.0)]
     check("the notes keep their tone at %d Hz mains (E2, A2, D3, G3 within 1.5 dB)" % mains, max(lost) < 1.5,
           "lost %s dB" % [round(v, 2) for v in lost])
+
+# The mains drifts (50.2 Hz, 59.8 Hz) and a single coil buzzes: odd harmonics to the 19th, past 1 kHz
+def buzz(sec, f0, level=-60.0):
+    tt = t(sec)
+    return 10 ** (level / 20) * sum(np.sin(2 * np.pi * f0 * k * tt + k) / k for k in (1, 2, 3, 5, 7, 9, 11, 13, 15, 17, 19))
+
+
+for f0, mains in ((50.2, 50), (59.8, 60)):
+    b = buzz(20, f0)
+    for mode, name in ((1.0, "Auto"), (2.0 if mains == 50 else 3.0, "Manual")):
+        p = In(hum=mode)
+        y = p.run(b + hiss(20, -90))
+        tail = slice(14 * FS, 20 * FS)
+        cut = [band(b[tail], f0 * k, 1.5) - band(y[tail], f0 * k, 1.5) for k in (1, 3, 5, 9, 13, 19)]
+        check("%s: buzz on %.1f Hz mains (drifted), cut 20 dB or more up to the 19th harmonic (%d Hz)"
+              % (name, f0, f0 * 19), min(cut) >= 20 and (mode != 1.0 or p["hum_found"] == mains),
+              "cut %s dB, found %s" % ([round(c) for c in cut], p["hum_found"]))
+
+# A preset change makes a new In: it starts from what the last one learnt
+In(hum=1.0, noise=1.0).run(hum(12, 50) + hiss(12, -70))
+p = In(fresh=False, hum=1.0, noise=1.0)
+h1, s1 = hum(1.5, 50), hiss(1.5, -70)
+y = p.run(h1 + s1)
+first = slice(int(0.3 * FS), int(1.5 * FS))
+yh = In(fresh=False, hum=1.0).run(h1)[first]
+check("after a preset change Auto knows the hum at once", p["hum_found"] == 50 and
+      band(h1[first], 50, 2) - band(yh, 50, 2) >= 20, "found %s" % p["hum_found"])
+cut = db(rms(s1[first])) - db(rms(y[first] - yh))
+check("... and the hiss goes down in the first second", cut >= 10, "%.1f dB" % cut)
 
 # Auto notches only the harmonics with hum on them: a note next to an empty one (D4, by 300 Hz) keeps its tone
 sec = 24

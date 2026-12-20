@@ -1,7 +1,6 @@
 # TODO
 
 ## Now
-- [ ] Hum and noise Auto: better at finding hum and hiss, fewer artefacts (pso-routing.c, clean-test)
 - [ ] On the board after the next image: play each of the 20 factory presets, levels close to each other, no
       clicks on change; NAM Amp and IR plays the amp picked on TONE3000
 - [ ] On the board after the next image: pull the interface out while playing (app says No interface, red LED), put
@@ -14,7 +13,8 @@
 - [ ] On the board after the next update: TONE3000 Play it now on a preset with an amp sim, with no amp, a full rig
       with the cab on, a pedal and an IR; Stop puts each back; a NAM amp+cab block keeps its name after saving
 - [ ] On the board after the next update and an audio restart: Hum and Noise on an In (Auto finds the hum and says
-      which; Noise Auto says the hiss level; no clicks switching; CPU of In with both on)
+      which; Noise Auto says the hiss level; no clicks switching; CPU of In with both on; single-coil buzz near a
+      lamp or a laptop charger gone; after a preset change no hum or hiss coming back)
 - [ ] On the board after the next update: switch presets quickly (app and footswitch); the old preset's effects never
       keep playing next to a dry signal. Presets saved while the bug hit may hold another preset's effects: check
       the ones that sound wrong and fix or rebuild them (the factory set is TreeFallSound/pi-stomp-pedalboards)
@@ -111,6 +111,9 @@
 
 ## Done
 
+- [x] Hum and noise Auto, better: notches up to the 20th harmonic (single-coil buzz), the mains followed as it
+      drifts (a 0.2 Hz drift left the high harmonics uncut), and a new In after a preset change starts from what the
+      last one learnt
 - [x] 20 factory presets in place of pi-Stomp's boards and the old Orange ones: every style (clean, crunch, lead,
       high gain, fuzz, ambient, funk, country, jazz, bass), every kind of block, two with lanes, one with NAM and an
       IR; tags, the same set in the demo; `scripts/presets/test_factory.py` checks them
