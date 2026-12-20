@@ -409,5 +409,18 @@ for _ in range(50):
 agent.BT_PROBLEM["at"] = 1  # as if the last check were old
 check("the check's answer shows on the next read", agent.btaudio_status(check=True)["problem"].startswith("The pedal's"))
 
+# Through the HTTP handler, as the Play along page asks (it got an HTTP 500 once: the route read a query it never parsed).
+def get_route(path):
+    h = object.__new__(agent.Api)
+    h.path, h.client_address, h.headers = path, ("127.0.0.1", 1), {}
+    got = []
+    h._send = lambda code, obj: got.append((code, obj))
+    h.do_GET()
+    return got[0]
+code, obj = get_route("/api/btaudio?check=1")
+check("Play along settings answer through the API (%s %s)" % (code, obj.get("error", "")), code == 200 and "problem" in obj)
+code, obj = get_route("/api/btaudio")
+check("and without the check", code == 200 and "problem" not in obj)
+
 print("ALL GOOD" if not fails else "%d FAILED" % fails)
 sys.exit(1 if fails else 0)

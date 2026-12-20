@@ -1,7 +1,6 @@
 # TODO
 
 ## Now
-- [ ] Play along: "The pedal didn't send its Play along settings (HTTP 500)": `/api/btaudio` must never fail
 - [ ] Block editor: settings with two or three values (on/off, mode 1/2) as a switch or a choice, not a knob
 - [ ] Out: a lane on Out 1 or Out 2 alone sets that jack's own level (Out 1/2 sets the pair); master input and
       master output levels for the whole pedal
@@ -136,6 +135,9 @@
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
+
+- [x] Play along: "didn't send its settings (HTTP 500)" fixed (the route read a query it never parsed); a failed read now
+      shows the pedal's own words
 
 - [x] Changing preset (or picking Empty) clears the old one first: its effects no longer keep playing (`/reset`)
 - [x] Audio restart (buffer, Restart audio, update, interface) keeps the preset and its unsaved edits

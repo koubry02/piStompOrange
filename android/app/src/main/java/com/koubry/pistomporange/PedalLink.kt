@@ -121,7 +121,10 @@ class PedalLink(context: Context) {
         c.readTimeout = readTimeoutMs
         try {
             if (c.responseCode == 401) throw NoKey()
-            if (c.responseCode !in 200..299) throw Exception("HTTP ${c.responseCode}")
+            if (c.responseCode !in 200..299) {
+                val err = runCatching { c.errorStream?.bufferedReader()?.readText() }.getOrNull().orEmpty()
+                throw Exception(runCatching { JSONObject(err).optString("error") }.getOrNull()?.ifBlank { null } ?: "HTTP ${c.responseCode}")
+            }
             c.inputStream.bufferedReader().readText()
         } finally { c.disconnect() }
     }

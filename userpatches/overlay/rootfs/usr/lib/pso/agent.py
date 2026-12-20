@@ -1865,7 +1865,7 @@ class Api(BaseHTTPRequestHandler):
                 return self._send(200, {"scenes": [{"i": int(k), "name": v} for k, v in sorted(lst.items(), key=lambda kv: int(kv[0]))],
                                         "current": cur.get("name") if isinstance(cur, dict) else cur})
             if path == "/api/btaudio":
-                return self._send(200, btaudio_status(check=q.get("check") == "1"))
+                return self._send(200, btaudio_status(check=self._query().get("check") == "1"))
             if path == "/api/wifi/scan":
                 return self._send(200, wifi_scan())
             if path == "/api/midi":
