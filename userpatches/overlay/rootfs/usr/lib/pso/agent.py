@@ -1340,7 +1340,7 @@ def _jack_ports():
 def _classic_links():
     """Addresses connected over classic Bluetooth (BR/EDR), the kind music needs; None if btmgmt can't tell.
     A phone connected over BLE for the app alone is not in it."""
-    out = sh(["btmgmt", "con"])
+    out = sh(["btmgmt", "con"], timeout=4)
     if not out:
         return None
     return {m.group(1).upper() for m in re.finditer(r"([0-9A-Fa-f:]{17})\s+type\s+BR/EDR", out)}
@@ -1360,7 +1360,7 @@ def btaudio_problem(c, connected, pcms, running):
     # playing or not.
     classic = _classic_links() if connected and not pcms else None
     senders = [n for a, n in connected.items() if classic and a.upper() in classic
-               and "Audio Source" in sh(["bluetoothctl", "info", a])]
+               and "Audio Source" in sh(["bluetoothctl", "info", a], timeout=4)]
     if senders:
         names = ", ".join(sorted(senders))
         return ("%s is connected, but not as a speaker. On it, open Bluetooth settings, tap %s and turn on Media audio, "
@@ -1371,20 +1371,37 @@ def btaudio_problem(c, connected, pcms, running):
     return ""
 
 
-def btaudio_status(check=False):
-    """[check]: also work out `problem` (several processes and a JACK client): only the Play along page asks."""
+# The "why no sound" check runs several Bluetooth tools; it runs off the request so the page never waits on it.
+BT_PROBLEM = {"text": "", "at": 0.0, "busy": False}
+
+
+def _bt_problem_refresh(c, connected, pcms, running):
+    try:
+        BT_PROBLEM["text"] = btaudio_problem(c, connected, pcms, running)
+        BT_PROBLEM["at"] = time.time()
+    except Exception as e:  # noqa: BLE001
+        log("btaudio problem check: %s" % e)
+    finally:
+        BT_PROBLEM["busy"] = False
+
+
+def btaudio_status(check=False, wait=False):
+    """[check]: also report `problem` (several processes and a JACK client): only the Play along page asks.
+    The answer carries the latest finished check and starts the next one in the background; [wait] runs it
+    first (after a restart, where the fresh answer matters). Bluetooth tools get short timeouts: a stuck
+    bluetoothctl must not leave the page waiting."""
     c = tune.read_conf()
     dev, codec, running = "", "", False
     connected = {}
-    for line in sh(["bluetoothctl", "devices", "Connected"]).splitlines():
+    for line in sh(["bluetoothctl", "devices", "Connected"], timeout=4).splitlines():
         parts = line.split(" ", 2)
         if len(parts) == 3 and parts[0] == "Device":
             connected[parts[1]] = parts[2]
     # Only a device with an audio stream is playing: a phone connected for the app alone (BLE) is not.
     # With more than one linked, the one whose music runs.
-    pcms = [x for x in sh(["bluealsa-cli", "list-pcms"]).split() if "a2dp" in x]
+    pcms = [x for x in sh(["bluealsa-cli", "list-pcms"], timeout=4).split() if "a2dp" in x]
     for pcm in pcms:
-        info = sh(["bluealsa-cli", "info", pcm])
+        info = sh(["bluealsa-cli", "info", pcm], timeout=4)
         run = bool(re.search(r"Running:\s*true", info))
         if dev and not run:
             continue
@@ -1397,15 +1414,27 @@ def btaudio_status(check=False):
         if run:
             break
     devices = []
-    for line in sh(["bluetoothctl", "devices", "Paired"]).splitlines():
+    for line in sh(["bluetoothctl", "devices", "Paired"], timeout=4).splitlines():
         parts = line.split(" ", 2)
         if len(parts) == 3 and parts[0] == "Device":
             devices.append({"address": parts[1], "name": parts[2], "connected": parts[1] in connected})
+
+    def num(k, d):
+        try:
+            return int(float(c.get(k, d) or d))
+        except ValueError:
+            return int(d)
     out = {"enabled": c.get("PSO_BT_AUDIO", "on") != "off", "mode": c.get("PSO_BT_MODE", "balanced"),
-           "volume": int(float(c.get("PSO_BT_VOLUME", "70") or 70)), "pan": int(float(c.get("PSO_BT_PAN", "0") or 0)),
+           "volume": num("PSO_BT_VOLUME", "70"), "pan": num("PSO_BT_PAN", "0"),
            "device": dev, "codec": codec, "playing": running, "pairing": time.time() < PAIR_UNTIL, "devices": devices}
     if check:
-        out["problem"] = btaudio_problem(c, connected, pcms, running)
+        if wait:
+            BT_PROBLEM["busy"] = True
+            _bt_problem_refresh(c, connected, pcms, running)
+        elif not BT_PROBLEM["busy"] and time.time() - BT_PROBLEM["at"] > 2:
+            BT_PROBLEM["busy"] = True
+            threading.Thread(target=_bt_problem_refresh, args=(c, connected, pcms, running), daemon=True).start()
+        out["problem"] = BT_PROBLEM["text"]
     return out
 
 
@@ -1415,7 +1444,7 @@ def btaudio_restart():
         subprocess.run(["systemctl", "restart", "pso-bluealsa.service", "pso-btsink.service"], timeout=15)
     except subprocess.TimeoutExpired:
         pass
-    return btaudio_status(check=True)
+    return btaudio_status(check=True, wait=True)
 
 
 def btaudio_forget(address):

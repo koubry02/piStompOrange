@@ -349,5 +349,25 @@ check("no save once another preset has started loading", posted == [])
 agent.save_stereo_fix(7)
 check("the fixed preset itself is saved", posted == ["/pedalboard/save"])
 
+# Play along: the page's settings come back at once, even when the "why no sound" check is slow or a
+# setting is garbled; the check's answer follows on a later read.
+import threading  # noqa: E402
+import time  # noqa: E402
+gate = threading.Event()
+agent.sh = lambda cmd, timeout=10: ""
+agent.tune.read_conf = lambda: {"PSO_BT_VOLUME": "loud"}
+agent.btaudio_problem = lambda *a: gate.wait(5) and "The pedal's Bluetooth audio receiver isn't running."
+t0 = time.time()
+st = agent.btaudio_status(check=True)
+check("Play along settings answer without waiting for the check", time.time() - t0 < 1 and st["volume"] == 70
+      and st["problem"] == "")
+gate.set()
+for _ in range(50):
+    if agent.BT_PROBLEM["at"]:
+        break
+    time.sleep(0.02)
+agent.BT_PROBLEM["at"] = 1  # as if the last check were old
+check("the check's answer shows on the next read", agent.btaudio_status(check=True)["problem"].startswith("The pedal's"))
+
 print("ALL GOOD" if not fails else "%d FAILED" % fails)
 sys.exit(1 if fails else 0)

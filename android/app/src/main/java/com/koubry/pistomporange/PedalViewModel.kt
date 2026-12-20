@@ -1472,6 +1472,8 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------------------------------------------------------- Bluetooth audio in
     var btAudio by mutableStateOf<BtAudio?>(null)
+    /** Why the Play along settings couldn't be read; shown on the page instead of waiting for ever. */
+    var btAudioError by mutableStateOf<String?>(null)
 
     private var btLoad: Job? = null
     private var btTouched = 0L
@@ -1484,10 +1486,15 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         if (poll && (btLoad?.isActive == true || btJob?.isActive == true || System.currentTimeMillis() - btTouched < 2500)) return
         btLoad = viewModelScope.launch {
             val started = System.currentTimeMillis()
-            runCatching { JSONObject(link.getJson("/api/btaudio" + if (check) "?check=1" else "")) }.onSuccess { o ->
+            runCatching { JSONObject(link.getJson("/api/btaudio" + if (check) "?check=1" else "", readTimeoutMs = 12000)) }.onSuccess { o ->
                 val b = BtAudio.from(o).let { if (o.has("problem")) it else it.copy(problem = btAudio?.problem.orEmpty()) }
                 if (btTouched < started) btAudio = b
-            }
+                btAudioError = null
+            }.onFailure { if (it !is kotlinx.coroutines.CancellationException && btAudio == null) btAudioError = when {
+                it is java.net.SocketTimeoutException -> "it took too long to answer"
+                it.message?.startsWith("HTTP") == true -> "it hit an error: ${it.message}"
+                else -> it.message ?: "no answer"
+            } }
         }
     }
 

@@ -43,7 +43,13 @@ fun PlayAlongPage(vm: PedalViewModel, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Header("Play along", onBack = onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            if (b == null) { Text("Reading the pedal's settings", style = T.body2); return@Column }
+            if (b == null) {
+                val err = vm.btAudioError
+                if (err == null) { Text("Reading the pedal's settings", style = T.body2); return@Column }
+                Text("The pedal didn't send its Play along settings ($err).", style = T.body2, modifier = Modifier.padding(bottom = 12.dp))
+                SmallButton("Try again", primary = true) { vm.btAudioError = null; vm.loadBtAudio(check = true) }
+                return@Column
+            }
             Text("Play music from your phone or tablet through the pedal, mixed with your guitar: backing tracks, YouTube, lessons.",
                 style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
             ListRow("Play along", detail = if (b.enabled) "${vm.status.name} shows up as a speaker on your devices" else "Off: the pedal is not a speaker",

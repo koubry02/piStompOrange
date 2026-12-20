@@ -176,6 +176,9 @@
 - [x] Every lane has its own "+" and Out label; "+ New lane" tile; pinch zoom with Fit; lane layout checked off the phone (scripts/chain-test)
 - [x] Tones grouped by TONE3000 gear; cab IRs; full screen option
 - [x] Lanes: four-lane Split (Y, A/B, crossover) and Mixer (level, pan, polarity per lane) plugins; lanes from any interface input to any output
+- [x] Play along page no longer sticks on "Reading the pedal's settings": the pedal answers at once (the
+      "why no sound" check runs in the background, Bluetooth tools time out after 4 s) and the app shows what went
+      wrong with Try again
 - [x] One Back rule; closable block editor; drag and drop; tempo sheet and metronome; Play along page; settings as pages; cancellable TONE3000 sign-in
 - [x] Native board editor (chain, blocks, knobs, files, add/move/remove), scenes, gig view, presets
 - [x] Tuner (pso-tuner, YIN), tap tempo, undo, unsaved-changes guard, one-tap bypass

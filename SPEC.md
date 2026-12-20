@@ -240,7 +240,7 @@ through mod-ui, so the classic editor, mod-host and the app stay in sync.
 | GET/POST | `/api/scenes`, `/api/scene/load|save|saveas|rename|remove` | | mod-ui snapshots (a preset keeps at least one) |
 | POST | `/api/preset/save` | `{title, asNew}` | |
 | POST | `/api/tuner/start?ref=` / GET `/api/tuner` / POST `/api/tuner/stop` | | note, cents, Hz, input dB |
-| GET/POST | `/api/btaudio`, POST `/api/btaudio/pair` | `{enabled, mode, volume, pan}` | also `device` (only one with a music link; with several, the one playing), `codec`, `playing`; with `?check=1` also `problem` (why no music is heard, in words, or ""; it runs several processes and a JACK client, so only the Play along page asks) |
+| GET/POST | `/api/btaudio`, POST `/api/btaudio/pair` | `{enabled, mode, volume, pan}` | also `device` (only one with a music link; with several, the one playing), `codec`, `playing`; with `?check=1` also `problem` (why no music is heard, in words, or ""; it runs several processes and a JACK client, so only the Play along page asks; the check runs in the background and the answer carries the last finished one, so the page never waits on it; Bluetooth tools get 4 s timeouts) |
 | POST | `/api/btaudio/restart` | | restarts `pso-bluealsa` and `pso-btsink`, then the status |
 
 ## Preset library
