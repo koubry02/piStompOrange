@@ -23,7 +23,9 @@ enum class Screen { Pedals, Board, Gig, Presets, Amps, Settings, Classic }
 enum class Link { None, Connecting, Wifi, Bluetooth }
 
 data class Preset(val i: Int, val title: String, val bundle: String = "", val tags: List<String> = emptyList(), val mtime: Long = 0,
-                  val plays: Int = 0) {
+                  val plays: Int = 0,
+                  /** The Empty preset: always there to start from scratch; never saved over, renamed or in a setlist. */
+                  val empty: Boolean = false) {
     /** The bundle's folder name: what tags and setlists are keyed by on the pedal. */
     val key get() = bundle.trimEnd('/').substringAfterLast('/')
 }
@@ -107,6 +109,8 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     var activeSetlist by mutableStateOf("")
     var currentBundle by mutableStateOf("")
     var currentIndex by mutableStateOf(-1)
+    /** The preset playing is the Empty one: Save makes a new preset. */
+    val onEmpty get() = presets.firstOrNull { it.i == currentIndex }?.empty == true
     var config by mutableStateOf<Map<String, String>>(emptyMap())
 
     // TONE3000
@@ -420,7 +424,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             a?.optJSONObject(i)?.let { p ->
                 val t = p.optJSONArray("tags")
                 Preset(p.optInt("i"), p.optString("title"), p.optString("bundle"),
-                    (0 until (t?.length() ?: 0)).map { t!!.optString(it) }, p.optLong("mtime"), p.optInt("plays"))
+                    (0 until (t?.length() ?: 0)).map { t!!.optString(it) }, p.optLong("mtime"), p.optInt("plays"), p.optBoolean("empty"))
             }
         }
         currentBundle = o.optString("current")
@@ -1733,7 +1737,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------- preset library
     /** The presets of a setlist in its order (missing ones skipped), or every preset. */
     fun presetsOf(setlist: String): List<Preset> {
-        val s = setlists.firstOrNull { it.name == setlist } ?: return presets.toList()
+        val s = setlists.firstOrNull { it.name == setlist } ?: return presets.filter { !it.empty }
         val byKey = presets.associateBy { it.key }
         return s.bundles.mapNotNull { byKey[it] }
     }
@@ -1755,7 +1759,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     /** The presets in your own order. */
     fun presetsInOwnOrder(): List<Preset> {
         val rank = presetOrder.withIndex().associate { (i, b) -> b to i }
-        return presets.sortedWith(compareBy({ rank[it.key] ?: Int.MAX_VALUE }, { it.i }))
+        return presets.filter { !it.empty }.sortedWith(compareBy({ rank[it.key] ?: Int.MAX_VALUE }, { it.i }))
     }
 
     fun savePresetOrder(order: List<Preset>) {

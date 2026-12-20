@@ -188,7 +188,7 @@ fun PresetHeader(vm: PedalViewModel) {
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = if (short) 4.dp else 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).clickable { vm.go(Screen.Presets) }, verticalAlignment = Alignment.Bottom) {
-                if (vm.currentIndex >= 0) {
+                if (vm.currentIndex >= 0 && !vm.onEmpty) {
                     Text("%02d".format(vm.currentIndex + 1), style = T.hero.copy(color = C.accent, fontSize = if (short) 26.sp else 34.sp))
                     Spacer(Modifier.width(10.dp))
                 }
@@ -227,7 +227,9 @@ fun PresetHeader(vm: PedalViewModel) {
  */
 @Composable
 fun SaveDialog(vm: PedalViewModel, onDismiss: () -> Unit) {
-    val current = vm.status.board
+    // From Empty there is only Save as new: Empty itself always stays empty.
+    val empty = vm.onEmpty
+    val current = if (empty) "" else vm.status.board
     var name by remember { mutableStateOf(current) }
     // A new preset starts with the tags of the one it came from.
     var tags by remember { mutableStateOf(vm.presets.firstOrNull { it.i == vm.currentIndex }?.tags ?: emptyList()) }
@@ -239,7 +241,8 @@ fun SaveDialog(vm: PedalViewModel, onDismiss: () -> Unit) {
             Column {
                 OutlinedTextField(name, { name = it }, singleLine = true, textStyle = T.body, shape = R4, label = { Text("Name", style = T.small) },
                     colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = C.line, focusedBorderColor = C.text2, cursorColor = C.accent))
-                Text(if (current.isBlank()) "Save as new keeps these settings as a new preset."
+                Text(if (empty) "Empty stays empty: what you built becomes a new preset."
+                    else if (current.isBlank()) "Save as new keeps these settings as a new preset."
                     else "Save replaces $current with what you hear now. Save as new keeps $current as it was.",
                     style = T.body2, modifier = Modifier.padding(top = 10.dp))
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {

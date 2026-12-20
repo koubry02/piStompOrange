@@ -349,6 +349,43 @@ check("no save once another preset has started loading", posted == [])
 agent.save_stereo_fix(7)
 check("the fixed preset itself is saved", posted == ["/pedalboard/save"])
 
+# The Empty preset: written when missing or saved over, listed last and marked, stepped past, never saved over.
+import emptyboard  # noqa: E402
+boards_dir = os.path.join(root, "boards")
+os.makedirs(boards_dir)
+check("Empty preset written when missing", emptyboard.ensure(boards_dir) and emptyboard.is_clean(emptyboard.path_in(boards_dir)))
+check("and left alone when it is fine", not emptyboard.ensure(boards_dir))
+ttl = os.path.join(emptyboard.path_in(boards_dir), "Empty.ttl")
+open(ttl, "a").write("<gain> a ingen:Block .\n<> ingen:block <gain> .\n")
+check("written again after something was saved over it", emptyboard.ensure(boards_dir) and emptyboard.is_clean(emptyboard.path_in(boards_dir)))
+E = emptyboard.path_in(boards_dir)
+agent.EMPTY = E
+agent.STATE["presets"] = [{"i": 0, "title": "A", "bundle": A}, {"i": 1, "title": "B", "bundle": B},
+                          {"i": 2, "title": "Empty", "bundle": E, "empty": True}]
+agent.preset_meta_action("/api/setlist/use", {"name": ""})
+loads.clear()
+agent.load_preset = lambda i, wait=True: loads.append(i) or True
+agent.STATE["want"] = ""
+agent.STATE["board_path"] = B
+agent.step_preset(1)
+agent.STATE["board_path"] = E
+agent.step_preset(1)
+check("the footswitches step past Empty (B to A, and from Empty on to A)", loads == [0, 0])
+saved = []
+agent.modui_post = lambda path, fields, timeout=30: saved.append((path, dict(fields))) or {"ok": True}
+REAL_THREAD = threading.Thread
+agent.threading.Thread = lambda target=None, daemon=None, args=(): types.SimpleNamespace(start=lambda: None)
+agent.STATE["board_path"] = E
+agent.board_action("/api/preset/save", {"title": "Empty", "asNew": "0"}, {})
+agent.board_action("/api/preset/save", {"title": "Big lead", "asNew": "0"}, {})
+check("saving from Empty always makes a new preset (and not one called Empty)",
+      saved == [("/pedalboard/save", {"title": "New preset", "asNew": "1"}), ("/pedalboard/save", {"title": "Big lead", "asNew": "1"})])
+saved.clear()
+agent.STATE["board_path"] = A
+agent.board_action("/api/preset/save", {"title": "A", "asNew": "0"}, {})
+check("any other preset still saves over itself", saved == [("/pedalboard/save", {"title": "A", "asNew": "0"})])
+agent.threading.Thread = REAL_THREAD
+
 # Play along: the page's settings come back at once, even when the "why no sound" check is slow or a
 # setting is garbled; the check's answer follows on a later read.
 import threading  # noqa: E402

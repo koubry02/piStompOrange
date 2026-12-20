@@ -155,7 +155,7 @@ landscape is all big targets with nothing empty below.
 
 ### Presets, Tones, Settings
 
-Presets: tap loads (asks about unsaved edits outside Gig); Save asks Save or Save as new; Save as new shows the tags it will get (the playing preset's) with Change. Search; a sort button that
+Presets: Empty sits on top ("Start from scratch", no number, no menu; Save from it only makes a new preset). Tap loads (asks about unsaved edits outside Gig); Save asks Save or Save as new; Save as new shows the tags it will get (the playing preset's) with Change. Search; a sort button that
 says what it does (Bank order, A to Z, Last saved, tap for the next); a row of styles from the tags (Any style, then
 each tag, tap one to filter). Setlists as a row above (All presets, then each list; the one picked is in use, so Next
 and the Gig pads go through it); hold a setlist or tap Change to edit it on its own page (order with up and down,

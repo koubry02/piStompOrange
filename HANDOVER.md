@@ -59,6 +59,7 @@ userpatches/overlay/rootfs/     files copied into the image
   usr/lib/pso/board.py          live model of the current board from mod-ui's websocket; all lane edits
   usr/lib/pso/tune.py           self-tuning buffer (never changes while audio runs)
   usr/lib/pso/prepare_content.py  factory boards, NAM model prep
+  usr/lib/pso/emptyboard.py       the Empty preset (written by the image and again by the agent when needed)
   usr/lib/pso/pso-tuner.c       JACK tuner (YIN)
   usr/lib/pso/pso-click.c       JACK metronome
   usr/lib/pso/routing/          pso-routing.lv2: Split (4 lanes, Y / A-B / crossover) and Mixer

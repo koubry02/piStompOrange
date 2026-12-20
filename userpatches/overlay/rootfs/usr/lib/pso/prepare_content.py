@@ -15,7 +15,11 @@ import argparse
 import json
 import os
 import re
+import sys
 import urllib.parse
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import emptyboard  # noqa: E402
 
 QUALITY_LITE = 0.25
 NAM_URI = "http://github.com/mikeoliphant/neural-amp-modeler-lv2"
@@ -277,8 +281,11 @@ def main():
         print("Default amp until you pick one on TONE3000: %s" % os.path.basename(default))
     orange = make_orange_boards(pedalboards)
     point_boards_at_current(pedalboards)
+    emptyboard.ensure(pedalboards)   # to start from scratch; listed last, never saved over
 
-    boards = [b for b in sorted(os.listdir(pedalboards)) if b.endswith(".pedalboard") and b != "default.pedalboard"]
+
+    boards = [b for b in sorted(os.listdir(pedalboards))
+              if b.endswith(".pedalboard") and b not in ("default.pedalboard", emptyboard.NAME)]
     # Orange presets first, in the order above, then pi-Stomp's NAM board and the rest.
     boards.sort(key=lambda b: (orange.index(b) if b in orange else len(orange) + (0 if b.startswith("NAM") else 1),
                                b.lower()))

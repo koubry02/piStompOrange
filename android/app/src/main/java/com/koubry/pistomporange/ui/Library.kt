@@ -137,17 +137,20 @@ fun PresetsScreen(vm: PedalViewModel) {
             }
         }
         Spacer(Modifier.height(8.dp))
+        val own = vm.presets.filter { !it.empty }
         val base = if (inList != null) vm.presetsOf(inList.name) else when (sort) {
-            PresetSort.Bank -> vm.presets.toList()
-            PresetSort.Name -> vm.presets.sortedBy { it.title.lowercase() }
-            PresetSort.Saved -> vm.presets.sortedByDescending { it.mtime }
-            PresetSort.Played -> vm.presets.sortedWith(compareByDescending<Preset> { it.plays }.thenBy { it.i })
+            PresetSort.Bank -> own
+            PresetSort.Name -> own.sortedBy { it.title.lowercase() }
+            PresetSort.Saved -> own.sortedByDescending { it.mtime }
+            PresetSort.Played -> own.sortedWith(compareByDescending<Preset> { it.plays }.thenBy { it.i })
             PresetSort.Own -> vm.presetsInOwnOrder()
         }
+        // Empty sits on top of the whole list: the place to start a preset from scratch.
+        val empty = vm.presets.firstOrNull { it.empty }?.takeIf { inList == null && q.isBlank() && tag == null }
         val shown = base.withIndex().filter { (_, p) ->
             (q.isBlank() || p.title.contains(q, true)) && (tag == null || p.tags.any { it.equals(tag, true) })
         }
-        if (shown.isEmpty()) Text(
+        if (shown.isEmpty() && empty == null) Text(
             when {
                 inList != null && inList.bundles.isEmpty() -> "${inList.name} has no presets yet. Tap Change to pick them."
                 vm.presets.isEmpty() -> "No presets on the pedal yet."
@@ -158,11 +161,13 @@ fun PresetsScreen(vm: PedalViewModel) {
         if (LocalWide.current && !LocalShort.current) {
             LazyVerticalGrid(GridCells.Adaptive(280.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                empty?.let { e -> item("empty") { EmptyRow(vm, e, Modifier.clip(R4).background(if (e.i == vm.currentIndex) C.raised else C.cell), 76.dp) } }
                 gridItems(shown, key = { it.value.bundle.ifBlank { it.value.i.toString() } + "#" + it.index }) { (pos, p) ->
                     PresetRow(vm, p, number(pos, p), Modifier.clip(R4).background(if (p.i == vm.currentIndex) C.raised else C.cell), 76.dp) { menuFor = p }
                 }
             }
         } else LazyColumn(Modifier.fillMaxSize()) {
+            empty?.let { e -> item("empty") { EmptyRow(vm, e, Modifier.background(if (e.i == vm.currentIndex) C.raised else C.bg), 64.dp) } }
             items(shown, key = { it.value.bundle.ifBlank { it.value.i.toString() } + "#" + it.index }) { (pos, p) ->
                 PresetRow(vm, p, number(pos, p), Modifier.background(if (p.i == vm.currentIndex) C.raised else C.bg), 64.dp) { menuFor = p }
             }
@@ -246,6 +251,20 @@ fun ImportDialog(vm: PedalViewModel, pv: com.koubry.pistomporange.ImportPreview)
         confirmButton = { TextButton(onClick = { vm.importNow(mode) }) { Text("Add", style = T.button.copy(color = C.accent)) } },
         dismissButton = { TextButton(onClick = { vm.importPreview = null }) { Text("Cancel", style = T.button.copy(color = C.text2)) } },
     )
+}
+
+/** The Empty preset: no number, no menu (it can't be renamed, tagged or saved over). */
+@Composable
+private fun EmptyRow(vm: PedalViewModel, p: Preset, modifier: Modifier, height: Dp) {
+    val on = p.i == vm.currentIndex
+    Row(modifier.fillMaxWidth().heightIn(min = height).clickable { vm.loadPreset(p) }.padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text("+", style = T.value.copy(fontSize = 20.sp, color = if (on) C.accent else C.text3), modifier = Modifier.width(44.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Empty", style = T.heading.copy(fontSize = 20.sp, color = if (on) C.accent else C.text))
+            Text("Start from scratch", style = T.small, maxLines = 1)
+        }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -426,7 +445,7 @@ fun SetlistEditor(vm: PedalViewModel, s: Setlist, onDismiss: () -> Unit) {
                     }
                 }
                 item { SectionHeader("Add", Modifier.padding(horizontal = 16.dp).padding(top = 16.dp)) }
-                items(vm.presets.filter { it.key !in order }, key = { "add" + it.key + it.i }) { p ->
+                items(vm.presets.filter { it.key !in order && !it.empty }, key = { "add" + it.key + it.i }) { p ->
                     Text(p.title, style = T.body, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth().clickable { order.add(p.key) }.padding(horizontal = 16.dp, vertical = 16.dp))
                 }

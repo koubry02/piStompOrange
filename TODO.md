@@ -5,8 +5,6 @@
       pinch for Q, band types (bell, shelf, cut), the spectrum behind it if cheap; on a good LV2 parametric EQ
 - [ ] Curate the effect list: keep the best of each kind and hide the junk, from online recommendations and ratings
       (MOD forum, pi-Stomp community, reviews) and CPU on the A53; write down the picks and why
-- [ ] An Empty preset (In to Out, no effects) that is always there to start from scratch: it can't be deleted,
-      renamed or overwritten, and saving from it always makes a new preset
 - [ ] On the board after the next update: TONE3000 Play it now on a preset with an amp sim, with no amp, a full rig
       with the cab on, a pedal and an IR; Stop puts each back; a NAM amp+cab block keeps its name after saving
 - [ ] On the board after the next update and an audio restart: Hum and Noise on an In (Auto finds the hum and says
@@ -106,6 +104,8 @@
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
+- [x] Empty preset (In 1 to Out 1/2, no effects) to start from scratch: always there (written again if missing or
+      saved over), never saved over (Save makes a new preset), stepped past by the footswitches, on top in the app
 - [x] TONE3000: the list keeps its place and search after opening a tone; NAM / AIDA-X choice; Play it now puts each
       kind where it belongs (amp, amp + cab with the cab off, pedal, outboard, cab IR) and offers to add a NAM block
       (NAM amp, NAM amp+cab, NAM pedal, NAM outboard: roles kept in the instance name) or swap an amp sim or drive

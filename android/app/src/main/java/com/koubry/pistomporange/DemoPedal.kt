@@ -72,6 +72,9 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
     }
     private fun keyOf(bundle: String) = bundle.trimEnd('/').substringAfterLast('/')
     private var current = 0
+    /** On the Empty preset (listed last, after [presets]): In 1 straight to Out 1 and 2, to build from scratch. */
+    private var onEmpty = false
+    private val title get() = if (onEmpty) "Empty" else presets[current]
     private val scenes = mutableListOf("Rhythm", "Crunch", "Lead", "Ambient")
     private var scene = "Crunch"
     private var version = 1
@@ -130,6 +133,13 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
         g.toLane("/graph/reverb", "/graph/split", 1)
     }
 
+    private fun loadEmpty() {
+        onEmpty = true
+        g.nodes.keys.toList().forEach { g.removeNode(it) }
+        blocks.clear()
+        g.emptyLane(listOf("/graph/capture_1"), listOf("/graph/playback_1", "/graph/playback_2"))
+    }
+
     private fun newSplit(around: String): String {
         val n = generateSequence(1) { it + 1 }.first { "/graph/split${if (it == 1) "" else "_$it"}" !in blocks }
         val sp = "/graph/split${if (n == 1) "" else "_$n"}"; val mx = "/graph/mixer${if (n == 1) "" else "_$n"}"
@@ -149,7 +159,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
         .put("kernel", "6.18.68-current-sunxi64").put("wifi", "hotspot").put("ssid", "piStomp-4F2A").put("band", "5 GHz").put("ip", "10.42.0.1")
         .put("period", 128).put("nperiods", 2).put("latency_ms", 10.5).put("auto", true).put("pending", JSONObject.NULL)
         .put("pending_latency_ms", JSONObject.NULL).put("xruns", 0).put("xruns_15m", 0).put("cpu", 41.0).put("dsp", 38.0)
-        .put("temp", 54.0).put("board", presets[current]).put("presets", presets.size).put("interface", "Scarlett Solo 4th Gen")
+        .put("temp", 54.0).put("board", title).put("presets", presets.size).put("interface", "Scarlett Solo 4th Gen")
         .put("interface_ok", true).put("ble", true)
 
     // Levels: a guitar on In 1 that swells and fades, the processed sound on Out 1/2.
@@ -181,10 +191,11 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                 .put("history", JSONArray(listOf(1797800000L to 23.0, 1797900000L to 21.6).map { (at, s) ->
                     JSONObject().put("at", at).put("version", "v0.2.demo").put("sound", s).put("wifi", 17.0).put("bluetooth", 25.0).put("finished", 31.0) }))
                 .toString()
-            "/api/presets" -> JSONObject().put("current", "/demo/$current").put("presets", JSONArray().apply {
+            "/api/presets" -> JSONObject().put("current", if (onEmpty) "/demo/empty" else "/demo/$current").put("presets", JSONArray().apply {
                 presets.forEachIndexed { i, t -> put(JSONObject().put("i", i).put("title", t).put("bundle", "/demo/$i")
                     .put("tags", JSONArray(tags[i] ?: emptyList<String>())).put("mtime", 1797800000L + 3600L * ((i * 7) % 12))
                     .put("plays", plays[i] ?: 0)) }
+                put(JSONObject().put("i", presets.size).put("title", "Empty").put("bundle", "/demo/empty").put("empty", true))
             }).put("setlists", JSONArray().apply { setlists.forEach { (n, b) -> put(JSONObject().put("name", n).put("bundles", JSONArray(b))) } })
                 .put("active", activeSetlist).put("order", JSONArray(order)).toString()
             "/api/scenes" -> JSONObject().put("current", scene).put("scenes", JSONArray().apply {
@@ -195,7 +206,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                 val succ = g.succ()
                 val (ins, outs) = g.jacks(rowOf)
                 JSONObject().put("version", version).put("loading", false).put("connected", true)
-                    .put("title", presets[current]).put("edited", edited).put("bpm", bpm).put("ins", ins).put("outs", outs)
+                    .put("title", title).put("edited", edited).put("bpm", bpm).put("ins", ins).put("outs", outs)
                     .put("blocks", JSONArray().apply {
                         g.nodes.keys.sortedWith(compareBy({ placed[it]!!.col }, { placed[it]!!.row })).forEach { id ->
                             val b = blocks[id] ?: return@forEach
@@ -261,8 +272,10 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                     cmd.startsWith("load:") || cmd == "next" || cmd == "prev" -> edited = false
                 }
                 when {
-                    cmd.startsWith("load:") -> current = cmd.substring(5).toIntOrNull()?.coerceIn(0, presets.size - 1) ?: current
+                    cmd.startsWith("load:") && cmd.substring(5).toIntOrNull() == presets.size -> loadEmpty()
+                    cmd.startsWith("load:") -> { onEmpty = false; current = cmd.substring(5).toIntOrNull()?.coerceIn(0, presets.size - 1) ?: current }
                     cmd == "next" || cmd == "prev" -> {
+                        onEmpty = false
                         val d = if (cmd == "next") 1 else -1
                         val order = setlists.firstOrNull { it.first == activeSetlist }?.second?.mapNotNull { it.toIntOrNull() }
                             ?.filter { it in presets.indices }?.ifEmpty { null } ?: presets.indices.toList()
@@ -274,7 +287,15 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             }
             "/api/board/tempo" -> bpm = arg("bpm")?.toDoubleOrNull() ?: bpm
             "/api/levels/reset" -> { hold.fill(-90.0); return levels() }
-            "/api/preset/save" -> edited = false
+            "/api/preset/save" -> {
+                edited = false
+                // Like the pedal: Empty stays empty, what was built on it is a new preset.
+                if (onEmpty || arg("asNew") in listOf("1", "true")) {
+                    presets.add((arg("title") ?: "").ifBlank { "New preset" }.let { if (it.equals("Empty", true)) "New preset" else it })
+                    current = presets.size - 1; onEmpty = false
+                }
+                version++
+            }
             "/api/preset/volume" -> { edited = false; version++ }
             "/api/preset/tags" -> keyOf(arg("bundle") ?: "").toIntOrNull()?.let { i ->
                 val t = o.optJSONArray("tags"); tags[i] = (0 until (t?.length() ?: 0)).map { t!!.optString(it) }

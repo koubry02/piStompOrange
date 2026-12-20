@@ -366,6 +366,16 @@ the right input of the stereo effect after it (the dry feed there goes), or the 
 stereo effect fed on one input gets the same signal on the other. A board that changed is saved once, so it loads
 right from then on. Mono effects and lanes set to a single output are left alone.
 
+### The Empty preset
+
+`Empty.pedalboard` (`emptyboard.py`): In 1 straight to Out 1 and 2, no effects, to build a preset from scratch.
+The image makes it (`prepare_content.py`, kept out of the bank) and the agent writes it again on every preset
+refresh when it is missing or something was saved over it (an effect in it, or another name). `/api/presets`
+lists it last with `empty: true`; the footswitches step past it; Save while it plays always saves as new (titled
+"New preset" when the name is still Empty), so it stays empty; an imported preset called Empty never replaces it.
+The app shows it on top of All presets as "Empty, Start from scratch", with no number and no menu, keeps it out of
+setlists and your own order, and offers only Save as new from it.
+
 ### One load at a time
 
 Preset loads go one at a time (`LOAD_LOCK` in `agent.py`): a load holds the lock until mod-ui says `loading_end`.

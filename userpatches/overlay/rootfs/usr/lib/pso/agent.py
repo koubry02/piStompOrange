@@ -27,6 +27,7 @@ sys.path.insert(0, "/usr/lib/pso")
 import tune  # noqa: E402
 import leds  # noqa: E402
 import midi  # noqa: E402
+import emptyboard  # noqa: E402
 from board import Board, http_json  # noqa: E402
 
 API_PORT = 8090
@@ -34,6 +35,8 @@ MODUI = "http://127.0.0.1"
 HOME = "/home/pistomp"
 DATA = HOME + "/data"
 USER_FILES = DATA + "/user-files"
+PEDALBOARDS = DATA + "/.pedalboards"
+EMPTY = emptyboard.path_in(PEDALBOARDS)   # the Empty preset: always there, never saved over
 T3K_DIR = USER_FILES + "/NAM Models/Tone3000"
 T3K_IR_DIR = USER_FILES + "/Speaker Cabinets IRs/Tone3000"
 CONF = "/etc/pso/pso.conf"
@@ -130,8 +133,17 @@ def modui_post(path, fields, timeout=30):
         return json.loads(r.read().decode() or "null")
 
 
+def is_empty(bundle):
+    return os.path.realpath((bundle or "").rstrip("/")) == os.path.realpath(EMPTY)
+
+
 def refresh_presets():
-    """Preset order = our bank (NAM first), then any boards the user made."""
+    """Preset order = our bank (NAM first), then any boards the user made, then Empty (marked `empty`)."""
+    try:
+        if os.path.isdir(PEDALBOARDS) and emptyboard.ensure(PEDALBOARDS, "pistomp"):
+            log("Empty preset written")
+    except OSError as e:
+        log("Empty preset: %s" % e)
     order = []
     try:
         for bank in json.load(open(DATA + "/banks.json")):
@@ -144,10 +156,10 @@ def refresh_presets():
         return
     boards = [b for b in boards if b.get("bundle") and not b.get("broken")]
     rank = {b: i for i, b in enumerate(order)}
-    boards.sort(key=lambda b: (rank.get(b["bundle"], 10_000), b.get("title", "").lower()))
+    boards.sort(key=lambda b: (is_empty(b["bundle"]), rank.get(b["bundle"], 10_000), b.get("title", "").lower()))
     with LOCK:
-        STATE["presets"] = [{"i": i, "title": b.get("title") or os.path.basename(b["bundle"]),
-                             "bundle": b["bundle"]} for i, b in enumerate(boards)]
+        STATE["presets"] = [dict({"i": i, "title": b.get("title") or os.path.basename(b["bundle"]), "bundle": b["bundle"]},
+                                 **({"empty": True} if is_empty(b["bundle"]) else {})) for i, b in enumerate(boards)]
 
 
 def current_board():
@@ -230,7 +242,7 @@ def step_preset(delta, wait=True):
     if not presets:
         return False
     meta = read_meta()
-    order = [p["i"] for p in presets]
+    order = [p["i"] for p in presets if not p.get("empty")] or [p["i"] for p in presets]
     use = next((s for s in meta["setlists"] if s["name"] == meta.get("active")), None)
     if use:
         by_name = {os.path.basename(p["bundle"]): p["i"] for p in presets}
@@ -745,7 +757,7 @@ def import_presets(data=None, mode="keep"):
         if old and mode == "skip":
             skipped += 1
             continue
-        if old and mode == "replace" and old != cur:
+        if old and mode == "replace" and old != cur and not is_empty(old):
             try:
                 modui_get("/pedalboard/remove/?bundlepath=" + urllib.parse.quote(old), timeout=15)
                 replaced += 1
@@ -1758,8 +1770,14 @@ def board_action(path, body, q):
             raise RuntimeError("a preset keeps at least one scene")
         return {"ok": True}
     if path == "/api/preset/save":
-        res = modui_post("/pedalboard/save", {"title": p.get("title") or STATE["board"] or "Preset",
-                                               "asNew": "1" if str(p.get("asNew")) in ("1", "true") else "0"})
+        title = p.get("title") or STATE["board"] or "Preset"
+        as_new = str(p.get("asNew")) in ("1", "true")
+        if is_empty(STATE["board_path"]):
+            # Empty stays empty: what was built on it becomes a new preset.
+            as_new = True
+            if title.strip().lower() == emptyboard.TITLE.lower():
+                title = "New preset"
+        res = modui_post("/pedalboard/save", {"title": title, "asNew": "1" if as_new else "0"})
         os.sync()   # on disk before someone pulls the plug
         threading.Thread(target=refresh_presets, daemon=True).start()
         return {"ok": bool(res and (res.get("ok") if isinstance(res, dict) else res)), "res": res}

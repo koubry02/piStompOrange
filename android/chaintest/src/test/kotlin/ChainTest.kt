@@ -317,4 +317,24 @@ class ChainTest {
         println(if (errs.isEmpty()) "ALL GOOD" else "${errs.size} FAILURES")
         assertEquals("tone placement checks failed", 0, errs.size)
     }
+
+    /** The Empty preset on the demo pedal: In 1 straight to Out 1/2, a block goes in from its "+", Save makes a new preset. */
+    @Test
+    fun emptyPreset() {
+        val dir = File(System.getProperty("chain.out") ?: "build/chain").apply { mkdirs() }
+        val presets = { JSONObject(demo.get("/api/presets")).getJSONArray("presets").let { a -> (0 until a.length()).map { a.getJSONObject(it) } } }
+        val empty = presets().last()
+        check(empty.optBoolean("empty") && empty.getString("title") == "Empty") { "Empty is listed last and marked" }
+        val before = presets().size
+        step("load Empty: In 1 plays straight to Out 1/2", dir) { demo.post("/api/command", "load:${empty.getInt("i")}") }
+        val (b, i) = board()
+        check(b.isEmpty() && planChain(b, i).empties.size == 1) { "Empty has no blocks and one empty lane: $b" }
+        step("Empty: its + adds a TS-9", dir) { post("/api/board/add", "uri" to "demo:TS-9 Screamer", "after" to "/graph/capture_1") }
+        post("/api/preset/save", "title" to "Empty", "asNew" to 0)
+        val now = presets()
+        check(now.size == before + 1 && now.last().optBoolean("empty") && now.any { it.getString("title") == "New preset" } &&
+            JSONObject(demo.get("/api/presets")).getString("current") != "/demo/empty") { "Save from Empty makes a new preset" }
+        println(if (failures == 0) "ALL GOOD" else "$failures FAILURES")
+        assertEquals("Empty preset checks failed", 0, failures)
+    }
 }
