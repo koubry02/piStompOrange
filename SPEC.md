@@ -222,9 +222,9 @@ through mod-ui, so the classic editor, mod-host and the app stay in sync.
 
 | Method | Path | Body | |
 |---|---|---|---|
-| GET | `/api/board` | | blocks with `col`/`row`/`next` (and `lanes`, `mixer` on a Split), `ins` (with `next` blocks, `direct` outputs and `gain`), `outs` (with `level`, `pan`, `mute`), `edited`, `bpm` |
+| GET | `/api/board` | | blocks with `col`/`row`/`next`, `files` (what it loads: `cabsim` an IR, `nammodel`, `aidadspmodel`; only on blocks with a file) (and `lanes`, `mixer` on a Split), `ins` (with `next` blocks, `direct` outputs and `gain`), `outs` (with `level`, `pan`, `mute`), `edited`, `bpm` |
 | GET | `/api/block?id=` | | controls (range, default, unit, toggle, enum, log) and file parameters |
-| GET | `/api/plugins` | | audio effects by category, each with `best` (one of the picks in `/usr/lib/pso/picks.json`, see docs/EFFECTS.md; no picks file: all best); fetched once in the background after start and kept in `/var/lib/pso/plugins.json` until a plugin folder changes (mod-ui needs up to a minute to build it). mod-ui's `/effect/list` has no ports, only `iotype` (1 mono, 2 stereo, 0 anything else, 3 instrument, 4 MIDI): 1 and 2 are in, 0 is looked up with `/effect/get` (mono in, stereo out is 0), a failed lookup (4 s) keeps the effect and the list is built again next time, kept after three tries |
+| GET | `/api/plugins` | | audio effects by category (`category_of` in `board.py`: the picks' own group, then whole words of the name, then mod-ui's LV2 tags; worked out on every call, so a cached list follows new rules), each with `best` (one of the picks in `/usr/lib/pso/picks.json`, see docs/EFFECTS.md; no picks file: all best); fetched once in the background after start and kept in `/var/lib/pso/plugins.json` until a plugin folder changes (mod-ui needs up to a minute to build it). mod-ui's `/effect/list` has no ports, only `iotype` (1 mono, 2 stereo, 0 anything else, 3 instrument, 4 MIDI): 1 and 2 are in, 0 is looked up with `/effect/get` (mono in, stereo out is 0), a failed lookup (4 s) keeps the effect and the list is built again next time, kept after three tries |
 | GET | `/api/files?types=` | | NAM models / IRs from user files |
 | POST | `/api/board/param` | `{id, symbol, value}` | websocket `param_set` |
 | POST | `/api/board/bypass` | `{id, on}` | |
@@ -392,6 +392,19 @@ and is tied to that load's number (`Board.load_gen`, bumped on `loading_start`):
 when another preset has started loading, and its save happens only while the fixed preset is still the one loaded.
 Before this, a fix landing in the next load wired the old preset's connections into it, so the old effects kept
 playing next to a dry signal, and the save could keep that mix in the new preset for good.
+
+Every load clears the old preset first (`/reset`, as mod-ui's own editor does): mod-ui's `load_bundle` only adds
+effects and cables to what is already there, so without it the old preset (or the effects added to Empty) kept
+playing next to the new one.
+
+### Audio restart keeps what you were playing
+
+A buffer change, Restart audio, an update or plugging in the interface restarts mod-ui, which then loads the last
+saved preset: unsaved edits would be lost. `board.py` keeps a copy of the board when its websocket comes back
+(`capture`: effects, cables, knobs, on/off, files, the bundle it came from) and, once mod-ui has loaded, puts the
+difference back (`restore`: removes extra effects, adds missing ones, cables, knobs, files; meters are never set).
+Only when the same preset came back and the restart was less than 5 minutes ago; the stereo fix's save is skipped
+then, so a restore is never saved by itself and the preset still shows as edited.
 
 ## In and Out (trim, level, balance, mute)
 

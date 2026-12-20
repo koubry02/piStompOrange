@@ -128,7 +128,7 @@ it, or onto another lane; hold and let go for its menu (also under ⋮ in the ed
 another in the same place (the list opens on the same type of effect), Add effect before and after. Hold a knob (or tap its value) to open it full screen: a big
 slider, fine steps, type a value, Reset. Hold a scene to store, rename or delete it. Save asks whether to replace the preset
 or save as a new one. The effect list shows the best of each kind first (picked from MOD forum and PiPedal ratings,
-see [docs/EFFECTS.md](docs/EFFECTS.md)); "Show all effects" or a search reaches every one. Pedal status (tap the latency) has Restart audio, Restart pedal and Turn off.
+see [docs/EFFECTS.md](docs/EFFECTS.md)); "Show all effects" or a search reaches every one. Pedal status (tap the latency) has Restart audio, Restart pedal and Turn off. Restarting audio (or a buffer change) keeps the preset you were on, unsaved edits too. Changing preset clears the old one first.
 
 Lanes: "Split into lanes here" puts a Split and a Mixer around a block. Up to four lanes, each a whole
 line of effects; the Split can be Y, A/B or a crossover, the Mixer has level, pan and polarity per lane.

@@ -36,18 +36,64 @@ def role_of(inst):
     base = re.sub(r"_\d+$", "", inst.split("/")[-1])
     return ROLES.get(base, ROLES.get(inst.split("/")[-1], (None, None)))
 
-CATEGORY_MAP = [
-    ("nam", ("Neural", "NAM", "neural_amp", "neural-amp", "aidadsp", "Aida")),
-    ("amp", ("Simulator", "Amplifier", "Amp")),
-    ("cab", ("Cabinet", "cabsim", "IR")),
-    ("drive", ("Distortion", "Overdrive", "Fuzz", "Waveshaper")),
-    ("dynamics", ("Dynamics", "Compressor", "Gate", "Limiter", "Expander")),
-    ("eq", ("Equaliser", "Equalizer", "Filter", "EQ", "Highpass", "Lowpass", "Bandpass", "Parametric")),
-    ("modulation", ("Modulator", "Chorus", "Flanger", "Phaser", "Tremolo", "Vibrato")),
+# What kind of effect a plugin is, for the app's groups. In this order: the picks (picks.json says), whole
+# words in the name or URI that leave no doubt (a cab loader, a neural amp), the plugin's own LV2 class as
+# mod-ui reports it, then words in the name. Whole words only: "IR" is not in "airwindows", "Amp" not in
+# "Sample", "EQ" not in "frequency".
+NAME_FIRST = [
+    ("utility", r"\brecord|no delay line|compensation delay|\bdither|^amplifier\b|amplitude|trim\b|\bmidi\b|acceleration"),
+    ("nam", r"neural|\bnam\b|aida|rt-neural"),
+    ("cab", r"\bcab\b|cab\b|cabinet|cabsim|\bir\b|impulse|convol|zeroconvo"),
+    ("dynamics", r"noise ?gate|\bgate\b|denois|noise repel|sustainer"),
+    ("utility", r"\btuner\b|\btuna\b|looper|loopor|\bmeter\b|switchbox|toggleswitch|\bmixer\b|"
+                r"\bgain\b|\bvolume\b|tinygain|\btrim\b|balance|\bvca\b|\bpan\b|panner|x-fade|crossover \d|splitter"),
+    ("pitch", r"pitch|harmoni[sz]er|whammy|\bcapo\b|\bdrop\b|octav|\boc-2\b|detune|shifter|autotune"),
+    ("eq", r"\bwah\b|wahwah|crybaby|\bgcb"),
+    ("modulation", r"tremol|tremel|vibrato|chorus|flanger|phaser|rotary|leslie|whirl"),
+    ("delay", r"\becho|delay"),
+]
+TAG_MAP = [
     ("delay", ("Delay",)),
     ("reverb", ("Reverb",)),
-    ("pitch", ("Pitch", "Harmonizer", "Synth", "Generator", "Instrument", "Oscillator")),
+    ("modulation", ("Modulator", "Chorus", "Flanger", "Phaser")),
+    ("drive", ("Distortion", "Waveshaper")),
+    ("dynamics", ("Compressor", "Expander", "Gate", "Limiter", "Envelope")),
+    ("amp", ("Amplifier",)),            # gain stages are caught by name first (Gain, Volume, Trim)
+    ("dynamics", ("Dynamics",)),
+    ("eq", ("Equaliser", "Parametric", "Multiband", "Filter", "Allpass", "Bandpass", "Comb", "Highpass", "Lowpass")),
+    ("pitch", ("Pitch Shifter",)),
+    ("amp", ("Simulator",)),
+    ("utility", ("Utility", "Mixer", "Analyser", "Converter", "Function", "Spatial", "Spectral", "Generator",
+                 "Instrument", "Oscillator", "MIDI")),
 ]
+NAME_LAST = [
+    ("reverb", r"reverb|\bverb|verb\b|\bhall\b|\bplate\b|\broom\b|ambien"),
+    ("delay", r"delay|\becho|\bdub\b"),
+    ("modulation", r"chorus|flang|phas|trem|vibrat|vibe|rotary|leslie|whirl|\bring"),
+    ("drive", r"drive|dist|fuzz|muff|boost|screamer|overdr|\bclip|satur|crush|tube"),
+    ("dynamics", r"comp|gate|limit|expand|sustain"),
+    ("eq", r"\beq\b|equali|filter|\btone\b|\bbass\b|treble"),
+    ("amp", r"\bamp\b|amplifier|preamp|\bhead\b"),
+]
+PICK_CATS = {}     # uri -> kind, from picks.json
+
+
+def category_of(info):
+    uri = info.get("uri", "")
+    if uri in PICK_CATS:
+        return PICK_CATS[uri]
+    words = (info.get("name", "") + " " + uri.rsplit("/", 1)[-1].replace("#", " ")).lower()
+    for key, rx in NAME_FIRST:
+        if re.search(rx, words):
+            return key
+    cats = info.get("category") or []
+    for key, tags in TAG_MAP:
+        if any(t in cats for t in tags):
+            return key
+    for key, rx in NAME_LAST:
+        if re.search(rx, words):
+            return key
+    return "utility"
 
 
 PICKS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "picks.json")
@@ -55,12 +101,14 @@ PICKS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "picks.jso
 
 def load_picks(path=PICKS_FILE):
     """The effects the app shows first: the best of each kind (picks.json, the reasons in docs/EFFECTS.md).
-    The rest stay installed, for presets that use them and for "Show all effects"."""
+    The rest stay installed, for presets that use them and for "Show all effects". Fills PICK_CATS too."""
     try:
         with open(path) as f:
-            return {p["uri"] for p in json.load(f).get("picks", []) if p.get("uri")}
+            picks = [p for p in json.load(f).get("picks", []) if p.get("uri")]
     except (OSError, ValueError, AttributeError, TypeError, KeyError):
         return set()
+    PICK_CATS.update({p["uri"]: p["category"] for p in picks if p.get("category")})
+    return {p["uri"] for p in picks}
 
 
 PICKS = load_picks()
@@ -74,15 +122,6 @@ def http_json(path, data=None, timeout=15):
         return json.loads(body)
     except ValueError:
         return body
-
-
-def category_of(info):
-    cats = info.get("category") or []
-    hay = " ".join(cats) + " " + info.get("uri", "") + " " + info.get("name", "")
-    for key, words in CATEGORY_MAP:
-        if any(w.lower() in hay.lower() for w in words):
-            return key
-    return "utility"
 
 
 class Board:
@@ -114,6 +153,10 @@ class Board:
         self.on_stereo_fixed = None  # called with the load's number after fix_stereo changed the board
         self.load_gen = 0            # bumps when a preset starts loading
         self.busy = threading.RLock()  # held around a load and the stereo fix after it (the agent shares its own)
+        self.outputs = {}            # instance -> symbols mod-ui reports as outputs (meters): never set back
+        self.bundle = ""             # the preset mod-ui last loaded (its folder)
+        self.stash = None            # the board as it was when mod-ui went away (audio restart): put back after
+        self.stash_max_age = 300.0   # s: an audio restart that took longer than this is not put back
 
     # ------------------------------------------------------------ websocket
     def start(self):
@@ -133,6 +176,10 @@ class Board:
 
     def _on_open(self, ws):
         with self.lock:
+            # mod-ui (re)started (Restart audio, a buffer change, the interface plugged in or out): it comes
+            # back on the last saved preset, so keep what was playing, edits included, to put back after.
+            if self.plugins or self.io:
+                self.stash = self.capture()
             self._clear()
             self.connected = True
             self.version += 1
@@ -164,6 +211,7 @@ class Board:
                 elif cmd == "output_set":               # a plugin's output values (In: hum found, noise floor)
                     inst, sym, val = rest.split(" ", 2)
                     self.params.setdefault(inst, {})[sym] = float(val)
+                    self.outputs.setdefault(inst, set()).add(sym)
                 elif cmd == "patch_set":
                     parts = rest.split(" ", 3)
                     if len(parts) == 4:
@@ -224,7 +272,69 @@ class Board:
 
     def _clear(self):
         self.plugins.clear(); self.params.clear(); self.patches.clear()
-        self.conns.clear(); self.raw.clear(); self.io.clear()
+        self.conns.clear(); self.raw.clear(); self.io.clear(); self.outputs.clear()
+
+    # ------------------------------------------------------------ audio restarts
+    def capture(self):
+        """The board as mod-ui has it now, edits included (call with the lock held)."""
+        return {"at": time.time(), "bundle": self.bundle,
+                "plugins": {i: dict(p) for i, p in self.plugins.items()}, "io": dict(self.io),
+                "params": {i: {k: v for k, v in ps.items() if k not in self.outputs.get(i, ())}
+                           for i, ps in self.params.items()},
+                "patches": {i: dict(p) for i, p in self.patches.items()}, "raw": set(self.raw)}
+
+    def current_bundle(self, timeout=5):
+        try:
+            path = http_json("/pedalboard/current", timeout=timeout)
+        except Exception:  # noqa: BLE001
+            return ""
+        return path if isinstance(path, str) else ""
+
+    def restore(self, stash):
+        """After an audio restart mod-ui reloads the last saved preset: put back what played before it, with
+        the edits that weren't saved (effects added or removed, cables, knobs, files, on/off). Only onto the
+        same preset, and only once. Returns the number of changes made."""
+        if not stash or time.time() - stash["at"] > self.stash_max_age:
+            return 0
+        if stash["bundle"] and self.current_bundle() != stash["bundle"]:
+            return 0
+        done = 0
+        with self.lock:
+            now = dict(self.plugins); now_io = dict(self.io); raw = set(self.raw)
+        want = dict(stash["plugins"]); want_io = stash["io"]
+        for inst in [i for i in list(now) + list(now_io) if i not in want and i not in want_io]:
+            http_json("/effect/remove%s" % inst, timeout=30); done += 1
+        for inst, uri in [(i, p["uri"]) for i, p in want.items() if now.get(i, {}).get("uri") != p["uri"]] + \
+                         [(i, u) for i, u in want_io.items() if now_io.get(i) != u]:
+            if inst in now or inst in now_io:
+                http_json("/effect/remove%s" % inst, timeout=30)
+                self._wait_for(lambda: inst not in self.plugins and inst not in self.io)
+            p = want.get(inst, {})
+            http_json("/effect/add%s?uri=%s&x=%f&y=%f" % (inst, urllib.parse.quote(uri, safe=""),
+                                                          p.get("x", 0.0), p.get("y", 0.0)), timeout=30)
+            self._wait_for(lambda: inst in self.plugins or inst in self.io)
+            done += 1
+        with self.lock:
+            raw = set(self.raw)
+        for a, b in sorted(raw - stash["raw"]):
+            http_json("/effect/disconnect%s,%s" % (a, b)); done += 1
+        for a, b in sorted(stash["raw"] - raw):
+            http_json("/effect/connect%s,%s" % (a, b)); done += 1
+        for inst, ps in stash["params"].items():
+            with self.lock:
+                have = dict(self.params.get(inst, {}))
+            for sym, v in ps.items():
+                if sym not in have or abs(have[sym] - v) > 1e-6:
+                    self.set_param(inst, sym, v); done += 1
+        for inst, ps in stash["patches"].items():
+            with self.lock:
+                have = dict(self.patches.get(inst, {}))
+            for uri, v in ps.items():
+                if have.get(uri) != v:
+                    self.set_file(inst, uri, v); done += 1
+        if done:
+            self._settle()
+        return done
 
     # ------------------------------------------------------------ In / Out on the jacks
     # An In block sits between an interface input and what it feeds, an Out block between a lane and a
@@ -378,7 +488,11 @@ class Board:
         """The effect list, each marked best (one of the picks) or not. With no picks file every effect is
         best, so nothing is hidden."""
         out = self._list_plugins()
-        return [dict(p, best=(not PICKS) or p.get("uri") in PICKS) for p in out]
+        # The kind is worked out again each time (not kept in the cached list), so a better rule or new
+        # picks take effect with an update.
+        return [dict(p, best=(not PICKS) or p.get("uri") in PICKS,
+                     category=category_of({"uri": p.get("uri", ""), "name": p.get("name") or "", "category": p.get("tags") or []}))
+                for p in out]
 
     def _list_plugins(self):
         """mod-ui takes a long while to build the list on this CPU, so it is fetched once in the
@@ -617,6 +731,10 @@ class Board:
                 }
                 if role:
                     b["role"] = role
+                files = [t for prm in info.get("parameters") or [] if prm.get("type") == "http://lv2plug.in/ns/ext/atom#Path"
+                         for t in (prm.get("fileTypes") or ["file"])]
+                if files:
+                    b["files"] = files      # what it loads: "cabsim" (an IR), "nammodel", "aidadspmodel"...
                 if k == "split":
                     b["lanes"] = lanes.get(inst, [])
                     b["mixer"] = self.mixer_of(inst)
@@ -819,8 +937,14 @@ class Board:
         try:
             if not self.fresh(gen):
                 return                          # the next preset is on its way: leave it alone
-            if self.fix_stereo(gen) and self.fresh(gen) and self.on_stereo_fixed:
+            self.bundle = self.current_bundle()
+            stash, self.stash = self.stash, None   # only the first load after an audio restart
+            if self.fix_stereo(gen) and self.fresh(gen) and self.on_stereo_fixed and not stash:
                 self.on_stereo_fixed(gen)
+            if stash and self.fresh(gen):
+                n = self.restore(stash)
+                if n:
+                    self.log("audio restart: put back %d unsaved changes" % n)
         except Exception as e:  # noqa: BLE001
             self.log("stereo fix: %s" % e)
         finally:

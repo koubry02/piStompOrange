@@ -339,6 +339,25 @@ class ChainTest {
     }
 
     @Test
+    fun cabIrPlans() {
+        fun blk(id: String, plugin: String, cat: String, files: List<String> = emptyList(), off: Boolean = false, col: Int = 0) =
+            Block("/graph/$id", "u:$id", plugin, plugin, "", cat, off, col, 0, false, files = files)
+        val plugins = listOf(PluginEntry("https://hannesbraun.net/ns/lv2/airwindows/acceleration2", "Acceleration2", "Hannes Braun", "cab"),
+            PluginEntry("http://moddevices.com/plugins/mod-devel/cabsim-IR-loader", "IR loader cabsim", "MOD", "cab"))
+        check(cabPlugin(plugins, emptyList()) == "http://moddevices.com/plugins/mod-devel/cabsim-IR-loader") { "the IR loader, never Acceleration2" }
+        val veja = listOf(blk("amp", "Amp", "amp", col = 0), blk("veja", "British 1960A", "cab", col = 1))
+        val p1 = planTone(ToneKind.Cab, veja, plugins)!!
+        check(p1.ways.size == 2 && p1.ways[0].replace == "/graph/veja" && p1.ways[0].add?.uri?.contains("cabsim-IR-loader") == true &&
+            p1.ways[1].off == listOf("/graph/veja")) { "a cab with no IR slot: swap it for an IR loader, or add one and turn it off: ${p1.ways}" }
+        val both = veja + blk("ir", "IR loader cabsim", "cab", files = listOf("cabsim"), off = true, col = 2)
+        val p2 = planTone(ToneKind.Cab, both, plugins)!!
+        check(p2.ways.size == 1 && p2.ways[0].into == "/graph/ir" && p2.ways[0].on == listOf("/graph/ir") && p2.ways[0].off == listOf("/graph/veja")) {
+            "an IR loader in the preset takes it, the other cab goes off: ${p2.ways}" }
+        println(if (failures == 0) "ALL GOOD" else "$failures FAILURES")
+        assertEquals("Cab IR plan checks failed", 0, failures)
+    }
+
+    @Test
     fun effectPicks() {
         val a = org.json.JSONArray(demo.get("/api/plugins"))
         val list = (0 until a.length()).map { PluginEntry.from(a.getJSONObject(it)) }

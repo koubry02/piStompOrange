@@ -1,6 +1,13 @@
 # TODO
 
 ## Now
+- [ ] Play along: "The pedal didn't send its Play along settings (HTTP 500)": `/api/btaudio` must never fail
+- [ ] Block editor: settings with two or three values (on/off, mode 1/2) as a switch or a choice, not a knob
+- [ ] Out: a lane on Out 1 or Out 2 alone sets that jack's own level (Out 1/2 sets the pair); master input and
+      master output levels for the whole pedal
+- [ ] Hum and noise Auto: better at finding hum and hiss, fewer artefacts (pso-routing.c, clean-test)
+- [ ] 20 new factory presets in place of the old ones: every style and feature, logical order, each block with its
+      model or IR, levels matched, tags; the same set in the demo
 - [ ] On the board after the next image: pull the interface out while playing (app says No interface, red LED), put
       it back (sound back in about 5 s), wiggle it out and in fast, plug the AIRSTEP Kat over USB (no audio gap)
 - [ ] Screech in Playgnd and Metal 90s (pi-Stomp factory boards) that keeps going after changing preset. Findings,
@@ -129,6 +136,11 @@
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
+
+- [x] Changing preset (or picking Empty) clears the old one first: its effects no longer keep playing (`/reset`)
+- [x] Audio restart (buffer, Restart audio, update, interface) keeps the preset and its unsaved edits
+- [x] Effect groups by whole words and mod-ui tags: Acceleration2 and gain tools in Utility, only real cabs in Cab,
+      gates in Dynamics; TONE3000 cab IRs go only into a block that loads IRs (or a new IR loader)
 
 - [x] Interface plugged in late, pulled out, put back (also quickly, a loose cable): audio follows, MIDI-only USB
       devices and a second interface never restart it; "No interface" shows at once (scripts/hotplug-test)

@@ -15,6 +15,8 @@ data class Block(
     val next: List<String> = emptyList(), val lanes: List<Lane> = emptyList(), val mixer: String? = null,
     /** What a NAM block was added for ("amp", "amp-cab", "pedal", "outboard"); null for any other block. */
     val role: String? = null,
+    /** The kinds of file it loads ("cabsim" = an IR, "nammodel"...); empty for none, or an older pedal. */
+    val files: List<String> = emptyList(),
 ) {
     val isSplit get() = category == "split"
     val isMixer get() = category == "mixer"
@@ -28,6 +30,7 @@ data class Block(
                 Lane(it.optInt("lane"), it.optInt("row"), it.strings("next"), it.optBoolean("empty")) } } } ?: emptyList(),
             o.optString("mixer").ifBlank { null },
             o.optString("role").ifBlank { null },
+            o.optJSONArray("files")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList(),
         )
     }
 }

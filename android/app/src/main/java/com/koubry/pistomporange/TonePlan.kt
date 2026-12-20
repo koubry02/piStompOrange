@@ -54,11 +54,19 @@ fun namPlugin(plugins: List<PluginEntry>) =
     plugins.firstOrNull { it.category == "nam" && ("neural-amp-modeler" in it.uri || it.name.contains("Neural Amp", true)) }
         ?: plugins.firstOrNull { it.category == "nam" }
 
-/** The cab plugin to add for an IR: the one this preset already uses, else an IR loader. */
+private val IR_NAME = Regex("""\bIR\b|loader|convol""", RegexOption.IGNORE_CASE)
+/** IR loaders on the pedal, best first: MOD's cabsim loader (what TONE3000 IRs are made for), then the others. */
+private val IR_LOADERS = listOf("cabsim-IR-loader", "ConvolutionLoader", "zeroconvolv")
+
+/** A block that loads an IR file. An older pedal doesn't say which files a block takes: then its name tells. */
+fun Block.takesIr() = "cabsim" in files || "ir" in files || (files.isEmpty() && category == "cab" && IR_NAME.containsMatchIn("$plugin $name"))
+
+/** The IR loader to add for an IR: the one this preset already uses, else the best one the pedal has. Never a
+ *  plugin that only looks like a cab by name (Acceleration2 once came out as one). */
 fun cabPlugin(plugins: List<PluginEntry>, blocks: List<Block>) =
-    blocks.firstOrNull { it.category == "cab" }?.uri
-        ?: (plugins.firstOrNull { it.category == "cab" && (it.name.contains("IR", false) || "ir" in it.uri.lowercase()) }
-            ?: plugins.firstOrNull { it.category == "cab" })?.uri
+    blocks.firstOrNull { it.takesIr() }?.uri
+        ?: IR_LOADERS.firstNotNullOfOrNull { k -> plugins.firstOrNull { k in it.uri }?.uri }
+        ?: plugins.firstOrNull { it.category == "cab" && IR_NAME.containsMatchIn(it.name) }?.uri
 
 fun planTone(kind: ToneKind, blocks: List<Block>, plugins: List<PluginEntry>): TonePlan? {
     val chain = blocks.filter { !it.detached }.sortedWith(compareBy({ it.row }, { it.col }))
@@ -81,13 +89,27 @@ fun planTone(kind: ToneKind, blocks: List<Block>, plugins: List<PluginEntry>): T
             on = if (b.bypassed) listOf(b.id) else emptyList(), off = off)
 
     if (kind == ToneKind.Cab) {
-        val cab = fx.firstOrNull { it.category == "cab" && !it.bypassed } ?: fx.firstOrNull { it.category == "cab" }
+        val loaders = fx.filter { it.takesIr() }
+        val cab = loaders.firstOrNull { !it.bypassed } ?: loaders.firstOrNull()
         val rigOn = fx.firstOrNull { roleOf(it) == "amp-cab" && !it.bypassed }
         val note = if (rigOn != null) "${rigOn.name} has a cab in it already: with this IR on too you hear two cabs." else ""
-        if (cab != null) return TonePlan(kind, listOf(load(cab)), note)
+        // Cabs with their own speakers built in (no IR file): the IR takes over from them.
+        val fixed = fx.filter { it.category == "cab" && !it.takesIr() }
+        val fixedOn = fixed.filter { !it.bypassed }.map { it.id }
+        if (cab != null) return TonePlan(kind, listOf(load(cab, fixedOn,
+            detail = if (fixedOn.isEmpty()) "" else "${goOff(fixedOn)}: one cab at a time.")), note)
         val uri = cabPlugin(plugins, blocks) ?: return null
+        if (fixed.isNotEmpty()) {
+            val f = fixed.firstOrNull { !it.bypassed } ?: fixed.first()
+            return TonePlan(kind, listOf(
+                ToneWay("Swap ${f.name} for an IR loader", "${f.name} has its own speakers and takes no IR file; the IR loader takes its place.",
+                    add = ToneAdd(uri, null), replace = f.id, off = fixedOn - f.id),
+                ToneWay("Add an IR loader, turn ${names(fixedOn.ifEmpty { listOf(f.id) })} off", "${f.name} stays where it is, switched off.",
+                    add = ToneAdd(uri, null, before = f.id), off = fixedOn),
+            ), note)
+        }
         val (add, where) = place(uri, null, AFTER_AMP, fx.filter { roleOf(it) == "amp" || it.category == "amp" })
-        return TonePlan(kind, listOf(ToneWay("Add a cab $where", "This preset has no cab block yet.", add = add)), note)
+        return TonePlan(kind, listOf(ToneWay("Add an IR loader $where", "This preset has no cab block yet.", add = add)), note)
     }
 
     val nam = namPlugin(plugins)?.uri ?: return null

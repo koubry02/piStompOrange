@@ -212,6 +212,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                             val b = blocks[id] ?: return@forEach
                             val pl = placed[id]!!
                             put(JSONObject().put("id", b.id).put("uri", b.uri).put("name", b.name).put("plugin", b.plugin).apply { b.role?.let { put("role", it) } }
+                                .apply { if (b.file != null) put("files", JSONArray(listOf(if (b.category == "nam") "nammodel" else "cabsim"))) }
                                 .put("brand", b.brand).put("category", b.category).put("bypassed", b.bypassed)
                                 .put("col", pl.col).put("row", pl.row).put("detached", pl.detached).put("next", JSONArray(succ[id] ?: emptyList<String>()))
                                 .apply { if (b.category == "split") { put("lanes", JSONArray(lanes[id] ?: emptyList<JSONObject>())); put("mixer", g.mixerOf(id)) } })

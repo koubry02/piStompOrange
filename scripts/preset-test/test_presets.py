@@ -317,11 +317,12 @@ posted, gate, current = [], threading.Event(), [A]
 def slow_post(path, fields, timeout=30):
     posted.append(fields.get("bundlepath") or path)
     if path == "/pedalboard/load_bundle/":
-        if len(posted) == 1:
+        if posted.count(fields["bundlepath"]) == 1 and len([x for x in posted if x != "/reset"]) == 1:
             gate.wait(3)
         current[0] = fields["bundlepath"]
     return {"ok": True}
 agent.modui_post = slow_post
+agent.modui_get = lambda path, timeout=5: posted.append(path) or True
 agent.modui_text = lambda path: current[0]
 picks = [threading.Thread(target=agent.load_preset, args=(i,)) for i in (0, 1, 2)]
 for t in picks:
@@ -330,6 +331,8 @@ for t in picks:
 gate.set()
 for t in picks:
     t.join(5)
+check("each load clears the old preset first (its effects never keep playing)", posted == ["/reset", A, "/reset", C])
+posted[:] = [x for x in posted if x != "/reset"]
 check("three quick picks: the first, then only the newest", posted == [A, C] and agent.STATE["board_path"] == C
       and agent.STATE["want"] == "")
 stepped = []

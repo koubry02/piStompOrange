@@ -192,10 +192,13 @@ def count_play(path):
 
 
 def load_bundle(path):
-    """Load a preset folder and wait until mod-ui has it all, holding LOAD_LOCK."""
+    """Load a preset folder and wait until mod-ui has it all, holding LOAD_LOCK.
+    mod-ui's load only adds: the old preset's effects and cables stay (still playing, under the new
+    chain) unless the board is cleared first, as mod-ui's own editor does with /reset before every load."""
     with LOAD_LOCK:
         STATE["last_load"] = time.time()
         gen = BOARD.load_gen if BOARD else 0
+        modui_get("/reset", timeout=30)
         res = modui_post("/pedalboard/load_bundle/", {"bundlepath": path, "isDefault": "0"})
         if BOARD:
             BOARD.wait_loaded(gen, 15)

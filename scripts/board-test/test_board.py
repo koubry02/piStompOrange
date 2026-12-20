@@ -274,5 +274,72 @@ expect(all(p['best'] for p in bd.list_plugins()), 'no picks file: every effect c
 B.PICKS = saved
 expect(B.load_picks('/nonexistent/picks.json') == set(), 'a missing picks file is no error')
 
+# Audio restart (Restart audio, a buffer change, the interface plugged in or out): mod-ui comes back on the
+# last saved preset; the unsaved edits made before are put back, on that preset only.
+def load_saved():
+    bd._on_message(None, 'loading_start 0 0')
+    a1 = add('drive', 'mono'); add('verb', 'st')
+    for a, b in [('/graph/capture_1', a1 + '/in'), (a1 + '/out', '/graph/verb/in_l'), (a1 + '/out', '/graph/verb/in_r'),
+                 ('/graph/verb/out_l', '/graph/playback_1'), ('/graph/verb/out_r', '/graph/playback_2')]:
+        fake_http('/effect/connect%s,%s' % (a, b))
+    bd._on_message(None, 'param_set /graph/drive gain 0.500000')
+    bd._on_message(None, 'param_set /graph/verb :bypass 0.000000')
+    bd._on_message(None, 'output_set /graph/drive meter -20.000000')
+    bd._on_message(None, 'loading_end 0')
+real_http = B.http_json
+B.http_json = lambda path, *a, **k: '/pb/Crunch.pedalboard' if path == '/pedalboard/current' else real_http(path, *a, **k)
+bd._on_message(None, 'remove :all'); load_saved(); bd.bundle = '/pb/Crunch.pedalboard'
+saved_raw = set(bd.raw)
+# Unsaved edits: a delay after the reverb, the drive turned up, the reverb off, a file picked, the drive's meter moving.
+dl = add('delay', 'mono')
+fake_http('/effect/disconnect/graph/verb/out_l,/graph/playback_1'); fake_http('/effect/connect/graph/verb/out_l,/graph/delay/in')
+fake_http('/effect/connect/graph/delay/out,/graph/playback_1')
+bd.set_param('/graph/drive', 'gain', 0.9); bd.set_param('/graph/verb', ':bypass', 1.0)
+bd.set_file('/graph/drive', 'urn:model', '/x.nam')
+bd._on_message(None, 'output_set /graph/drive meter -3.000000')
+before = (dict(bd.plugins), set(bd.raw))
+sent = []
+bd.send = lambda text: sent.append(text)
+bd._on_open(None)
+expect(bd.stash is not None and not bd.plugins, 'mod-ui back after a restart: what played is kept, the mirror starts empty')
+load_saved()
+expect(set(bd.raw) == saved_raw and '/graph/delay' not in bd.plugins, 'mod-ui reloaded the saved preset (edits gone)')
+n = bd.restore(bd.stash)
+expect(set(bd.plugins) == set(before[0]) and set(bd.raw) == before[1], 'the delay and its cables are back (%s)' % n)
+expect(bd.params['/graph/drive']['gain'] == 0.9 and bd.plugins['/graph/verb']['bypassed'] and bd.patches['/graph/drive']['urn:model'] == '/x.nam',
+       'knobs, on/off and files are back')
+expect(not any('meter' in t for t in sent), 'meters (outputs) are never set back')
+sent.clear()
+expect(bd.restore(bd.capture() | {'at': B.time.time()}) == 0 and not sent, 'nothing changed: nothing sent')
+stash = bd.capture(); stash['bundle'] = '/pb/Other.pedalboard'
+bd._on_message(None, 'remove :all'); load_saved()
+expect(bd.restore(stash) == 0 and '/graph/delay' not in bd.plugins, 'another preset came back: its edits are not put on it')
+stash['bundle'] = '/pb/Crunch.pedalboard'; stash['at'] -= 3600
+expect(bd.restore(stash) == 0, 'a restart long ago is not put back')
+B.http_json = real_http
+bd.send = lambda text: None
+
+print('-- effect groups')
+for name, uri, tags, want in [
+    ('Acceleration2', 'https://hannesbraun.net/ns/lv2/airwindows/acceleration2', ['Simulator'], 'utility'),
+    ('Gain', 'http://moddevices.com/plugins/mod-devel/Gain', ['Utility'], 'utility'),
+    ('IR Convolver', 'http://gareus.org/oss/lv2/convoLV2#Mono', ['Simulator'], 'cab'),
+    ('C* Noisegate', 'http://moddevices.com/plugins/caps/Noisegate', ['Dynamics'], 'dynamics'),
+    ('Echo', 'https://example.org/rkr#Echo', ['Reverb'], 'delay'),
+    ('Neural Record', 'https://example.org/neuralrecord', ['Utility'], 'utility'),
+    ('Neural Amp Modeler', 'http://github.com/mikeoliphant/neural-amp-modeler-lv2', ['Simulator'], 'nam'),
+    ('GxTubeScreamer', 'http://guitarix.sourceforge.net/plugins/gx_ts9_#ts9sim', ['Distortion'], 'drive'),
+    ('Dragonfly Hall Reverb', 'urn:dragonfly:hall', ['Reverb'], 'reverb'),
+    ('Wah', 'http://example.org/wah', ['Filter'], 'eq'),
+]:
+    got = B.category_of({'uri': uri, 'name': name, 'category': tags})
+    expect(got == want, '%s goes in %s (got %s)' % (name, want, got))
+PORTS['irl'] = (['in'], ['out']); ir = add('irl', 'irl')
+bd.info_cache[bd.plugins[ir]['uri']] = bd.info(bd.plugins[ir]['uri']) | {
+    'parameters': [{'uri': 'urn:ir', 'type': 'http://lv2plug.in/ns/ext/atom#Path', 'fileTypes': ['cabsim']}]}
+blk = [b for b in bd.snapshot()['blocks'] if b['id'] == ir]
+expect(blk and blk[0].get('files') == ['cabsim'], 'a block says what file it loads (an IR here): %s' % blk)
+expect(not any(b.get('files') for b in bd.snapshot()['blocks'] if b['id'] != ir), 'blocks with no file say nothing')
+
 print('ALL GOOD' if not fails else '%d FAILURES' % len(fails))
 sys.exit(1 if fails else 0)

@@ -57,6 +57,7 @@ userpatches/overlay/rootfs/     files copied into the image
                                 Katana (Roland DT1) messages by address, Bluetooth MIDI search/connect via bluetoothctl
   etc/avahi/services/pso.service  mDNS `_pso._tcp` so the app finds the pedal on home Wi-Fi
   usr/lib/pso/board.py          live model of the current board from mod-ui's websocket; all lane edits
+                                (also effect groups `category_of`, and capture/restore of unsaved edits across an audio restart)
   usr/lib/pso/tune.py           self-tuning buffer (never changes while audio runs)
   usr/lib/pso/prepare_content.py  factory boards, NAM model prep
   usr/lib/pso/emptyboard.py       the Empty preset (written by the image and again by the agent when needed)
