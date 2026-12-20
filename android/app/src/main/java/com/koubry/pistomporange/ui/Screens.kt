@@ -69,6 +69,7 @@ import com.koubry.pistomporange.PedalViewModel
 import com.koubry.pistomporange.R
 import com.koubry.pistomporange.Screen
 import com.koubry.pistomporange.ToneGroup
+import com.koubry.pistomporange.TONE_FORMATS
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
@@ -241,7 +242,7 @@ fun AmpsScreen(vm: PedalViewModel) {
     }
     val tone = vm.openTone
     if (tone != null) { ToneDetail(vm, tone); return }
-    var q by remember { mutableStateOf("") }
+    val q = vm.toneSearch
     LaunchedEffect(Unit) { if (vm.tones.isEmpty()) vm.loadTones() }
     Column(Modifier.fillMaxSize()) {
         Header("Tones") { if (vm.linkState == Link.Wifi) SmallButton("On the pedal") { vm.openPage("files") } }
@@ -260,6 +261,13 @@ fun AmpsScreen(vm: PedalViewModel) {
             Segmented(listOf("Trending", "Newest", "Favorites"), sorts.indexOf(vm.toneSort).coerceAtLeast(0),
                 { i -> vm.toneSort = sorts[i]; vm.loadTones(q) })
             if (vm.toneGroup.format == "nam") {
+                // AIDA-X models play in the NAM block too.
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TONE_FORMATS.forEach { (k, label) -> Choice(label, vm.toneFormat == k) { vm.toneFormat = k; vm.loadTones(q) } }
+                }
+            }
+            if (vm.toneGroup.format == "nam" && vm.toneFormat == "nam") {
                 // Smaller captures use less of the pedal; Standard sounds the most like the amp.
                 Spacer(Modifier.height(8.dp))
                 val sizes = listOf("" to "Any size", "standard" to "Standard", "lite" to "Lite", "feather" to "Feather", "nano" to "Nano")
@@ -269,12 +277,12 @@ fun AmpsScreen(vm: PedalViewModel) {
             }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SearchField(q, { q = it }, "Search ${vm.toneGroup.label.lowercase()}", Modifier.weight(1f))
+                SearchField(q, { vm.toneSearch = it }, "Search ${vm.toneGroup.label.lowercase()}", Modifier.weight(1f))
                 Spacer(Modifier.width(8.dp))
                 Btn(if (q.isBlank()) "Reload" else "Search", { vm.loadTones(q) })
             }
         }
-        LazyColumn(Modifier.fillMaxSize().padding(top = 8.dp)) {
+        LazyColumn(Modifier.fillMaxSize().padding(top = 8.dp), state = vm.toneList) {
             if (!vm.starterAmps && vm.toneGroup == ToneGroup.Amps && vm.linkState == Link.Wifi) item("starter") {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Text("Starter amps", style = T.heading)
@@ -415,11 +423,12 @@ private fun ToneDetail(vm: PedalViewModel, tone: Tone) {
                 Hairline(Modifier.padding(horizontal = 16.dp))
             }
             items(vm.toneModels, key = { it.id }) { m ->
-                val heavy = !tone.isIr && m.arch == "1" && m.size == "standard"
+                val heavy = tone.format == "nam" && m.arch == "1" && m.size == "standard"
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Text(m.name, style = T.heading, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(if (heavy) "Too heavy for this pedal (A1 standard)"
                         else if (tone.isIr) "Cab IR, loads into the cab block"
+                        else if (tone.format == "aida-x") "AIDA-X model, plays in a NAM block"
                         else m.kind,
                         style = T.body2.copy(color = if (heavy) C.bad else C.text2))
                     if (!heavy) Row(Modifier.padding(top = 10.dp).widthIn(max = 520.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -437,6 +446,29 @@ private fun ToneDetail(vm: PedalViewModel, tone: Tone) {
             item("end") { Spacer(Modifier.height(24.dp)) }
         }
         vm.trial?.let { t -> TrialBar(vm, t) }
+    }
+    vm.tonePick?.let { p -> TonePickSheet(vm, p) }
+}
+
+/** Where a capture plays when the preset has no block for it yet: a few ways, the best first. */
+@Composable
+private fun TonePickSheet(vm: PedalViewModel, p: PedalViewModel.TonePick) {
+    val close = { vm.tonePick = null; vm.message = "Saved on the pedal"; Unit }
+    Sheet(close) {
+        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 16.dp)) {
+            Text("Play ${p.model.name}", style = T.heading, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (p.plan.note.isNotBlank()) Text(p.plan.note, style = T.body2, modifier = Modifier.padding(top = 6.dp))
+            Spacer(Modifier.height(8.dp))
+            p.plan.ways.forEachIndexed { i, w ->
+                if (i > 0) Hairline()
+                Column(Modifier.fillMaxWidth().clickable { vm.pickWay(w) }.padding(vertical = 14.dp)) {
+                    Text(w.label, style = T.body.copy(color = if (i == 0) C.accent else C.text))
+                    if (w.detail.isNotBlank()) Text(w.detail, style = T.body2, modifier = Modifier.padding(top = 2.dp))
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Btn("Cancel", close, Modifier.fillMaxWidth())
+        }
     }
 }
 

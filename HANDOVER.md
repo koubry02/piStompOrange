@@ -74,7 +74,8 @@ android/app/src/main/java/com/koubry/pistomporange/
   ChainPlan.kt        where every block, cable, "+" and label goes on the Board, and ChainMath (pan/zoom/reveal arithmetic); plain Kotlin, tested
   DemoGraph.kt        Kotlin port of board.py's graph rules, for demo mode and tests
   DemoPedal.kt        pretend pedal answering the same API (demo mode, tests, screenshots)
-  Tone3000.kt         TONE3000 API client (device-flow sign-in, browse by gear, models, download)
+  Tone3000.kt         TONE3000 API client (device-flow sign-in, browse by gear and format, models, download)
+  TonePlan.kt         where a TONE3000 capture plays on the preset (amp, full rig, pedal, outboard, IR), checked in chain-test
   Prefs.kt            SharedPreferences
   Share.kt            files to the share sheet (terminal .txt, preset zips) through the FileProvider
   ui/App.kt           navigation, Back rule, overlays, TONE3000 sign-in dialog, quick tour, Sheet (inline in tests)
@@ -233,7 +234,9 @@ start), preset zips with models and IRs, a demo video.
 6. "We can add a lane without blocks at first, it shows an add block button": empty lanes.
 7. Zoom in/out and auto scale, "if it's proper": fit by default, pinch, Fit.
 8. Full screen option to hide the status bar.
-9. TONE3000 has amps, whole setups and other types; group them using the metadata.
+9. TONE3000 has amps, whole setups and other types; group them using the metadata. Later: "be smart about
+   the NAM and TONE3000 integration": the list keeps its place, AIDA-X filter, and Play it now proposes
+   adding or swapping in a NAM block (NAM amp, NAM amp+cab, NAM pedal, NAM outboard) and turning a cab off.
 10. "Screenshots on GitHub Actions are shitty, find a way to test here quickly; don't generate the PDF
     and shots there": local checks; Paparazzi snapshots now; the emulator job is gone.
 11. "Set up the local build and Paparazzi, then a UX and QoL pass: interactions, touch, pinch, scrolls;

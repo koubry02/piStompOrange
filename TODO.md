@@ -1,6 +1,14 @@
 # TODO
 
 ## Now
+- [ ] Visual parametric EQ, like Fruity Parametric EQ 2: a drawn curve with draggable band points (frequency, gain),
+      pinch for Q, band types (bell, shelf, cut), the spectrum behind it if cheap; on a good LV2 parametric EQ
+- [ ] Curate the effect list: keep the best of each kind and hide the junk, from online recommendations and ratings
+      (MOD forum, pi-Stomp community, reviews) and CPU on the A53; write down the picks and why
+- [ ] An Empty preset (In to Out, no effects) that is always there to start from scratch: it can't be deleted,
+      renamed or overwritten, and saving from it always makes a new preset
+- [ ] On the board after the next update: TONE3000 Play it now on a preset with an amp sim, with no amp, a full rig
+      with the cab on, a pedal and an IR; Stop puts each back; a NAM amp+cab block keeps its name after saving
 - [ ] On the board after the next update and an audio restart: Hum and Noise on an In (Auto finds the hum and says
       which; Noise Auto says the hiss level; no clicks switching; CPU of In with both on)
 - [ ] On the board after the next update: switch presets quickly (app and footswitch); the old preset's effects never
@@ -98,6 +106,10 @@
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
+- [x] TONE3000: the list keeps its place and search after opening a tone; NAM / AIDA-X choice; Play it now puts each
+      kind where it belongs (amp, amp + cab with the cab off, pedal, outboard, cab IR) and offers to add a NAM block
+      (NAM amp, NAM amp+cab, NAM pedal, NAM outboard: roles kept in the instance name) or swap an amp sim or drive
+      for NAM; Stop undoes it
 - [x] Hum and noise removal in the In block (20 Dec): Auto finds 50/60 Hz hum and learns which harmonics carry it,
       notches only those; Noise Auto learns the hiss floor and depth, split at 2 kHz, release follows the playing;
       Manual for both; no added delay; updates now bring our plugin built for the pedal; checked off the pedal

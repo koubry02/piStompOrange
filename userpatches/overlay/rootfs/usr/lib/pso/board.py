@@ -25,6 +25,16 @@ OUT_URI = "https://github.com/koubry02/piStompOrange#out"    # level, balance, m
 IO_URIS = (IN_URI, OUT_URI)
 IN_DEFAULTS = {"gain": 0.0, "hum": 0, "noise": 0, "noise_thresh": -70.0, "noise_depth": 15.0}
 LANES = 4
+# A NAM block added for one kind of TONE3000 capture carries its role in its instance name (kept in saved
+# presets), so the app knows where an amp, a full rig, a pedal or an outboard capture belongs.
+ROLES = {"NAM_amp": ("amp", "NAM amp"), "NAM_amp_cab": ("amp-cab", "NAM amp+cab"),
+         "NAM_pedal": ("pedal", "NAM pedal"), "NAM_outboard": ("outboard", "NAM outboard")}
+
+
+def role_of(inst):
+    """The role a block's instance name gives it, e.g. /graph/NAM_amp_cab_2 -> ("amp-cab", "NAM amp+cab")."""
+    base = re.sub(r"_\d+$", "", inst.split("/")[-1])
+    return ROLES.get(base, ROLES.get(inst.split("/")[-1], (None, None)))
 
 CATEGORY_MAP = [
     ("nam", ("Neural", "NAM", "neural_amp", "neural-amp", "aidadsp", "Aida")),
@@ -575,13 +585,16 @@ class Board:
                 except Exception:  # noqa: BLE001
                     info = {"uri": p["uri"]}
                 k = self.kind(inst)
+                role, role_name = role_of(inst)
                 b = {
                     "id": inst, "uri": p["uri"],
-                    "name": p.get("label") or info.get("label") or info.get("name") or inst.split("/")[-1],
+                    "name": role_name or p.get("label") or info.get("label") or info.get("name") or inst.split("/")[-1],
                     "plugin": info.get("name", ""), "brand": info.get("brand", ""),
                     "category": k if k != "block" else category_of(info), "bypassed": p["bypassed"],
                     "col": col, "row": row, "detached": detached, "next": succ.get(inst, []),
                 }
+                if role:
+                    b["role"] = role
                 if k == "split":
                     b["lanes"] = lanes.get(inst, [])
                     b["mixer"] = self.mixer_of(inst)
@@ -633,7 +646,7 @@ class Board:
                 files.append({"uri": prm.get("uri"), "name": prm.get("label") or "File",
                               "types": prm.get("fileTypes") or [],
                               "value": patches.get(prm.get("uri"), "")})
-        return {"id": inst, "uri": p["uri"], "name": p.get("label") or info.get("name"),
+        return {"id": inst, "uri": p["uri"], "name": role_of(inst)[1] or p.get("label") or info.get("name"),
                 "plugin": info.get("name", ""), "brand": info.get("brand", ""),
                 "category": category_of(info), "bypassed": p["bypassed"],
                 "controls": controls, "files": files}
@@ -823,8 +836,8 @@ class Board:
             self._wire(outs, group)
         self._settle()
 
-    def _add_instance(self, uri, near=None, dy=0.0, dx=None):
-        inst = self.new_instance(uri)
+    def _add_instance(self, uri, near=None, dy=0.0, dx=None, role=None):
+        inst = self.new_instance(uri, role)
         with self.lock:
             x = self.plugins.get(near, {}).get("x", 0.0) + (dx if dx is not None else 300.0 if dy == 0 else 0.0)
             y = self.plugins.get(near, {}).get("y", 200.0) + dy
@@ -834,9 +847,12 @@ class Board:
         self._wait_for(lambda: inst in self.plugins)
         return inst
 
-    def new_instance(self, uri):
-        info = self.info(uri)
-        base = re.sub(r"[^A-Za-z0-9_]", "_", (info.get("symbol") or info.get("label") or info.get("name") or "fx"))[:24] or "fx"
+    def new_instance(self, uri, role=None):
+        """A free instance name: from the plugin, or the role's name (NAM_amp, NAM_amp_cab, ...) when given one."""
+        if role is not None and role not in ROLES:
+            raise ValueError("unknown block role")
+        info = {} if role else self.info(uri)
+        base = role or re.sub(r"[^A-Za-z0-9_]", "_", (info.get("symbol") or info.get("label") or info.get("name") or "fx"))[:24] or "fx"
         name = "/graph/" + base
         n = 1
         with self.lock:
@@ -863,9 +879,9 @@ class Board:
             return self.lane_ports(after, int(lane))
         return self.audio_ports(after)[1]
 
-    def add_after(self, uri, after, lane=None):
+    def add_after(self, uri, after, lane=None, role=None):
         """Add a block after `after` (a block, an interface input, or one lane of a Split)."""
-        inst = self._add_instance(uri, after if after in self.plugins else None)
+        inst = self._add_instance(uri, after if after in self.plugins else None, role=role)
         src = self._src_ports(after, lane)
         with self.lock:
             fed = any(a in src for a, _ in self.conns)
@@ -877,10 +893,10 @@ class Board:
             self._wire(outs, PLAYBACKS)
         return inst
 
-    def add_before(self, uri, before):
+    def add_before(self, uri, before, role=None):
         """Add a block right before `before`: it takes what fed `before`, channel by channel, and feeds it."""
         ins_b, _ = self.audio_ports(before)
-        inst = self._add_instance(uri, before, dx=-300.0)
+        inst = self._add_instance(uri, before, dx=-300.0, role=role)
         with self.lock:
             feeds = sorted(((a, b) for a, b in self.conns if b in ins_b), key=lambda c: (ins_b.index(c[1]), c[0]))
         for a, b in feeds:
@@ -892,7 +908,7 @@ class Board:
         self._settle()
         return inst
 
-    def replace(self, inst, uri):
+    def replace(self, inst, uri, role=None):
         """Swap an effect for another in the same place: the new one takes the old one's feeds and
         destinations, channel by channel (mono for stereo and back follows the usual rules)."""
         if self.kind(inst) != "block":
@@ -901,7 +917,7 @@ class Board:
         with self.lock:
             feeds = sorted(((a, b) for a, b in self.conns if b in ins_o), key=lambda c: (ins_o.index(c[1]), c[0]))
             goes = [(a, b) for a, b in self.conns if a in outs_o]
-        new = self._add_instance(uri, inst, dx=0.0)
+        new = self._add_instance(uri, inst, dx=0.0, role=role)
         for a, b in feeds + goes:
             self._disconnect(a, b)
         src = list(dict.fromkeys(a for a, _ in feeds))

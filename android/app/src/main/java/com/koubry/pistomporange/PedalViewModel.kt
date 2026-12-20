@@ -697,21 +697,28 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Capture size to look for ("" any, or standard, lite, feather, nano): smaller ones leave the pedal more room. */
     var toneSize by mutableStateOf("")
+    /** NAM captures or AIDA-X models, for every group but cab IRs. */
+    var toneFormat by mutableStateOf("nam")
+    private val formatNow get() = if (toneGroup.format == "ir") "ir" else toneFormat
     var toneMore by mutableStateOf(false)
     var tonesLoadingMore by mutableStateOf(false)
     private var tonePage = 1
     private var toneQuery = ""
+    /** The list's scroll place and search text live here, so opening a tone and coming back keeps both. */
+    val toneList = androidx.compose.foundation.lazy.LazyListState()
+    var toneSearch by mutableStateOf("")
 
     fun loadTones(query: String = "") {
-        val group = toneGroup; val sort = toneSort; val size = toneSize
+        val group = toneGroup; val sort = toneSort; val format = formatNow; val size = if (format == "nam") toneSize else ""
         toneQuery = query; tonePage = 1
         viewModelScope.launch {
             busy = "Loading tones…"
             runCatching {
-                val (list, more) = if (sort == "favorites") t3k.favorites(group).filter {
+                val (list, more) = if (sort == "favorites") t3k.favorites(group, format).filter {
                     (query.isBlank() || it.title.contains(query, true)) && (size.isBlank() || it.sizes.isEmpty() || size in it.sizes)
-                } to false else t3k.browse(group, sort, query, 1, size)
+                } to false else t3k.browse(group, sort, query, 1, size, format)
                 tones.clear(); tones.addAll(list)
+                toneList.scrollToItem(0)
                 toneMore = more
                 if (list.isEmpty() && !more) message = "Nothing found"
             }.onFailure { message = it.message }
@@ -722,10 +729,11 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     /** The next page of the same list, added below what is shown. */
     fun moreTones() {
         if (tonesLoadingMore || !toneMore) return
-        val group = toneGroup; val sort = toneSort; val size = toneSize; val page = tonePage + 1
+        val group = toneGroup; val sort = toneSort; val format = formatNow; val size = if (format == "nam") toneSize else ""
+        val page = tonePage + 1
         tonesLoadingMore = true
         viewModelScope.launch {
-            runCatching { t3k.browse(group, sort, toneQuery, page, size) }
+            runCatching { t3k.browse(group, sort, toneQuery, page, size, format) }
                 .onSuccess { (list, more) ->
                     tonePage = page
                     val have = tones.map { it.id }.toSet()
@@ -769,64 +777,150 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     fun toneImageError(url: String): String? = t3k.imageErrors[url]
 
     /**
-     * A capture or IR being tried from TONE3000: it plays in [block] (the board's amp capture or cab block)
-     * instead of [before], which Stop puts back.
+     * A capture or IR being tried from TONE3000: it plays in [block] instead of [before] (null when the block was
+     * added or swapped in for it). Stop puts things back: the old file, or the added block goes; blocks the trial
+     * turned [off] come back on and those it turned [on] go off again. A swapped-in block stays ([swapped] names
+     * what it replaced): loading the preset again brings that back.
      */
-    data class Trial(val model: T3kModel, val block: String, val blockName: String, val uri: String, val before: String)
+    data class Trial(val model: T3kModel, val block: String, val blockName: String, val uri: String, val before: String?,
+                     val added: Boolean = false, val swapped: String? = null,
+                     val off: List<String> = emptyList(), val on: List<String> = emptyList())
     var trial by mutableStateOf<Trial?>(null)
         private set
+    /** A capture waiting for the player to pick where it plays (the ways [TonePlan] found). */
+    data class TonePick(val model: T3kModel, val plan: TonePlan, val path: String)
+    var tonePick by mutableStateOf<TonePick?>(null)
     /** TONE3000 files already on the pedal this session (model id → path there), so playing one again is instant. */
     private val onPedal = HashMap<Long, String>()
 
+    /** The file name a TONE3000 download gets: NAM captures .nam, AIDA-X models .json (or their own .aidax), IRs .wav. */
+    internal fun t3kFileName(title: String, m: T3kModel, format: String): String {
+        val base = (title + " - " + m.name.removeSuffix(".wav").removeSuffix(".nam").removeSuffix(".json").removeSuffix(".aidax")).take(90)
+        return base + when {
+            format == "ir" -> ".wav"
+            format == "aida-x" -> if (m.name.endsWith(".aidax", true) || m.url.substringBefore('?').endsWith(".aidax", true)) ".aidax" else ".json"
+            else -> ".nam"
+        }
+    }
+
     /** Downloads [m] once and stores it on the pedal; its path there. */
-    private suspend fun toPedal(m: T3kModel, ir: Boolean): String {
+    private suspend fun toPedal(m: T3kModel, format: String): String {
         onPedal[m.id]?.let { return it }
         busy = "Downloading ${m.name}…"
         val bytes = t3k.download(m)
         busy = "Sending to the pedal…"
-        val title = openTone?.title ?: "tone"
-        val name = (title + " - " + m.name.removeSuffix(".wav").removeSuffix(".nam")).take(90) + if (ir) ".wav" else ".nam"
-        val path = saveOnPedal(name, bytes)
+        val path = saveOnPedal(t3kFileName(openTone?.title ?: "tone", m, format), bytes)
         if (path.isBlank()) throw Exception("The pedal didn't keep the file. Try again.")
         onPedal[m.id] = path
         return path
     }
 
+    private suspend fun effectList(): List<PluginEntry> {
+        if (plugins.isNotEmpty()) return plugins.toList()
+        val a = org.json.JSONArray(link.getJson("/api/plugins", 90000))
+        return (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let(PluginEntry::from) }.also { if (it.isNotEmpty()) { plugins.clear(); plugins.addAll(it) } }
+    }
+
     /**
-     * "Play it now": the capture goes straight into the board's amp capture block (an IR into its cab block), so
-     * you hear it at once through your own chain. Stop puts back what was there; Keep leaves it in.
+     * "Play it now": the capture goes where it belongs on this preset (see [planTone]): straight into the right
+     * block when there is one, else the player picks a way (add a NAM block, swap an amp sim, turn a cab off).
+     * Stop puts back what was there; Keep leaves it in.
      */
     fun playModel(m: T3kModel) {
         viewModelScope.launch {
             if (linkState != Link.Wifi) { message = "Connect to the pedal over Wi-Fi first"; return@launch }
-            val ir = openTone?.isIr == true
-            runCatching { playFile(m, toPedal(m, ir), ir) }.onFailure { message = it.message }
+            val tone = openTone ?: return@launch
+            runCatching {
+                val path = toPedal(m, tone.format)
+                refreshBoard()
+                val kind = ToneKind.of(tone.format, tone.gear)
+                val plan = planTone(kind, blocks.toList(), effectList())
+                    ?: throw Exception("Saved on the pedal. This pedal has no ${if (tone.isIr) "cab IR loader" else "NAM"} effect to play it in")
+                // Trying one after another: the block the last one went into is the place for the next of its kind.
+                val tb = trial?.let { t -> blocks.firstOrNull { it.id == t.block } }
+                val same = tb != null && (plan.ways.any { it.into == tb.id } ||
+                    (tb.role != null && tb.role == kind.blockRole))
+                when {
+                    same -> playIn(m, path, ToneWay("", "", into = tb!!.id))
+                    plan.direct -> playIn(m, path, plan.ways[0])
+                    else -> tonePick = TonePick(m, plan, path)
+                }
+                if (plan.note.isNotBlank() && tonePick == null) message = plan.note
+            }.onFailure { message = it.message }
             busy = null
         }
     }
 
-    /** Puts a file that is on the pedal into the board's amp capture block (cab block for an IR), remembering the old one. */
-    internal suspend fun playFile(m: T3kModel, path: String, ir: Boolean) {
-        val target = (if (ir) blocks.firstOrNull { it.category == "cab" } else blocks.firstOrNull { it.category == "nam" })
-            ?: throw Exception(if (ir) "Saved on the pedal. Add a cab block to hear it" else "Saved on the pedal. Add an amp capture block to hear it")
-        val d = BlockDetail.from(JSONObject(link.getJson("/api/block?id=" + java.net.URLEncoder.encode(target.id, "UTF-8"))))
-        val f = d.files.firstOrNull() ?: throw Exception("Saved on the pedal. ${target.name} takes no file")
-        // Trying one capture after another: Stop still goes back to the amp you had before the first.
-        val before = trial?.takeIf { it.block == target.id }?.before ?: f.value
+    /** The way the player picked in the sheet. */
+    fun pickWay(w: ToneWay) {
+        val p = tonePick ?: return
+        tonePick = null
+        viewModelScope.launch {
+            runCatching { playIn(p.model, p.path, w) }.onFailure { message = it.message }
+            busy = null
+            if (p.plan.note.isNotBlank()) message = p.plan.note
+        }
+    }
+
+    private suspend fun bypassNow(id: String, off: Boolean) {
+        link.post("/api/board/bypass", JSONObject().put("id", id).put("on", if (off) 1 else 0).toString().toByteArray(), "application/json")
+    }
+
+    /** Makes the board changes of [w], then loads the file on the pedal at [path] into its block. */
+    internal suspend fun playIn(m: T3kModel, path: String, w: ToneWay) {
         busy = "Loading ${m.name}…"
-        link.post("/api/board/file", JSONObject().put("id", target.id).put("uri", f.uri).put("path", path).toString().toByteArray(),
+        w.on.forEach { bypassNow(it, false) }
+        w.off.forEach { bypassNow(it, true) }
+        val swappedName = w.replace?.let { id -> blocks.firstOrNull { it.id == id }?.name }
+        val id = when {
+            w.replace != null -> link.post("/api/board/replace", JSONObject().put("id", w.replace).put("uri", w.add!!.uri)
+                .apply { w.add.role?.let { put("role", it) } }.toString().toByteArray(), "application/json", 45000).getString("id")
+            w.add != null -> link.post("/api/board/add", JSONObject().put("uri", w.add.uri).apply {
+                w.add.role?.let { put("role", it) }
+                if (w.add.before != null) put("before", w.add.before) else put("after", w.add.after ?: "input")
+            }.toString().toByteArray(), "application/json", 45000).getString("id")
+            else -> w.into ?: throw Exception("Nowhere to play it")
+        }
+        val d = BlockDetail.from(JSONObject(link.getJson("/api/block?id=" + java.net.URLEncoder.encode(id, "UTF-8"))))
+        val f = d.files.firstOrNull() ?: throw Exception("Saved on the pedal. ${d.name} takes no file")
+        link.post("/api/board/file", JSONObject().put("id", id).put("uri", f.uri).put("path", path).toString().toByteArray(),
             "application/json", 45000)
-        trial = Trial(m, target.id, target.name, f.uri, before)
+        // Trying one capture after another in the same block: Stop still goes back to how it was before the first.
+        val prev = trial?.takeIf { it.block == id }
+        trial = if (prev != null) prev.copy(model = m, off = (prev.off + w.off).distinct(), on = (prev.on + w.on).distinct())
+            else Trial(m, id, d.name, f.uri, if (w.add != null || w.replace != null) null else f.value,
+                added = w.add != null && w.replace == null, swapped = swappedName, off = w.off, on = w.on)
         busy = null
         runCatching { refreshBoard() }
     }
 
-    /** Back to the amp (or cab) you had before trying captures. */
+    /** Puts a file that is on the pedal into the place [planTone] picks without asking (the screen tests use it). */
+    internal suspend fun playFile(m: T3kModel, path: String, ir: Boolean) {
+        val plan = planTone(if (ir) ToneKind.Cab else ToneKind.Amp, blocks.toList(), effectList()) ?: throw Exception("Nowhere to play it")
+        playIn(m, path, plan.ways[0])
+    }
+
+    /** Back to how the preset was before trying captures. */
     fun stopTrial() {
         val t = trial ?: return
         trial = null
-        setFile(t.block, t.uri, t.before)
-        message = "Back to your ${if (t.blockName.isBlank()) "amp" else t.blockName}"
+        viewModelScope.launch {
+            runCatching {
+                when {
+                    t.added -> link.post("/api/board/remove", JSONObject().put("id", t.block).toString().toByteArray(), "application/json", 30000)
+                    t.before != null -> link.post("/api/board/file", JSONObject().put("id", t.block).put("uri", t.uri).put("path", t.before)
+                        .toString().toByteArray(), "application/json", 45000)
+                }
+                t.off.forEach { bypassNow(it, false) }
+                t.on.forEach { bypassNow(it, true) }
+            }.onFailure { message = it.message }
+            message = when {
+                t.swapped != null -> "${t.blockName} stays in place of ${t.swapped} until you load the preset again"
+                t.added -> "Back to how the preset was"
+                else -> "Back to your ${if (t.blockName.isBlank()) "amp" else t.blockName}"
+            }
+            runCatching { refreshBoard() }
+        }
     }
 
     /** The capture you're trying stays in; saving the preset keeps it there. */
@@ -1091,7 +1185,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             if (linkState != Link.Wifi) { message = "Connect to the pedal over Wi-Fi first"; return@launch }
             val ir = openTone?.isIr == true
             runCatching {
-                toPedal(m, ir)
+                toPedal(m, openTone?.format ?: "nam")
                 message = when {
                     demo -> "Kept on this phone: it goes to your pedal the first time you connect to it"
                     ir -> "Saved on the pedal: Speaker Cabinets IRs/Tone3000"

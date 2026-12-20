@@ -255,4 +255,66 @@ class ChainTest {
         println(if (failures == 0) "ALL GOOD" else "$failures FAILURES")
         assertEquals("lane checks failed (run with -Pverbose to see them)", 0, failures)
     }
+
+    /** TONE3000 captures on the demo preset (gate, drive, NAM amp, cab, ...): where each kind goes, and the
+     * NAM amp+cab block made the way the app makes it. */
+    @Test
+    fun toneCaptures() {
+        val errs = ArrayList<String>()
+        fun expect(ok: Boolean, what: String) { println((if (ok) "ok   " else "FAIL ") + what); if (!ok) errs += what }
+        val plugins = JSONArray(demo.get("/api/plugins")).let { a -> (0 until a.length()).map { PluginEntry.from(a.getJSONObject(it)) } }
+        fun plan(k: ToneKind) = planTone(k, board().first, plugins)!!
+        fun run(w: ToneWay): String {
+            w.on.forEach { post("/api/board/bypass", "id" to it, "on" to 0) }
+            w.off.forEach { post("/api/board/bypass", "id" to it, "on" to 1) }
+            return when {
+                w.replace != null -> post("/api/board/replace", "id" to w.replace, "uri" to w.add!!.uri, "role" to w.add.role).getString("id")
+                w.add != null -> post("/api/board/add", "uri" to w.add.uri, "role" to w.add.role,
+                    *(if (w.add.before != null) arrayOf("before" to w.add.before) else arrayOf("after" to (w.add.after ?: "input")))).getString("id")
+                else -> w.into!!
+            }
+        }
+        fun block(id: String) = board().first.first { it.id == id }
+
+        expect(ToneKind.of("ir", "") == ToneKind.Cab && ToneKind.of("nam", "full-rig") == ToneKind.Rig &&
+            ToneKind.of("aida-x", "pedal") == ToneKind.Pedal && ToneKind.of("nam", "amp") == ToneKind.Amp, "tone kinds from format and gear")
+        val amp = plan(ToneKind.Amp)
+        expect(amp.direct && amp.ways[0].into == "/graph/nam", "amp capture: plays straight in the NAM amp")
+        val cab = plan(ToneKind.Cab)
+        expect(cab.direct && cab.ways[0].into == "/graph/cab", "cab IR: plays straight in the cab")
+        val rig = plan(ToneKind.Rig)
+        expect(!rig.direct && rig.ways[0].into == "/graph/nam" && rig.ways[0].off == listOf("/graph/cab")
+            && rig.ways.any { it.into == "/graph/nam" && it.off.isEmpty() }, "full rig: NAM amp with the cab off first, or keep the cab")
+        val pedal = plan(ToneKind.Pedal)
+        expect(pedal.ways[0].add?.before == "/graph/nam" && pedal.ways.any { it.replace == "/graph/drive" }, "pedal: new NAM pedal before the amp, or swap the drive")
+        val out = plan(ToneKind.Outboard)
+        expect(out.ways[0].add?.after == "/graph/cab", "outboard: after the amp and cab")
+
+        val addRig = rig.ways.first { it.add != null }
+        val rigId = run(addRig)
+        val r = block(rigId)
+        expect(r.name == "NAM amp+cab" && r.role == "amp-cab" && rigId in block("/graph/nam").next, "NAM amp+cab block: named, marked, right after the amp")
+        expect(block("/graph/nam").bypassed && block("/graph/cab").bypassed, "the amp and cab are off")
+        expect(plan(ToneKind.Rig).let { it.direct && it.ways[0].into == rigId }, "next full rig: straight into the NAM amp+cab")
+        val cab2 = plan(ToneKind.Cab)
+        expect(!cab2.direct && cab2.ways[0].on == listOf("/graph/cab") && cab2.note.isNotBlank(), "cab IR now: turns the cab on, warns about two cabs")
+        val amp2 = plan(ToneKind.Amp)
+        expect(amp2.ways[0].into == "/graph/nam" && amp2.ways[0].on == listOf("/graph/nam"), "amp capture now: turns the NAM amp back on")
+
+        // A preset with an amp sim and no NAM block: swap it, or add a NAM amp and turn it off.
+        post("/api/board/remove", "id" to rigId); post("/api/board/remove", "id" to "/graph/nam")
+        val sim = post("/api/board/add", "uri" to "demo:Tube Amp", "after" to "/graph/drive").getString("id")
+        val swap = plan(ToneKind.Amp)
+        expect(swap.ways.size == 2 && swap.ways[0].replace == sim && swap.ways[1].add?.before == sim && swap.ways[1].off == listOf(sim),
+            "amp capture with an amp sim: swap it for a NAM amp, or add one and turn the sim off")
+        val namId = run(swap.ways[0])
+        expect(block(namId).name == "NAM amp" && board().first.none { it.id == sim } && namId in block("/graph/drive").next, "the NAM amp took the sim's place")
+        post("/api/board/remove", "id" to "/graph/cab")
+        val noCab = plan(ToneKind.Amp)
+        expect(noCab.direct && noCab.note.contains("cab"), "no cab on: the amp capture plays, with a word about the cab")
+        val addCab = plan(ToneKind.Cab)
+        expect(addCab.ways[0].add?.after == namId, "cab IR with no cab: a cab goes right after the amp")
+        println(if (errs.isEmpty()) "ALL GOOD" else "${errs.size} FAILURES")
+        assertEquals("tone placement checks failed", 0, errs.size)
+    }
 }

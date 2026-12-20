@@ -193,8 +193,12 @@ step by step, with the slowest parts and earlier starts.
 In the app: Settings → TONE3000 → Connect account. The app shows a code; tap Open tone3000.com and
 confirm (one time). Then **Tones** lists amps, amp + cab rigs, pedals, cab IRs and outboard gear,
 trending, newest or your favorites, with search; scroll down for more, and for amps and pedals pick a capture
-size (Standard, Lite, Feather, Nano: smaller ones leave the pedal more room). "Play it now" sends a capture and makes it the amp in
-the factory NAM presets (a cab IR goes into the board's cab block); "Save to pedal" only stores it. **On the pedal** (in Tones
+size (Standard, Lite, Feather, Nano: smaller ones leave the pedal more room), or switch to AIDA-X models (they play in the
+NAM block too). Opening a tone and going back keeps your place in the list. "Play it now" sends a capture and plays it
+where it belongs on the preset: an amp in your NAM amp, a full rig (amp + cab) with your cab turned off, a pedal
+before the amp, outboard gear after it, a cab IR in the cab block. When that block isn't there it offers a few ways
+(add a NAM amp, NAM amp+cab, NAM pedal or NAM outboard block, swap an amp sim or a drive for NAM, turn a cab off), and
+Stop puts the preset back as it was. "Save to pedal" only stores it. **On the pedal** (in Tones
 or Settings) lists the amp captures and cabinet files the pedal has, which presets use each one and which is the
 default amp; rename one (the presets that use it follow), make another the default, or delete one or several (Pick the unused ones). Delete names the presets
 that lose the file first; the default amp stays.

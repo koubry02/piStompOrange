@@ -119,6 +119,18 @@ class ScreensTest(private val device: String) {
         toneModels.addAll(listOf(T3kModel(1, "BE-100 Clean", "standard", "2", "u"), T3kModel(2, "BE-100 Gain 7", "lite", "2", "u"),
             T3kModel(3, "BE-100 Gain 7 A1", "standard", "1", "u")))
     }
+    /** A full rig capture on a preset with a NAM amp and a cab: the ways it can play. */
+    @Test fun tonePick() {
+        vm.loadPlugins(); waitFor("plugins") { vm.plugins.isNotEmpty() && vm.blocks.isNotEmpty() }
+        val plan = planTone(ToneKind.Rig, vm.blocks.toList(), vm.plugins.toList())!!
+        check(plan.ways.size == 3) { "full rig on the demo preset: ${plan.ways.map { it.label }}" }
+        shot("sheet-tone-pick") {
+            t3kSignedIn = true; go(Screen.Amps)
+            openTone = Tone(2, "Mesa Boogie Mark V into a 4x12", gear = "amp-cab", creator = "toneking", models = 3, a2 = 3)
+            toneModels.add(T3kModel(9, "Mark V Lead", "standard", "2", "u"))
+            tonePick = PedalViewModel.TonePick(T3kModel(9, "Mark V Lead", "standard", "2", "u"), plan, "x.nam")
+        }
+    }
     /** Play it now, Stop and Keep on the demo pedal: the amp block takes the capture, Stop puts the old one back. */
     @Test fun tryCapture() {
         val amp = "/graph/nam"

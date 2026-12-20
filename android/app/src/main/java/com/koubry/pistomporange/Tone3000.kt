@@ -64,6 +64,9 @@ private fun JSONObject.names(k: String): List<String> = optJSONArray(k)?.let { a
     }
 }.orEmpty()
 
+/** Model formats TONE3000 has for amps, pedals and rigs: NAM captures, or AIDA-X models (the NAM block plays both). */
+val TONE_FORMATS = listOf("nam" to "NAM", "aida-x" to "AIDA-X")
+
 /**
  * The kinds of capture TONE3000 tags tones with (its "gear" field), as the app groups them. Cab IRs are
  * the "ir" format rather than a gear; they load into the cab block, the rest into the NAM block.
@@ -215,9 +218,10 @@ class Tone3000(private val prefs: Prefs, private val link: PedalLink) {
      * One group, trending or newest, optionally narrowed by a search and a capture size; [PAGE] a page.
      * The second value says whether TONE3000 has more after this page.
      */
-    suspend fun browse(group: ToneGroup, sort: String, q: String = "", page: Int = 1, size: String = ""): Pair<List<Tone>, Boolean> =
+    suspend fun browse(group: ToneGroup, sort: String, q: String = "", page: Int = 1, size: String = "",
+                       format: String = group.format): Pair<List<Tone>, Boolean> =
         withContext(Dispatchers.IO) {
-            val p = StringBuilder("/tones/search?page_size=$PAGE&page=$page&format=${group.format}")
+            val p = StringBuilder("/tones/search?page_size=$PAGE&page=$page&format=$format")
             group.gear?.let { p.append("&gears=").append(it) }
             if (size.isNotBlank()) p.append("&sizes=").append(size)
             if (q.isNotBlank()) p.append("&query=").append(URLEncoder.encode(q, "UTF-8")) else p.append("&sort=").append(sort)
@@ -228,9 +232,9 @@ class Tone3000(private val prefs: Prefs, private val link: PedalLink) {
 
     companion object { const val PAGE = 25 }
 
-    suspend fun favorites(group: ToneGroup): List<Tone> = withContext(Dispatchers.IO) {
+    suspend fun favorites(group: ToneGroup, format: String = group.format): List<Tone> = withContext(Dispatchers.IO) {
         list(get("/tones/favorited?page=1&page_size=100" + (group.gear?.let { "&gear=$it" } ?: "")))
-            .filter { it.format == group.format }
+            .filter { it.format == format }
     }
 
     private fun list(res: Any): List<Tone> {

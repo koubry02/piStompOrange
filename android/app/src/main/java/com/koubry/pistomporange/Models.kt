@@ -13,6 +13,8 @@ data class Block(
     val id: String, val uri: String, val name: String, val plugin: String, val brand: String,
     val category: String, val bypassed: Boolean, val col: Int, val row: Int, val detached: Boolean,
     val next: List<String> = emptyList(), val lanes: List<Lane> = emptyList(), val mixer: String? = null,
+    /** What a NAM block was added for ("amp", "amp-cab", "pedal", "outboard"); null for any other block. */
+    val role: String? = null,
 ) {
     val isSplit get() = category == "split"
     val isMixer get() = category == "mixer"
@@ -25,6 +27,7 @@ data class Block(
             o.optJSONArray("lanes")?.let { a -> (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let {
                 Lane(it.optInt("lane"), it.optInt("row"), it.strings("next"), it.optBoolean("empty")) } } } ?: emptyList(),
             o.optString("mixer").ifBlank { null },
+            o.optString("role").ifBlank { null },
         )
     }
 }

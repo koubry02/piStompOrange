@@ -1707,9 +1707,10 @@ def board_action(path, body, q):
         BOARD.set_file(p["id"], p["uri"], p["path"])
         return {"ok": True}
     if path == "/api/board/add":
+        role = p.get("role") or None
         if p.get("before"):
-            return {"ok": True, "id": BOARD.add_before(p["uri"], p["before"])}
-        return {"ok": True, "id": BOARD.add_after(p["uri"], p.get("after") or "input", p.get("lane"))}
+            return {"ok": True, "id": BOARD.add_before(p["uri"], p["before"], role=role)}
+        return {"ok": True, "id": BOARD.add_after(p["uri"], p.get("after") or "input", p.get("lane"), role=role)}
     if path == "/api/board/split":
         return {"ok": True, "id": BOARD.split(p["id"], int(p.get("lanes", 2)))}
     if path == "/api/board/addlane":
@@ -1734,7 +1735,7 @@ def board_action(path, body, q):
     if path == "/api/board/moveby":
         return {"ok": True, "moved": BOARD.move_by(p["id"], int(p.get("steps", 0)))}
     if path == "/api/board/replace":
-        return {"ok": True, "id": BOARD.replace(p["id"], p["uri"])}
+        return {"ok": True, "id": BOARD.replace(p["id"], p["uri"], role=p.get("role") or None)}
     if path == "/api/board/remove":
         BOARD.remove(p["id"])
         return {"ok": True}

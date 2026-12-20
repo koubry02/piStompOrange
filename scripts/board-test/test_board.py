@@ -192,7 +192,7 @@ m1 = add('m1', 'mono'); s1 = add('s1', 'st')
 for a, b in [('/graph/capture_1', m1 + '/in'), (m1 + '/out', s1 + '/in_l'), (m1 + '/out', s1 + '/in_r'),
              (s1 + '/out_l', '/graph/playback_1'), (s1 + '/out_r', '/graph/playback_2')]:
     fake_http('/effect/connect%s,%s' % (a, b))
-bd._add_instance = lambda uri, near=None, dy=0.0, dx=None: add('n_' + uri + '_%d' % len(bd.plugins), uri)
+bd._add_instance = lambda uri, near=None, dy=0.0, dx=None, role=None: add((role or 'n_' + uri) + '_%d' % len(bd.plugins), uri)
 pre = bd.add_before('st', s1); show('stereo block added before s1')
 expect(has(m1 + '/out', pre + '/in_l') and has(m1 + '/out', pre + '/in_r') and has(pre + '/out_l', s1 + '/in_l')
        and has(pre + '/out_r', s1 + '/in_r') and not has(m1 + '/out', s1 + '/in_l'), 'add before: takes what fed s1, feeds s1 both sides')
@@ -205,6 +205,17 @@ expect(pre not in bd.plugins and has(m1 + '/out', rep + '/in') and has(rep + '/o
 rep2 = bd.replace(s1, 'mono'); show('last stereo block replaced by a mono one')
 expect(has(rep2 + '/out', '/graph/playback_1') and has(rep2 + '/out', '/graph/playback_2') and has(rep + '/out_l', rep2 + '/in')
        and has(rep + '/out_r', rep2 + '/in'), 'replace stereo with mono: sums in, plays to both outputs')
+# A NAM block added for a TONE3000 full rig carries its role: the app shows "NAM amp+cab" and knows it.
+rig = bd.add_before('mono', rep2, role='NAM_amp_cab'); show('NAM amp+cab added before the last block')
+blk = next(b for b in bd.snapshot()['blocks'] if b['id'] == rig)
+expect(blk['name'] == 'NAM amp+cab' and blk.get('role') == 'amp-cab' and has(rig + '/out', rep2 + '/in'),
+       'a block added for a role is named and marked for it')
+expect(B.role_of('/graph/NAM_amp_3') == ('amp', 'NAM amp') and B.role_of('/graph/nam') == (None, None)
+       and B.role_of('/graph/NAM_amp_cab') == ('amp-cab', 'NAM amp+cab'), 'roles read from instance names')
+try:
+    B.Board.new_instance(bd, 'mono', 'rm_rf'); expect(False, 'unknown role refused')
+except ValueError:
+    expect(True, 'unknown role refused')
 del bd._add_instance
 
 # The effect list as mod-ui sends it: no ports, an I/O type (1 mono, 2 stereo, 0 anything else, 3 instrument,

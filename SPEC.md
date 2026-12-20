@@ -225,8 +225,8 @@ through mod-ui, so the classic editor, mod-host and the app stay in sync.
 | POST | `/api/board/file` | `{id, uri, path}` | websocket `patch_set` (NAM model, IR) |
 | POST | `/api/board/remove` / `move` | `{id}` / `{id, dir}` | reconnects around / swaps neighbours |
 | POST | `/api/board/moveby` | `{id, steps}` | drag and drop: along a plain stretch of lane one jump (taken out once, put in once); past a Split or Mixer step by step |
-| POST | `/api/board/add` | `{uri, after, lane?}` or `{uri, before}` | after a block, an interface input, or on one lane of a Split; or right before a block or Split (takes what fed it, channel by channel) |
-| POST | `/api/board/replace` | `{id, uri}` → `{id}` | swap an effect for another in the same place: same feeds and destinations, channel by channel; the old one goes |
+| POST | `/api/board/add` | `{uri, after, lane?, role?}` or `{uri, before, role?}` | after a block, an interface input, or on one lane of a Split; or right before a block or Split (takes what fed it, channel by channel). `role` (`NAM_amp`, `NAM_amp_cab`, `NAM_pedal`, `NAM_outboard`) names the instance after it, e.g. `/graph/NAM_amp_cab`: `/api/board` then shows the block as "NAM amp+cab" with `role: "amp-cab"`; saved presets keep the instance name, so the role stays |
+| POST | `/api/board/replace` | `{id, uri, role?}` → `{id}` | swap an effect for another in the same place: same feeds and destinations, channel by channel; the old one goes |
 | POST | `/api/board/split` | `{id, lanes}` | Split before the block, Mixer after it; the block stays on lane A, other lanes start empty |
 | POST | `/api/board/addlane` / `removelane` | `{id}` / `{id, lane}` | lanes B to D (four at most) |
 | POST | `/api/board/tolane` | `{id, split, lane}` | move a block to the end of another lane |
@@ -638,16 +638,35 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
   (.nam), Rename (the presets that use it follow; refused while the playing preset uses it with unsaved
   changes), Delete. Select: tick several, Pick the unused ones, Delete N. Delete asks first and names the presets
   that lose the file; the default amp can't be ticked or deleted.
-- **Tones (TONE3000)**: 25 a page, the next page loads on reaching the end (Show more if it fails); NAM groups have a
-  capture size filter (Any, Standard, Lite, Feather, Nano: `sizes=` to the API, and the results filtered by their
+- **Tones (TONE3000)**: 25 a page, the next page loads on reaching the end (Show more if it fails); the list keeps its
+  place and search when a tone is opened and closed (its `LazyListState` lives in the view model; a new search or
+  filter goes back to the top). Every group but Cab IRs has NAM / AIDA-X (`format=nam` or `format=aida-x`; AIDA-X
+  models are saved as `.json`, or `.aidax` when TONE3000 names them so, next to the NAM captures, and play in the NAM
+  block). NAM has a capture size filter (Any, Standard, Lite, Feather, Nano: `sizes=` to the API, and the results filtered by their
   `sizes` too). Grouped by TONE3000's gear field: Amps (`amp`), Amp + cab (`amp-cab`, formerly
   `full-rig`), Pedals (`pedal`), Cab IRs (format `ir`), Outboard (`outboard`); Trending and Newest use
   `/tones/search?sort=…&gears=…&format=…`, Favorites `/tones/favorited?gear=…`. Uploads ending in `.wav` go
   to `Speaker Cabinets IRs/Tone3000` and "Play it now" loads them into the board's first cab block.
-  "Play it now" puts the capture straight into the board's amp capture block (an IR into its cab block) with
-  `/api/board/file`, so it plays through your own chain at once; a bar at the bottom of the tone page says what is
-  playing, with Stop (back to the amp you had before the first capture you tried) and Keep (leave it in; saving the
-  preset keeps it there). Each file is downloaded and sent once per session; playing it again only switches the
+  "Play it now" works out where the capture belongs on the preset playing (`TonePlan.kt`, `planTone`), by the
+  tone's gear: a NAM block counts as the amp unless its role says otherwise (`role` on `/api/board` blocks).
+  * Amp: the NAM amp plays it (turned on if off). No NAM amp but an amp sim: Swap it for a NAM amp (replace), or
+    Add a NAM amp before it and turn it off. Neither: Add a NAM amp before the cab (or the first modulation, delay,
+    reverb or Split), else at the end of lane 1. With no cab on, it says an amp capture alone sounds harsh.
+  * Amp + cab: its own NAM amp+cab block plays it (whatever amp and cab came back on go off). Else, with a NAM amp:
+    no cab on, it just plays there; a cab on: Play it in the NAM amp with the cab off, or keep the cab on, or Add a
+    NAM amp+cab block right after the amp (amp and cab off). With an amp sim: Swap it for a NAM amp+cab, or add one
+    before it and turn it off (cabs off too). Neither: Add a NAM amp+cab where an amp would go (cabs off).
+  * Pedal: its own NAM pedal block, else Add a NAM pedal before the amp (or cab, ...), or Swap a drive for one.
+  * Outboard: its own NAM outboard block, else Add one after the last amp or cab.
+  * Cab IR: the cab block (turned on if all are off); with none, Add a cab after the amp. With a NAM amp+cab on it
+    says you would hear two cabs.
+  When the right block is there and nothing changes it plays at once; otherwise a sheet lists the ways, best first
+  (Cancel keeps the file on the pedal). The app makes the changes (`/api/board/bypass`, `/add` or `/replace` with the
+  role), then `/api/board/file`, so it plays through your own chain; a bar at the bottom of the tone page says what
+  is playing, with Stop and Keep (leave it in; saving the preset keeps it there). Stop puts the preset back: the
+  file before the first capture tried, or the block added for it goes; blocks turned off come back on and blocks
+  turned on go off. A block swapped in stays (the app says so; loading the preset again brings the old one back).
+  The next capture of the same kind goes into the block the last one went into. Each file is downloaded and sent once per session; playing it again only switches the
   block. "Save to pedal" only stores it. A capture can't be streamed or paused: it is the amp itself, a small file
   the pedal must have to play through it. The demo pedal takes uploads and file changes too.
   Each tone shows what TONE3000 has on it: pictures (`images`), the creator (display name or username, avatar,

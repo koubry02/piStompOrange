@@ -1,10 +1,10 @@
 // Off-phone check of the Board's lanes on a plain JVM (it draws PNGs with java.awt, which Android unit
-// tests can't use). It compiles the app's own plain-Kotlin files: Models, DemoGraph, DemoPedal, ChainPlan.
+// tests can't use). It compiles the app's own plain-Kotlin files: Models, DemoGraph, DemoPedal, ChainPlan, TonePlan.
 plugins { id("org.jetbrains.kotlin.jvm") }
 
 sourceSets["test"].kotlin {
     srcDir("../app/src/main/java")
-    include("**/Models.kt", "**/DemoGraph.kt", "**/DemoPedal.kt", "**/ChainPlan.kt", "ChainTest.kt")
+    include("**/Models.kt", "**/DemoGraph.kt", "**/DemoPedal.kt", "**/ChainPlan.kt", "**/TonePlan.kt", "ChainTest.kt")
 }
 
 dependencies {

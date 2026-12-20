@@ -168,7 +168,10 @@ Standard, Lite, Feather, Nano), search within the group; the list loads its next
 more if that fails); each tone
 has its first picture beside it; a tone opens with its pictures, creator, description, what it captures, sizes,
 downloads, favorites, license, tags and links, Add to favorites, Open on TONE3000, then its captures with Play it
-now / Save to pedal. Play it now puts the capture in your amp block (an IR in your cab block); while you try
+now / Save to pedal. The list keeps its place when you come back from a tone; NAM / AIDA-X picks the model format. Play
+it now puts the capture where it belongs (amp in the NAM amp, full rig with the cab off, pedal before the amp,
+outboard after it, IR in the cab); when the preset has no block for it, a sheet offers a few plain ways ("Add a NAM
+amp before V30 4x12", "Play it in Friedman DSM, turn V30 4x12 off"), best first; while you try
 captures a bar at the bottom says "Playing ..." with Stop (your own amp back) and Keep, and that capture's own
 buttons turn into Stop and Keep.
 Settings is a short list in groups, each row opening its own page with a back arrow:

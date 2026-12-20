@@ -14,7 +14,8 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                          val options: List<Pair<String, Double>> = emptyList(), val log: Boolean = false)
 
     private data class B(val id: String, val uri: String, var name: String, val plugin: String, val brand: String,
-                         val category: String, var bypassed: Boolean, val params: List<P>, var file: Pair<String, String>? = null)
+                         val category: String, var bypassed: Boolean, val params: List<P>, var file: Pair<String, String>? = null,
+                         val role: String? = null)
 
     private val presets = mutableListOf("Friedman Crunch", "Clean Machine", "Plexi Lead", "Ambient Swells", "Modern Metal",
         "Blues Breaker", "Funk Comp", "Shoegaze Wall", "Acoustic Sim", "Edge Delay", "Djent Tight", "Jazz Box")
@@ -199,7 +200,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                         g.nodes.keys.sortedWith(compareBy({ placed[it]!!.col }, { placed[it]!!.row })).forEach { id ->
                             val b = blocks[id] ?: return@forEach
                             val pl = placed[id]!!
-                            put(JSONObject().put("id", b.id).put("uri", b.uri).put("name", b.name).put("plugin", b.plugin)
+                            put(JSONObject().put("id", b.id).put("uri", b.uri).put("name", b.name).put("plugin", b.plugin).apply { b.role?.let { put("role", it) } }
                                 .put("brand", b.brand).put("category", b.category).put("bypassed", b.bypassed)
                                 .put("col", pl.col).put("row", pl.row).put("detached", pl.detached).put("next", JSONArray(succ[id] ?: emptyList<String>()))
                                 .apply { if (b.category == "split") { put("lanes", JSONArray(lanes[id] ?: emptyList<JSONObject>())); put("mixer", g.mixerOf(id)) } })
@@ -345,9 +346,12 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             "/api/board/add", "/api/board/newlane", "/api/board/replace" -> {
                 val uri = arg("uri") ?: "demo:Gain"
                 val name = uri.removePrefix("demo:")
-                val id = "/graph/" + name.lowercase().replace(Regex("[^a-z0-9]"), "_") + "_" + version
+                // Like the pedal: a block added for a TONE3000 capture is named for its role (NAM_amp_cab -> "NAM amp+cab").
+                val role = arg("role")?.takeIf { it in ROLES }
+                val id = if (role != null) "/graph/" + role + "_" + version else "/graph/" + name.lowercase().replace(Regex("[^a-z0-9]"), "_") + "_" + version
                 val cat = PLUGINS.firstOrNull { it.first == name }?.third ?: "utility"
-                blocks[id] = B(id, uri, name, name, "Demo", cat, false, listOf(P("level", "Level", -24.0, 12.0, 0.0, 0.0, "dB")))
+                blocks[id] = B(id, uri, ROLES[role]?.second ?: name, name, "Demo", cat, false, listOf(P("level", "Level", -24.0, 12.0, 0.0, 0.0, "dB")),
+                    when (cat) { "nam" -> "Model" to ""; "cab" -> "IR" to ""; else -> null }, ROLES[role]?.first)
                 val stereo = cat in setOf("delay", "reverb", "modulation")
                 if (p == "/api/board/replace") { val old = arg("id") ?: ""; g.replace(old, id, if (stereo) 2 else 1, if (stereo) 2 else 1); blocks.remove(old) }
                 else if (p == "/api/board/newlane") g.newLane(id, 1, if (stereo) 2 else 1, list(o, "inputs"), list(o, "outputs"))
@@ -443,8 +447,11 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
     }
 
     private companion object {
+        val ROLES = mapOf("NAM_amp" to ("amp" to "NAM amp"), "NAM_amp_cab" to ("amp-cab" to "NAM amp+cab"),
+            "NAM_pedal" to ("pedal" to "NAM pedal"), "NAM_outboard" to ("outboard" to "NAM outboard"))
         val PLUGINS = listOf(
             Triple("Neural Amp Modeler", "NAM", "nam"), Triple("Cabinet IR Loader", "MOD", "cab"),
+            Triple("Tube Amp", "Guitarix", "amp"),
             Triple("TS-9 Screamer", "Guitarix", "drive"), Triple("Big Muff", "Guitarix", "drive"),
             Triple("Compressor", "Calf", "dynamics"), Triple("Noise Gate", "x42", "dynamics"),
             Triple("Parametric EQ", "Calf", "eq"), Triple("Auto Wah", "Guitarix", "eq"),
