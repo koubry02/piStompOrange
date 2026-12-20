@@ -83,7 +83,9 @@ class Board:
         self.plugin_lock = threading.Lock()
         self.plugin_cache = None     # file the effect list is kept in between starts
         self.plugin_dirs = []        # plugin folders; the cache is dropped when one changes
-        self.on_stereo_fixed = None  # called after a load when fix_stereo changed the board
+        self.on_stereo_fixed = None  # called with the load's number after fix_stereo changed the board
+        self.load_gen = 0            # bumps when a preset starts loading
+        self.busy = threading.RLock()  # held around a load and the stereo fix after it (the agent shares its own)
 
     # ------------------------------------------------------------ websocket
     def start(self):
@@ -164,11 +166,12 @@ class Board:
                     self.raw.discard((a, b)); self._relink(); self.version += 1
                 elif cmd == "loading_start":
                     self.loading = True
+                    self.load_gen += 1
                     self._clear()
                     self.version += 1
                 elif cmd == "loading_end":
                     self.loading = False; self.version += 1
-                    threading.Thread(target=self._after_load, daemon=True).start()
+                    threading.Thread(target=self._after_load, args=(self.load_gen,), daemon=True).start()
                 elif cmd == "pedalboard_edited":
                     self.edited = rest.strip() == "1"
                 elif cmd == "transport":
@@ -722,23 +725,43 @@ class Board:
                     add |= {(a, ins[1 - k]) for a in srcs(ins[k])}
         return sorted(cut - add), sorted(add - conns)
 
-    def fix_stereo(self):
-        cut, add = self.stereo_fixes()
-        for a, b in cut:
-            self._disconnect(a, b)
-        for a, b in add:
-            self._connect(a, b)
-        if cut or add:
-            self._settle()
-        return len(cut) + len(add)
+    def fresh(self, gen):
+        """True while the preset of load number `gen` is the one loaded (no other load started since)."""
+        with self.lock:
+            return not self.loading and self.load_gen == gen
 
-    def _after_load(self):
+    def wait_loaded(self, gen, timeout=10.0):
+        """After asking mod-ui for a preset: wait until a load newer than `gen` has finished."""
+        return self.connected and self._wait_for(lambda: self.load_gen > gen and not self.loading, timeout)
+
+    def fix_stereo(self, gen=None):
+        """Wire the unused side of stereo pairs. Stops as soon as another preset starts loading, so the
+        connections of one preset never end up in the next."""
+        cut, add = self.stereo_fixes()
+        done = 0
+        for fn, pairs in ((self._disconnect, cut), (self._connect, add)):
+            for a, b in pairs:
+                if gen is not None and not self.fresh(gen):
+                    return 0
+                fn(a, b)
+                done += 1
+        if done:
+            self._settle()
+        return done
+
+    def _after_load(self, gen):
         time.sleep(1.0)
+        if not self.busy.acquire(timeout=30):
+            return
         try:
-            if self.fix_stereo() and self.on_stereo_fixed:
-                self.on_stereo_fixed()
+            if not self.fresh(gen):
+                return                          # the next preset is on its way: leave it alone
+            if self.fix_stereo(gen) and self.fresh(gen) and self.on_stereo_fixed:
+                self.on_stereo_fixed(gen)
         except Exception as e:  # noqa: BLE001
             self.log("stereo fix: %s" % e)
+        finally:
+            self.busy.release()
 
     def detach(self, inst):
         """Take a block out of its lane and join the lane back up, channel by channel."""

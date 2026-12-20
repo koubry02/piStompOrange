@@ -56,6 +56,10 @@ FAIL_COUNT = 3               # dropouts in the window -> step to a safer buffer
 
 LOCK = threading.Lock()
 BOARD = None
+# One preset load at a time, and the stereo fix after it runs under the same lock (Board.busy), so a
+# fix meant for one preset never lands in the next. Quick taps: the newest pick wins (LOAD_SEQ).
+LOAD_LOCK = threading.RLock()
+LOAD_SEQ = [0]
 PAIR_UNTIL = 0.0          # Bluetooth pairing window (phone audio), set from the app
 BLE_PAIR_UNTIL = 0.0      # pairing window for the app after power-on (needs someone at the pedal)
 
@@ -67,7 +71,7 @@ def pairing_open():
     return time.time() < max(PAIR_UNTIL, BLE_PAIR_UNTIL, MIDI_PAIR_UNTIL)
 LEDS = None
 STATE = {"xruns_total": 0, "xruns_window": [], "cpu": 0.0, "temp": 0.0, "board": "",
-         "board_path": "", "last_load": 0.0, "presets": [], "ble": False,
+         "board_path": "", "want": "", "last_load": 0.0, "presets": [], "ble": False,
          "last_client": 0.0, "ble_client": False}
 
 
@@ -175,22 +179,54 @@ def count_play(path):
         pass
 
 
-def load_preset(i):
+def load_bundle(path):
+    """Load a preset folder and wait until mod-ui has it all, holding LOAD_LOCK."""
+    with LOAD_LOCK:
+        STATE["last_load"] = time.time()
+        gen = BOARD.load_gen if BOARD else 0
+        res = modui_post("/pedalboard/load_bundle/", {"bundlepath": path, "isDefault": "0"})
+        if BOARD:
+            BOARD.wait_loaded(gen, 15)
+        current_board()
+        return res
+
+
+def load_preset(i, wait=True):
+    """wait=False (footswitches): the pick counts now, the load runs on its own thread."""
     with LOCK:
         presets = list(STATE["presets"])
-    if not 0 <= i < len(presets):
+        if not 0 <= i < len(presets):
+            return False
+        LOAD_SEQ[0] += 1
+        seq = LOAD_SEQ[0]
+        STATE["want"] = presets[i]["bundle"]
+    if not wait:
+        threading.Thread(target=_load_picked, args=(seq, presets[i]["bundle"]), daemon=True).start()
+        return True
+    return _load_picked(seq, presets[i]["bundle"])
+
+
+def _load_picked(seq, bundle):
+    if not LOAD_LOCK.acquire(timeout=60):
         return False
-    STATE["last_load"] = time.time()
-    res = modui_post("/pedalboard/load_bundle/", {"bundlepath": presets[i]["bundle"], "isDefault": "0"})
-    current_board()
-    return bool(res and res.get("ok"))
+    try:
+        if seq != LOAD_SEQ[0]:
+            return True                     # a newer pick came in while waiting: that one loads
+        res = load_bundle(bundle)
+        return bool(res and res.get("ok"))
+    finally:
+        with LOCK:
+            if seq == LOAD_SEQ[0]:
+                STATE["want"] = ""
+        LOAD_LOCK.release()
 
 
-def step_preset(delta):
-    """Next/previous preset: through the setlist in use, else through every preset."""
+def step_preset(delta, wait=True):
+    """Next/previous preset: through the setlist in use, else through every preset. Steps on from
+    the preset on its way, so three quick presses move three presets."""
     with LOCK:
         presets = list(STATE["presets"])
-        path = STATE["board_path"]
+        path = STATE["want"] or STATE["board_path"]
     if not presets:
         return False
     meta = read_meta()
@@ -203,7 +239,7 @@ def step_preset(delta):
             order = in_list
     cur = next((p["i"] for p in presets if p["bundle"] == path), -1)
     pos = order.index(cur) if cur in order else (-1 if delta > 0 else 0)
-    return load_preset(order[(pos + delta) % len(order)])
+    return load_preset(order[(pos + delta) % len(order)], wait)
 
 
 # ------------------------------------------------------------------ preset library
@@ -540,7 +576,7 @@ def rename_user_file(rel, new_name):
     missed = [t for b, t in using if b not in now]
     if hit_playing or (is_current and playing):
         try:
-            modui_post("/pedalboard/load_bundle/", {"bundlepath": playing, "isDefault": "0"})
+            load_bundle(playing)
         except Exception as e:  # noqa: BLE001
             log("reload after rename:", e)
     return {"ok": True, "path": new_rel, "presets": sorted((t for _, t in using), key=str.lower), "missed": missed,
@@ -1202,7 +1238,7 @@ def set_current_model(path):
     if path_now and os.path.isdir(path_now):
         for root, _, files in os.walk(path_now):
             if "default.nam" in files:
-                modui_post("/pedalboard/load_bundle/", {"bundlepath": path_now, "isDefault": "0"})
+                load_bundle(path_now)
                 break
 
 
@@ -1264,8 +1300,8 @@ def midi_pairing(seconds):
 
 
 MIDI = midi.Midi(DATA + "/pso-midi.json", {
-    "step": lambda d: step_preset(d),
-    "load": lambda i: load_preset(int(i)),
+    "step": lambda d: step_preset(d, wait=False),
+    "load": lambda i: load_preset(int(i), wait=False),
     "scene": lambda i: modui_get("/snapshot/load?id=%d" % int(i), timeout=15),
     "scene_step": lambda d: midi_scene_step(d),
     "stomp": lambda t: midi_stomp(t),
@@ -2671,11 +2707,18 @@ def led_loop():
         time.sleep(1)
 
 
-def save_stereo_fix():
-    """A board that played an effect on one side only was rewired to both: keep it that way."""
+def save_stereo_fix(gen=None):
+    """A board that played an effect on one side only was rewired to both: keep it that way. Runs
+    under LOAD_LOCK (Board.busy); saves only while the preset that was fixed is still the one loaded."""
+    with LOCK:
+        before = STATE["board_path"]
     current_board()
     with LOCK:
         title = STATE["board"]
+        same = STATE["board_path"] == before and not STATE["want"]
+    if not same or (gen is not None and BOARD and not BOARD.fresh(gen)):
+        log("stereo fix not saved: another preset is loading")
+        return
     try:
         modui_post("/pedalboard/save", {"title": title or "Preset", "asNew": "0"})
         log("board %s: stereo effects now play on both sides" % title)
@@ -2690,6 +2733,7 @@ def main():
     web_firewall()
     BOARD = Board(log)
     BOARD.on_stereo_fixed = save_stereo_fix
+    BOARD.busy = LOAD_LOCK
     BOARD.plugin_cache = "/var/lib/pso/plugins.json"
     BOARD.plugin_dirs = [HOME + "/.lv2", "/usr/lib/lv2", "/usr/local/lib/lv2"]
     BOARD.start()

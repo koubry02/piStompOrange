@@ -310,7 +310,9 @@ connected device, a phone on BLE for the app too, showed as playing).
   older build (no A2) and the Images run shows a warning.
 - mod-ui answers `/effect/disconnect` before it drops the connection from its list, and factory pi-Stomp boards
   often wire stereo effects to one side only (`stereo_fixes` in `board.py` repairs that after each load and saves the
-  board once). `set_output`/`set_input` change only the connections that differ and check them afterwards.
+  board once, only while that same load is the current one: see "One load at a time" in SPEC.md). Load presets
+  through `load_preset`/`load_bundle` in `agent.py`, never with a bare `/pedalboard/load_bundle/` post.
+  `set_output`/`set_input` change only the connections that differ and check them afterwards.
 - Never change the JACK buffer while audio runs; buffer changes apply at the next audio start (`tune.py`).
 - Pedal requests must go through the pedal `Network` (`PedalLink`); TONE3000 through the phone's
   internet network. Mixing them breaks one or the other.

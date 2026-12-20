@@ -134,20 +134,46 @@ expect(has('/graph/capture_1', c1 + '/in') and has(c1 + '/out', c2 + '/in_r'), '
 
 # A factory board with the effect on the left and the dry signal on the right (AmpBud), and a stereo
 # fuzz fed on its left input only: after a load both sides carry the effect.
-bd._on_message(None, 'remove :all')
-ng = add('ng', 'mono'); pl = add('plate', 'm2s'); sg = add('sg', 'st'); fz = add('fz', 'st')
-for a, b in [('/graph/capture_1', ng + '/in'), (ng + '/out', pl + '/in'), (ng + '/out', sg + '/in_r'), (pl + '/out_l', sg + '/in_l'),
-             (sg + '/out_l', '/graph/playback_1'), (sg + '/out_r', '/graph/playback_2'),
-             ('/graph/capture_2', fz + '/in_l'), (fz + '/out_l', '/graph/playback_3')]:
-    fake_http('/effect/connect%s,%s' % (a, b))
+def one_sided():
+    bd._on_message(None, 'remove :all')
+    ng = add('ng', 'mono'); pl = add('plate', 'm2s'); sg = add('sg', 'st'); fz = add('fz', 'st')
+    for a, b in [('/graph/capture_1', ng + '/in'), (ng + '/out', pl + '/in'), (ng + '/out', sg + '/in_r'), (pl + '/out_l', sg + '/in_l'),
+                 (sg + '/out_l', '/graph/playback_1'), (sg + '/out_r', '/graph/playback_2'),
+                 ('/graph/capture_2', fz + '/in_l'), (fz + '/out_l', '/graph/playback_3')]:
+        fake_http('/effect/connect%s,%s' % (a, b))
+    return ng, pl, sg, fz
+ng, pl, sg, fz = one_sided()
 show('one-sided factory board')
 saved = []
-bd.on_stereo_fixed = lambda: saved.append(1)
-bd._after_load(); show('after the stereo fix')
+bd.on_stereo_fixed = lambda gen: saved.append(gen)
+bd._after_load(bd.load_gen); show('after the stereo fix')
 expect(has(pl + '/out_r', sg + '/in_r') and not has(ng + '/out', sg + '/in_r'), 'reverb right output replaces the dry right side')
 expect(has('/graph/capture_2', fz + '/in_r') and has(fz + '/out_r', '/graph/playback_4'), 'half-fed stereo effect gets both inputs and both outputs')
-expect(saved == [1], 'the fixed board is saved once')
+expect(saved == [bd.load_gen], 'the fixed board is saved once')
 expect(bd.fix_stereo() == 0, 'a second pass changes nothing')
+
+# The next preset starts loading while the fix waits: nothing of the old board is wired into it, nothing saved.
+one_sided(); saved.clear(); calls = []
+B.http_json = lambda path, *a, **k: (calls.append(path), real(path, *a, **k))[1]
+gen = bd.load_gen
+B.time.sleep = lambda s: bd._on_message(None, 'loading_start')
+bd._after_load(gen)
+B.time.sleep = lambda s: None
+expect(not calls and not saved, 'a load during the wait cancels the stereo fix (%d calls)' % len(calls))
+bd.loading = False
+
+# ... or starts halfway through the fix: it stops at once and does not save.
+one_sided(); saved.clear(); calls = []
+def hit(path, *a, **k):
+    calls.append(path)
+    if len(calls) == 1:
+        bd._on_message(None, 'loading_start')
+    return True
+B.http_json = hit
+bd._after_load(bd.load_gen)
+B.http_json = real
+expect(len(calls) == 1 and not saved, 'a load during the fix stops it and nothing is saved (%d calls)' % len(calls))
+bd.loading = False
 
 # The effect list as mod-ui sends it: no ports, an I/O type (1 mono, 2 stereo, 0 anything else, 3 instrument,
 # 4 MIDI). Mono in and stereo out is type 0, so it is looked up; a generator (no audio in) and MIDI tools stay out.

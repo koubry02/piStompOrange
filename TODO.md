@@ -1,6 +1,9 @@
 # TODO
 
 ## Now
+- [ ] On the board after the next update: switch presets quickly (app and footswitch); the old preset's effects never
+      keep playing next to a dry signal. Presets saved while the bug hit may hold another preset's effects: check
+      the ones that sound wrong and fix or rebuild them (the factory set is TreeFallSound/pi-stomp-pedalboards)
 - [ ] On the board after the next flash: Add effect lists the effects (the agent read mod-ui's list wrongly: it has no
       ports, only `iotype`, so every effect was left out); Play along gives sound (phone paired, plays), also after
       "Restart audio now"; if not, Play along now says why (receiver, player, no music link, not reaching the
@@ -93,6 +96,9 @@
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
+- [x] Preset change race (20 Dec): one load at a time, the newest pick wins, Next steps on from the preset on its way;
+      the stereo fix after a load stops when another preset starts loading and saves only into its own preset
+      (before, the old preset's effects could keep playing beside a dry signal, and get saved into the new one)
 - [x] Amps and cabinets on the pedal (20 Dec): list by kind and folder with the presets that use each file and the
       default amp, rename (every preset that uses it follows: .ttl and scene paths, links, _current.nam; checked;
       the playing preset reloads, refused with unsaved changes), make default, delete one or several (Pick the unused ones), never the default amp; the demo's

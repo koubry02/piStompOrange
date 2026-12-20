@@ -365,6 +365,17 @@ the right input of the stereo effect after it (the dry feed there goes), or the 
 stereo effect fed on one input gets the same signal on the other. A board that changed is saved once, so it loads
 right from then on. Mono effects and lanes set to a single output are left alone.
 
+### One load at a time
+
+Preset loads go one at a time (`LOAD_LOCK` in `agent.py`): a load holds the lock until mod-ui says `loading_end`.
+Picks that come in while one loads wait, and only the newest of them loads (`LOAD_SEQ`); Next/Previous step on
+from the preset on its way (`STATE["want"]`), so three quick presses move three presets. Footswitch picks run on
+their own thread so the MIDI reader never waits. The stereo fix after a load runs under the same lock (`Board.busy`)
+and is tied to that load's number (`Board.load_gen`, bumped on `loading_start`): it does nothing, or stops at once,
+when another preset has started loading, and its save happens only while the fixed preset is still the one loaded.
+Before this, a fix landing in the next load wired the old preset's connections into it, so the old effects kept
+playing next to a dry signal, and the save could keep that mix in the new preset for good.
+
 ## In and Out (trim, level, balance, mute)
 
 `pso-routing.lv2` also has **In** (mono, `gain` -24 to +24 dB) and **Out** (stereo, `level` -60 to +12 dB, `pan`

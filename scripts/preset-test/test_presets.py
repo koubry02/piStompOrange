@@ -16,6 +16,8 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../userpatches/overlay/rootfs/usr/lib/pso"))
 import agent  # noqa: E402
 
+REAL_LOAD = agent.load_preset
+
 fails = 0
 
 
@@ -45,7 +47,7 @@ check("listing carries tags, setlists and the one in use",
       and listing["setlists"] == [{"name": "Gig", "bundles": ["C.pedalboard", "A.pedalboard"]}])
 
 loads = []
-agent.load_preset = lambda i: loads.append(i) or True
+agent.load_preset = lambda i, wait=True: loads.append(i) or True
 agent.STATE["board_path"] = C
 agent.step_preset(1)
 agent.STATE["board_path"] = A
@@ -266,7 +268,8 @@ os.symlink(os.path.join(uf2, "Speaker Cabinets IRs/Tone3000/V30.wav"), os.path.j
 open(os.path.join(P3, "snapshots.json"), "w").write(json.dumps({"x": uf2 + "/Speaker Cabinets IRs/Tone3000/V30.wav"}))
 agent.STATE["presets"].append({"i": 2, "title": "Cab test", "bundle": P3})
 agent.STATE["board_path"] = P2
-agent.BOARD = types.SimpleNamespace(edited=True)
+agent.BOARD = types.SimpleNamespace(edited=True, load_gen=0, wait_loaded=lambda gen, timeout: True)
+agent.modui_text = lambda path: agent.STATE["board_path"]
 try:
     agent.rename_user_file("NAM Models/Tone3000/JCM.nam", "JCM 800 Lead")
     check("a file in the playing preset with unsaved changes isn't renamed", False)
@@ -303,6 +306,48 @@ for bad, what in ((("NAM Models/Tone3000/Plexi Crunch.nam", "JCM 800 Lead"), "a 
         check("rename refuses " + what, True)
 r = agent.rename_user_file("NAM Models/Tone3000/Plexi Crunch.nam", "Bad/../../name?")
 check("a name with a folder in it stays in its folder", os.path.dirname(r["path"]) == "NAM Models/Tone3000")
+
+# Quick picks: one load at a time and the newest pick wins, so loads never overlap in mod-ui.
+import threading  # noqa: E402
+import time  # noqa: E402
+agent.load_preset = REAL_LOAD
+agent.BOARD = None
+agent.STATE["presets"] = [{"i": i, "title": os.path.basename(b)[0], "bundle": b} for i, b in enumerate((A, B, C))]
+posted, gate, current = [], threading.Event(), [A]
+def slow_post(path, fields, timeout=30):
+    posted.append(fields.get("bundlepath") or path)
+    if path == "/pedalboard/load_bundle/":
+        if len(posted) == 1:
+            gate.wait(3)
+        current[0] = fields["bundlepath"]
+    return {"ok": True}
+agent.modui_post = slow_post
+agent.modui_text = lambda path: current[0]
+picks = [threading.Thread(target=agent.load_preset, args=(i,)) for i in (0, 1, 2)]
+for t in picks:
+    t.start()
+    time.sleep(0.1)
+gate.set()
+for t in picks:
+    t.join(5)
+check("three quick picks: the first, then only the newest", posted == [A, C] and agent.STATE["board_path"] == C
+      and agent.STATE["want"] == "")
+stepped = []
+agent.load_preset = lambda i, wait=True: stepped.append(i) or True
+agent.STATE["want"] = A
+agent.step_preset(1)
+check("next steps on from the preset on its way, not the one still playing", stepped == [1])
+
+# The stereo fix of one preset is never saved into another.
+posted.clear()
+agent.save_stereo_fix(1)
+check("no save while another preset is on its way", posted == [])
+agent.STATE["want"] = ""
+agent.BOARD = types.SimpleNamespace(fresh=lambda gen: gen == 7)
+agent.save_stereo_fix(6)
+check("no save once another preset has started loading", posted == [])
+agent.save_stereo_fix(7)
+check("the fixed preset itself is saved", posted == ["/pedalboard/save"])
 
 print("ALL GOOD" if not fails else "%d FAILED" % fails)
 sys.exit(1 if fails else 0)
