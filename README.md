@@ -97,9 +97,11 @@ Settings → Foot controllers. Plug a USB MIDI controller into the pedal, or Fin
 or previous preset, a preset, a scene, next scene, an effect on or off (a kind, such as Drive or Delay, in every
 preset, or one block), tap tempo, or a knob for an expression pedal. Last messages shows what each switch sends.
 
-**AIRSTEP Kat:** "Set up an AIRSTEP Kat" asks for switches A to E, pressed and then held, learns whatever the Kat
-sends in the mode it's set to (Katana messages too) and suggests what each does; change any, skip the ones you don't
-use. Over Bluetooth if your pedal's Bluetooth takes MIDI controllers (being checked on the board), USB otherwise.
+**Any controller:** "Set up a controller" asks you to press each switch in turn (hold one for its long press), learns
+whatever it sends (program changes, CCs, notes, Katana messages) and suggests what each does in the order you press
+them; name them, change any, save when you have the ones you use. Works the same for USB and Bluetooth controllers.
+The AIRSTEP Kat Edition has no Bluetooth MIDI of its own (it bridges the BOSS app to a Katana), so it may send the
+pedal nothing; being checked on the board.
 
 ## Play along
 

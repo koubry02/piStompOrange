@@ -90,6 +90,8 @@
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
+- [x] Foot controller setup for any controller (20 Dec): "Set up a controller" replaces the AIRSTEP Kat setup; press
+      each switch in turn (or hold for a long press), name it, keep the suggested action or pick another, save
 - [x] Dev round (20 Dec): preset zips carry the amp models and cabinet files their presets use (the real file
       behind `_current.nam`), import shows what's inside first (presets, names you already have, files new, the
       same or different) and asks: keep both, replace yours, leave those out; a different file with a taken name
@@ -98,7 +100,7 @@
       Wi-Fi name, Wi-Fi code scan, Put a pedal on your Wi-Fi over Bluetooth, pedals on the phone's Wi-Fi found by
       mDNS; MIDI foot controllers: USB and Bluetooth (BLE MIDI) controllers, learn, mappings (next and previous
       preset, a preset, program number, scene, next scene, effect on or off by kind or block, tap tempo,
-      expression to a knob), Katana messages matched by setting, AIRSTEP Kat quick setup, last messages monitor,
+      expression to a knob), Katana messages matched by setting, a quick setup for any controller, last messages monitor,
       remembered Bluetooth controllers reconnect by themselves
 - [x] Dev round (19 Dec): terminal typing in a native command line with Enter and extra keys, xterm.js only draws,
       Export .txt, Log in again; "Update available" on start (Board and Pedals) with signed updates (Ed25519 from

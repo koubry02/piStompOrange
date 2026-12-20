@@ -530,7 +530,7 @@ private fun SettingsMain(vm: PedalViewModel, onPedal: Boolean, connected: Boolea
                 Hairline()
             }
             if (onPedal) {
-                ListRow("Foot controllers", detail = "MIDI switches and pedals, USB or Bluetooth, such as the AIRSTEP Kat",
+                ListRow("Foot controllers", detail = "MIDI switches and expression pedals, USB or Bluetooth",
                     value = vm.midi?.inputs?.size?.takeIf { it > 0 }?.let { if (it == 1) vm.midi!!.inputs[0].name else "$it connected" },
                     chevron = true, onClick = { vm.settingsPage = "controllers" })
                 Hairline()

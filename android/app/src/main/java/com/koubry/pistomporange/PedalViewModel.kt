@@ -556,13 +556,14 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             .onFailure { message = it.message ?: "The pedal refused that" }
     }
 
-    fun midiLearn() = midiCall("learn", JSONObject().put("seconds", 20))
+    /** Listens for the next message; what was heard before is dropped at once, so it never shows as the new one. */
+    fun midiLearn() { midi = midi?.copy(learning = true, learned = null); midiCall("learn", JSONObject().put("seconds", 20)) }
     fun midiStopLearning() = midiCall("learn/stop")
     fun midiScan() = midiCall("scan", JSONObject().put("seconds", 10))
     fun midiConnect(b: MidiBt) = midiCall("connect", JSONObject().put("address", b.address).put("name", b.name), "Connecting to ${b.name}")
     fun midiForget(b: MidiBt) = midiCall("forget", JSONObject().put("address", b.address))
 
-    /** All mappings at once (merge: only those for the same switches change, as the Kat setup does). */
+    /** All mappings at once (merge: only those for the same switches change, as the controller setup does). */
     fun midiSave(maps: List<MidiMap>, merge: Boolean = false, ok: String? = "Saved") =
         midiCall("mappings", JSONObject().put("mappings", JSONArray(maps.map { it.json() })).put("merge", merge), ok)
 

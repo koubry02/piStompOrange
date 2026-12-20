@@ -182,8 +182,9 @@ in words ("Couldn't join Home: the password is wrong"); This phone's Wi-Fi fills
 and password, What the pedal hears lists networks (band, how strong); Add and join.
 Foot controllers: Connected (USB, Bluetooth), Bluetooth controllers (Find, Connect, x forgets), What the switches do
 (tap to change, x removes, Add a switch: press it, then pick), Last messages (what each switch sends, so you can see it
-works). Set up an AIRSTEP Kat goes through A to E pressed and then held; for each it shows what it heard and a starting
-action, with Next, Press again and Skip. The action picker says what a switch does in a guitarist's words: Next preset,
+works). Set up a controller works for any controller: press a switch, it shows what it heard, a name and a
+starting action, with Keep it and Press again, then listens for the next; Set so far lists them; Save when done. No
+controller is named in the app. The action picker says what a switch does in a guitarist's words: Next preset,
 Drive on or off, Tap tempo, Moves Amp Gain; no MIDI terms except where the message itself is shown.
 Presets: sort adds Your order and Most played; Arrange presets moves them up and down. Adding a zip first says what's
 in it ("Add 2 presets?", the ones you already have, the models and cabinet files: new, already here, or the name of a

@@ -26,7 +26,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,17 +36,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.koubry.pistomporange.BlockDetail
-import com.koubry.pistomporange.KAT_STEPS
 import com.koubry.pistomporange.KnobTarget
 import com.koubry.pistomporange.MidiMap
 import com.koubry.pistomporange.PedalViewModel
+import com.koubry.pistomporange.SETUP_DEFAULTS
 import com.koubry.pistomporange.STOMP_KINDS
 import com.koubry.pistomporange.actionWords
 import kotlinx.coroutines.delay
 
 /**
  * Foot controllers: what is plugged in or connected over Bluetooth, what each switch does, and the last
- * messages that came in (so you can see a switch works). The AIRSTEP Kat gets a setup that asks for each switch.
+ * messages that came in (so you can see a switch works). Any controller can be set up one switch at a time.
  */
 @Composable
 fun ControllersPage(vm: PedalViewModel, onBack: () -> Unit) {
@@ -59,14 +58,14 @@ fun ControllersPage(vm: PedalViewModel, onBack: () -> Unit) {
     }
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<MidiMap?>(null) }
-    var kat by remember { mutableStateOf(false) }
+    var setup by remember { mutableStateOf(false) }
     var searched by remember { mutableStateOf(false) }
     val m = vm.midi
     Column(Modifier.fillMaxSize()) {
         Header("Foot controllers", onBack = onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             if (m == null) { Text("Asking the pedal", style = T.body2, modifier = Modifier.padding(top = 12.dp)); return@Column }
-            Btn("Set up an AIRSTEP Kat", { kat = true }, Modifier.fillMaxWidth().padding(top = 8.dp), kind = Kind.Primary)
+            Btn("Set up a controller", { setup = true }, Modifier.fillMaxWidth().padding(top = 8.dp), kind = Kind.Primary)
             SectionHeader("Connected")
             if (m.inputs.isEmpty()) Text("Nothing yet. Plug a MIDI controller into the pedal's USB port, or connect a Bluetooth one below.", style = T.body2)
             m.inputs.forEach { i ->
@@ -126,7 +125,7 @@ fun ControllersPage(vm: PedalViewModel, onBack: () -> Unit) {
             vm.midiSave((m?.mappings ?: emptyList()).filter { it.key != new.key } + new)
         }
     }
-    if (kat) KatSetup(vm) { kat = false }
+    if (setup) ControllerSetup(vm) { setup = false }
 }
 
 /** Waits for the next message; [onHeard] gets it once the switch has let go. */
@@ -268,86 +267,83 @@ fun ActionPicker(vm: PedalViewModel, key: String, action: String, arg: Any?, onC
 }
 
 /**
- * The AIRSTEP Kat, one switch at a time: press it (then hold it, for the long presses), pick what it does.
- * Whatever the Kat sends for it is learned, Katana messages too, so it works in the mode the Kat is set to.
+ * Any controller, one switch at a time: press a switch (or hold it, for a long press), pick what it does, press the next.
+ * Whatever the controller sends is learned, so it works with program changes, CCs, notes or Katana messages alike.
  */
 @Composable
-private fun KatSetup(vm: PedalViewModel, onDismiss: () -> Unit) {
-    var step by remember { mutableIntStateOf(-1) }
+private fun ControllerSetup(vm: PedalViewModel, onDismiss: () -> Unit) {
+    var started by remember { mutableStateOf(false) }
     val picked = remember { mutableStateListOf<MidiMap>() }
     var action by remember { mutableStateOf("") }
     var arg by remember { mutableStateOf<Any?>(null) }
+    var name by remember { mutableStateOf("") }
     val m = vm.midi
-    val connected = m?.inputs?.any { it.name.contains("AIRSTEP", true) || it.name.contains("Kat", true) } == true
-    val done = step >= KAT_STEPS.size
-    LaunchedEffect(step) {
-        if (step in KAT_STEPS.indices) {
-            action = KAT_STEPS[step].action; arg = KAT_STEPS[step].arg
-            vm.midiLearn()
-        }
+    val n = picked.size
+    val heard = m?.learned?.takeIf { started && !m.learning }
+    LaunchedEffect(started, n) { if (started) vm.midiLearn() }
+    LaunchedEffect(heard?.key, n) {
+        if (heard == null) return@LaunchedEffect
+        val had = m.mappings.firstOrNull { it.key == heard.key }
+        val d = SETUP_DEFAULTS.getOrNull(n) ?: ("next" to null)
+        action = had?.action ?: d.first; arg = if (had != null) had.arg else d.second
+        name = had?.name?.ifBlank { null } ?: "Switch ${n + 1}"
     }
-    fun next() { step++ }
-    Dialog(onDismissRequest = { vm.midiStopLearning(); onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    fun close() { vm.midiStopLearning(); onDismiss() }
+    Dialog(onDismissRequest = { close() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(C.bg).navigationBarsPadding()) {
-            Header("AIRSTEP Kat", onBack = { vm.midiStopLearning(); onDismiss() }) {
-                if (done) SmallButton("Save", primary = true) {
-                    onDismiss(); vm.midiSave(picked.toList(), merge = true, ok = "AIRSTEP Kat set up")
+            Header("Set up a controller", onBack = { close() }) {
+                if (picked.isNotEmpty()) SmallButton("Save", primary = true) {
+                    close(); vm.midiSave(picked.toList(), merge = true, ok = if (n == 1) "1 switch set" else "$n switches set")
                 }
             }
             Column(Modifier.fillMaxSize().widthIn(max = 720.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-                when {
-                    step < 0 -> {
-                        Text("Set the Kat to the mode you play in (Channel or Effect mode both work), then press each switch when " +
-                            "asked. Skip the ones you don't use.", style = T.body)
-                        if (!connected) Box2 {
-                            Notice("The Kat isn't connected to the pedal yet. Switch it on, then find it under Bluetooth controllers, " +
-                                "or plug it into the pedal's USB port.", C.warn)
-                        }
-                        Btn("Start", { step = 0 }, Modifier.fillMaxWidth().padding(top = 16.dp), kind = Kind.Primary)
+                if (!started) {
+                    Text("Press each switch in turn and pick what it does. For a switch with a long press, hold it down once " +
+                        "more to set that too. Save when you have the ones you use.", style = T.body)
+                    if (m?.inputs.isNullOrEmpty()) Box2 {
+                        Notice("Nothing is connected to the pedal yet. Plug the controller into the pedal's USB port, or switch " +
+                            "it on and find it under Bluetooth controllers.", C.warn)
                     }
-                    !done -> {
-                        val s = KAT_STEPS[step]
-                        Text("Switch ${step + 1} of ${KAT_STEPS.size}", style = T.small)
-                        Text(if (s.long) "Hold ${s.name}" else "Press ${s.name}", style = T.title, modifier = Modifier.padding(vertical = 8.dp))
-                        if (s.long) Text("Keep it down until the Kat shows the long press. It sends something only if its long press is set.", style = T.body2)
-                        val heard = m?.learned?.takeIf { !m.learning }
-                        when {
-                            heard != null -> {
-                                Text("Heard: ${heard.heard}", style = T.body, modifier = Modifier.padding(top = 8.dp))
-                                picked.firstOrNull { it.key == heard.key }?.let { p ->
-                                    Text("That is the same as switch ${p.name}. Press again, or skip this one.", style = T.body2.copy(color = C.warn))
-                                }
-                                ActionPicker(vm, heard.key, action, arg) { a, g -> action = a; arg = g }
-                                Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Btn("Next", {
-                                        if (needsTarget(action, arg)) vm.message = "Pick what it ${if (action == "knob") "moves" else "turns on and off"}"
-                                        else {
-                                            picked.removeAll { it.key == heard.key }
-                                            picked.add(MidiMap(heard.key, heard.label, action, arg, heard.every, s.name + if (s.long) " held" else ""))
-                                            next()
-                                        }
-                                    }, kind = Kind.Primary)
-                                    Btn("Press again", { vm.midiLearn() })
-                                    Btn("Skip", { next() })
-                                }
+                    Btn("Start", { started = true }, Modifier.fillMaxWidth().padding(top = 16.dp), kind = Kind.Primary)
+                } else {
+                    Text("Switch ${n + 1}", style = T.title, modifier = Modifier.padding(vertical = 8.dp))
+                    when {
+                        heard != null -> {
+                            Text("Heard ${heard.heard}, from ${heard.from}", style = T.body)
+                            picked.firstOrNull { it.key == heard.key }?.let { p ->
+                                Text("That is ${p.name} again. Press another switch, or hold one for its long press.",
+                                    style = T.body2.copy(color = C.warn), modifier = Modifier.padding(top = 4.dp))
                             }
-                            m?.learning == true -> Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(Modifier.size(18.dp), color = C.accent, strokeWidth = 2.dp)
-                                Spacer(Modifier.width(12.dp))
-                                Text("Waiting for the Kat", style = T.body2, modifier = Modifier.weight(1f))
-                                TextButton(onClick = { next() }) { Text("Skip", style = T.button.copy(color = C.text2)) }
-                            }
-                            else -> Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Nothing came in.", style = T.body2, modifier = Modifier.weight(1f))
-                                Btn("Listen again", { vm.midiLearn() })
-                                Btn("Skip", { next() })
+                            Field("Name, such as A or Left switch", name, { name = it.take(24) })
+                            ActionPicker(vm, heard.key, action, arg) { a, g -> action = a; arg = g }
+                            Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Btn("Keep it", {
+                                    if (needsTarget(action, arg)) vm.message = "Pick what it ${if (action == "knob") "moves" else "turns on and off"}"
+                                    else {
+                                        picked.removeAll { it.key == heard.key }
+                                        picked.add(MidiMap(heard.key, heard.label, action, arg, heard.every, name.trim().ifBlank { "Switch ${n + 1}" }))
+                                    }
+                                }, kind = Kind.Primary)
+                                Btn("Press again", { vm.midiLearn() })
                             }
                         }
+                        m?.learning == true -> Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(18.dp), color = C.accent, strokeWidth = 2.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Text(if (n == 0) "Press a switch" else "Press the next switch, or Save", style = T.body2)
+                        }
+                        else -> Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Nothing came in.", style = T.body2, modifier = Modifier.weight(1f))
+                            Btn("Listen again", { vm.midiLearn() })
+                        }
                     }
-                    else -> {
-                        Text(if (picked.isEmpty()) "No switches picked." else "Tap Save to keep these.", style = T.body)
-                        picked.forEach { p -> ListRow(p.name, detail = actionWords(p, vm.presets, vm.scenes)); Hairline() }
-                        Btn("Start again", { picked.clear(); step = 0 }, Modifier.fillMaxWidth().padding(top = 16.dp))
+                    if (picked.isNotEmpty()) {
+                        SectionHeader("Set so far")
+                        picked.forEach { p ->
+                            ListRow(p.name, detail = p.label + ": " + actionWords(p, vm.presets, vm.scenes),
+                                trailing = { IconBtn(Icons.Outlined.Close, "Leave out ${p.name}", { picked.remove(p) }, tint = C.text3) })
+                            Hairline()
+                        }
                     }
                 }
                 Spacer(Modifier.height(24.dp))

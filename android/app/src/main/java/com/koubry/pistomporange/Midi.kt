@@ -69,14 +69,10 @@ data class MidiState(
 val STOMP_KINDS = listOf("drive" to "Drive", "modulation" to "Modulation", "delay" to "Delay", "reverb" to "Reverb",
     "dynamics" to "Compressor or gate", "eq" to "EQ or filter", "pitch" to "Pitch", "nam" to "Amp (NAM)", "amp" to "Amp", "cab" to "Cabinet")
 
-/** The AIRSTEP Kat's switches, in the order the quick setup asks for them, with what each does unless you pick otherwise. */
-data class KatStep(val name: String, val long: Boolean, val action: String, val arg: Any? = null)
-
-val KAT_STEPS = listOf(
-    KatStep("A", false, "prev"), KatStep("B", false, "next"), KatStep("C", false, "scene_next"),
-    KatStep("D", false, "tap"), KatStep("E", false, "stomp", "drive"),
-    KatStep("A", true, "stomp", "modulation"), KatStep("B", true, "stomp", "delay"), KatStep("C", true, "stomp", "reverb"),
-    KatStep("D", true, "stomp", "dynamics"), KatStep("E", true, "scene", 0),
+/** What the quick setup starts each switch on, in the order they are pressed; you can pick otherwise for each. */
+val SETUP_DEFAULTS: List<Pair<String, Any?>> = listOf(
+    "prev" to null, "next" to null, "scene_next" to null, "tap" to null, "stomp" to "drive",
+    "stomp" to "modulation", "stomp" to "delay", "stomp" to "reverb", "stomp" to "dynamics", "scene" to 0,
 )
 
 /** What a mapping does, in words. */

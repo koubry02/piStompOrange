@@ -69,7 +69,7 @@ android/app/src/main/java/com/koubry/pistomporange/
   PedalLink.kt        HTTP to the pedal over the pedal Network
   PedalBle.kt         BLE scan and fallback control; writes a home network to the Wi-Fi characteristic
   HomeWifi.kt         Wi-Fi code parser, the phone's Wi-Fi name, PedalFinder (NsdManager for `_pso._tcp`)
-  Midi.kt             MIDI models (state, mapping, Kat steps) and the words for each action
+  Midi.kt             MIDI models (state, mapping, setup defaults) and the words for each action
   Models.kt           Block, Lane, Jack, Control, BlockDetail... (plain Kotlin)
   ChainPlan.kt        where every block, cable, "+" and label goes on the Board, and ChainMath (pan/zoom/reveal arithmetic); plain Kotlin, tested
   DemoGraph.kt        Kotlin port of board.py's graph rules, for demo mode and tests
@@ -84,7 +84,7 @@ android/app/src/main/java/com/koubry/pistomporange/
   ui/Screens.kt       Pedals, Tones, Settings pages, pedal status sheet, classic editor
   ui/Library.kt       Presets: sort, style filter, setlists and their editor, preset menu (tags, volume, export),
                       Arrange presets, import preview dialog
-  ui/Controllers.kt   Foot controllers page, learn dialog, action picker, AIRSTEP Kat setup
+  ui/Controllers.kt   Foot controllers page, learn dialog, action picker, setup for any controller
   ui/Controls.kt      knobs, cells, buttons, rows; ui/Theme.kt tokens, category colours, Barlow font
 android/chaintest/    off-phone check of lanes and the board camera (JVM module compiling the app's plain files); scripts/chain-test/run.sh runs it
 android/app/src/test/ ScreensTest.kt (Paparazzi): every screen x 4 devices; PNGs in android/app/src/test/snapshots/images
@@ -320,7 +320,7 @@ again at full CPU speed.
 - Demo mode is also the test fixture: keep `DemoPedal` answering every endpoint the app calls.
 - MIDI is read from ALSA's sequencer, not JACK: a Bluetooth controller is a sequencer port only if Debian's bluetoothd
   has BlueZ's MIDI support (the image check warns). What the AIRSTEP Kat sends over Bluetooth with no Katana attached
-  is not known yet; learn takes anything (CC, PC, notes, Roland SysEx), so the Kat setup works in whatever it sends.
+  is not known yet; learn takes anything (CC, PC, notes, Roland SysEx), so the controller setup works with whatever it sends.
   Checked online (Dec 2026): Debian builds bluez with `--enable-midi` (bookworm 5.66 and sid 5.85 debian/rules), so
   BLE MIDI devices become sequencer ports. XSONIC lists Bluetooth MIDI as missing on the Kat Edition: its Bluetooth
   bridges the BTS app to the amp, the amp is on USB. No open project uses the Kat; Katana SysEx is documented in

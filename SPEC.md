@@ -285,10 +285,12 @@ again, so switching it back on is enough. Forget disconnects and untrusts it. Th
 has no MIDI support.
 
 App: Settings, Foot controllers: what is connected (USB or Bluetooth), Bluetooth controllers (remembered, found, Find),
-What the switches do (tap to change, x to remove, Add a switch learns one), Last messages. "Set up an AIRSTEP Kat"
-asks for A to E pressed and then held, learns whatever the Kat sends in the mode it's in, and offers a starting point
-for each (A previous preset, B next preset, C next scene, D tap tempo, E drive; held: modulation, delay, reverb,
-compressor, scene 1), which you change on the spot or skip; Save merges them with the other mappings.
+What the switches do (tap to change, x to remove, Add a switch learns one), Last messages. "Set up a controller"
+works for any controller: press a switch (or hold it, for a long press), it shows what was heard, a name (Switch 1,
+Switch 2... or the switch's own name when it is already mapped) and a starting action by the order pressed (previous
+preset, next preset, next scene, tap tempo, then drive, modulation, delay, reverb, compressor on or off, scene 1; a
+switch already mapped keeps its action), Keep it or Press again; the same switch twice is pointed out; Set so far lists
+them (x leaves one out); Save merges them with the other mappings.
 
 ## Tuner
 
