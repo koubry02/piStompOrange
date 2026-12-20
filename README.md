@@ -154,7 +154,7 @@ Previous and the Gig pads go through it. Save as new keeps the tags of the prese
 file, Export all presets (a zip to Drive, mail or another pedal, with scenes, tags and the amp models and cabinet
 files they use). Adding a zip shows what's in it first and asks what to do with names you already have (keep both,
 replace yours, leave those out); a model with the name of a different one of yours comes in under a new name. A zip
-opened from Files or shared from a chat goes to the pedal too. Tones → Starter amps fetches eight popular A2 amp captures from TONE3000 in one go
+opened from Files or shared from a chat goes to the pedal too. Tones → Starter amps fetches eight popular A2 amp captures from TONE3000 in one go (in the demo they wait on the phone and go to your pedal when you first connect)
 (needs the phone on the internet). The NAM block also plays AIDA-X models (`.json`, `.aidax`).
 
 Settings, Screen: Full screen hides the status bar; Keep the screen on (on by default) stops the phone

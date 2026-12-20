@@ -107,6 +107,8 @@ journal in RAM, `vm.swappiness=1`, small dirty-page limits, unneeded timers mask
 - Starter amps (app, Tones, Amps): the 8 trending TONE3000 amps that have an A2 capture, one capture each,
   downloaded with the player's own account and saved under `NAM Models/Tone3000`. The image ships no TONE3000
   captures (each belongs to its maker).
+  In the demo, Starter amps and any capture or IR saved or played are also kept on the phone (`files/demo-models`)
+  and sent to the first real pedal that connects over Wi-Fi (each file once, then removed from the phone).
 - Factory boards with NAM point at `NAM Models/Tone3000/_current.nam` (a symlink), via a
   `default.nam` symlink in each effect folder. Initial target: a light bundled capture,
   amp names preferred.

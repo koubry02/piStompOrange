@@ -49,6 +49,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("toured", false)
         set(v) = sp.edit().putBoolean("toured", v).apply()
 
+    /** Starter amps got in the demo, kept on this phone until a pedal connects. */
+    var starterHeld: Boolean
+        get() = sp.getBoolean("starter_held", false)
+        set(v) = sp.edit().putBoolean("starter_held", v).apply()
+
     /** The pedal got its Starter amps (popular A2 amp captures from TONE3000) from this phone. */
     var starterAmps: Boolean
         get() = sp.getBoolean("starter_amps", false)

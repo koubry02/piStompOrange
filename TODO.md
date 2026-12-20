@@ -93,6 +93,8 @@
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
+- [x] Demo keeps TONE3000 downloads (Starter amps, saved or played captures and IRs) on the phone and sends them
+      to the first real pedal that connects; Starter amps in the demo no longer hides the card for the real pedal
 - [x] Fixes (20 Dec): Add effect was always empty on the pedal (mod-ui's `/effect/list` gives `iotype`, not ports);
       Play along shows only a device with a music link as playing, says why there's no sound, Restart Bluetooth audio
 - [x] Preset tags (20 Dec): New tag field in Tags (Add or Enter), every tag in use offered; Save as new takes the

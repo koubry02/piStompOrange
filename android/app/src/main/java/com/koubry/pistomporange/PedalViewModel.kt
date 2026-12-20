@@ -347,6 +347,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
                 if (!prefs.toured) { prefs.toured = true; tourOpen = true }
                 startPolling()
                 pendingImport?.let { screen = Screen.Presets; importPresets(getApplication(), it) }
+                if (!demo) sendHeldModels()
                 return
             }
             delay(1500)
@@ -785,7 +786,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         busy = "Sending to the pedal…"
         val title = openTone?.title ?: "tone"
         val name = (title + " - " + m.name.removeSuffix(".wav").removeSuffix(".nam")).take(90) + if (ir) ".wav" else ".nam"
-        val path = link.uploadModel(name, bytes, false).optString("path")
+        val path = saveOnPedal(name, bytes)
         if (path.isBlank()) throw Exception("The pedal didn't keep the file. Try again.")
         onPedal[m.id] = path
         return path
@@ -940,7 +941,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    var starterAmps by mutableStateOf(prefs.starterAmps)
+    var starterAmps by mutableStateOf(prefs.starterAmps || prefs.starterHeld)
         private set
 
     /**
@@ -961,14 +962,45 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
                     busy = "Starter amps: ${i + 1} of ${tones.size}, ${t.title}…"
                     val bytes = t3k.download(m)
                     val name = (t.title + " - " + m.name.removeSuffix(".nam")).take(90) + ".nam"
-                    if (link.uploadModel(name, bytes, false).optString("path").isNotBlank()) n++
+                    if (saveOnPedal(name, bytes).isNotBlank()) n++
                 }
-                if (n > 0) { prefs.starterAmps = true; starterAmps = true }
-                message = if (n == 0) "No A2 amp captures found on TONE3000 right now. Try again later."
-                else "$n amps saved on the pedal (NAM Models, Tone3000). Pick one in your amp capture block."
+                if (n > 0) { if (demo) prefs.starterHeld = true else prefs.starterAmps = true; starterAmps = true }
+                message = when {
+                    n == 0 -> "No A2 amp captures found on TONE3000 right now. Try again later."
+                    demo -> "$n amps kept on this phone. They go to your pedal the first time you connect to it."
+                    else -> "$n amps saved on the pedal (NAM Models, Tone3000). Pick one in your amp capture block."
+                }
             }.onFailure { message = it.message }
             busy = null
         }
+    }
+
+    /**
+     * A capture or IR to the pedal. In the demo it is also kept on this phone ([heldDir]) and goes to the real
+     * pedal the first time one connects, so what you got while trying the app isn't lost.
+     */
+    private suspend fun saveOnPedal(name: String, bytes: ByteArray): String {
+        if (demo) withContext(Dispatchers.IO) { heldDir.mkdirs(); java.io.File(heldDir, name.replace('/', '_')).writeBytes(bytes) }
+        return link.uploadModel(name, bytes, false).optString("path")
+    }
+
+    private val heldDir get() = java.io.File(getApplication<Application>().filesDir, "demo-models")
+
+    /** Sends what the demo kept to the pedal just connected; each file goes once and is then removed. */
+    private suspend fun sendHeldModels() {
+        val files = withContext(Dispatchers.IO) { heldDir.listFiles()?.filter { it.isFile }.orEmpty() }
+        if (files.isEmpty()) return
+        var n = 0
+        files.forEachIndexed { i, f ->
+            busy = "Sending what you got in the demo: ${i + 1} of ${files.size}, ${f.nameWithoutExtension}…"
+            val ok = runCatching { link.uploadModel(f.name, withContext(Dispatchers.IO) { f.readBytes() }, false).optString("path").isNotBlank() }
+                .getOrDefault(false)
+            if (ok) { n++; withContext(Dispatchers.IO) { f.delete() } }
+        }
+        busy = null
+        if (n == files.size && prefs.starterHeld) { prefs.starterHeld = false; prefs.starterAmps = true; starterAmps = true }
+        message = if (n == files.size) "$n amp captures and cabinets from the demo are now on the pedal (Tone3000 folders)"
+            else "$n of ${files.size} files from the demo went to the pedal; the rest go next time"
     }
 
     fun saveModel(m: T3kModel) {
@@ -977,7 +1009,11 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             val ir = openTone?.isIr == true
             runCatching {
                 toPedal(m, ir)
-                message = if (ir) "Saved on the pedal: Speaker Cabinets IRs/Tone3000" else "Saved on the pedal: NAM Models/Tone3000"
+                message = when {
+                    demo -> "Kept on this phone: it goes to your pedal the first time you connect to it"
+                    ir -> "Saved on the pedal: Speaker Cabinets IRs/Tone3000"
+                    else -> "Saved on the pedal: NAM Models/Tone3000"
+                }
             }.onFailure { message = it.message }
             busy = null
         }
