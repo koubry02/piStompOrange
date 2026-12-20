@@ -991,16 +991,76 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         val files = withContext(Dispatchers.IO) { heldDir.listFiles()?.filter { it.isFile }.orEmpty() }
         if (files.isEmpty()) return
         var n = 0
+        var unchecked = 0
         files.forEachIndexed { i, f ->
             busy = "Sending what you got in the demo: ${i + 1} of ${files.size}, ${f.nameWithoutExtension}…"
-            val ok = runCatching { link.uploadModel(f.name, withContext(Dispatchers.IO) { f.readBytes() }, false).optString("path").isNotBlank() }
-                .getOrDefault(false)
-            if (ok) { n++; withContext(Dispatchers.IO) { f.delete() } }
+            runCatching {
+                val bytes = withContext(Dispatchers.IO) { f.readBytes() }
+                val r = link.uploadModel(f.name, bytes, false)
+                // The phone's copy goes only once the pedal says it holds the same bytes.
+                val theirs = r.optString("sha256")
+                when {
+                    r.optString("path").isBlank() -> {}
+                    theirs.isBlank() -> unchecked++
+                    theirs.equals(sha256(bytes), true) -> { n++; withContext(Dispatchers.IO) { f.delete() } }
+                }
+            }
         }
         busy = null
         if (n == files.size && prefs.starterHeld) { prefs.starterHeld = false; prefs.starterAmps = true; starterAmps = true }
-        message = if (n == files.size) "$n amp captures and cabinets from the demo are now on the pedal (Tone3000 folders)"
-            else "$n of ${files.size} files from the demo went to the pedal; the rest go next time"
+        message = when {
+            n == files.size -> "$n amp captures and cabinets from the demo are now on the pedal (Tone3000 folders)"
+            unchecked > 0 -> "Sent the files from the demo. The phone keeps its copies until the pedal software is updated and can confirm them."
+            else -> "$n of ${files.size} files from the demo went to the pedal; the rest go next time"
+        }
+    }
+
+    private fun sha256(b: ByteArray) =
+        java.security.MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
+
+    // ---------------------------------------------------------------- amp captures and cabinets on the pedal
+    /** Null until asked; the pedal's amp captures and cabinet files. */
+    var pedalFiles by mutableStateOf<List<PedalFile>?>(null)
+        private set
+
+    fun loadPedalFiles() {
+        viewModelScope.launch {
+            runCatching { pedalFiles = PedalFile.list(JSONObject(link.getJson("/api/userfiles", 30000))) }
+                .onFailure { if (pedalFiles == null) message = "The pedal didn't list its files (${it.message}). Is its software up to date?" }
+        }
+    }
+
+    fun removePedalFiles(files: List<PedalFile>) {
+        viewModelScope.launch {
+            busy = if (files.size == 1) "Deleting ${files[0].name}…" else "Deleting ${files.size} files…"
+            runCatching {
+                val r = link.post("/api/userfiles/remove", JSONObject().put("paths", JSONArray(files.map { it.path })).toString().toByteArray(),
+                    "application/json", 30000)
+                pedalFiles = PedalFile.list(r)
+                val gone = r.optJSONArray("removed")?.length() ?: 0
+                val kept = r.optJSONArray("kept")
+                message = when {
+                    kept != null && kept.length() > 0 -> (if (gone > 0) "Deleted $gone. " else "") +
+                        "Kept ${kept.optJSONObject(0)?.optString("path")?.substringAfterLast('/')}: ${kept.optJSONObject(0)?.optString("why")}"
+                    gone == 1 -> "Deleted"
+                    else -> "Deleted $gone files"
+                }
+            }.onFailure { message = it.message }
+            busy = null
+        }
+    }
+
+    /** The amp the factory presets play (_current.nam). */
+    fun makeDefaultAmp(f: PedalFile) {
+        viewModelScope.launch {
+            busy = "Making ${f.name} the default amp…"
+            runCatching {
+                link.post("/api/models/default?path=" + java.net.URLEncoder.encode(f.path.removePrefix("NAM Models/"), "UTF-8"), ByteArray(0))
+                pedalFiles = PedalFile.list(JSONObject(link.getJson("/api/userfiles", 30000)))
+                message = "${f.name} is the default amp now"
+            }.onFailure { message = it.message }
+            busy = null
+        }
     }
 
     fun saveModel(m: T3kModel) {

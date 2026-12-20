@@ -187,7 +187,9 @@ are written but never read back over the network.
 | POST | `/api/dev/key` / `/api/dev/off` | `{key}` | adds (replaces) / removes the app's SSH key; only from the hotspot (10.42.0.x reaching 10.42.0.1) |
 | GET | `/api/models` | | NAM files and the current default |
 | POST | `/api/command` | text: `load:N`, `next`, `prev`, `snap:N`, `wifi:on`, `wifi:off`, `apply`, `tune:reset` | `{ok}` |
-| POST | `/api/models` | raw `.nam` (or `.aidax` / `.json`, `.wav` IR), `?name=…&default=1` | saves to `NAM Models/Tone3000/` |
+| POST | `/api/models` | raw `.nam` (or `.aidax` / `.json`, `.wav` IR), `?name=…&default=1` | saves to `NAM Models/Tone3000/` (`.wav` to `Speaker Cabinets IRs/Tone3000/`), synced; answers `{path, size, sha256}` of what is on the card (the app deletes its own copy only when the SHA-256 matches) |
+| GET | `/api/userfiles` | | `{files: [{path, name, kind (amp, cab, reverb), top, folder, size, mtime, presets[], current}]}`: `NAM Models` (.nam, .aidax, .json), `Aida DSP Models`, `Speaker Cabinets IRs` and `Reverb IRs` (.wav); `presets` are the titles that name the file in a .ttl or link to it (through `_current.nam` too); `current` is the default amp |
+| POST | `/api/userfiles/remove` | `{paths[]}` | deletes those files (only of those kinds, inside those folders, no links), never the default amp; empty subfolders go; answers `{removed, kept: [{path, why}], files}` |
 | GET | `/api/update` | | `{version, state, detail, at, can_go_back, signed_only}`; state: running, installing, trial, done, failed, rolled_back |
 | POST | `/api/update` | raw `pso-update.tar.gz`, `?sha256=&sig=` | 202; `pso-update apply` in its own unit; `sig` is the base64 Ed25519 signature from `pso-update.json` |
 | POST | `/api/update/fetch` | | 202; the pedal downloads the latest update from GitHub itself |
@@ -580,6 +582,11 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
 - **Classic editor**: mod-ui in a WebView bound to the pedal network (Board ⋮ or Settings, More).
 - **Quick tour**: four pages (Board, Gig, Presets, Tones) after the first pedal connects over Wi-Fi, and from
   Settings, Help. Screens fade into each other (140 ms).
+- **Amps and cabinets** (Settings, On the pedal; Tones, On the pedal): the pedal's amp captures and cabinet files
+  by kind (Amps, Cabinets, Reverb IRs when there are any) and folder, search, count and size; each row says if it
+  is the default amp, which presets use it, its size. Tap: where it is, the presets, Make it the default amp
+  (.nam), Delete. Select: tick several, Pick the unused ones, Delete N. Delete asks first and names the presets
+  that lose the file; the default amp can't be ticked or deleted.
 - **Tones (TONE3000)**: 25 a page, the next page loads on reaching the end (Show more if it fails); NAM groups have a
   capture size filter (Any, Standard, Lite, Feather, Nano: `sizes=` to the API, and the results filtered by their
   `sizes` too). Grouped by TONE3000's gear field: Amps (`amp`), Amp + cab (`amp-cab`, formerly

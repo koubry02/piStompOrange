@@ -222,5 +222,40 @@ j1 = agent.join_result()
 open(agent.JOIN_FILE, "w").write("joined\tHome\t\n")
 check("the join result in words", j1 == "Couldn't join Home: the password is wrong" and agent.join_result() == "Joined Home")
 
+# managing amp captures and cabinet files: list with users and the default amp, delete with refusals
+uf2 = os.path.join(root, "files2")
+agent.USER_FILES = uf2
+for d in ("NAM Models/Tone3000", "NAM Models/Mine/Old", "Speaker Cabinets IRs/Tone3000"):
+    os.makedirs(os.path.join(uf2, d))
+for f, body in (("NAM Models/Tone3000/Plexi.nam", "p"), ("NAM Models/Tone3000/JCM.nam", "jcm"), ("NAM Models/Mine/Old/Gone.nam", "g"),
+                ("Speaker Cabinets IRs/Tone3000/V30.wav", "ir"), ("NAM Models/Tone3000/notes.txt", "x")):
+    open(os.path.join(uf2, f), "w").write(body)
+os.symlink("Plexi.nam", os.path.join(uf2, "NAM Models/Tone3000/_current.nam"))
+P1, P2 = os.path.join(root, "P1.pedalboard"), os.path.join(root, "P2.pedalboard")
+for b in (P1, P2):
+    os.makedirs(os.path.join(b, "effect-1"))
+os.symlink(os.path.join(uf2, "NAM Models/Tone3000/_current.nam"), os.path.join(P1, "effect-1/default.nam"))
+open(os.path.join(P2, "P2.ttl"), "w").write('<x> <m> "%s/NAM%%20Models/Tone3000/JCM.nam" ; <ir> "%s/Speaker Cabinets IRs/Tone3000/V30.wav" .\n'
+                                           % (uf2.replace(" ", "%20"), uf2))
+agent.STATE["presets"] = [{"i": 0, "title": "Factory", "bundle": P1}, {"i": 1, "title": "Mine", "bundle": P2}]
+lst = {f["path"]: f for f in agent.user_files()["files"]}
+check("files listed by kind, no _current link and no stray files",
+      sorted(lst) == ["NAM Models/Mine/Old/Gone.nam", "NAM Models/Tone3000/JCM.nam", "NAM Models/Tone3000/Plexi.nam",
+                      "Speaker Cabinets IRs/Tone3000/V30.wav"] and lst["Speaker Cabinets IRs/Tone3000/V30.wav"]["kind"] == "cab")
+check("the default amp is marked and used through the factory link; .ttl paths count, encoded or not",
+      lst["NAM Models/Tone3000/Plexi.nam"]["current"] and lst["NAM Models/Tone3000/Plexi.nam"]["presets"] == ["Factory"]
+      and lst["NAM Models/Tone3000/JCM.nam"]["presets"] == ["Mine"] and lst["Speaker Cabinets IRs/Tone3000/V30.wav"]["presets"] == ["Mine"]
+      and lst["NAM Models/Mine/Old/Gone.nam"]["folder"] == "Mine/Old" and lst["NAM Models/Mine/Old/Gone.nam"]["size"] == 1)
+r = agent.remove_user_files(["NAM Models/Tone3000/Plexi.nam", "NAM Models/Mine/Old/Gone.nam", "../../etc/passwd",
+                             "NAM Models/Tone3000/_current.nam", "NAM Models/Tone3000/notes.txt"])
+check("delete: the default amp, a link, other files and anything outside are refused",
+      r["removed"] == ["NAM Models/Mine/Old/Gone.nam"] and [k["path"] for k in r["kept"]] == [
+          "NAM Models/Tone3000/Plexi.nam", "../../etc/passwd", "NAM Models/Tone3000/_current.nam", "NAM Models/Tone3000/notes.txt"]
+      and os.path.exists(os.path.join(uf2, "NAM Models/Tone3000/Plexi.nam")) and os.path.exists(os.path.join(uf2, "NAM Models/Tone3000/notes.txt")))
+check("an emptied folder goes, the top one stays",
+      not os.path.exists(os.path.join(uf2, "NAM Models/Mine")) and os.path.isdir(os.path.join(uf2, "NAM Models")))
+check("what is left is listed back", sorted(f["path"] for f in r["files"]) ==
+      sorted(f["path"] for f in agent.user_files()["files"]))
+
 print("ALL GOOD" if not fails else "%d FAILED" % fails)
 sys.exit(1 if fails else 0)

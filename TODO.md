@@ -93,6 +93,9 @@
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
+- [x] Amps and cabinets on the pedal (20 Dec): list by kind and folder with the presets that use each file and the
+      default amp, make default, delete one or several (Pick the unused ones), never the default amp; the demo's
+      kept downloads leave the phone only when the pedal's SHA-256 of the upload matches
 - [x] Demo keeps TONE3000 downloads (Starter amps, saved or played captures and IRs) on the phone and sends them
       to the first real pedal that connects; Starter amps in the demo no longer hides the card for the real pedal
 - [x] Fixes (20 Dec): Add effect was always empty on the pedal (mod-ui's `/effect/list` gives `iotype`, not ports);

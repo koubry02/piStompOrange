@@ -25,6 +25,25 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
     private val plays = mutableMapOf(0 to 41, 2 to 27, 1 to 19, 5 to 12, 4 to 9, 3 to 4)
     private val order = mutableListOf<String>()
     private val homeNets = mutableListOf("Home", "Rehearsal room")
+    // amp captures and cabinet files on the demo pedal: path, size in bytes, presets that use it
+    private data class DemoFile(val path: String, val size: Long, val presets: List<String> = emptyList())
+    private val files = mutableListOf(
+        DemoFile("NAM Models/Tone3000/Plexi 1959 - Crunch.nam", 283_000, listOf("Plexi", "Rhythm", "Blues")),
+        DemoFile("NAM Models/Tone3000/JCM800 - Lead.nam", 291_000, listOf("Lead")),
+        DemoFile("NAM Models/Tone3000/Twin Reverb - Clean.nam", 279_000, listOf("Clean")),
+        DemoFile("NAM Models/Tone3000/Rectifier - Modern.nam", 288_000),
+        DemoFile("NAM Models/Old tries/AC30 - Top Boost.nam", 1_210_000),
+        DemoFile("Speaker Cabinets IRs/Tone3000/V30 4x12 - SM57.wav", 96_000, listOf("Plexi", "Lead")),
+        DemoFile("Speaker Cabinets IRs/Tone3000/Blue 2x12 - Ribbon.wav", 96_000),
+    )
+    private var defaultAmp = "NAM Models/Tone3000/Plexi 1959 - Crunch.nam"
+    private fun userFiles(): JSONObject = JSONObject().put("files", JSONArray(files.map { f ->
+        val top = if (f.path.startsWith("NAM")) "NAM Models" else "Speaker Cabinets IRs"
+        val inTop = f.path.removePrefix("$top/")
+        JSONObject().put("path", f.path).put("name", inTop.substringAfterLast('/').substringBeforeLast('.'))
+            .put("kind", if (top == "NAM Models") "amp" else "cab").put("top", top).put("folder", inTop.substringBeforeLast('/', ""))
+            .put("size", f.size).put("mtime", 1_766_000_000L).put("presets", JSONArray(f.presets)).put("current", f.path == defaultAmp)
+    }))
     // foot controllers: an AIRSTEP Kat over Bluetooth that sends Katana messages
     private val midiMaps = mutableListOf(
         JSONObject().put("key", "roland:00000033:60000030").put("label", "Katana setting 60 00 00 30").put("action", "stomp").put("arg", "drive").put("name", "A"),
@@ -203,6 +222,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                 .put("PSO_AP_BAND", "a").put("PSO_AP_CHANNEL", "36").put("PSO_COUNTRY", "NL").put("PSO_CLIENT_SSID", "").put("PSO_CLIENT_PSK", "")
                 .put("PSO_BUFFER", "auto").put("PSO_AUDIO_DEVICE", "auto").toString()
             "/api/btaudio" -> bt.toString()
+            "/api/userfiles" -> userFiles().toString()
             "/api/midi" -> midiState().toString()
             "/api/wifi/home" -> JSONObject().put("networks", JSONArray(homeNets)).put("join", if (homeNets.isEmpty()) "" else "Joined ${homeNets[0]}").toString()
             "/api/wifi/scan" -> JSONObject().put("networks", JSONArray().apply {
@@ -353,6 +373,14 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                 listOf("on", "volume", "beats", "accent", "sound").forEach { k -> if (o.has(k)) metro.put(k, o.get(k)) }
                 return JSONObject(metro.toString()).put("bpm", bpm)
             }
+            "/api/userfiles/remove" -> {
+                val want = o.optJSONArray("paths")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+                val kept = want.filter { it == defaultAmp }
+                files.removeAll { it.path in want && it.path != defaultAmp }
+                return userFiles().put("ok", true).put("removed", JSONArray(want - kept.toSet()))
+                    .put("kept", JSONArray(kept.map { JSONObject().put("path", it).put("why", "it's the default amp; make another one the default first") }))
+            }
+            "/api/models/default" -> q["path"]?.let { defaultAmp = "NAM Models/$it" }
             "/api/btaudio/forget" -> {
                 val a = bt.optJSONArray("devices") ?: JSONArray()
                 bt.put("devices", JSONArray((0 until a.length()).map { a.getJSONObject(it) }.filter { it.optString("address") != arg("address") }))
@@ -363,6 +391,8 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             "/api/models" -> {
                 val name = q["name"] ?: "model.nam"
                 val folder = if (name.endsWith(".wav", true)) "Speaker Cabinets IRs" else "NAM Models"
+                files.removeAll { it.path == "$folder/Tone3000/$name" }
+                files.add(DemoFile("$folder/Tone3000/$name", body.length.toLong()))
                 return JSONObject().put("ok", true).put("path", "/home/pistomp/data/user-files/$folder/Tone3000/$name")
             }
             "/api/scene/load" -> scenes.getOrNull(arg("i")?.toIntOrNull() ?: -1)?.let { scene = it }

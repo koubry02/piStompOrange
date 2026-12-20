@@ -152,6 +152,7 @@ class ScreensTest(private val device: String) {
     @Test fun wifi() = shot("settings-wifi") { openPage("wifi") }
     @Test fun wifiScan() { vm.openPage("wifi"); vm.loadConfig(); vm.scanWifi(); waitFor("networks") { vm.wifiNets != null && vm.config.isNotEmpty() }; shot("settings-wifi-scan") }
     @Test fun controllers() { vm.openPage("controllers"); vm.midiScan(); waitFor("foot controllers") { vm.midi?.found?.isNotEmpty() == true }; shot("settings-controllers") }
+    @Test fun pedalFiles() { vm.openPage("files"); vm.loadPedalFiles(); waitFor("pedal files") { vm.pedalFiles != null }; shot("settings-files") }
     @Test fun updates() { vm.openPage("updates"); vm.checkUpdates(); waitFor("updates") { vm.available != null }; shot("settings-updates") }
     @Test fun inputLevel() = shot("settings-level") { openPage("level") }
     @Test fun startup() { vm.openPage("boot"); vm.loadBoot(); waitFor("startup time") { vm.boot != null }; shot("settings-boot") }

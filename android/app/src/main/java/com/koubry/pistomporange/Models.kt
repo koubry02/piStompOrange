@@ -199,3 +199,20 @@ data class TunerReading(val active: Boolean = false, val hz: Double = 0.0, val n
             o.optInt("octave"), o.optDouble("cents", 0.0), o.optDouble("db", -120.0))
     }
 }
+
+/** An amp capture or cabinet file on the pedal ([path] inside user-files; [kind] amp, cab or reverb). */
+data class PedalFile(
+    val path: String, val name: String, val kind: String, val top: String, val folder: String, val size: Long, val mtime: Long,
+    val presets: List<String>, val current: Boolean,
+) {
+    companion object {
+        fun list(o: JSONObject): List<PedalFile> {
+            val a = o.optJSONArray("files") ?: return emptyList()
+            return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { f ->
+                val ps = f.optJSONArray("presets")
+                PedalFile(f.optString("path"), f.optString("name"), f.optString("kind"), f.optString("top"), f.optString("folder"),
+                    f.optLong("size"), f.optLong("mtime"), (0 until (ps?.length() ?: 0)).map { ps!!.optString(it) }, f.optBoolean("current"))
+            }
+        }
+    }
+}

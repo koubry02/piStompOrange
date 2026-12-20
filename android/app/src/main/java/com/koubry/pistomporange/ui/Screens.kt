@@ -244,7 +244,7 @@ fun AmpsScreen(vm: PedalViewModel) {
     var q by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { if (vm.tones.isEmpty()) vm.loadTones() }
     Column(Modifier.fillMaxSize()) {
-        Header("Tones")
+        Header("Tones") { if (vm.linkState == Link.Wifi) SmallButton("On the pedal") { vm.openPage("files") } }
         // What kind of capture: the gear TONE3000 files each tone under.
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -464,6 +464,7 @@ fun SettingsScreen(vm: PedalViewModel) {
                 "level" -> Page("Input level", back) { InputLevelPage(vm) }
                 "terminal" -> TerminalPage(vm, back)
                 "controllers" -> ControllersPage(vm, back)
+                "files" -> PedalFilesPage(vm, back)
                 else -> SettingsMain(vm, onPedal, connected)
             }
         }
@@ -546,6 +547,11 @@ private fun SettingsMain(vm: PedalViewModel, onPedal: Boolean, connected: Boolea
             ListRow("TONE3000", detail = "Browse NAM captures and send them to the pedal",
                 value = if (vm.t3kSignedIn) "Connected" else if (vm.prefs.t3kEnabled) "Not connected" else "Off",
                 chevron = true, onClick = { vm.settingsPage = "tone3000" })
+            if (onPedal) {
+                Hairline()
+                ListRow("On the pedal", detail = "Amp captures and cabinet files saved on the pedal",
+                    chevron = true, onClick = { vm.settingsPage = "files" })
+            }
             if (onPedal) {
                 Group("Developer")
                 ListRow("Terminal", detail = "A root shell on the pedal, for logs and fixing things by hand",

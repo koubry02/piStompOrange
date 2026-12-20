@@ -374,6 +374,107 @@ def export_presets(bundles):
     return buf.getvalue()
 
 
+# ------------------------------------------------------------------ amp captures and cabinet files
+# The folders the app manages, the kind of file each holds (what the app shows) and the endings it keeps.
+FILE_KINDS = (("NAM Models", "amp", (".nam", ".aidax", ".json")), ("Aida DSP Models", "amp", (".aidax", ".json")),
+              ("Speaker Cabinets IRs", "cab", (".wav",)), ("Reverb IRs", "reverb", (".wav",)))
+
+
+def _sha256(path):
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 16), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _file_users():
+    """Which presets use which file: {rel path in user-files: [preset titles]}. A preset uses a file it names
+    in its .ttl, or links to (a factory board's default.nam goes through _current.nam to the real one)."""
+    from urllib.parse import unquote
+    with LOCK:
+        presets = [(p["bundle"], p.get("title") or os.path.basename(p["bundle"])) for p in STATE["presets"]]
+    users = {}
+    for bundle, title in presets:
+        found = set()
+        for root, dirs, fns in os.walk(bundle):
+            for fn in fns + [d for d in dirs if os.path.islink(os.path.join(root, d))]:
+                full = os.path.join(root, fn)
+                if os.path.islink(full):
+                    rel = _user_rel(full)
+                    if rel:
+                        found.add(rel)
+                elif fn.endswith(".ttl"):
+                    try:
+                        text = unquote(open(full, encoding="utf-8", errors="replace").read())
+                    except OSError:
+                        continue
+                    for path in re.findall(re.escape(USER_FILES) + r"/[^\"<>\n]+", text):
+                        rel = _user_rel(path)
+                        if rel:
+                            found.add(rel)
+        for rel in found:
+            users.setdefault(rel, []).append(title)
+    return users
+
+
+def user_files():
+    """The amp captures and cabinet files on the pedal, with their size, the presets that use them and which
+    one is the default amp (_current.nam)."""
+    users = _file_users()
+    cur = _user_rel(os.path.join(USER_FILES, "NAM Models", "Tone3000", "_current.nam"))
+    out = []
+    for top, kind, ends in FILE_KINDS:
+        base = os.path.join(USER_FILES, top)
+        for root, dirs, fns in os.walk(base):
+            dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+            for fn in fns:
+                full = os.path.join(root, fn)
+                if fn.startswith(".") or fn == "_current.nam" or os.path.islink(full) or not fn.lower().endswith(ends):
+                    continue
+                rel = os.path.relpath(full, USER_FILES)
+                try:
+                    st = os.stat(full)
+                except OSError:
+                    continue
+                folder = os.path.relpath(root, base)
+                out.append({"path": rel, "name": os.path.splitext(fn)[0], "kind": kind, "top": top,
+                            "folder": "" if folder == "." else folder, "size": st.st_size, "mtime": int(st.st_mtime),
+                            "presets": sorted(users.get(rel, []), key=str.lower), "current": rel == cur})
+    out.sort(key=lambda f: (f["kind"], f["path"].lower()))
+    return {"files": out}
+
+
+def remove_user_files(paths):
+    """Deletes files from the managed folders. The default amp stays (the factory presets play it): another
+    one is made the default first. A folder emptied by it goes too (not the top folders)."""
+    cur = _user_rel(os.path.join(USER_FILES, "NAM Models", "Tone3000", "_current.nam"))
+    tops = {os.path.realpath(os.path.join(USER_FILES, t)): ends for t, _, ends in FILE_KINDS}
+    removed, kept = [], []
+    for rel in paths or []:
+        full = os.path.realpath(os.path.join(USER_FILES, str(rel)))
+        inside = next((t for t in tops if full.startswith(t + os.sep)), None)
+        if (not inside or not os.path.isfile(full) or os.path.islink(os.path.join(USER_FILES, str(rel)))
+                or not full.lower().endswith(tops[inside])):
+            kept.append({"path": rel, "why": "not one of the pedal's amp or cabinet files"})
+            continue
+        if os.path.relpath(full, os.path.realpath(USER_FILES)) == cur:
+            kept.append({"path": rel, "why": "it's the default amp; make another one the default first"})
+            continue
+        os.remove(full)
+        removed.append(rel)
+        d = os.path.dirname(full)
+        while d not in tops and d.startswith(inside + os.sep):
+            try:
+                os.rmdir(d)              # only when empty
+            except OSError:
+                break
+            d = os.path.dirname(d)
+    os.sync()
+    return {"ok": True, "removed": removed, "kept": kept, **user_files()}
+
+
 IMPORT_ZIP = DATA + "/.pso-import.zip"
 
 
@@ -1588,6 +1689,8 @@ class Api(BaseHTTPRequestHandler):
                 return self._send(200, BOARD.block(self._query()["id"]))
             if path == "/api/plugins":
                 return self._send(200, BOARD.list_plugins())
+            if path == "/api/userfiles":
+                return self._send(200, user_files())
             if path == "/api/files":
                 return self._send(200, http_json("/files/list?types=" + urllib.parse.quote(self._query().get("types", "nammodel,cabsim"))))
             if path == "/api/boot":
@@ -1766,9 +1869,14 @@ class Api(BaseHTTPRequestHandler):
                     return self._send(400, {"error": "upload cut short"})
                 os.replace(tmp, dest)
                 shutil.chown(dest, "pistomp", "pistomp")
+                os.sync()
                 if q.get("default") == "1" and not is_ir:
                     set_current_model(dest)
-                return self._send(200, {"ok": True, "path": dest})
+                # What landed on the card, so the phone can check it before it lets go of its copy.
+                return self._send(200, {"ok": True, "path": dest, "size": os.path.getsize(dest), "sha256": _sha256(dest)})
+            if path == "/api/userfiles/remove":
+                body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
+                return self._send(200, remove_user_files(body.get("paths")))
             if path == "/api/models/default":
                 p = os.path.realpath(os.path.join(USER_FILES, "NAM Models", q.get("path", "")))
                 if not p.startswith(USER_FILES + "/") or not os.path.isfile(p):

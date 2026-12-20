@@ -180,6 +180,10 @@ Shut down, Disconnect). Each row shows its current value on the right. Restart a
 Start playing. Pedal Wi-Fi, Networks to join: the three the pedal remembers (x forgets one) and how the last try went
 in words ("Couldn't join Home: the password is wrong"); This phone's Wi-Fi fills the name, Scan a Wi-Fi code fills name
 and password, What the pedal hears lists networks (band, how strong); Add and join.
+Amps and cabinets (Settings or Tones, On the pedal): a kind row (Amps, Cabinets), search, "5 files, 2.4 MB",
+then one group per folder; a row is the file's name with "Default amp, in 3 presets, 283 KB" under it. Tap for
+what you can do (Make it the default amp, Delete); Select ticks several, Pick the unused ones, Delete N; Delete
+always asks and names the presets that lose the file. The default amp can't be ticked.
 Foot controllers: Connected (USB, Bluetooth), Bluetooth controllers (Find, Connect, x forgets), What the switches do
 (tap to change, x removes, Add a switch: press it, then pick), Last messages (what each switch sends, so you can see it
 works). Set up a controller works for any controller: press a switch, it shows what it heard, a name and a
