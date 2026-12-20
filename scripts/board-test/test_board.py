@@ -65,6 +65,16 @@ expect(has('/graph/capture_1', '/graph/amp/in') and has('/graph/rev/out_l', '/gr
 snap = bd.snapshot()
 expect(snap['ins'][0]['gain'] == 6 and [o['level'] for o in snap['outs']][:2] == [-3, -3] and snap['outs'][0]['pan'] == 20, 'snapshot carries trim, level and balance')
 expect(all('pso_' not in b['id'] for b in snap['blocks']), 'In/Out blocks stay out of the chain')
+# Hum and noise removal on In 1: ignored until the running In block has it (an update: next audio start)
+v = bd.set_io('/graph/capture_1', {'hum': 1, 'noise': 2, 'noise_thresh': -200})
+expect(v['hum'] == 0 and v['noise'] == 0 and v['clean'] is False, 'old In block: hum and noise settings are not sent')
+bd.clean_ok = True
+v = bd.set_io('/graph/capture_1', {'hum': 1, 'noise': 2, 'noise_thresh': -200, 'noise_depth': 12})
+bd._on_message(None, 'output_set /graph/pso_in_1 hum_found 50.000000')
+bd._on_message(None, 'output_set /graph/pso_in_1 noise_floor -71.234')
+v = bd.snapshot()['ins'][0]
+expect(v['hum'] == 1 and v['noise'] == 2 and v['noise_thresh'] == -96 and v['noise_depth'] == 12 and v['gain'] == 6
+       and v['hum_found'] == 50 and v['noise_floor'] == -71.2 and v['clean'], 'hum and noise settings kept in range, what Auto found reported')
 sp = bd.split(rev); show('split around reverb')
 mx = bd.mixer_of(sp)
 expect(mx is not None, 'split has a mixer')

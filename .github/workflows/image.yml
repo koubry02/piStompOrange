@@ -66,6 +66,14 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - name: Our plugin (In, Out, Split, Mixer), checked here and built for the pedal
+        run: |
+          sudo apt-get install -y -q gcc-aarch64-linux-gnu lv2-dev >/dev/null
+          pip install -q numpy
+          python3 scripts/clean-test/test_clean.py
+          aarch64-linux-gnu-gcc -O2 -fPIC -shared -idirafter /usr/include -o pso-routing.so \
+            userpatches/overlay/rootfs/usr/lib/pso/routing/pso-routing.c -lm
+          file pso-routing.so | grep -q 'ARM aarch64'
       - name: Check and pack
         env:
           PSO_UPDATE_SECRET: ${{ secrets.PSO_UPDATE_SECRET }}
@@ -76,6 +84,7 @@ jobs:
           find userpatches/overlay/rootfs -name __pycache__ -prune -exec rm -rf {} +
           mkdir -p out pack
           cp -r userpatches/overlay/rootfs pack/rootfs
+          cp pso-routing.so pack/rootfs/usr/lib/pso/routing/pso-routing.so
           echo "${{ github.run_number }}" > pack/VERSION
           tar --owner=0 --group=0 --sort=name -C pack -czf out/pso-update.tar.gz rootfs VERSION
           sum=$(sha256sum out/pso-update.tar.gz | cut -d' ' -f1)

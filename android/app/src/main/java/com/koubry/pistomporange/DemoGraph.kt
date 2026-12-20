@@ -21,8 +21,18 @@ class DemoGraph {
     private val outPair = HashMap<Int, JSONObject>()
     private fun pairOf(p: String) = jackNo(p).let { if (it % 2 == 1) it else it - 1 }
 
+    /** The demo's In blocks have hum and noise removal; Auto "finds" 50 Hz hum on five harmonics and hiss at -72 dB. */
+    private val inClean = HashMap<String, JSONObject>()
+
     fun ioValues(jack: String): JSONObject =
-        if (jack.startsWith("/graph/capture_")) JSONObject().put("gain", inGain[jack] ?: 0.0)
+        if (jack.startsWith("/graph/capture_")) (inClean[jack] ?: JSONObject()).let { c ->
+            JSONObject().put("gain", inGain[jack] ?: 0.0).put("hum", c.optInt("hum")).put("noise", c.optInt("noise"))
+                .put("noise_thresh", c.optDouble("noise_thresh", -70.0)).put("noise_depth", c.optDouble("noise_depth", 15.0))
+                .put("clean", true).apply {
+                    when (c.optInt("hum")) { 1 -> put("hum_found", 50).put("hum_lines", 5); 2 -> put("hum_found", 50).put("hum_lines", 12); 3 -> put("hum_found", 60).put("hum_lines", 12) }
+                    if (c.optInt("noise") > 0) put("noise_floor", -72.0)
+                }
+        }
         else (outPair[pairOf(jack)] ?: JSONObject()).let {
             JSONObject().put("level", it.optDouble("level", 0.0)).put("pan", it.optDouble("pan", 0.0)).put("mute", it.optBoolean("mute"))
         }
@@ -30,6 +40,11 @@ class DemoGraph {
     fun setIo(jack: String, o: JSONObject): JSONObject {
         if (jack.startsWith("/graph/capture_")) {
             if (o.has("gain")) inGain[jack] = o.getDouble("gain").coerceIn(-24.0, 24.0)
+            val c = inClean.getOrPut(jack) { JSONObject() }
+            if (o.has("hum")) c.put("hum", o.getInt("hum").coerceIn(0, 3))
+            if (o.has("noise")) c.put("noise", o.getInt("noise").coerceIn(0, 2))
+            if (o.has("noise_thresh")) c.put("noise_thresh", o.getDouble("noise_thresh").coerceIn(-96.0, -30.0))
+            if (o.has("noise_depth")) c.put("noise_depth", o.getDouble("noise_depth").coerceIn(0.0, 40.0))
         } else if (jack.startsWith("/graph/playback_")) {
             val v = outPair.getOrPut(pairOf(jack)) { JSONObject() }
             if (o.has("level")) v.put("level", o.getDouble("level").coerceIn(-60.0, 12.0))
@@ -145,7 +160,9 @@ class DemoGraph {
             val next = (s[c] ?: emptyList()).filter { it in nodes }
             val direct = (s[c] ?: emptyList()).filter { it.startsWith("/graph/playback_") }.sortedBy { jackNo(it) }
             ins.put(JSONObject().put("id", c).put("label", "In ${jackNo(c)}").put("next", JSONArray(next)).put("direct", JSONArray(direct))
-                .put("row", next.minOfOrNull { rowOf[it] ?: 0 } ?: JSONObject.NULL).put("gain", inGain[c] ?: 0.0))
+                .put("row", next.minOfOrNull { rowOf[it] ?: 0 } ?: JSONObject.NULL).also { o ->
+                    ioValues(c).let { v -> v.keys().forEach { k -> o.put(k, v.get(k)) } }
+                })
         }
         hwOut.forEach { p ->
             val prev = conns.filter { it.second == p && node(it.first) in nodes }.map { node(it.first) }.distinct().sorted()

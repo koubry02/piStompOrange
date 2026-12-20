@@ -8,8 +8,20 @@
  *   Lanes C and D always get the full signal.
  * Mixer: up to four lanes in, stereo out, with level, pan and polarity for each lane and an output
  * level. Gains are smoothed so moving a control never clicks.
- * In: one interface input's trim (mono). Out: level, balance and mute for a pair of interface outputs.
- * The app keeps In and Out out of the chain view and shows them on the In/Out sockets instead.
+ * In: one interface input's trim (mono), with hum and noise removal. Out: level, balance and mute for a
+ * pair of interface outputs. The app keeps In and Out out of the chain view and shows them on the In/Out
+ * sockets instead.
+ *
+ * Hum and noise on In work sample by sample, with no added delay:
+ *   Hum    narrow notches (3 Hz wide) on the mains frequency and its harmonics up to the 12th. Auto listens
+ *          for 50 Hz or 60 Hz hum, learns which harmonics carry it and notches only those (a harmonic with
+ *          no hum on it keeps the guitar's tone). Manual 50 Hz or 60 Hz notches every harmonic.
+ *   Noise  the signal is split at 2 kHz (the two halves add back exactly). Each half is turned down only
+ *          while it is close to its own noise floor: between notes the whole input goes down (a soft
+ *          gate), and as a note dies away its top end, where the hiss is, goes down first. The release
+ *          follows the playing: fast after a note stopped short, slow while a note dies away. Auto learns
+ *          the floor from the quietest moments of the last ten seconds and picks the depth from it;
+ *          Manual takes a level and a depth.
  */
 #include <lv2/core/lv2.h>
 #include <math.h>
@@ -130,9 +142,242 @@ static void merge_run(LV2_Handle h, uint32_t n) {
     }
 }
 
-/* --------------------------------------------------------------- in / out */
-/* In: in, out, gain (dB). Out: in L/R, out L/R, level (dB), balance, mute. */
-enum { I_IN, I_OUT, I_GAIN, I_NPORTS };
+/* --------------------------------------------------------------- in */
+/* In: in, out, gain (dB), hum, noise, threshold (dB), depth (dB);
+ * out: hum found (Hz), noise floor (dB), harmonics being removed. */
+enum { I_IN, I_OUT, I_GAIN, I_HUM, I_NOISE, I_THRESH, I_DEPTH, I_HUM_FOUND, I_FLOOR, I_HUM_LINES, I_NPORTS };
+enum { HUM_OFF, HUM_AUTO, HUM_50, HUM_60 };
+enum { NOISE_OFF, NOISE_AUTO, NOISE_MANUAL };
+#define NH 12         /* harmonics listened to and notched: up to 600 Hz (50) or 720 Hz (60) */
+#define SEGS 5        /* noise floor: the quietest of the last SEGS segments of SEG_S seconds */
+#define SEG_S 2.0
+
+/* double: the notches sit very close to the unit circle */
+typedef struct { double b0, b1, b2, a1, a2, z1, z2; } Bd;
+
+static void bd_notch(Bd *f, double fc, double bw, double fs) {
+    double w = 2.0 * M_PI * fc / fs, al = sin(w) / (2.0 * (fc / bw)), a0 = 1.0 + al;
+    f->b0 = 1.0 / a0; f->b1 = -2.0 * cos(w) / a0; f->b2 = 1.0 / a0; f->a1 = f->b1; f->a2 = (1.0 - al) / a0;
+    f->z1 = f->z2 = 0.0;
+}
+
+static inline double bd_run(Bd *f, double x) {
+    double y = f->b0 * x + f->z1;
+    f->z1 = f->b1 * x - f->a1 * y + f->z2;
+    f->z2 = f->b2 * x - f->a2 * y;
+    return y;
+}
+
+/* Listening for hum: one-second Hann-windowed Goertzel bins (1 Hz apart) on every harmonic of 50 and 60 Hz,
+ * each with a bin 3 Hz either side. Hum is a steady, needle-thin line exactly there; a note is never that
+ * steady or that exact, and spreads into the bins beside it. */
+#define HB (2 * NH * 3)       /* [mains 2][harmonic NH][-3 Hz, on, +3 Hz] */
+typedef struct { double c, s1, s2; } Gz;
+
+typedef struct {
+    float *p[I_NPORTS];
+    float fs, g;
+    /* hum */
+    int mains, nh;            /* notches set for 50 or 60 Hz (0: none), how many fit below fs/2 */
+    Bd notch[NH];
+    float on[NH];             /* each notch faded in and out on its own */
+    float det_lp; int det_k;  /* listening runs at a quarter of the rate, after a low-pass */
+    Gz gz[HB];
+    double wc, ws, wr, wi;    /* the Hann window's cosine, turned one step per sample */
+    uint32_t pw_n, pw_len;
+    int vote, votes;          /* seconds the same mains won (undecided seconds don't count either way) */
+    int found;                /* what Auto settled on */
+    int score[2][NH];         /* how sure each harmonic carries hum, per mains: learnt second by second */
+    /* noise */
+    float lo;                 /* crossover */
+    float ms[2], env[2], gn[2], ef, es;
+    float seg_min[2], ring[2][SEGS], floor_[2];
+    uint32_t seg_n, seg_len; int learnt;
+    float c_split, c_ms, c_lvl, c_open, c_fast, c_slow, c_ef, c_es;
+} In;
+
+static LV2_Handle in_new(const LV2_Descriptor *d, double fs, const char *path, const LV2_Feature *const *f) {
+    (void)d; (void)path; (void)f;
+    In *s = calloc(1, sizeof(In));
+    s->fs = (float)fs; s->g = 1.f;
+    s->pw_len = (uint32_t)(fs / 4.0);                    /* one second at a quarter of the rate: 1 Hz bins */
+    for (int i = 0; i < HB; i++) {
+        int m = i / (NH * 3), k = i / 3 % NH;
+        double hz = (m ? 60.0 : 50.0) * (k + 1) + 3.0 * (i % 3 - 1);
+        s->gz[i].c = 2.0 * cos(2.0 * M_PI * hz / (fs / 4.0));
+    }
+    s->wc = 1.0; s->ws = 0.0; s->wr = cos(2.0 * M_PI / s->pw_len); s->wi = sin(2.0 * M_PI / s->pw_len);
+    s->seg_len = (uint32_t)(fs * SEG_S);
+    for (int b = 0; b < 2; b++) {
+        s->seg_min[b] = 1.f; s->gn[b] = 1.f;
+        s->ms[b] = 1e-5f;     /* starts high and falls to the real level, so the first minimum is a real one */
+        for (int k = 0; k < SEGS; k++) s->ring[b][k] = 1.f;
+    }
+    float t = 1.f / s->fs;
+    s->c_split = 1.f - expf(-2.f * (float)M_PI * 2000.f * t);
+    s->c_ms    = 1.f - expf(-t / 0.050f);   /* noise floor measure: 50 ms */
+    s->c_lvl   = 1.f - expf(-t / 0.005f);   /* level: RMS over about 5 ms, same up and down, so noise reads
+                                               as its true level, not its peaks */
+    s->c_open  = 1.f - expf(-t / 0.001f);   /* gain: opens in 1 ms, so the pick comes through */
+    s->c_fast  = 1.f - expf(-t / 0.012f);   /*       closes in 12 ms after a note stopped short */
+    s->c_slow  = 1.f - expf(-t / 0.150f);   /*       or in 150 ms when a note dies away slowly */
+    s->c_ef    = 1.f - expf(-t / 0.005f);   /* how fast the level is falling: 5 ms ... */
+    s->c_es    = 1.f - expf(-t / 0.100f);   /* ... against 100 ms */
+    return s;
+}
+
+static void in_connect(LV2_Handle h, uint32_t port, void *data) { if (port < I_NPORTS) ((In *)h)->p[port] = data; }
+
+static void set_mains(In *s, int hz) {
+    s->mains = hz; s->nh = 0;
+    for (int k = 0; k < NH && hz && hz * (k + 1) < s->fs * 0.45f; k++, s->nh++)
+        bd_notch(&s->notch[k], (double)hz * (k + 1), 3.0, s->fs);
+}
+
+/* A harmonic both mains share (300, 600 Hz) says nothing about which one it is. */
+static int shared(int m, int k) { return ((m ? 60 : 50) * (k + 1)) % 300 == 0; }
+
+/* Auto, a second at a time: which mains hums (at least two of its own harmonics stand 10 dB over the bins
+ * beside them and the other mains' don't; four such seconds settle it, ten change it later), and which
+ * harmonics carry it (each learnt on its own, so a harmonic with no hum on it keeps the guitar's tone). */
+static void listen_hum(In *s, float x) {
+    s->det_lp += 0.05f * (x - s->det_lp) + 1e-25f;        /* about 400 Hz at 48 kHz (the tiny offset keeps
+                                                             silence from turning into slow denormals) */
+    if (++s->det_k < 4) return;
+    s->det_k = 0;
+    double v = (0.5 - 0.5 * s->wc) * s->det_lp;
+    double c = s->wc * s->wr - s->ws * s->wi;
+    s->ws = s->ws * s->wr + s->wc * s->wi; s->wc = c;
+    for (int i = 0; i < HB; i++) {
+        Gz *g = &s->gz[i];
+        double s0 = v + g->c * g->s1 - g->s2;
+        g->s2 = g->s1; g->s1 = s0;
+    }
+    if (++s->pw_n < s->pw_len) return;
+    double pw[HB], least = 1e-14 * (double)s->pw_len * s->pw_len;   /* a line louder than about -110 dBFS */
+    for (int i = 0; i < HB; i++) {
+        Gz *g = &s->gz[i];
+        pw[i] = g->s1 * g->s1 + g->s2 * g->s2 - g->c * g->s1 * g->s2;
+        g->s1 = g->s2 = 0.0;
+    }
+    int line[2][NH], lines[2] = { 0, 0 };
+    for (int m = 0; m < 2; m++)
+        for (int k = 0; k < NH; k++) {
+            double *b = &pw[3 * (NH * m + k)];
+            line[m][k] = b[1] > least && b[1] > 10.0 * (b[0] + b[2]);
+            if (line[m][k] && !shared(m, k)) lines[m]++;
+        }
+    int win = lines[0] >= 2 && lines[1] < 2 ? 50 : lines[1] >= 2 && lines[0] < 2 ? 60 : 0;
+    if (win) {
+        int m = win == 60;
+        s->votes = win == s->vote ? s->votes + 1 : 1;
+        s->vote = win;
+        if (win != s->found && s->votes >= (s->found ? 10 : 4)) s->found = win;
+        for (int k = 0; k < NH; k++) {                    /* heard clearly this second: learn each harmonic */
+            int *sc = &s->score[m][k];
+            *sc = line[m][k] ? (*sc < 8 ? *sc + 1 : 8) : (*sc > 0 ? *sc - 1 : 0);
+        }
+    }
+    s->pw_n = 0; s->wc = 1.0; s->ws = 0.0;
+}
+
+/* Noise floor: the quietest 50 ms of each segment; the quietest segment of the last SEGS. Once learnt it
+ * rises by at most 1 dB a segment, so a long passage of soft playing isn't taken for noise. */
+static void track_floor(In *s) {
+    if (++s->seg_n < s->seg_len) return;
+    s->seg_n = 0;
+    for (int b = 0; b < 2; b++) {
+        for (int k = SEGS - 1; k > 0; k--) s->ring[b][k] = s->ring[b][k - 1];
+        s->ring[b][0] = s->seg_min[b]; s->seg_min[b] = 1.f;
+        float m = s->ring[b][0];
+        for (int k = 1; k < SEGS; k++) if (s->ring[b][k] < m) m = s->ring[b][k];
+        if (m > 1e-5f) m = 1e-5f;                          /* a floor above -50 dBFS is playing, not noise */
+        if (m < 1e-12f) m = 1e-12f;
+        s->floor_[b] = !s->learnt || m < s->floor_[b] ? m : fminf(m, s->floor_[b] * 1.2589f);
+    }
+    s->learnt = 1;
+}
+
+static void in_run(LV2_Handle h, uint32_t n) {
+    In *s = h;
+    float t = db2g(*s->p[I_GAIN]), *x = s->p[I_IN], *y = s->p[I_OUT];
+    int hum = (int)(*s->p[I_HUM] + 0.5f), noise = (int)(*s->p[I_NOISE] + 0.5f);
+    int want = hum == HUM_50 ? 50 : hum == HUM_60 ? 60 : hum == HUM_AUTO ? s->found : 0;
+    int swap = want && want != s->mains, lines = 0;
+    float on_to[NH];
+    for (int k = 0; k < NH; k++) {
+        /* Manual: every harmonic. Auto: the ones learnt to carry hum (on from 3, off again at 0). */
+        int m = want == 60, keep = hum == HUM_AUTO ? s->score[m][k] >= 3 || (s->score[m][k] > 0 && s->on[k] > 0.5f) : 1;
+        on_to[k] = want && !swap && k < s->nh && keep ? 1.f : 0.f;
+        lines += on_to[k] > 0.f;
+    }
+    float most = 0.f;
+    for (int k = 0; k < NH; k++) most = fmaxf(most, s->on[k]);
+    if (swap && most < 0.001f) set_mains(s, want);         /* fade out, swap, fade back in */
+    int notching = s->nh && (lines || most > 1e-4f);
+    /* Noise: twice the floor (+6 dB, RMS) is the threshold. Auto picks the depth from the floor: the more
+     * hiss, the deeper (6 to 24 dB). Manual sets the full band's threshold and the depth by hand, and keeps
+     * the learnt gap between the full band and the top end. */
+    float thr[2] = { 2.f * sqrtf(s->floor_[0]), 2.f * sqrtf(s->floor_[1]) }, depth_db;
+    if (noise == NOISE_MANUAL) {
+        float m = powf(10.f, *s->p[I_THRESH] / 20.f);
+        thr[1] = s->learnt ? m * sqrtf(s->floor_[1] / s->floor_[0]) : 0.5f * m;
+        thr[0] = m;
+        depth_db = fmaxf(0.f, fminf(40.f, *s->p[I_DEPTH]));
+    } else {
+        if (!s->learnt) thr[0] = thr[1] = 0.f;
+        depth_db = s->learnt ? fmaxf(6.f, fminf(24.f, 10.f * log10f(s->floor_[0]) + 88.f)) : 0.f;
+    }
+    float depth = powf(10.f, -depth_db / 20.f);
+    for (uint32_t i = 0; i < n; i++) {
+        float v = x[i];
+        if (hum == HUM_AUTO) listen_hum(s, v);
+        if (notching) {
+            double z = v + 1e-18, w;
+            for (int k = 0; k < s->nh; k++) {
+                s->on[k] += 0.0005f * (on_to[k] - s->on[k]);
+                w = bd_run(&s->notch[k], z);              /* always run, so fading in never clicks */
+                z += (double)s->on[k] * (w - z);
+            }
+            v = (float)z;
+        }
+        if (noise != NOISE_OFF) {
+            s->lo += s->c_split * (v - s->lo) + 1e-25f;
+            float lo = s->lo, hi = v - lo, sig[2] = { v, hi };
+            float pw0 = v * v;
+            s->ef += s->c_ef * (pw0 - s->ef) + 1e-30f;
+            s->es += s->c_es * (pw0 - s->es) + 1e-30f;
+            /* The release follows the playing (as in ISP's Decimator): a note stopped short (the level
+             * dropped 10 dB or more within a few ms) closes fast, a note dying away closes slowly. */
+            float fall = s->ef / s->es, c_close = fall < 0.1f ? s->c_fast : fall > 0.5f ? s->c_slow
+                       : s->c_fast + (s->c_slow - s->c_fast) * (fall - 0.1f) / 0.4f;
+            for (int b = 0; b < 2; b++) {
+                float pw = sig[b] * sig[b];
+                s->ms[b] += s->c_ms * (pw - s->ms[b]) + 1e-30f;
+                if (s->ms[b] < s->seg_min[b]) s->seg_min[b] = s->ms[b];
+                s->env[b] += s->c_lvl * (pw - s->env[b]) + 1e-30f;
+                /* downward expander 1:3 below the threshold, no deeper than the depth */
+                float lvl = sqrtf(s->env[b]), g = 1.f;
+                if (lvl < thr[b]) { g = lvl / thr[b]; g *= g; if (g < depth) g = depth; }
+                s->gn[b] += (g > s->gn[b] ? s->c_open : c_close) * (g - s->gn[b]);
+            }
+            track_floor(s);
+            float gh = s->gn[0] * s->gn[1];
+            if (gh < depth) gh = depth;
+            v = lo * s->gn[0] + hi * gh;
+        }
+        s->g += 0.002f * (t - s->g);
+        y[i] = v * s->g;
+    }
+    if (s->p[I_HUM_FOUND]) *s->p[I_HUM_FOUND] = (float)(hum == HUM_OFF ? 0 : want);
+    if (s->p[I_HUM_LINES]) *s->p[I_HUM_LINES] = (float)(want ? lines : 0);
+    if (s->p[I_FLOOR]) *s->p[I_FLOOR] = s->learnt ? 10.f * log10f(s->floor_[0]) : -120.f;
+}
+
+static void in_cleanup(LV2_Handle h) { free(h); }
+
+/* --------------------------------------------------------------- out */
+/* Out: in L/R, out L/R, level (dB), balance, mute. */
 enum { O_IN_L, O_IN_R, O_OUT_L, O_OUT_R, O_LEVEL, O_PAN, O_MUTE, O_NPORTS };
 
 typedef struct { float *p[O_NPORTS]; float g[2]; } Io;
@@ -145,12 +390,6 @@ static LV2_Handle io_new(const LV2_Descriptor *d, double fs, const char *path, c
 }
 
 static void io_connect(LV2_Handle h, uint32_t port, void *data) { if (port < O_NPORTS) ((Io *)h)->p[port] = data; }
-
-static void in_run(LV2_Handle h, uint32_t n) {
-    Io *io = h;
-    float t = db2g(*io->p[I_GAIN]), *x = io->p[I_IN], *y = io->p[I_OUT];
-    for (uint32_t i = 0; i < n; i++) { io->g[0] += 0.002f * (t - io->g[0]); y[i] = x[i] * io->g[0]; }
-}
 
 static void out_run(LV2_Handle h, uint32_t n) {
     Io *io = h;
@@ -169,7 +408,7 @@ static void cleanup(LV2_Handle h) { free(h); }
 
 static const LV2_Descriptor split_desc = { SPLIT_URI, split_new, split_connect, NULL, split_run, NULL, cleanup, NULL };
 static const LV2_Descriptor merge_desc = { MERGE_URI, merge_new, merge_connect, NULL, merge_run, NULL, cleanup, NULL };
-static const LV2_Descriptor in_desc = { IN_URI, io_new, io_connect, NULL, in_run, NULL, cleanup, NULL };
+static const LV2_Descriptor in_desc = { IN_URI, in_new, in_connect, NULL, in_run, NULL, in_cleanup, NULL };
 static const LV2_Descriptor out_desc = { OUT_URI, io_new, io_connect, NULL, out_run, NULL, cleanup, NULL };
 
 LV2_SYMBOL_EXPORT const LV2_Descriptor *lv2_descriptor(uint32_t i) {

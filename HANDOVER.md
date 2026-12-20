@@ -305,7 +305,8 @@ connected device, a phone on BLE for the app too, showed as playing).
 - Pedal updates (`pso-update`) replace only files from `overlay/rootfs` and keep `pso.conf`, the pedal identity,
   the variant and `/etc/pso/update-key.pem`. An image with that key takes signed updates only: if the secret is
   ever changed, those pedals need a reflash (or the old secret back). The trial verify (`pso-update-verify`, 3 minutes after apply) rolls back if the agent doesn't answer.
-  Anything outside the overlay (packages, kernel, plugins built in `customize-image.sh`) needs a new image.
+  Anything outside the overlay (packages, kernel, plugins built in `customize-image.sh`) needs a new image, except
+  our own `pso-routing.lv2`: CI builds it for aarch64 into the update and `pso-update` installs it (next audio start).
 - The NAM plugin is built in CI (`plugins` job, cached by `NAM_REF`); if that job fails the image keeps pi-Stomp's
   older build (no A2) and the Images run shows a warning.
 - mod-ui answers `/effect/disconnect` before it drops the connection from its list, and factory pi-Stomp boards

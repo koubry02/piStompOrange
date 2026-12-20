@@ -1,6 +1,8 @@
 #!/bin/bash
 # Updates the pedal's own software (scripts, services, agent, settings screens) without reflashing.
-# The kernel, the audio packages, the plugins and the factory content only change with a new image.
+# The kernel, the audio packages, other people's plugins and the factory content only change with a new
+# image. Our own plugin (In/Out/Split/Mixer, pso-routing.lv2) comes built for the pedal and is used from
+# the next audio start.
 #
 #   pso-update apply FILE SHA256 [SIG]  check and install an update tarball (from the app or "fetch");
 #                                  SIG: base64 Ed25519 signature, required when the image has /etc/pso/update-key.pem
@@ -38,7 +40,25 @@ keep() {
 	return 1
 }
 
+# Our own LV2 plugin, built by CI for the pedal (aarch64): copied to where mod-host finds it, used from the
+# next audio start. Each file is swapped (rename), never written over, so a running mod-host keeps the one
+# it has loaded.
+install_plugins() {
+	local src=/usr/lib/pso/routing dst=/home/pistomp/.lv2/pso-routing.lv2 f
+	[[ -f $src/pso-routing.so && -d /home/pistomp ]] || return 0
+	[[ $(od -An -tx1 -j18 -N2 "$src/pso-routing.so" | tr -d ' \n') == b700 ]] || { log "pso-routing.so is not for this pedal; kept the old one"; return 0; }
+	if cmp -s "$src/pso-routing.so" "$dst/pso-routing.so" && cmp -s "$src/pso-routing.ttl" "$dst/pso-routing.ttl"; then
+		return 0
+	fi
+	install -d -o pistomp -g pistomp "$dst"
+	for f in pso-routing.so pso-routing.ttl manifest.ttl; do
+		install -o pistomp -g pistomp -m 644 "$src/$f" "$dst/.$f.new" && mv -f "$dst/.$f.new" "$dst/$f" || return 0
+	done
+	log "In, Out, Split and Mixer updated: used from the next audio start"
+}
+
 restart_services() {
+	install_plugins
 	systemctl daemon-reload
 	# Pedals flashed before updates existed don't have the boot-time check switched on yet.
 	systemctl enable pso-update-verify.service 2>/dev/null || true

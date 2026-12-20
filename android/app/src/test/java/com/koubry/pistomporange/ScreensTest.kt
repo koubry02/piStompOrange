@@ -159,6 +159,9 @@ class ScreensTest(private val device: String) {
     /** The top of the socket sheet (In/Out levels); the sheet itself is a popup Paparazzi doesn't draw. */
     @Test fun jackLevels() {
         vm.setIo("/graph/capture_1", "gain", 3.5f); vm.setIo("/graph/playback_1", "pan", -20f)
+        // What the pedal reports once Auto has listened for a while
+        val i = vm.ins.indexOfFirst { it.id == "/graph/capture_1" }
+        vm.ins[i] = vm.ins[i].copy(hum = 1, noise = 1, humFound = 50, humLines = 5, noiseFloor = -72f, clean = true)
         paparazzi.snapshot("jack-levels") { Host {
             androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.background(com.koubry.pistomporange.ui.C.cell).padding(16.dp)) {
                 com.koubry.pistomporange.ui.JackLevels(vm, listOf("/graph/capture_1"), true)

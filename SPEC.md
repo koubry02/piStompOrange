@@ -388,6 +388,43 @@ edit use; each connect or disconnect on a jack is mapped onto the In/Out block (
 the effect list. The app shows them at the top of the socket sheet (tap an In or Out label) with a live meter. The
 demo pedal (`DemoGraph.kt`) keeps the same values per jack; both checks have a step for them.
 
+### Hum and noise removal (In)
+
+The In block also takes out mains hum and hiss, sample by sample with no added delay (`pso-routing.c`). Ports:
+`hum` (0 Off, 1 Auto, 2 50 Hz, 3 60 Hz), `noise` (0 Off, 1 Auto, 2 Manual), `noise_thresh` (-96 to -30 dB, Manual),
+`noise_depth` (0 to 40 dB, Manual); outputs `hum_found` (Hz), `hum_lines` (harmonics notched) and `noise_floor`
+(dB), which mod-ui sends as `output_set` and `board.py` keeps with the jack's values. All default to Off, so presets
+made before sound the same.
+
+- **Hum.** 3 Hz wide notches (double-precision biquads) on the mains frequency and its harmonics up to the 12th.
+  Auto listens at a quarter of the sample rate with one-second Hann-windowed Goertzel bins (1 Hz apart) on every
+  harmonic of 50 and 60 Hz and on the bins 3 Hz either side: hum is a steady line exactly there, a note isn't. A
+  mains wins a second when two of its own harmonics (300 and 600 Hz count for neither) stand 10 dB over their
+  neighbours and the other's don't; four such seconds settle it, ten change it. Busy playing decides nothing, so
+  Auto settles in the pauses (and the hum is there before you play). Each harmonic is learnt on its own (on after 3
+  clear seconds, off again at 0), so only harmonics that carry hum are notched; Manual notches all of them. Notches
+  fade in and out (no clicks), and a change of mains fades out, swaps and fades back.
+- **Noise.** Split at 2 kHz with a one-pole crossover (low + high add back exactly). Each half has its own RMS level
+  (5 ms) and noise floor, and a 1:3 downward expander below twice its floor (+6 dB), down to the depth: between notes
+  the whole input goes down, and as a note dies away its top end goes first. The gain opens in 1 ms; it closes in
+  12 ms after a note stopped short and in 150 ms while a note dies away (the level 5 ms against 100 ms says which,
+  as ISP's Decimator does). The floor is the quietest 50 ms of each 2 s, the quietest of the last five; once learnt
+  it rises at most 1 dB per 2 s and never above -50 dBFS, so long soft playing isn't taken for noise. Auto picks the
+  depth from the floor (floor + 88, 6 to 24 dB); Manual takes the level and depth, and keeps the learnt gap between
+  the full band and the top end.
+- **Checked** by `scripts/clean-test/test_clean.py` (builds the plugin, feeds it made-up notes, hum and hiss through
+  its LV2 entry points): Off is untouched; 50 and 60 Hz found and their six harmonics learnt; hum cut 70 dB or more;
+  notes within 1.5 dB (a note next to an empty harmonic within 0.1 dB); no hum made up from notes near 100/120/150/180
+  Hz; -80 dB hum found between notes and kept through 40 s of non-stop playing; hiss down about 15 dB between notes,
+  the top end 6 dB as notes die away, notes untouched, no delay, a stopped note's hiss gone within 40 ms, a ringing
+  note not choked, 40 s of soft playing left alone. CI runs it before every update.
+- **Updates.** Updates carry `pso-routing.so` built for the pedal (aarch64) by CI; `pso-update` puts it with the ttl
+  into `~/.lv2/pso-routing.lv2` (each file swapped by rename, so a running mod-host keeps the old one). It is used
+  from the next audio start: until then `/api/board` says `clean: false` (the agent checks mod-ui's In ports when it
+  connects) and the app offers Restart audio now. Images build it from source as before.
+- **App.** Tap an In: under Trim, Hum (Off, Auto, 50 Hz, 60 Hz) and Noise (Off, Auto, Manual, with Level and Depth),
+  each with a line saying what it found. Saved with the preset, like the trim.
+
 ## Levels
 
 `pso-meter` (C, built in the image): JACK client with `in_N` ports fed by `system:capture_N` and `out_N` ports that

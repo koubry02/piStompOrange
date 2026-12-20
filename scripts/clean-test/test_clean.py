@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+"""The In block's hum and noise removal, off the pedal: pso-routing.c is built here and fed made-up guitar
+   notes with mains hum and hiss, through the plugin's own LV2 entry points.
+   python3 scripts/clean-test/test_clean.py        (needs gcc, lv2 headers and numpy)
+"""
+import ctypes as C
+import os
+import subprocess
+import sys
+import tempfile
+import time
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC = os.path.join(HERE, "../../userpatches/overlay/rootfs/usr/lib/pso/routing/pso-routing.c")
+FS = 48000
+fails = 0
+
+
+def check(what, ok, detail=""):
+    global fails
+    print(("ok   " if ok else "FAIL ") + what + (" (%s)" % detail if detail else ""))
+    fails += 0 if ok else 1
+
+
+class Desc(C.Structure):
+    pass
+
+
+Desc._fields_ = [("URI", C.c_char_p),
+                 ("instantiate", C.CFUNCTYPE(C.c_void_p, C.POINTER(Desc), C.c_double, C.c_char_p, C.c_void_p)),
+                 ("connect_port", C.CFUNCTYPE(None, C.c_void_p, C.c_uint32, C.c_void_p)),
+                 ("activate", C.c_void_p),
+                 ("run", C.CFUNCTYPE(None, C.c_void_p, C.c_uint32)),
+                 ("deactivate", C.c_void_p),
+                 ("cleanup", C.CFUNCTYPE(None, C.c_void_p)),
+                 ("extension_data", C.c_void_p)]
+
+so = os.path.join(tempfile.mkdtemp(), "pso-routing.so")
+subprocess.run(["gcc", "-O2", "-Wall", "-Werror", "-fPIC", "-shared", "-o", so, SRC, "-lm"], check=True)
+lib = C.CDLL(so)
+lib.lv2_descriptor.restype = C.POINTER(Desc)
+IN = lib.lv2_descriptor(2).contents
+assert IN.URI.endswith(b"#in"), IN.URI
+
+PORTS = {"gain": 2, "hum": 3, "noise": 4, "thresh": 5, "depth": 6, "hum_found": 7, "floor": 8, "hum_lines": 9}
+
+
+class In:
+    def __init__(self, **values):
+        self.h = IN.instantiate(C.pointer(IN), FS, b"", None)
+        self.c = {k: C.c_float(0.0) for k in PORTS}
+        self.c["thresh"].value, self.c["depth"].value = -70.0, 15.0
+        for k, v in values.items():
+            self.c[k].value = v
+        for k, i in PORTS.items():
+            IN.connect_port(self.h, i, C.addressof(self.c[k]))
+
+    def run(self, x, block=128):
+        x = np.ascontiguousarray(x, dtype=np.float32)
+        y = np.zeros_like(x)
+        for i in range(0, len(x), block):
+            xi, yi = x[i:i + block], y[i:i + block]
+            IN.connect_port(self.h, 0, xi.ctypes.data)
+            IN.connect_port(self.h, 1, yi.ctypes.data)
+            IN.run(self.h, len(xi))
+        return y
+
+    def __getitem__(self, k):
+        return self.c[k].value
+
+
+rng = np.random.default_rng(7)
+t = lambda sec: np.arange(int(sec * FS)) / FS
+db = lambda v: 20 * np.log10(max(v, 1e-12))
+rms = lambda v: float(np.sqrt(np.mean(np.square(v, dtype=np.float64))))
+
+
+def notes(sec, every=2.0, length=1.5, freqs=(82.41, 110.0, 146.83, 196.0), level=-12.0):
+    """Plucked notes: harmonics falling off, the high ones dying away faster, a short fade at each end."""
+    out = np.zeros(int(sec * FS))
+    for n, start in enumerate(np.arange(0.3, sec - length, every)):
+        f0 = freqs[n % len(freqs)]
+        tt = t(length)
+        v = sum(np.sin(2 * np.pi * f0 * k * tt + k) / k * np.exp(-tt * 2.5 * (1 + k / 6))
+                for k in range(1, 40) if f0 * k < 8000)
+        v *= np.minimum(1, tt / 0.003) * np.minimum(1, (length - tt) / 0.05) * 10 ** (level / 20) / 1.5
+        i = int(start * FS)
+        out[i:i + len(v)] += v
+    return out
+
+
+def hum(sec, mains, level=-60.0):
+    tt = t(sec)
+    return 10 ** (level / 20) * sum(a * np.sin(2 * np.pi * mains * k * tt + k)
+                                    for k, a in ((1, 1.0), (2, 0.5), (3, 0.8), (4, 0.2), (5, 0.4), (7, 0.2)))
+
+
+def hiss(sec, level=-70.0):
+    return rng.standard_normal(int(sec * FS)) * 10 ** (level / 20)
+
+
+def band(x, f, width=1.0):
+    """Energy (dB) within width Hz of f, from one long FFT."""
+    spec = np.abs(np.fft.rfft(x * np.hanning(len(x)))) ** 2
+    freqs = np.fft.rfftfreq(len(x), 1 / FS)
+    return 10 * np.log10(spec[(freqs > f - width) & (freqs < f + width)].sum() + 1e-30)
+
+
+# Off: the trim alone, sample for sample as before
+x = notes(4) + hum(4, 50) + hiss(4)
+y = In(gain=0.0).run(x)
+check("everything off: the signal goes through untouched", np.max(np.abs(y - x.astype(np.float32))) < 1e-7)
+y = In(gain=6.0).run(x)
+check("trim still works", abs(db(rms(y[FS:])) - db(rms(x[FS:])) - 6.0) < 0.05)
+
+# Hum, Auto, 50 Hz and 60 Hz mains, with notes played over it
+for mains in (50, 60):
+    sec = 24
+    n, h = notes(sec), hum(sec, mains)
+    p = In(hum=1.0)
+    y = p.run(n + h + hiss(sec))
+    check("Auto finds %d Hz hum" % mains, p["hum_found"] == mains, "found %s" % p["hum_found"])
+    check("... and learns the six harmonics that carry it (of twelve)", p["hum_lines"] == 6, "%d" % p["hum_lines"])
+    tail = slice(12 * FS, sec * FS)
+    yh = In(hum=float(2 if mains == 50 else 3)).run(h)[tail]   # the hum alone through the same notches
+    cut = [band(h[tail], mains * k) - band(yh, mains * k) for k in (1, 2, 3, 5)]
+    check("%d Hz hum and its harmonics are cut 25 dB or more" % mains, min(cut) >= 25, "cut %s dB" % [round(c) for c in cut])
+    lost = [band(n[tail], f, 3) - band(In(hum=float(2 if mains == 50 else 3)).run(n)[tail], f, 3) for f in (82.41, 110.0, 146.83, 196.0)]
+    check("the notes keep their tone at %d Hz mains (E2, A2, D3, G3 within 1.5 dB)" % mains, max(lost) < 1.5,
+          "lost %s dB" % [round(v, 2) for v in lost])
+
+# Auto notches only the harmonics with hum on them: a note next to an empty one (D4, by 300 Hz) keeps its tone
+sec = 24
+h = hum(sec, 50)
+tail = slice(12 * FS, sec * FS)
+for f, what, quiet in ((293.66, "D4 next to an empty harmonic (300 Hz)", -12.0),):
+    n1 = notes(sec, freqs=(f,), level=quiet)
+    p = In(hum=1.0)
+    p.run(h[:12 * FS] + hiss(12, -80))                       # learns the hum first
+    auto = band(n1[tail], f, 3) - band(p.run(n1[tail] + h[tail]) - In(hum=2.0).run(h)[tail], f, 3)
+    manual = band(n1[tail], f, 3) - band(In(hum=2.0).run(n1)[tail], f, 3)
+    check("Auto keeps the tone of %s better than Manual" % what, auto < manual and auto < 0.5,
+          "Auto loses %.2f dB, Manual %.2f dB" % (auto, manual))
+
+# No hum at all: Auto doesn't make one up from the notes
+p = In(hum=1.0)
+p.run(notes(30, every=1.0, freqs=(98.0, 146.83, 196.0, 123.47, 185.0)) + hiss(30))
+check("no hum: Auto finds none, even with notes near 100/150/120/180 Hz", p["hum_found"] == 0, "found %s" % p["hum_found"])
+# Auto decides in the moments between notes: quiet hum, notes near 120/180 Hz, then non-stop playing
+p = In(hum=1.0)
+p.run(hum(30, 50, level=-80) + notes(30, every=2.0, freqs=(123.47, 185.0)) + hiss(30, -90))
+check("quiet hum (-80 dB) with notes near 120/180 Hz: 50 Hz", p["hum_found"] == 50, "found %s" % p["hum_found"])
+p.run(hum(40, 50, level=-80) + notes(40, every=0.5, length=1.0, freqs=(123.47, 185.0, 61.7)) + hiss(40, -90))
+check("40 s of non-stop playing doesn't change it", p["hum_found"] == 50, "found %s" % p["hum_found"])
+
+# Noise, Auto: hiss between notes goes down, the notes don't
+sec = 30
+n, s = notes(sec, every=3.0, length=2.0), hiss(sec, -70)
+p = In(noise=1.0, depth=15.0)
+y = p.run(n + s)
+check("Auto learns the noise floor", abs(p["floor"] - (-70)) < 3, "%.1f dB" % p["floor"])
+gaps = [slice(int((0.3 + k * 3 + 2.3) * FS), int((0.3 + k * 3 + 2.9) * FS)) for k in range(4, 9)]
+cut = np.mean([db(rms((n + s)[g])) - db(rms(y[g])) for g in gaps])
+check("between notes the hiss goes down 10 dB or more", cut >= 10, "%.1f dB" % cut)
+hits = [slice(int((0.3 + k * 3) * FS), int((0.3 + k * 3 + 0.3) * FS)) for k in range(4, 9)]
+change = max(abs(db(rms((n + s)[g])) - db(rms(y[g]))) for g in hits)
+check("the notes themselves are untouched (first 300 ms within 0.3 dB)", change < 0.3, "%.2f dB" % change)
+tails = [slice(int((0.3 + k * 3 + 1.4) * FS), int((0.3 + k * 3 + 1.9) * FS)) for k in range(4, 9)]
+hi = lambda v: v - np.convolve(v, np.ones(24) / 24, mode="same")          # rough top end
+top = np.mean([db(rms(hi((n + s)[g]))) - db(rms(hi(y[g]))) for g in tails])
+check("as a note dies away its top end (the hiss) goes down first", top >= 3, "%.1f dB" % top)
+k = 6
+a = (n + s)[int((0.3 + k * 3) * FS):int((0.3 + k * 3 + 0.05) * FS)]
+b = y[int((0.3 + k * 3) * FS):int((0.3 + k * 3 + 0.05) * FS)]
+lag = int(np.argmax(np.correlate(b, a, "full"))) - (len(a) - 1)
+check("no delay added", lag == 0, "lag %d samples" % lag)
+p = In(noise=2.0, thresh=-60.0, depth=0.0)
+y0 = p.run(n + s)
+check("Manual with depth 0 dB changes nothing", np.max(np.abs(y0 - (n + s).astype(np.float32))) < 1e-6)
+
+# A note stopped short: the hiss after it goes within 30 ms
+st = notes(20, every=2.0, length=0.6) + hiss(20, -70)
+p = In(noise=1.0)
+y = p.run(st)
+k = 8
+stop = int((0.3 + k * 2 + 0.6) * FS)
+after = slice(stop + int(0.04 * FS), stop + int(0.09 * FS))
+cut = db(rms(st[after])) - db(rms(y[after]))
+check("a note stopped short: the hiss goes down within 40 ms", cut >= 10, "%.1f dB" % cut)
+ring = notes(20, every=4.0, length=3.5, level=-20) + hiss(20, -70)        # a note left to ring out
+y = In(noise=1.0).run(ring)
+k = 3
+tail_ = slice(int((0.3 + k * 4 + 1.0) * FS), int((0.3 + k * 4 + 1.6) * FS))
+change = abs(db(rms(ring[tail_])) - db(rms(y[tail_])))
+check("a note left to ring out isn't choked while it's still over the hiss", change < 1.5, "%.2f dB" % change)
+
+# Noise, Manual
+p = In(noise=2.0, thresh=-60.0, depth=20.0)
+y = p.run(n + s)
+cut = np.mean([db(rms((n + s)[g])) - db(rms(y[g])) for g in gaps])
+check("Manual at -60 dB: hiss at -70 goes down 15 dB or more", cut >= 15, "%.1f dB" % cut)
+p = In(noise=2.0, thresh=-90.0, depth=20.0)
+y = p.run(n + s)
+cut = np.mean([db(rms((n + s)[g])) - db(rms(y[g])) for g in gaps])
+check("Manual below the hiss leaves it alone", cut < 1, "%.1f dB" % cut)
+
+# Soft playing for a long time isn't taken for noise
+soft = notes(40, every=0.5, length=0.6, level=-40) + hiss(40, -70)
+p = In(noise=1.0)
+y = p.run(soft)
+change = abs(db(rms(soft[30 * FS:])) - db(rms(y[30 * FS:])))
+check("40 s of soft playing (-40 dB) stays as it is", change < 1, "%.2f dB, floor %.1f" % (change, p["floor"]))
+
+# Everything on: what it costs
+x = (notes(60) + hum(60, 50) + hiss(60)).astype(np.float32)
+p = In(hum=1.0, noise=1.0)
+t0 = time.perf_counter()
+p.run(x, block=4096)
+ns = (time.perf_counter() - t0) / len(x) * 1e9
+print("     everything on: %.0f ns a sample on this computer (the pedal is slower)" % ns)
+
+print("ALL GOOD" if not fails else "%d FAILED" % fails)
+sys.exit(1 if fails else 0)

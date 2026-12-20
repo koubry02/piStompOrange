@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.koubry.pistomporange.Block
+import com.koubry.pistomporange.Jack
 import com.koubry.pistomporange.PedalViewModel
 import kotlin.math.roundToInt
 
@@ -572,7 +573,9 @@ internal fun JackLevels(vm: PedalViewModel, ids: List<String>, input: Boolean) {
             LevelSlider(if (ids.size > 1) "Trim ${j.number}" else "Trim", j.gain, -24f..24f, dbText(j.gain)) { vm.setIo(j.id, "gain", snap(it, 0.5f, 0.4f)) }
         }
         Text("Trim evens out a quiet or hot input after the interface. The interface's gain knob comes first: see Settings, Input level.",
-            style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
+            style = T.body2)
+        vm.ins.filter { it.id in ids }.sortedBy { it.number }.forEach { j -> HumAndNoise(vm, j, if (ids.size > 1) " ${j.number}" else "") }
+        Spacer(Modifier.height(8.dp))
     } else {
         vm.outs.filter { it.id in ids }.distinctBy { it.pairLabel }.sortedBy { it.number }.forEach { j ->
             val pair = vm.outs.filter { it.pairLabel == j.pairLabel }
@@ -594,6 +597,37 @@ internal fun JackLevels(vm: PedalViewModel, ids: List<String>, input: Boolean) {
         Text("Level, balance and mute act on the jacks, so every lane that plays there follows them.", style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
     }
     Hairline(Modifier.padding(top = 4.dp, bottom = 4.dp))
+}
+
+/** Hum and noise removal on an input (the In block on its jack). Auto learns both by itself. */
+@Composable
+private fun HumAndNoise(vm: PedalViewModel, j: Jack, n: String) {
+    if (!j.clean) {
+        Text("Hum and noise removal comes with the next audio start.", style = T.body2, modifier = Modifier.padding(top = 8.dp))
+        Btn("Restart audio now", { vm.command("apply"); vm.message = "Audio restarting, about 5 s of silence" }, Modifier.padding(top = 8.dp))
+        return
+    }
+    Text("Hum$n", style = T.label, modifier = Modifier.padding(top = 12.dp, bottom = 8.dp))
+    Segmented(listOf("Off", "Auto", "50 Hz", "60 Hz"), j.hum, { vm.setIo(j.id, "hum", it) })
+    val found = j.humFound?.takeIf { it > 0 }
+    Text(when {
+        j.hum == 0 -> "Mains hum from the wiring, lights or amp: 50 Hz in Europe, 60 Hz in the Americas."
+        j.hum == 1 && found == null -> "Listening for hum. It takes a few seconds with the strings quiet."
+        j.hum == 1 -> "Taking out $found Hz hum on the ${j.humLines ?: 0} harmonics it is on, nothing else."
+        else -> "Taking out ${if (j.hum == 2) 50 else 60} Hz hum and its harmonics."
+    }, style = T.body2, modifier = Modifier.padding(top = 6.dp))
+    Text("Noise$n", style = T.label, modifier = Modifier.padding(top = 12.dp, bottom = 8.dp))
+    Segmented(listOf("Off", "Auto", "Manual"), j.noise, { vm.setIo(j.id, "noise", it) })
+    when (j.noise) {
+        0 -> Text("Hiss from pickups and pedals, turned down between notes and as notes die away.", style = T.body2, modifier = Modifier.padding(top = 6.dp))
+        1 -> Text(j.noiseFloor?.let { "Hiss at %.0f dB, turned down between notes and as notes die away.".format(it) }
+            ?: "Learning the hiss. It takes a few seconds.", style = T.body2, modifier = Modifier.padding(top = 6.dp))
+        else -> {
+            LevelSlider("Level", j.noiseThresh, -96f..-30f, "%.0f".format(j.noiseThresh)) { vm.setIo(j.id, "noise_thresh", it.roundToInt().toFloat()) }
+            LevelSlider("Depth", j.noiseDepth, 0f..40f, "%.0f dB".format(j.noiseDepth)) { vm.setIo(j.id, "noise_depth", it.roundToInt().toFloat()) }
+            Text("Level: just over what the meter shows with the strings muted.", style = T.body2)
+        }
+    }
 }
 
 /**

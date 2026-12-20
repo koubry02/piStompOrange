@@ -23,6 +23,7 @@ MIXER_URI = "https://github.com/koubry02/piStompOrange#merge"
 IN_URI = "https://github.com/koubry02/piStompOrange#in"      # one interface input's trim
 OUT_URI = "https://github.com/koubry02/piStompOrange#out"    # level, balance, mute of an output pair
 IO_URIS = (IN_URI, OUT_URI)
+IN_DEFAULTS = {"gain": 0.0, "hum": 0, "noise": 0, "noise_thresh": -70.0, "noise_depth": 15.0}
 LANES = 4
 
 CATEGORY_MAP = [
@@ -83,6 +84,7 @@ class Board:
         self.plugin_lock = threading.Lock()
         self.plugin_cache = None     # file the effect list is kept in between starts
         self.plugin_dirs = []        # plugin folders; the cache is dropped when one changes
+        self.clean_ok = False        # the running In block has hum and noise removal (new in an update: next audio start)
         self.on_stereo_fixed = None  # called with the load's number after fix_stereo changed the board
         self.load_gen = 0            # bumps when a preset starts loading
         self.busy = threading.RLock()  # held around a load and the stereo fix after it (the agent shares its own)
@@ -108,6 +110,13 @@ class Board:
             self._clear()
             self.connected = True
             self.version += 1
+        # mod-ui (re)started: the plugins it knows may be new (an update brings a new In block)
+        threading.Thread(target=self._check_clean, daemon=True).start()
+
+    def _check_clean(self):
+        self.info_cache.pop(IN_URI, None)
+        ports = (self.info(IN_URI, timeout=30).get("ports") or {}).get("control") or {}
+        self.clean_ok = any(p.get("symbol") == "hum" for p in ports.get("input") or [])
 
     def _on_close(self, ws, *a):
         self.connected = False
@@ -126,6 +135,9 @@ class Board:
                     if sym == ":bypass" and inst in self.plugins:
                         self.plugins[inst]["bypassed"] = v > 0.5
                     self.params.setdefault(inst, {})[sym] = v
+                elif cmd == "output_set":               # a plugin's output values (In: hum found, noise floor)
+                    inst, sym, val = rest.split(" ", 2)
+                    self.params.setdefault(inst, {})[sym] = float(val)
                 elif cmd == "patch_set":
                     parts = rest.split(" ", 3)
                     if len(parts) == 4:
@@ -261,16 +273,32 @@ class Board:
 
     def io_values(self, jack):
         if jack.startswith("/graph/capture_"):
-            return {"gain": self.params.get(self.in_inst(jack), {}).get("gain", 0.0)}
+            v = self.params.get(self.in_inst(jack), {})
+            out = {k: v.get(k, d) for k, d in IN_DEFAULTS.items()}
+            for k in ("hum", "noise"):
+                out[k] = int(round(out[k]))
+            if "hum_found" in v:
+                out["hum_found"] = int(round(v["hum_found"]))
+            if "hum_lines" in v:
+                out["hum_lines"] = int(round(v["hum_lines"]))
+            if "noise_floor" in v and v["noise_floor"] > -119:
+                out["noise_floor"] = round(v["noise_floor"], 1)
+            out["clean"] = self.clean_ok
+            return out
         v = self.params.get(self.out_inst(jack)[0], {})
         return {"level": v.get("level", 0.0), "pan": v.get("pan", 0.0), "mute": v.get("mute", 0.0) > 0.5}
 
     def set_io(self, jack, values):
-        """Input trim (gain, dB) or output level (dB), balance (-100..100) and mute."""
+        """Input trim (gain, dB) with hum (0 off, 1 auto, 2 50 Hz, 3 60 Hz) and noise removal (0 off, 1 auto,
+        2 manual; noise_thresh and noise_depth in dB), or output level (dB), balance (-100..100) and mute."""
         if not (jack.startswith("/graph/capture_") or jack.startswith("/graph/playback_")):
             raise KeyError(jack)
-        limits = {"gain": (-24.0, 24.0), "level": (-60.0, 12.0), "pan": (-100.0, 100.0), "mute": (0.0, 1.0)}
-        allowed = ("gain",) if jack.startswith("/graph/capture_") else ("level", "pan", "mute")
+        limits = {"gain": (-24.0, 24.0), "level": (-60.0, 12.0), "pan": (-100.0, 100.0), "mute": (0.0, 1.0),
+                  "hum": (0.0, 3.0), "noise": (0.0, 2.0), "noise_thresh": (-96.0, -30.0), "noise_depth": (0.0, 40.0)}
+        if jack.startswith("/graph/capture_"):
+            allowed = tuple(IN_DEFAULTS) if self.clean_ok else ("gain",)
+        else:
+            allowed = ("level", "pan", "mute")
         todo = {}
         for k in allowed:
             if k in values:

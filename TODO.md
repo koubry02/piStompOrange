@@ -1,6 +1,8 @@
 # TODO
 
 ## Now
+- [ ] On the board after the next update and an audio restart: Hum and Noise on an In (Auto finds the hum and says
+      which; Noise Auto says the hiss level; no clicks switching; CPU of In with both on)
 - [ ] On the board after the next update: switch presets quickly (app and footswitch); the old preset's effects never
       keep playing next to a dry signal. Presets saved while the bug hit may hold another preset's effects: check
       the ones that sound wrong and fix or rebuild them (the factory set is TreeFallSound/pi-stomp-pedalboards)
@@ -96,6 +98,9 @@
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
+- [x] Hum and noise removal in the In block (20 Dec): Auto finds 50/60 Hz hum and learns which harmonics carry it,
+      notches only those; Noise Auto learns the hiss floor and depth, split at 2 kHz, release follows the playing;
+      Manual for both; no added delay; updates now bring our plugin built for the pedal; checked off the pedal
 - [x] Block menu (hold a block, or ⋮ in its editor): Replace (the effect list opens on the block's type, any other type
       a tap away), Add effect before; Add effect before the split on a Split (board.py and the demo, both checked)
 - [x] Preset change race (20 Dec): one load at a time, the newest pick wins, Next steps on from the preset on its way;

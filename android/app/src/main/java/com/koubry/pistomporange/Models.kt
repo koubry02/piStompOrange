@@ -31,10 +31,15 @@ data class Block(
 
 /** An interface jack: "In 1", "Out 2". [row] is the lane it starts or ends; [links] the blocks on it;
  *  [direct] = outputs an input is wired to with no blocks between (an empty lane).
- *  [gain] is an input's trim; [level], [pan] and [mute] belong to an output's pair (Out 1+2, Out 3+4). */
+ *  [gain] is an input's trim; [level], [pan] and [mute] belong to an output's pair (Out 1+2, Out 3+4).
+ *  An input's hum (0 off, 1 auto, 2 50 Hz, 3 60 Hz) and noise (0 off, 1 auto, 2 manual, with [noiseThresh] and
+ *  [noiseDepth] in dB) removal, what Auto found ([humFound] Hz on [humLines] harmonics, [noiseFloor] dB), and
+ *  [clean]: the pedal's In block has them (after an update: from the next audio start). */
 data class Jack(
     val id: String, val label: String, val row: Int?, val links: List<String>, val direct: List<String> = emptyList(),
     val gain: Float = 0f, val level: Float = 0f, val pan: Float = 0f, val mute: Boolean = false,
+    val hum: Int = 0, val noise: Int = 0, val noiseThresh: Float = -70f, val noiseDepth: Float = 15f,
+    val humFound: Int? = null, val humLines: Int? = null, val noiseFloor: Float? = null, val clean: Boolean = false,
 ) {
     val isInput get() = id.startsWith("/graph/capture_")
     val number get() = id.substringAfterLast('_').toIntOrNull() ?: 0
@@ -45,7 +50,10 @@ data class Jack(
         fun from(o: JSONObject, links: String) = Jack(o.optString("id"), o.optString("label"),
             if (o.isNull("row") || !o.has("row")) null else o.optInt("row"), o.strings(links), o.strings("direct"),
             o.optDouble("gain", 0.0).toFloat(), o.optDouble("level", 0.0).toFloat(), o.optDouble("pan", 0.0).toFloat(),
-            o.optBoolean("mute"))
+            o.optBoolean("mute"), o.optInt("hum"), o.optInt("noise"), o.optDouble("noise_thresh", -70.0).toFloat(),
+            o.optDouble("noise_depth", 15.0).toFloat(), o.takeIf { it.has("hum_found") }?.optInt("hum_found"),
+            o.takeIf { it.has("hum_lines") }?.optInt("hum_lines"),
+            o.takeIf { it.has("noise_floor") }?.optDouble("noise_floor")?.toFloat(), o.optBoolean("clean"))
     }
 }
 

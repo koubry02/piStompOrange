@@ -1276,7 +1276,8 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     private var ioTouchedAt = 0L
 
     /**
-     * An input's trim ("gain", dB) or an output pair's "level" (dB), "pan" (-100..100) or "mute".
+     * An input's trim ("gain", dB), "hum", "noise", "noise_thresh" or "noise_depth", or an output pair's
+     * "level" (dB), "pan" (-100..100) or "mute".
      * Shown at once and sent like knob turns: the latest value every 40 ms.
      */
     fun setIo(jack: String, key: String, value: Any) {
@@ -1284,6 +1285,8 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         val f = (value as? Number)?.toFloat() ?: 0f
         fun upd(j: Jack) = when (key) {
             "gain" -> j.copy(gain = f); "level" -> j.copy(level = f); "pan" -> j.copy(pan = f)
+            "hum" -> j.copy(hum = f.toInt()); "noise" -> j.copy(noise = f.toInt())
+            "noise_thresh" -> j.copy(noiseThresh = f); "noise_depth" -> j.copy(noiseDepth = f)
             else -> j.copy(mute = value == true)
         }
         val ii = ins.indexOfFirst { it.id == jack }
