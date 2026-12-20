@@ -11,7 +11,7 @@
 - Never change the audio buffer while audio runs; changes apply at the next audio start.
 - The Android app is in `android/` (Kotlin, Compose). Pedal traffic goes through the pedal
   `Network`; internet traffic (TONE3000) through the phone's internet network.
-- Test locally before pushing (in `android/`): `./gradlew :app:assembleDebug`, `../scripts/chain-test/run.sh`,
+- Test locally before pushing (in `android/`): `./gradlew :app:assembleDebug` (and `:app:assembleRelease` after a dependency change: CI's release lint fails where debug passes), `../scripts/chain-test/run.sh`,
   `./gradlew :app:verifyPaparazziDebug` (re-record with `recordPaparazziDebug` when a screen changes on purpose,
   and look at the PNGs), `python3 scripts/board-test/test_board.py`, `python3 scripts/preset-test/test_presets.py`, `python3 scripts/led-test/test_leds.py` and `python3 scripts/midi-test/test_midi.py`. No emulator needed. A built image: `scripts/image-check/check_image.sh`.
 - Never copy into the image root with a plain `cp -a`/`rsync -a` (keeps the runner's uid; breaks Bluetooth and Wi-Fi).
