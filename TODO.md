@@ -1,7 +1,33 @@
 # TODO
 
 ## Now
-      (MOD forum, pi-Stomp community, reviews) and CPU on the A53; write down the picks and why
+- [ ] Screech in Playgnd and Metal 90s (pi-Stomp factory boards) that keeps going after changing preset. Findings,
+      nothing changed yet:
+      - A sound that outlives the preset is not the preset's own effects (mod-ui removes them on load). Likely
+        mod-host died or hung and jack keeps replaying its last buffer, so nothing after it can change the sound.
+      - Main suspect, the update: pso-update swaps ~/.lv2/pso-routing.lv2/pso-routing.so under a running mod-host.
+        mod-host's plugin list still has the old In ports (3); once no In is left (a preset load removes them all)
+        the next one dlopens the new .so, which has 10 ports. Ports 3-9 (hum, noise, threshold, depth, meters)
+        are never connected and in_run reads *p[I_HUM] etc. with no NULL check: crash or garbage on every preset.
+        Check: does it still happen after Restart audio or a reboot? `journalctl -u mod-host -b`, `jack_lsp -c`.
+      - The boards themselves, if it happens after an audio restart too: Playgnd's Bollie Delay has feedback 50 %
+        and cross-feed 46 % with both outputs summed into PlateX2's left input (its right input and Bollie's right
+        input open), then SooperLooper; Guitarix Amp X cab model 18. Metal 90s: MVerb gain 100 % (max) with its
+        right input open, into MDA Ambience; digital delay feedback 35 %. Shared with 8 other factory boards:
+        C* Noisegate, x42 TinyGain, Big Muff. Bypass blocks one by one with the meter on Out to find it.
+      - Also check the stereo fix (fix_stereo) on these two: it wires the open stereo inputs after load; make sure
+        it never makes a loop.
+      - Fix ideas: In/Out/Split/Mixer treat an unconnected port as its default; stage the new plugin until the
+        next audio start (below); a watchdog that restarts audio when mod-host stops answering; drop or repair
+        both boards in prepare_content.py if they are at fault.
+- [ ] Pedal update finishing: after "Update pedal" the In sheet says "Hum and noise removal comes with the next audio
+      start" with Restart audio now. Expected (the update never restarts audio), but weird:
+      - The new In block is swapped in while audio runs (see the screech above). Stage it in /usr/lib/pso/routing
+        and copy it into ~/.lv2 only in pso-audio-restart / at boot, before mod-host starts.
+      - Say it once, where the update ends: "Updated. Restart audio to finish" with the button, instead of a note
+        in one sheet. Show the update result (version before and after, /var/lib/pso/update/state) in Settings.
+      - Check on the pedal: `cat /var/lib/pso/update/state /etc/pso/version`, `journalctl -t pso-update`; after
+        Restart audio the note must go (mod-ui restarts and the agent re-checks the In block's ports).
 - [ ] On the board after the next update: TONE3000 Play it now on a preset with an amp sim, with no amp, a full rig
       with the cab on, a pedal and an IR; Stop puts each back; a NAM amp+cab block keeps its name after saving
 - [ ] On the board after the next update and an audio restart: Hum and Noise on an In (Auto finds the hum and says
