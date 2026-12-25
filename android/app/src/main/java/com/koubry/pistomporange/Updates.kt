@@ -148,10 +148,23 @@ class Updates(private val link: PedalLink, private val ctx: Context) {
         dir.listFiles()?.forEach { it.delete() }
         val f = File(dir, "piStompOrange-app-${a.appRun}.apk")
         withContext(Dispatchers.IO) { f.writeBytes(bytes) }
+        // Android installs an update only when it is signed like the app on the phone (builds without the project's
+        // signing key each have their own): say so plainly instead of Android's "App not installed".
+        if (!sameSigner(f)) throw Exception("This build is signed differently from the app on this phone, so Android " +
+            "can't install it over it. Uninstall the app first, then install the new one (your sounds stay on the pedal).")
         val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".updates", f)
         ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
     }
+
+    /** True when the APK is signed with the same certificate as this app (or that can't be told). */
+    private fun sameSigner(apk: File): Boolean = runCatching {
+        val pm = ctx.packageManager
+        val flags = android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+        val theirs = pm.getPackageArchiveInfo(apk.path, flags)?.signingInfo?.apkContentsSigners?.map { it.toByteArray().contentHashCode() }
+        val mine = pm.getPackageInfo(ctx.packageName, flags).signingInfo?.apkContentsSigners?.map { it.toByteArray().contentHashCode() }
+        theirs == null || mine == null || theirs.toSet() == mine.toSet()
+    }.getOrDefault(true)
 
     companion object {
         const val API = "https://api.github.com/repos/koubry02/pistomporange"

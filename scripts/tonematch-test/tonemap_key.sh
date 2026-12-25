@@ -8,7 +8,10 @@ p=userpatches/overlay/rootfs/usr/lib/pso
 {
 	cat $p/tonematch/tonematch.h $p/tonematch/pso-tonematch.c $p/tonematch/lv2render.c $p/presetgen.py \
 		$p/presetgen/plugins.json $p/picks.json scripts/tonematch-test/make_tonemap.py scripts/tonematch-test/ci_tonemap.sh
-	python3 - "$p/tonebuild.py" <<'PY'
+	# ast.dump's text differs between Python versions: the key is made with 3.12 wherever it exists (as on CI's
+	# runners), so a newer python3 here or there doesn't silently stop images from taking the published map
+	py=$(command -v python3.12 || command -v python3)
+	"$py" - "$p/tonebuild.py" <<'PY'
 import ast, sys
 src = open(sys.argv[1]).read()
 tree = ast.parse(src)

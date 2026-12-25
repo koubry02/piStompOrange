@@ -95,8 +95,8 @@ It is built natively in CI by its own workflow (`.github/workflows/tonemap.yml`:
 pedal's plugin set), about an hour. It runs only when a file that shapes the map changes, and publishes to the
 "tonemap" release with a key (`scripts/tonematch-test/tonemap_key.sh`, a hash of those files). Images and updates
 take the published map when its key matches their code (`fetch_tonemap.sh`), and never wait for it (the key hashes
-`ast.dump` of parts of tonebuild.py, whose text differs between Python versions: compute it with Python 3.12, as CI
-does; 3.13 gives another key for the same code); otherwise they
+`ast.dump` of parts of tonebuild.py, whose text differs between Python versions: the script uses python3.12
+wherever it exists, as on CI's runners, so the key is the same everywhere); otherwise they
 keep the copy in the repository. Locally:
 
 ```
