@@ -1,6 +1,10 @@
 package com.koubry.pistomporange.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,7 +67,7 @@ fun GigScreen(vm: PedalViewModel) {
         vm.backTo?.let { p -> BackToPrevious(vm, p, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp)) }
         if (vm.tempoOpen) TempoSheet(vm)
         if (ble) {
-            Text("Stage mode: the pedal's Wi-Fi is off. Presets switch over Bluetooth; stomps and scenes need Wi-Fi.",
+            Text("Stage mode: the pedal's Wi-Fi is off. Presets switch over Bluetooth. Stomps and scenes need Wi-Fi.",
                 style = T.body2, modifier = Modifier.padding(vertical = 8.dp))
             Grid(vm.presetsOf(vm.activeSetlist).map { p -> @Composable { m: Modifier ->
                 BigSwitch(p.title, "%02d".format(p.i + 1), p.i == vm.currentIndex, C.accent, m, 80.dp) { vm.loadPreset(p) }
@@ -73,13 +77,13 @@ fun GigScreen(vm: PedalViewModel) {
         if (scenes.isNotEmpty()) {
             GroupTitle("Scenes")
             Grid(scenes.mapIndexed { i, s -> @Composable { m: Modifier ->
-                BigSwitch(s.name, ('A' + i).toString(), vm.currentScene == s.name, C.accent, m, padH) { vm.loadScene(s) }
+                BigSwitch(s.name, "", vm.currentScene == s.name, C.accent, m, padH, letter = ('A' + i).toString()) { vm.loadScene(s) }
             } }, cols)
         }
         if (stomps.isNotEmpty()) {
             GroupTitle("Stomps")
             Grid(stomps.map { b -> @Composable { m: Modifier ->
-                BigSwitch(b.name, C.categoryName(b.category), !b.bypassed, C.category(b.category), m, padH) { vm.setBypass(b.id, !b.bypassed) }
+                BigSwitch(b.name, C.categoryName(b.category), !b.bypassed, C.category(b.category), m, padH, icon = C.icon(b.category)) { vm.setBypass(b.id, !b.bypassed) }
             } }, cols)
         }
         Spacer(Modifier.height(16.dp))
@@ -87,7 +91,7 @@ fun GigScreen(vm: PedalViewModel) {
             // Tap in time; hold for the tempo and metronome settings.
             TapPad(vm, padH, Modifier.weight(1f), onHold = { vm.tempoOpen = true })
             BigSwitch("Click", "Metronome", vm.metronome.on, C.accent, Modifier.weight(1f), padH) { vm.setMetronome(on = !vm.metronome.on) }
-            Box(Modifier.weight(1f).height(padH).clip(R4).background(C.raised).clickable { vm.openTuner(true) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.weight(1f).press { vm.openTuner(true) }.height(padH).clip(R4).background(C.raised), contentAlignment = Alignment.Center) {
                 Text("Tuner", style = T.title)
             }
         }
@@ -132,7 +136,7 @@ private fun PresetSwitcher(vm: PedalViewModel) {
 
 @Composable
 private fun StepButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
-    Box(Modifier.size(width = 64.dp, height = 88.dp).clip(R4).background(C.raised).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.press(onClick = onClick).size(width = 64.dp, height = 88.dp).clip(R4).background(C.raised), contentAlignment = Alignment.Center) {
         Icon(icon, label, tint = C.text, modifier = Modifier.size(36.dp))
     }
 }
@@ -152,16 +156,38 @@ private fun Grid(cells: List<@Composable (Modifier) -> Unit>, cols: Int) {
     }
 }
 
-/** A footswitch on screen: on = filled with its colour and dark text, off = dark with grey text. */
+/**
+ * A footswitch on screen, after the hardware: on = filled with its colour and dark text, off = dark with grey text.
+ * [letter] (a scene's A to D) sits large in the corner like a switch's label; [icon] (an effect's) sits in a small frame
+ * in its colour, struck through while the effect is off, so on and off read at a glance from the back of a stage.
+ */
 @Composable
-fun BigSwitch(title: String, tag: String, on: Boolean, color: Color, modifier: Modifier, height: Dp, onClick: () -> Unit) {
+fun BigSwitch(title: String, tag: String, on: Boolean, color: Color, modifier: Modifier, height: Dp,
+              icon: ImageVector? = null, letter: String? = null, onClick: () -> Unit) {
     val haptics = LocalHapticFeedback.current
-    Column(modifier.height(height).clip(R4).background(if (on) color else C.cell)
-        .clickable { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() }
+    val ink = if (on) C.onAccent else C.text2
+    Column(modifier.press { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() }
+        .height(height).clip(R4).background(if (on) color else C.cell)
         .padding(horizontal = 12.dp, vertical = 10.dp)) {
-        Text(tag, style = T.label.copy(color = if (on) C.onAccent.copy(alpha = 0.7f) else C.text3), maxLines = 1)
+        Row(verticalAlignment = Alignment.Top) {
+            if (icon != null) {
+                Box(Modifier.size(34.dp).clip(R4).background(Color.Black.copy(alpha = if (on) 0.85f else 1f))
+                    .border(1.5.dp, if (on) Color.Black else color.copy(alpha = 0.5f), R4)
+                    .drawWithContent {
+                        drawContent()
+                        if (!on) drawLine(C.text3, Offset(-4.dp.toPx(), size.height / 2), Offset(size.width + 4.dp.toPx(), size.height / 2), 1.5.dp.toPx())
+                    }, contentAlignment = Alignment.Center) {
+                    Icon(icon, null, tint = if (on) color else C.text3, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(tag, style = T.label.copy(color = if (on) C.onAccent.copy(alpha = 0.7f) else C.text3), maxLines = 1,
+                modifier = Modifier.weight(1f).padding(top = if (icon != null) 8.dp else 0.dp))
+            if (letter != null) Text(letter, style = T.hero.copy(fontSize = if (height >= 120.dp) 36.sp else 28.sp, lineHeight = 36.sp,
+                color = if (on) C.onAccent.copy(alpha = 0.55f) else C.text3))
+        }
         Spacer(Modifier.weight(1f))
-        Text(title, style = T.heading.copy(fontSize = if (height >= 130.dp) 26.sp else 20.sp, color = if (on) C.onAccent else C.text2), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(title, style = T.heading.copy(fontSize = if (height >= 130.dp) 26.sp else 20.sp, color = ink), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 

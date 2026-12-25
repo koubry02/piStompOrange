@@ -81,7 +81,7 @@ fun InputLevelPage(vm: PedalViewModel) {
     Column {
         Text("Plug the guitar into the interface and play the loudest part you play on stage, on your hottest pickup. " +
             "The shaded band is where the peaks should land.", style = T.body2, modifier = Modifier.padding(top = 8.dp))
-        if (inputs.isEmpty()) Text("Waiting for the pedal...", style = T.body2, modifier = Modifier.padding(top = 20.dp))
+        if (inputs.isEmpty()) Text("Waiting for the pedal…", style = T.body2, modifier = Modifier.padding(top = 20.dp))
         inputs.forEach { l ->
             Column(Modifier.padding(top = 20.dp)) {
                 Row {

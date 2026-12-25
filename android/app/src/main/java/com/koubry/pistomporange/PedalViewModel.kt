@@ -543,7 +543,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
                     link.post("/api/config", JSONObject(mapOf("PSO_AP_PSK" to psk)).toString().toByteArray(), "application/json")
                     prefs.hotspotPassword = psk
                     config = config + ("PSO_AP_PSK_DEFAULT" to "")
-                    message = "The pedal had the factory Wi-Fi password; it now has its own (Settings, Hotspot password shows " +
+                    message = "The pedal had the factory Wi-Fi password. It now has its own (Settings, Hotspot password shows " +
                         "it). Its Wi-Fi restarts: tap the pedal to connect again."
                 }
                 // The pedal's 5 GHz hotspot needs the Wi-Fi country; a new pedal takes the phone's (no Wi-Fi
@@ -624,7 +624,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { link.post("/api/wifi/home", JSONObject().put("op", "add").put("ssid", ssid).put("psk", psk).toString().toByteArray(), "application/json") }
             .onSuccess {
                 prefs.homeWifiSent = ssid
-                message = "Saved. The pedal tries $ssid now; if it can't get in, its own hotspot comes back."
+                message = "Saved. The pedal tries $ssid now. If it can't get in, its own hotspot comes back."
             }
             .onFailure { message = it.message }
     }
@@ -659,7 +659,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         if (o?.optString("w") == "client" && o.optString("ip").isNotBlank()) {
             message = j.ifBlank { "Joined $ssid" }
             if (phoneWifi() == ssid) { link.useAddress(o.optString("ip")); linkState = Link.Connecting; onConnected() }
-        } else message = j.ifBlank { "No answer from the pedal yet. It may still be trying; its hotspot comes back if it can't get in." }
+        } else message = j.ifBlank { "No answer from the pedal yet. It may still be trying. Its hotspot comes back if it can't get in." }
     }
 
     /** The Wi-Fi code on a router's sticker or another phone's share screen, read by Google Play services. */
@@ -687,7 +687,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             runCatching {
                 link.post("/api/config", JSONObject(updates).toString().toByteArray(), "application/json")
                 message = if (updates.keys.any { it.startsWith("PSO_AP") || it.startsWith("PSO_CLIENT") || it == "PSO_WIFI_MODE" })
-                    "Saved. The pedal restarts its Wi-Fi; reconnect in a few seconds." else "Saved. Applies at the next audio start."
+                    "Saved. The pedal restarts its Wi-Fi. Reconnect in a few seconds." else "Saved. Applies at the next audio start."
                 updates["PSO_AP_PSK"]?.takeIf { it.length >= 8 }?.let { prefs.hotspotPassword = it }
                 loadConfig()
             }.onFailure { message = it.message }
@@ -1150,7 +1150,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         message = when {
             n == files.size -> "$n amp captures and cabinets from the demo are now on the pedal (Tone3000 folders)"
             unchecked > 0 -> "Sent the files from the demo. The phone keeps its copies until the pedal software is updated and can confirm them."
-            else -> "$n of ${files.size} files from the demo went to the pedal; the rest go next time"
+            else -> "$n of ${files.size} files from the demo went to the pedal. The rest go next time"
         }
     }
 
@@ -1688,6 +1688,10 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     var tunerRef by mutableStateOf(440)
     var tunerMute by mutableStateOf(prefs.tunerMute)
         private set
+    /** The tuner as a strobe instead of a needle (remembered). */
+    var tunerStrobe by mutableStateOf(prefs.tunerStrobe)
+        private set
+    fun showStrobe(on: Boolean) { tunerStrobe = on; prefs.tunerStrobe = on }
     private var tunerJob: Job? = null
 
     fun openTuner(open: Boolean) {

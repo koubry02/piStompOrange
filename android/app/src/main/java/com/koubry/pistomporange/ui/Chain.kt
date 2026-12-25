@@ -54,6 +54,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.SubdirectoryArrowRight
+import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.automirrored.outlined.CallSplit
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.BookmarkAdd
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -529,27 +539,27 @@ fun BlockMenu(vm: PedalViewModel, b: Block, close: () -> Unit) {
         b.isMixer -> {
             MenuItem("Move mixer left") { close(); vm.moveBlock(b.id, -1) }
             MenuItem("Move mixer right") { close(); vm.moveBlock(b.id, 1) }
-            MenuItem("Add effect after") { close(); vm.startAdd(PedalViewModel.AddTarget.After(b.id)) }
+            MenuItem("Add effect after", icon = Icons.Outlined.AddCircleOutline) { close(); vm.startAdd(PedalViewModel.AddTarget.After(b.id)) }
             MenuItem("Remove lanes, keep lane A", C.bad) { close(); vm.confirmRemove = b }
         }
         else -> {
-            MenuItem(if (b.bypassed) "Turn on" else "Turn off") { close(); vm.setBypass(b.id, !b.bypassed) }
-            MenuItem("Replace") { close(); vm.startAdd(PedalViewModel.AddTarget.Replace(b.id)) }
+            MenuItem(if (b.bypassed) "Turn on" else "Turn off", icon = Icons.Outlined.PowerSettingsNew) { close(); vm.setBypass(b.id, !b.bypassed) }
+            MenuItem("Replace", icon = Icons.Outlined.SwapHoriz) { close(); vm.startAdd(PedalViewModel.AddTarget.Replace(b.id)) }
             // this block's settings, kept for any preset with the same effect
             if (vm.detail?.id == b.id && b.category != "io") {
-                MenuItem("Save these settings") { close(); vm.savingSetting = true }
-                vm.blockSettings(b.uri).take(6).forEach { s -> MenuItem("Use ${s.name}") { close(); vm.useBlockSetting(s) } }
+                MenuItem("Save these settings", icon = Icons.Outlined.BookmarkAdd) { close(); vm.savingSetting = true }
+                vm.blockSettings(b.uri).take(6).forEach { s -> MenuItem("Use ${s.name}", icon = Icons.Outlined.Bookmark) { close(); vm.useBlockSetting(s) } }
             }
-            MenuItem("Add effect before") { close(); vm.startAdd(PedalViewModel.AddTarget.Before(b.id)) }
-            MenuItem("Add effect after") { close(); vm.startAdd(PedalViewModel.AddTarget.After(b.id)) }
+            MenuItem("Add effect before", icon = Icons.Outlined.AddCircleOutline) { close(); vm.startAdd(PedalViewModel.AddTarget.Before(b.id)) }
+            MenuItem("Add effect after", icon = Icons.Outlined.AddCircleOutline) { close(); vm.startAdd(PedalViewModel.AddTarget.After(b.id)) }
             val sec = vm.sectionOf(b)
-            if (sec == null) MenuItem("Split into lanes here") { close(); vm.splitAt(b.id) }
+            if (sec == null) MenuItem("Split into lanes here", icon = Icons.AutoMirrored.Outlined.CallSplit) { close(); vm.splitAt(b.id) }
             else sec.first.lanes.filter { it.lane != sec.second }.forEach { l ->
-                MenuItem("Move to lane ${l.letter}") { close(); vm.toLane(b.id, sec.first.id, l.lane) }
+                MenuItem("Move to lane ${l.letter}", icon = Icons.Outlined.SubdirectoryArrowRight) { close(); vm.toLane(b.id, sec.first.id, l.lane) }
             }
-            MenuItem("Move left") { close(); vm.moveBlock(b.id, -1) }
-            MenuItem("Move right") { close(); vm.moveBlock(b.id, 1) }
-            MenuItem("Remove", C.bad) { close(); vm.confirmRemove = b }
+            MenuItem("Move left", icon = Icons.AutoMirrored.Outlined.ArrowBack) { close(); vm.moveBlock(b.id, -1) }
+            MenuItem("Move right", icon = Icons.AutoMirrored.Outlined.ArrowForward) { close(); vm.moveBlock(b.id, 1) }
+            MenuItem("Remove", C.bad, Icons.Outlined.DeleteOutline) { close(); vm.confirmRemove = b }
         }
     }
 }

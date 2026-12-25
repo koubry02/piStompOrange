@@ -1,6 +1,8 @@
 package com.koubry.pistomporange.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,7 +63,7 @@ internal fun loopColor(t: LoopTrack): Color = when (t.state) {
 
 /** The loop's position now: the last reading, moved on by the time since (smooth bars between reads). */
 @Composable
-private fun livePosition(vm: PedalViewModel, t: LoopTrack): Double {
+internal fun livePosition(vm: PedalViewModel, t: LoopTrack): Double {
     var now by remember { mutableLongStateOf(vm.uiClock()) }
     LaunchedEffect(t.state) { while (t.state == "playing" || t.state == "overdubbing" || t.state == "recording") { delay(50); now = vm.uiClock() } }
     val moved = (now - vm.looperAt).coerceAtLeast(0) / 1000.0
@@ -80,8 +82,9 @@ fun LoopPad(vm: PedalViewModel, k: Int, height: Dp, modifier: Modifier = Modifie
     val haptics = LocalHapticFeedback.current
     val pos = livePosition(vm, t)
     val active = t.state != "empty" && t.state != "stopped"
-    Column(modifier.height(height).clip(R4).background(if (active) loopColor(t) else C.cell)
-        .clickable { haptics.performHapticFeedback(HapticFeedbackType.LongPress); vm.looperSelected = k; vm.looperDo("button", k) }
+    val bg by animateColorAsState(if (active) loopColor(t) else C.cell, tween(180), label = "loop")
+    Column(modifier.press { haptics.performHapticFeedback(HapticFeedbackType.LongPress); vm.looperSelected = k; vm.looperDo("button", k) }
+        .height(height).clip(R4).background(bg)
         .padding(horizontal = 12.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Track ${k + 1}", style = T.label.copy(color = if (active) C.onAccent.copy(alpha = 0.7f) else C.text3), modifier = Modifier.weight(1f))
@@ -104,7 +107,7 @@ fun LoopPad(vm: PedalViewModel, k: Int, height: Dp, modifier: Modifier = Modifie
 
 @Composable
 private fun PadButton(text: String, enabled: Boolean, height: Dp, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier.height(height).clip(R4).background(C.raised).let { if (enabled) it.clickable(onClick = onClick) else it },
+    Box(modifier.press(enabled, onClick = onClick).height(height).clip(R4).background(C.raised),
         contentAlignment = Alignment.Center) {
         Text(text, style = T.title.copy(color = if (enabled) C.text else C.text3))
     }
@@ -146,7 +149,7 @@ fun LooperPage(vm: PedalViewModel, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Header("Looper", onBack = onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            Text("Three tracks that stay in time. Track 1 sets the loop; tracks 2 and 3 are whole multiples of it. Loops keep playing when you change presets.",
+            Text("Three tracks that stay in time. Track 1 sets the loop, and tracks 2 and 3 are whole multiples of it. Loops keep playing when you change presets.",
                 style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
             l.tracks.forEachIndexed { k, t ->
                 TrackRow(vm, k, t)
@@ -161,7 +164,7 @@ fun LooperPage(vm: PedalViewModel, onBack: () -> Unit) {
             Text("Memory: %d%% of %d s used".format((l.memory * 100).toInt(), l.seconds), style = T.small, modifier = Modifier.padding(bottom = 8.dp))
 
             SectionHeader("How it records")
-            ListRow("Start at the first note", detail = "A press arms it; recording starts when you play, with the pick's attack kept",
+            ListRow("Start at the first note", detail = "A press arms it. Recording starts when you play, pick attack and all",
                 trailing = { Toggle(l.autorec, { vm.setLooper(autorec = it) }) })
             if (l.autorec) LevelSlider("How loud the first note must be", l.threshold, -60f..-12f, "%.0f dB".format(l.threshold)) {
                 vm.setLooper(threshold = (it / 2).toInt() * 2f)
@@ -170,7 +173,7 @@ fun LooperPage(vm: PedalViewModel, onBack: () -> Unit) {
                 trailing = { Toggle(l.sync, { vm.setLooper(sync = it) }) })
             if (l.sync && !l.autorec) ListRow("Count in a bar", detail = "Clicks a bar at the tempo, then the first loop records from the one",
                 trailing = { Toggle(l.countIn, { vm.setLooper(countIn = it) }) })
-            if (!l.sync) ListRow("The first loop sets the tempo", detail = "The pedal works out its tempo; delays, the metronome and the drums follow it" +
+            if (!l.sync) ListRow("The first loop sets the tempo", detail = "The pedal works out its tempo. Delays, the metronome and the drums follow it" +
                 (if (l.foundTempo > 0) ". Last loop: %.1f bpm".format(l.foundTempo) else ""),
                 trailing = { Toggle(l.setTempo, { vm.setLooper(setTempo = it) }) })
             LevelSlider("Overdubs fade the older layers", (1f - l.decay) * 100f, 0f..50f,
@@ -181,7 +184,7 @@ fun LooperPage(vm: PedalViewModel, onBack: () -> Unit) {
                 Btn("Save all tracks", { vm.saveLoop(java.text.SimpleDateFormat("'Loop' yyyy-MM-dd HH.mm.ss", java.util.Locale.US).format(java.util.Date())) },
                     Modifier.weight(1f), enabled = l.anyLoop)
             }
-            if (l.loops.isEmpty()) Text("Nothing saved yet. Saved loops stay on the pedal; load one into a track to play over it, or share it to your phone.",
+            if (l.loops.isEmpty()) Text("Nothing saved yet. Saved loops stay on the pedal. Load one into a track to play over it, or share it to your phone.",
                 style = T.body2, modifier = Modifier.padding(bottom = 16.dp))
             l.loops.forEach { s ->
                 var open by remember(s.name) { mutableStateOf(false) }

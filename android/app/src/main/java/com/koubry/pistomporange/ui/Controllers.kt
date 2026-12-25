@@ -244,7 +244,7 @@ fun ActionPicker(vm: PedalViewModel, key: String, action: String, arg: Any?, onC
         }
         "scene" -> {
             SectionHeader("Which scene")
-            Text("Scenes are numbered in each preset; this one picks the same number in any preset.", style = T.body2, modifier = Modifier.padding(bottom = 6.dp))
+            Text("Scenes are numbered in each preset. This picks the same number in any preset.", style = T.body2, modifier = Modifier.padding(bottom = 6.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val n = maxOf(4, vm.scenes.size)
                 (0 until n).forEach { i ->

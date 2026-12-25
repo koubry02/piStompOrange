@@ -28,6 +28,11 @@ class Prefs(context: Context) {
         get() = blockSettingsNow ?: (sp.getString("block_settings", "{}") ?: "{}")
         set(v) { blockSettingsNow = v; sp.edit().let { it.putString("block_settings", v); it.apply() } }
 
+    private var strobeNow: Boolean? = null
+    var tunerStrobe: Boolean
+        get() = strobeNow ?: sp.getBoolean("tuner_strobe", false)
+        set(v) { strobeNow = v; sp.edit().let { it.putBoolean("tuner_strobe", v); it.apply() } }
+
     /** Silent while tuning, as hardware tuners are; on unless the player turns it off. */
     var tunerMute: Boolean
         get() = sp.getBoolean("tuner_mute", true)

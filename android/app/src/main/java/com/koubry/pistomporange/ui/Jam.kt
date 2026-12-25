@@ -3,6 +3,8 @@ package com.koubry.pistomporange.ui
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,7 +52,7 @@ internal fun jamWord(j: JamState) = when (j.state) {
 
 /** The beat now: the last reading moved on by the time since (the beat lights keep time between reads). */
 @Composable
-private fun liveBeat(vm: PedalViewModel, j: JamState, beats: Int): Int {
+internal fun liveBeat(vm: PedalViewModel, j: JamState, beats: Int): Int {
     var now by remember { mutableLongStateOf(vm.uiClock()) }
     LaunchedEffect(j.state) { while (j.playing) { delay(30); now = vm.uiClock() } }
     if (!j.playing || j.bpm <= 0) return 0
@@ -67,8 +69,10 @@ fun JamPad(vm: PedalViewModel, height: Dp, modifier: Modifier = Modifier) {
     val beat = liveBeat(vm, j, beats)
     val active = j.state != "stopped"
     val color = when (j.state) { "waiting" -> C.warn; "playing", "intro" -> C.ok; "ending" -> C.raised; else -> C.cell }
-    Column(modifier.height(height).clip(R4).background(color)
-        .clickable(enabled = j.available) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); vm.jamDo("startstop") }
+    // the switch's colour eases from one state to the next instead of jumping
+    val bg by animateColorAsState(color, tween(180), label = "band")
+    Column(modifier.press(j.available) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); vm.jamDo("startstop") }
+        .height(height).clip(R4).background(bg)
         .padding(horizontal = 12.dp, vertical = 10.dp)) {
         // a short pad (a phone) puts the tempo up by the style's name, so nothing is cut off at the bottom
         val compact = height < 100.dp
@@ -96,7 +100,7 @@ fun JamPad(vm: PedalViewModel, height: Dp, modifier: Modifier = Modifier) {
 
 @Composable
 private fun JamButton(text: String, enabled: Boolean, height: Dp, modifier: Modifier, on: Boolean = false, onClick: () -> Unit) {
-    Box(modifier.height(height).clip(R4).background(if (on) C.accent else C.raised).let { if (enabled) it.clickable(onClick = onClick) else it },
+    Box(modifier.press(enabled, onClick = onClick).height(height).clip(R4).background(if (on) C.accent else C.raised),
         contentAlignment = Alignment.Center) {
         Text(text, style = T.title.copy(color = if (on) C.onAccent else if (enabled) C.text else C.text3))
     }
@@ -187,11 +191,11 @@ fun JamPage(vm: PedalViewModel, onBack: () -> Unit) {
             }
 
             SectionHeader("Following you")
-            ListRow("Start when I play", detail = "A press makes the band wait; it comes in on the beat once it has your tempo",
+            ListRow("Start when I play", detail = "A press makes the band wait. It comes in on the beat once it has your tempo",
                 trailing = { Toggle(j.followTempo, { vm.setJam(followTempo = it) }) })
-            ListRow("Follow my chords", detail = "The bass plays the chord you play; under a solo it keeps the progression it heard",
+            ListRow("Follow my chords", detail = "The bass plays the chord you play. Under a solo it keeps the progression it heard",
                 trailing = { Toggle(j.followChords, { vm.setJam(followChords = it) }) })
-            ListRow("Follow how hard I play", detail = "Dig in and the band goes to the chorus groove; play softly and it comes back down",
+            ListRow("Follow how hard I play", detail = "Dig in and the band goes to the chorus groove. Play softly and it comes back down",
                 trailing = { Toggle(j.followDynamics, { vm.setJam(followDynamics = it) }) })
             ListRow("Stop when I stop", detail = "When you stop playing, the band plays a fill and ends with you",
                 trailing = { Toggle(j.stopWithMe, { vm.setJam(stopWithMe = it) }) })
@@ -200,7 +204,7 @@ fun JamPage(vm: PedalViewModel, onBack: () -> Unit) {
             if (j.hasDrummer) ListRow("Plays like a real drummer",
                 detail = "Learned from ten drummers' playing: ghost notes, accents and a human feel, never the same bar twice. Off: the groove as written",
                 trailing = { Toggle(j.drummer, { vm.setJam(drummer = it) }) })
-            Text("A footswitch can start and stop the band, play a fill or change between verse and chorus: Settings, Controllers.",
+            Text("A footswitch can start and stop the band, play a fill or change between verse and chorus: Settings, Foot controllers.",
                 style = T.small, modifier = Modifier.padding(vertical = 12.dp))
             Spacer(Modifier.height(24.dp))
         }

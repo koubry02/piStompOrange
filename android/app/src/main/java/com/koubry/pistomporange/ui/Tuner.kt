@@ -23,6 +23,13 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.spring
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,7 +57,9 @@ private fun neighbours(note: String): Pair<String, String> {
 fun TunerOverlay(vm: PedalViewModel) {
     val t = vm.tuner
     val has = t.note.isNotBlank()
-    val cents by animateFloatAsState(if (has) t.cents.toFloat().coerceIn(-50f, 50f) else 0f, tween(80), label = "cents")
+    // a spring, like a meter's needle: it settles on the note instead of jumping with every reading
+    val cents by animateFloatAsState(if (has) t.cents.toFloat().coerceIn(-50f, 50f) else 0f,
+        spring(dampingRatio = 0.8f, stiffness = 140f), label = "cents")
     val inTune = has && abs(t.cents) <= 3.0
     val color = if (inTune) C.ok else C.text
     val (flat, sharp) = if (has) neighbours(t.note) else "" to ""
@@ -76,7 +85,8 @@ fun TunerOverlay(vm: PedalViewModel) {
             }
             Text(if (has) "%s%d   %.1f Hz".format(t.note.replace('#', '♯'), t.octave, t.hz) else "Play a string", style = T.body2)
             Spacer(Modifier.height(if (short) 12.dp else 36.dp))
-            Canvas(Modifier.widthIn(max = 640.dp).fillMaxWidth().height(56.dp)) {
+            if (vm.tunerStrobe) Strobe(if (has) t.cents.toFloat() else 0f, has, color)
+            else Canvas(Modifier.widthIn(max = 640.dp).fillMaxWidth().height(56.dp)) {
                 val w = size.width; val h = size.height; val mid = w / 2; val span = w / 2 - 6.dp.toPx()
                 for (c in -50..50 step 10) {
                     val x = mid + c / 50f * span
@@ -93,6 +103,8 @@ fun TunerOverlay(vm: PedalViewModel) {
             Spacer(Modifier.height(16.dp))
             InputMeter(t.db)
             Spacer(Modifier.weight(1f))
+            Segmented(listOf("Needle", "Strobe"), if (vm.tunerStrobe) 1 else 0, { vm.showStrobe(it == 1) },
+                Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(bottom = 8.dp))
             Row(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("A =", style = T.label)
@@ -118,6 +130,37 @@ private fun InputMeter(db: Double) {
         Canvas(Modifier.fillMaxWidth().height(4.dp).padding(top = 0.dp)) {
             drawRect(C.high)
             drawRect(if (clip) C.bad else C.text2, size = Size(size.width * level, size.height))
+        }
+    }
+}
+
+/**
+ * A strobe, as on the tuners players set intonation with: three bands of stripes (the note and two octaves up) drift
+ * right when sharp and left when flat, faster the further off, and stand still in tune. It reads the smallest drift,
+ * where a needle barely moves.
+ */
+@Composable
+private fun Strobe(cents: Float, has: Boolean, color: androidx.compose.ui.graphics.Color) {
+    var phase by remember { mutableFloatStateOf(0f) }
+    val now by rememberUpdatedState(cents)
+    LaunchedEffect(Unit) {
+        var last = 0L
+        while (true) withFrameNanos { t ->
+            if (last != 0L) phase += now.coerceIn(-50f, 50f) * 2.2f * ((t - last) / 1e9f)   // stripes a second per cent
+            last = t
+        }
+    }
+    Canvas(Modifier.widthIn(max = 640.dp).fillMaxWidth().height(84.dp)) {
+        val bands = 3; val gap = 4.dp.toPx(); val bh = (size.height - gap * (bands - 1)) / bands
+        for (b in 0 until bands) {
+            val stripe = 22.dp.toPx() / (1 shl b) * 2f           // finer stripes for the higher bands
+            val off = ((phase * (1 shl b) * stripe / 4f) % (stripe * 2) + stripe * 2) % (stripe * 2)
+            val y = b * (bh + gap)
+            var x = -stripe * 2 + off
+            while (x < size.width) {
+                drawRect(if (has) color.copy(alpha = 0.9f - b * 0.2f) else C.line, Offset(x, y), Size(stripe, bh))
+                x += stripe * 2
+            }
         }
     }
 }

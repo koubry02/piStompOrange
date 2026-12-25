@@ -78,8 +78,8 @@ enum class PresetSort(val label: String) { Bank("Bank order"), Own("Your order")
 @Composable
 fun Choice(text: String, on: Boolean, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
     Text(text, style = T.button.copy(color = if (on) C.onAccent else C.text), maxLines = 1,
-        modifier = Modifier.clip(R4).background(if (on) C.accent else C.raised)
-            .combinedClickable(onLongClick = onLong, onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp))
+        modifier = Modifier.press(onLong = onLong, onClick = onClick).clip(R4).background(if (on) C.accent else C.raised)
+            .padding(horizontal = 14.dp, vertical = 10.dp))
 }
 
 @Composable
@@ -232,8 +232,8 @@ fun ImportDialog(vm: PedalViewModel, pv: com.koubry.pistomporange.ImportPreview)
                         val parts = listOfNotNull(fresh.takeIf { it > 0 }?.let { "$it new" }, same.takeIf { it > 0 }?.let { "$it you already have" })
                         if (parts.isNotEmpty()) append(": " + parts.joinToString(", "))
                         append(".")
-                        if (other > 0) append(if (other == 1) " One has the name of a different file of yours; it comes in under a new name and yours stays."
-                            else " $other have the names of different files of yours; they come in under new names and yours stay.")
+                        if (other > 0) append(if (other == 1) " One has the name of a different file of yours. It comes in under a new name and yours stays."
+                            else " $other have the names of different files of yours. They come in under new names and yours stay.")
                     }, style = T.body2, modifier = Modifier.padding(top = 10.dp))
                 }
                 if (pv.clashes > 0) {
@@ -453,6 +453,6 @@ fun SetlistEditor(vm: PedalViewModel, s: Setlist, onDismiss: () -> Unit) {
         }
     }
     if (renaming) NameDialog("Setlist name", name, "Rename", onDismiss = { renaming = false }) { name = it.trim() }
-    if (deleting) Confirm("Delete ${s.name}?", "The presets stay on the pedal; only this list goes.", "Delete",
+    if (deleting) Confirm("Delete ${s.name}?", "The presets stay on the pedal. Only this list goes.", "Delete",
         { onDismiss(); vm.removeSetlist(s.name) }, { deleting = false }, danger = true)
 }

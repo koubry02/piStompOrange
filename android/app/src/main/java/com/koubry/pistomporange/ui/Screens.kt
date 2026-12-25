@@ -46,6 +46,10 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -492,8 +496,23 @@ fun SettingsScreen(vm: PedalViewModel) {
     val connected = vm.linkState == Link.Wifi || vm.linkState == Link.Bluetooth
     LaunchedEffect(onPedal) { if (onPedal) { vm.loadConfig(); vm.loadBtAudio(); vm.loadMetronome(); vm.loadBoot(); vm.loadDev() } }
     val back = { vm.back(); Unit }
+    // predictive Back, as Android 15 and 16 draw it: while the thumb swipes back, the page shrinks a little and follows
+    // it, so you see where you'd land; let go to go back, slide back to stay
+    var swipe by remember { mutableFloatStateOf(0f) }
+    var fromLeft by remember { mutableStateOf(true) }
+    PredictiveBackHandler(enabled = vm.settingsPage != null) { events ->
+        try {
+            events.collect { e -> swipe = e.progress; fromLeft = e.swipeEdge == androidx.activity.BackEventCompat.EDGE_LEFT }
+            vm.back()
+        } finally { swipe = 0f }
+    }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Box(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
+        Box(Modifier.widthIn(max = 720.dp).fillMaxSize().graphicsLayer {
+            val p = swipe
+            scaleX = 1f - 0.1f * p; scaleY = 1f - 0.1f * p
+            translationX = (if (fromLeft) 1 else -1) * p * 32.dp.toPx()
+            shape = RoundedCornerShape((24 * p).dp); clip = p > 0f
+        }) {
             when (vm.settingsPage) {
                 "wifi" -> WifiPage(vm, back)
                 "latency" -> LatencyPage(vm, back)
@@ -778,7 +797,7 @@ private fun secs(s: Double?) = s?.let { "%.1f s".format(it) } ?: "Not yet"
 private fun BootPage(vm: PedalViewModel, onBack: () -> Unit) = Page("Startup time", onBack) {
     LaunchedEffect(Unit) { vm.loadBoot() }
     val b = vm.boot
-    if (b == null) { Text("Asking the pedal...", style = T.body2, modifier = Modifier.padding(top = 16.dp)); return@Page }
+    if (b == null) { Text("Asking the pedal…", style = T.body2, modifier = Modifier.padding(top = 16.dp)); return@Page }
     Text("Times count from when Linux starts. ${b.beforeLinux.replaceFirstChar { it.uppercase() }}.",
         style = T.body2, modifier = Modifier.padding(top = 8.dp))
     SectionHeader("This start")
@@ -856,7 +875,7 @@ private fun UpdatesPage(vm: PedalViewModel, onPedal: Boolean, onBack: () -> Unit
             Btn("Update the pedal", { vm.updatePedal() }, Modifier.fillMaxWidth().padding(top = 8.dp), kind = Kind.Primary)
             if (vm.status.wifi == "client") Btn("Let the pedal download it", { vm.pedalFetchesUpdate() },
                 Modifier.fillMaxWidth().padding(top = 8.dp))
-            Text("Scripts, services and the app link update in place; the sound doesn't stop. If the pedal doesn't " +
+            Text("Scripts, services and the app link update in place. The sound doesn't stop. If the pedal doesn't " +
                 "answer afterwards, it goes back to this version by itself. Kernel, plugins and presets come with a new " +
                 "image.", style = T.small, modifier = Modifier.padding(top = 8.dp))
         } else ListRow("Newest on GitHub", value = if (a.pedalRun > 0) "Build ${a.pedalRun}, the pedal has it" else "Not found")
@@ -875,7 +894,7 @@ private fun PhonePage(vm: PedalViewModel, onBack: () -> Unit) = Page("Hotspot pa
     var psk by remember { mutableStateOf(if (onPedal) "" else vm.prefs.hotspotPassword) }
     if (onPedal) {
         Text("The password for the pedal's own hotspot. Anyone who has it can join and change your sounds. Phones paired " +
-            "with the pedal over Bluetooth pick up a new password by themselves; tell it to anyone else.",
+            "with the pedal over Bluetooth pick up a new password by themselves. Tell it to anyone else.",
             style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
         if (vm.prefs.hotspotPassword != Prefs.DEFAULT_PSK && vm.config["PSO_AP_PSK_DEFAULT"] != "1")
             ListRow("Current password", value = vm.prefs.hotspotPassword)
@@ -891,7 +910,7 @@ private fun PhonePage(vm: PedalViewModel, onBack: () -> Unit) = Page("Hotspot pa
             modifier = Modifier.padding(top = 8.dp))
     } else {
         Text("The app gives each pedal its own hotspot password the first time it connects. Phones paired with the pedal " +
-            "get it over Bluetooth by themselves; type it here only for a phone that isn't paired (another phone with the " +
+            "get it over Bluetooth by themselves. Type it here only for a phone that isn't paired (another phone with the " +
             "app shows it under Settings, Hotspot password).",
             style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
         Field("Pedal hotspot password", psk, { psk = it }, secret = true)
@@ -903,7 +922,7 @@ private fun PhonePage(vm: PedalViewModel, onBack: () -> Unit) = Page("Hotspot pa
 @Composable
 private fun Tone3000Page(vm: PedalViewModel, onBack: () -> Unit) = Page("TONE3000", onBack) {
     var enabled by remember { mutableStateOf(vm.prefs.t3kEnabled) }
-    Text("TONE3000 is a free library of NAM amp and pedal captures. Connect your account to browse it in Amps and send captures to the pedal.",
+    Text("TONE3000 is a free library of NAM amp and pedal captures. Connect your account to browse it in Tones and send captures to the pedal.",
         style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
     ListRow("Use TONE3000", trailing = { Toggle(enabled, { enabled = it; vm.prefs.t3kEnabled = it }) })
     Hairline()
@@ -954,7 +973,7 @@ fun SystemSheet(vm: PedalViewModel) {
             ask?.let { a ->
                 Confirm(if (a == "reboot") "Restart the pedal?" else "Turn the pedal off?",
                     if (a == "reboot") "The sound stops for about 40 s. Connect again once it's back."
-                    else "The sound stops. Unplug the power once the light stops blinking; plug it back in to start it.",
+                    else "The sound stops. Unplug the power once the light stops blinking. Plug it back in to start it.",
                     if (a == "reboot") "Restart" else "Turn off",
                     onConfirm = { vm.systemOpen = false; vm.power(a) }, onDismiss = { ask = null }, danger = a == "poweroff")
             }

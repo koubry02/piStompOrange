@@ -70,7 +70,7 @@ private fun Start(vm: PedalViewModel) {
     Btn("Listen", { vm.toneMatchDo("listen") }, Modifier.fillMaxWidth(), kind = Kind.Primary,
         enabled = b?.enabled == true)
     if (b?.enabled != true) Btn("Set up Play along", { vm.openPage("playalong") }, Modifier.padding(top = 6.dp).fillMaxWidth())
-    Text("Not playing along works too; playing along makes the match fit your guitar. The sound stops for about a minute while the pedal builds.",
+    Text("You don't have to play along, but playing along fits the match to your guitar. The sound stops for about a minute while the pedal builds.",
         style = T.small, modifier = Modifier.padding(top = 10.dp))
 }
 
@@ -85,7 +85,7 @@ private fun Busy(step: String, progress: Float, elapsed: Double, state: String) 
     Text(if (state == "listening") "Play along now, %.0f s left".format((8.0 - elapsed).coerceAtLeast(0.0)) else "%.0f s".format(elapsed),
         style = T.small, modifier = Modifier.padding(top = 6.dp))
     if (state == "separating" || state == "building")
-        Text("The sound is off while the pedal works; it comes back on by itself.", style = T.body2, modifier = Modifier.padding(top = 12.dp))
+        Text("The sound is off while the pedal works. It comes back on by itself.", style = T.body2, modifier = Modifier.padding(top = 12.dp))
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -137,7 +137,7 @@ private fun Results(vm: PedalViewModel) {
                 Btn("Build again with it", { vm.toneMatchDo("again") }, Modifier.padding(top = 10.dp).fillMaxWidth(), kind = Kind.Primary)
         } else {
             Text(if (vm.rigLooking) "Looking on TONE3000…" else
-                "Look for ${t.player.ifBlank { "the player" }}'s amp on TONE3000; a capture you add is tried the next time you listen.",
+                "Look for ${t.player.ifBlank { "the player" }}'s amp on TONE3000. A capture you add is tried the next time you listen.",
                 style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 t.tone3000.forEach { w -> Choice(w, false) { vm.searchTone3000(w) } }

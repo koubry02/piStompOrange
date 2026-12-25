@@ -1,6 +1,15 @@
 package com.koubry.pistomporange.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.material3.ripple
+import androidx.compose.ui.composed
+import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.rememberCoroutineScope
@@ -255,7 +264,7 @@ enum class Kind { Primary, Secondary, Danger }
 fun Btn(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, kind: Kind = Kind.Secondary, enabled: Boolean = true) {
     val bg = when (kind) { Kind.Primary -> C.accent; else -> C.raised }
     val fg = when (kind) { Kind.Primary -> C.onAccent; Kind.Danger -> C.bad; else -> C.text }
-    Box(modifier.height(48.dp).clip(R4).background(bg).clickable(enabled = enabled, onClick = onClick)
+    Box(modifier.press(enabled, 0.97f, onClick = onClick).height(48.dp).clip(R4).background(bg)
         .alpha(if (enabled) 1f else 0.4f).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
         Text(text, style = T.button.copy(color = fg), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -333,4 +342,18 @@ fun GrabScrollbar(state: ScrollState, modifier: Modifier = Modifier) {
             drawRect(C.line, Offset(x, 0f), Size(w, h))
             drawRect(C.text3, Offset(x, top), Size(w, len))
         })
+}
+
+/**
+ * A tap that feels like pressing hardware: the control sinks a little under the finger and springs back when it lets
+ * go (a spring, not a timed curve, so a quick tap and a long press both feel right). Used on every switch, tile and
+ * button in place of a plain clickable.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+fun Modifier.press(enabled: Boolean = true, depth: Float = 0.95f, onLong: (() -> Unit)? = null, onClick: () -> Unit): Modifier = composed {
+    val src = remember { MutableInteractionSource() }
+    val down by src.collectIsPressedAsState()
+    val s by animateFloatAsState(if (down && enabled) depth else 1f, spring(dampingRatio = 0.5f, stiffness = 900f), label = "press")
+    this.graphicsLayer { scaleX = s; scaleY = s }
+        .combinedClickable(interactionSource = src, indication = ripple(), enabled = enabled, onLongClick = onLong, onClick = onClick)
 }

@@ -33,6 +33,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.SaveAs
 import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.automirrored.outlined.Redo
 import androidx.compose.material.icons.outlined.Add
@@ -192,6 +196,10 @@ fun PresetHeader(vm: PedalViewModel) {
             Row(Modifier.weight(1f).clickable { vm.go(Screen.Presets) }, verticalAlignment = Alignment.Bottom) {
                 if (vm.currentIndex >= 0 && !vm.onEmpty) {
                     Text("%02d".format(vm.currentIndex + 1), style = T.hero.copy(color = C.accent, fontSize = if (short) 26.sp else 34.sp))
+                    // the scene playing, right after the number (as hardware shows "3A"): which version of the preset this is
+                    vm.scenes.indexOfFirst { it.name == vm.currentScene }.takeIf { it >= 0 && vm.scenes.size > 1 }?.let { i ->
+                        Text(('A' + i).toString(), style = T.hero.copy(color = C.text2, fontSize = if (short) 26.sp else 34.sp))
+                    }
                     Spacer(Modifier.width(10.dp))
                 }
                 Text(vm.status.board.ifBlank { "No preset" },
@@ -201,9 +209,9 @@ fun PresetHeader(vm: PedalViewModel) {
             Box {
                 IconBtn(Icons.Outlined.MoreVert, "Preset options", { menu = true })
                 DropdownMenu(menu, { menu = false }, containerColor = C.raised) {
-                    MenuItem("Save as new preset") { menu = false; saveAs = true }
-                    MenuItem("Pedal status") { menu = false; vm.systemOpen = true }
-                    MenuItem("Classic editor") { menu = false; vm.go(Screen.Classic) }
+                    MenuItem("Save as new preset", icon = Icons.Outlined.SaveAs) { menu = false; saveAs = true }
+                    MenuItem("Pedal status", icon = Icons.Outlined.Info) { menu = false; vm.systemOpen = true }
+                    MenuItem("Classic editor", icon = Icons.Outlined.Language) { menu = false; vm.go(Screen.Classic) }
                 }
             }
         }
@@ -241,7 +249,7 @@ private fun SaveSettingDialog(vm: PedalViewModel) {
     AlertDialog(onDismissRequest = { vm.savingSetting = false }, containerColor = C.raised,
         title = { Text("Save ${d.name} settings", style = T.heading) },
         text = { Column {
-            Text("Its knobs and switches as they are now, to put on this effect in any preset (the block menu, Use).", style = T.body2)
+            Text("Keeps its knobs and switches as they are now, for this effect in any preset (block menu, Use).", style = T.body2)
             Field("Name, such as Warm lead", name, { name = it.take(32) })
             // the ones already kept for this effect: the same name replaces one, Forget removes it
             val uri = vm.blocks.firstOrNull { it.id == d.id }?.uri.orEmpty()
@@ -332,21 +340,22 @@ fun Notice(text: String, color: Color, action: String? = null, onAction: () -> U
 
 @Composable
 fun SmallButton(text: String, primary: Boolean = false, onClick: () -> Unit) {
-    Box(Modifier.height(40.dp).clip(R4).background(if (primary) C.accent else C.raised).clickable(onClick = onClick).padding(horizontal = 14.dp),
+    Box(Modifier.press(onClick = onClick).height(40.dp).clip(R4).background(if (primary) C.accent else C.raised).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center) {
         Text(text, style = T.button.copy(fontSize = 15.sp, color = if (primary) C.onAccent else C.text))
     }
 }
 
 @Composable
-fun MenuItem(text: String, color: Color = C.text, onClick: () -> Unit) {
-    DropdownMenuItem(text = { Text(text, style = T.body.copy(color = color)) }, onClick = onClick)
+fun MenuItem(text: String, color: Color = C.text, icon: ImageVector? = null, onClick: () -> Unit) {
+    DropdownMenuItem(text = { Text(text, style = T.body.copy(color = color)) }, onClick = onClick,
+        leadingIcon = icon?.let { { Icon(it, null, tint = if (color == C.text) C.text2 else color, modifier = Modifier.size(20.dp)) } })
 }
 
 /** BPM button: opens the tempo sheet (tap tempo, exact BPM, metronome). Orange while the click is running. */
 @Composable
 fun TempoButton(vm: PedalViewModel) {
-    Box(Modifier.height(40.dp).clip(R4).background(C.raised).clickable { vm.tempoOpen = true }.padding(horizontal = 14.dp),
+    Box(Modifier.press { vm.tempoOpen = true }.height(40.dp).clip(R4).background(C.raised).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center) {
         Text("%.0f BPM".format(vm.bpm), style = T.value.copy(color = if (vm.metronome.on) C.accent else C.text))
     }
@@ -597,7 +606,7 @@ private fun FilePickerSheet(vm: PedalViewModel, f: FileParam, onPick: (String) -
             val list = vm.files.filter { q.isBlank() || it.name.contains(q, true) || it.folder.contains(q, true) }
             LazyColumn(Modifier.fillMaxSize()) {
                 if (vm.files.isEmpty()) item {
-                    Text("No files on the pedal yet. Get NAM captures in Amps.", style = T.body2, modifier = Modifier.padding(16.dp))
+                    Text("No files on the pedal yet. Get NAM captures in Tones.", style = T.body2, modifier = Modifier.padding(16.dp))
                 }
                 items(list, key = { it.path }) { uf ->
                     val current = uf.path == f.value

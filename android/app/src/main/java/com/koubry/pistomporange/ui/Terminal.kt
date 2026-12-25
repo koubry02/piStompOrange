@@ -109,7 +109,7 @@ private fun Shell(vm: PedalViewModel) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(when (st) { "", "connecting" -> "Logging in"; "open" -> "root on ${vm.status.name.ifBlank { "the pedal" }}"; "ended" -> "Logged out"; else -> st },
                 style = T.body2, modifier = Modifier.weight(1f), maxLines = 2)
-            if (st != "" && st != "connecting" && st != "open") Btn("Log in again", { vm.stopTerminal(); web?.reload() })
+            if (st != "" && st != "connecting" && st != "open") Btn("Sign in again", { vm.stopTerminal(); web?.reload() })
             Text("Export .txt", style = T.button.copy(color = C.accent), modifier = Modifier.clickable {
                 web?.evaluateJavascript("dump()") { json ->
                     val text = runCatching { org.json.JSONTokener(json).nextValue() as String }.getOrDefault("")

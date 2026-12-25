@@ -85,7 +85,7 @@ fun planTone(kind: ToneKind, blocks: List<Block>, plugins: List<PluginEntry>): T
         return ToneAdd(uri, role, after = last?.id ?: "input") to (if (last == null) "as the first block" else "after ${last.name}")
     }
     fun load(b: Block, off: List<String> = emptyList(), label: String = "Play it in ${b.name}", detail: String = "") =
-        ToneWay(label, detail.ifBlank { if (b.bypassed) "${b.name} is off; it gets turned on." else "" }, into = b.id,
+        ToneWay(label, detail.ifBlank { if (b.bypassed) "${b.name} is off. It gets turned on." else "" }, into = b.id,
             on = if (b.bypassed) listOf(b.id) else emptyList(), off = off)
 
     if (kind == ToneKind.Cab) {
@@ -102,7 +102,7 @@ fun planTone(kind: ToneKind, blocks: List<Block>, plugins: List<PluginEntry>): T
         if (fixed.isNotEmpty()) {
             val f = fixed.firstOrNull { !it.bypassed } ?: fixed.first()
             return TonePlan(kind, listOf(
-                ToneWay("Swap ${f.name} for an IR loader", "${f.name} has its own speakers and takes no IR file; the IR loader takes its place.",
+                ToneWay("Swap ${f.name} for an IR loader", "${f.name} has its own speakers and takes no IR file. The IR loader takes its place.",
                     add = ToneAdd(uri, null), replace = f.id, off = fixedOn - f.id),
                 ToneWay("Add an IR loader, turn ${names(fixedOn.ifEmpty { listOf(f.id) })} off", "${f.name} stays where it is, switched off.",
                     add = ToneAdd(uri, null, before = f.id), off = fixedOn),

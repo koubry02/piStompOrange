@@ -4,6 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -61,7 +64,7 @@ fun PlayScreen(vm: PedalViewModel) {
                 j.playing && j.key.isNotBlank() -> "In ${j.key}, ${if (j.part == "chorus") "chorus" else "verse"}"
                 j.playing -> "Playing ${j.styleName.ifBlank { "along" }}"
                 else -> "Drums and bass that follow you"
-            }) { vm.openPage("jam"); vm.loadJam() },
+            }, live = if (j.playing) { ink -> BeatLights(vm, ink) } else null) { vm.openPage("jam"); vm.loadJam() },
         Tile("Looper", Icons.Outlined.Loop, recording || loopsPlaying > 0,
             when {
                 recording -> "Recording"
@@ -70,7 +73,7 @@ fun PlayScreen(vm: PedalViewModel) {
                 l.anyLoop -> "Stopped, loop kept"
                 l.autorec -> "Starts at your first note"
                 else -> "Three tracks, overdubs, undo"
-            }) { vm.openPage("looper"); vm.loadLooper() },
+            }, live = if (loopsPlaying > 0) { ink -> LoopRound(vm, ink) } else null) { vm.openPage("looper"); vm.loadLooper() },
         Tile("Play along", Icons.Outlined.PhoneAndroid, b?.playing == true,
             when {
                 b == null -> "Music from your phone"
@@ -86,7 +89,7 @@ fun PlayScreen(vm: PedalViewModel) {
                 tm.state == "ready" && tm.title.isNotBlank() -> "Ready: ${tm.title}"
                 tm.state == "ready" -> "Your presets are ready"
                 else -> "A preset from the guitar in a song"
-            }) { vm.openPage("tonematch"); vm.loadToneMatch() },
+            }, live = if (tm.busy) { ink -> Bar(tm.progress, ink) } else null) { vm.openPage("tonematch"); vm.loadToneMatch() },
     )
 
     Column(Modifier.fillMaxSize()) {
@@ -114,7 +117,7 @@ fun PlayScreen(vm: PedalViewModel) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     TapPad(vm, h, Modifier.weight(1f), onHold = { vm.tempoOpen = true })
                     BigSwitch("Click", "Metronome", vm.metronome.on, C.accent, Modifier.weight(1f), h) { vm.setMetronome(on = !vm.metronome.on) }
-                    Box(Modifier.weight(1f).height(h).clip(R4).background(C.raised).clickable { vm.openTuner(true) },
+                    Box(Modifier.weight(1f).press { vm.openTuner(true) }.height(h).clip(R4).background(C.raised),
                         contentAlignment = Alignment.Center) { Text("Tuner", style = T.title) }
                 }
                 if (vm.tempoOpen) TempoSheet(vm)
@@ -124,7 +127,8 @@ fun PlayScreen(vm: PedalViewModel) {
     }
 }
 
-private data class Tile(val name: String, val icon: ImageVector, val on: Boolean, val line: String, val open: () -> Unit)
+private data class Tile(val name: String, val icon: ImageVector, val on: Boolean, val line: String,
+                        val live: (@Composable (Color) -> Unit)? = null, val open: () -> Unit)
 
 /** A big entry tile: dark when idle, lit in the accent while it runs (on is lit, off is dim). */
 @Composable
@@ -132,10 +136,15 @@ private fun FeatureTile(t: Tile, height: Dp, enabled: Boolean, modifier: Modifie
     val haptics = LocalHapticFeedback.current
     val fg = if (t.on) C.onAccent else C.text
     val sub = if (t.on) C.onAccent.copy(alpha = 0.75f) else C.text2
-    Column(modifier.height(height).clip(R4).background(if (t.on) C.accent else C.raised)
-        .clickable(enabled = enabled) { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); t.open() }
+    Column(modifier.press(enabled) { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); t.open() }
+        .height(height).clip(R4).background(if (t.on) C.accent else C.raised)
         .padding(14.dp)) {
-        Icon(t.icon, null, tint = if (enabled) fg else C.text3, modifier = Modifier.size(28.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(t.icon, null, tint = if (enabled) fg else C.text3, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.width(12.dp))
+            // what it is doing, drawn live: the band's beat, the loop going round, the build's progress
+            if (t.live != null && enabled) Box(Modifier.weight(1f)) { t.live.invoke(fg) }
+        }
         Spacer(Modifier.weight(1f))
         Text(t.name, style = T.heading.copy(fontSize = 22.sp, color = if (enabled) fg else C.text3), maxLines = 1)
         Text(t.line, style = T.small.copy(color = if (enabled) sub else C.text3), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -156,4 +165,32 @@ fun LibraryTitle(vm: PedalViewModel, presets: Boolean, modifier: Modifier = Modi
 private fun TitleTab(text: String, on: Boolean, onClick: () -> Unit) {
     Text(text, style = T.title.copy(color = if (on) C.text else C.text3), maxLines = 1,
         modifier = Modifier.clip(R4).clickable(enabled = !on, onClick = onClick).padding(vertical = 6.dp))
+}
+
+/** The band's beats in the bar, the one playing now lit. */
+@Composable
+private fun BeatLights(vm: PedalViewModel, ink: Color) {
+    val j = vm.jam
+    val beats = j.styles.getOrNull(j.style)?.beats ?: 4
+    val beat = liveBeat(vm, j, beats)
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        (1..beats).forEach { b ->
+            Box(Modifier.weight(1f).height(6.dp).clip(R4).background(if (b == beat) ink else ink.copy(alpha = 0.25f)))
+        }
+    }
+}
+
+/** How far round the playing loop is. */
+@Composable
+private fun LoopRound(vm: PedalViewModel, ink: Color) {
+    val t = vm.looper.tracks.firstOrNull { it.state == "playing" || it.state == "overdubbing" } ?: return
+    val pos = livePosition(vm, t)
+    Bar(if (t.length > 0) (pos / t.length).toFloat() else 0f, ink)
+}
+
+@Composable
+private fun Bar(f: Float, ink: Color) {
+    Box(Modifier.fillMaxWidth().height(6.dp).clip(R4).background(ink.copy(alpha = 0.25f))) {
+        Box(Modifier.fillMaxWidth(f.coerceIn(0f, 1f)).fillMaxHeight().background(ink))
+    }
 }
