@@ -14,6 +14,8 @@ pcm=pso_bt
 if ! timeout 8 aplay -q -D pso_bt -t raw -f S16_LE -r 48000 -c 2 -d 1 /dev/zero 2>/tmp/pso-btsink-probe; then
 	echo "pso-btsink: pso_bt does not open ($(tr '\n' ' ' < /tmp/pso-btsink-probe)); playing without the volume control"
 	pcm=pso_bt_plug
+	# an ALSA JACK plugin too old for a client name: the plain device
+	timeout 8 aplay -q -D pso_bt_plug -t raw -f S16_LE -r 48000 -c 2 -d 1 /dev/zero 2>/dev/null || pcm=pso_bt_plain
 	echo novolume > /tmp/pso-bt-novolume 2>/dev/null || true
 else
 	rm -f /tmp/pso-bt-novolume 2>/dev/null || true

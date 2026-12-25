@@ -654,7 +654,11 @@ missing card can't open, and then nothing from the phone was heard. `pso-btsink`
 `bluetooth.service`: a bluetoothd restart (late Bluetooth firmware) dropped BlueALSA's speaker registration, so phones
 connected with no music link. `problem` also says when the player can't open its device (its log), when the player's
 ports feed nothing (they are wired to the outputs first, and reported only if that doesn't hold) and when the volume
-is 0.
+is 0. The player's JACK client is named `pso-bt` in `pso_bt` (the ALSA JACK plugin otherwise names it after the
+program, `bluealsa-aplay.P.<pid>.0`, and the agent's old check for `alsa-jack` reported "doesn't reach the outputs"
+while music played); `pso_bt_plain` is the same without the name, for a plugin too old for it.
+`scripts/bt-test/test_bt_alsa.sh` plays through the device into a real JACK server (44.1 kHz into 48 kHz) and checks
+its ports feed Out 1 and 2 and that the agent finds them.
 
 A2DP itself adds about 150 to 250 ms; it is for backing tracks, not for monitoring.
 `/api/btaudio` also lists paired devices (`devices: [{address, name, connected}]`). `problem` names the first of: the

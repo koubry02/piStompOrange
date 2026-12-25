@@ -70,12 +70,13 @@ jobs:
       - name: Our plugin (In, Out, Split, Mixer) and JACK programs, checked here and built for the pedal
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -q gcc lv2-dev libjack-jackd2-dev jackd2 >/dev/null
+          sudo apt-get install -y -q gcc lv2-dev libjack-jackd2-dev jackd2 alsa-utils libasound2-plugins >/dev/null
           pip install -q numpy JACK-Client
           python3 scripts/clean-test/test_clean.py
           python3 scripts/looper-test/test_looper.py
           python3 scripts/looper-test/test_ctl.py
           python3 scripts/looper-test/test_jack.py
+          bash scripts/bt-test/test_bt_alsa.sh
           gcc -O2 -fPIC -shared -o pso-routing.so userpatches/overlay/rootfs/usr/lib/pso/routing/pso-routing.c -lm
           file pso-routing.so | grep -q 'ARM aarch64'
           mkdir -p bin

@@ -1362,6 +1362,11 @@ def _jack_ports():
     return r.stdout if r.returncode == 0 and r.stdout.strip() else None
 
 
+# The Bluetooth player's JACK client: "pso-bt" (named in pso_bt), or what the ALSA JACK plugin calls it otherwise
+# (newer: the program's name, "bluealsa-aplay.P.<pid>.0"; older: "alsa-jack.jackP.<pid>.0").
+BT_PORT = r"^(pso-bt|bluealsa-aplay|alsa-jack)[^:\n]*:"
+
+
 def _bt_wiring():
     """The Bluetooth player's JACK ports and what they feed: {port: [destinations]}; None when JACK can't be asked."""
     env = dict(os.environ, JACK_PROMISCUOUS_SERVER="jack", JACK_NO_START_SERVER="1")
@@ -1374,7 +1379,7 @@ def _bt_wiring():
     out, cur = {}, None
     for line in r.stdout.splitlines():
         if not line.startswith((" ", "\t")):
-            cur = line.strip() if line.startswith("alsa-jack") and ":out" in line else None
+            cur = line.strip() if re.match(BT_PORT, line) and ":out" in line else None
             if cur:
                 out[cur] = []
         elif cur:
@@ -1419,7 +1424,7 @@ def btaudio_problem(c, connected, pcms, running):
         return ("%s is connected, but not as a speaker. On it, open Bluetooth settings, tap %s and turn on Media audio, "
                 "or pick %s as the sound output." % (names, identity(), identity()))
     ports = _jack_ports() if running else None
-    if ports is not None and "alsa-jack" not in ports:
+    if ports is not None and not re.search(BT_PORT, ports, re.M):
         log_ = sh(["journalctl", "-u", "pso-btsink.service", "--since", "-2min", "--no-pager", "-o", "cat"], timeout=6)
         if re.search(r"(?i)couldn't open|cannot open|open pcm|invalid argument|no such device", log_ or ""):
             return "The pedal's Bluetooth player can't open its sound device. Restart Bluetooth audio; if it stays, restart audio."
