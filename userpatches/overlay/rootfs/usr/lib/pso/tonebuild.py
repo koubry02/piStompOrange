@@ -481,11 +481,27 @@ class Builder:
         final, d_final = pre, d_pre
         if eq:
             with_eq = chain + [PG.B("eq", "eq10", **dict(zip(EQ_SYMS, eq)))] + fx
+            best_eq = None
             for amount in (1.0, 0.6):
-                cand = chain + [PG.B("eq", "eq10", **dict(zip(EQ_SYMS, [round(v * amount, 1) for v in eq])))] + fx
+                gains = [round(v * amount, 1) for v in eq]
+                cand = chain + [PG.B("eq", "eq10", **dict(zip(EQ_SYMS, gains)))] + fx
                 d = self.score([cand])[0][0]
                 if d < d_final:
-                    final, d_final, with_eq = cand, d, cand
+                    final, d_final, best_eq = cand, d, gains
+            # the Eq10 bands overlap, so one pass falls short of a big tilt (a song far brighter than any cab):
+            # measure what is still missing with the EQ in, add it, keep it while it gets closer (up to +-18 dB)
+            for _ in range(3):
+                if best_eq is None:
+                    break
+                more = self.fix(final)
+                if not more or max(abs(v) for v in more) < 1.0:
+                    break
+                gains = [round(max(-18.0, min(18.0, g + m)), 1) for g, m in zip(best_eq, more)]
+                cand = chain + [PG.B("eq", "eq10", **dict(zip(EQ_SYMS, gains)))] + fx
+                d = self.score([cand])[0][0]
+                if d >= d_final - 0.05:
+                    break
+                final, d_final, best_eq = cand, d, gains
         rms = self.score([final])[0][3]
         level = max(-12.0, min(12.0, -20.0 - rms)) if rms > -90 else 0.0
         self.progress(1.0, "")

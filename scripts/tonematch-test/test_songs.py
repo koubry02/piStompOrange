@@ -92,8 +92,8 @@ for name in SONGS:
     # without the model: the best of the places (as the pedal does without it)
     best_mix = min((dist(t_true, t_mix) if target(mix, w, t_mix) else 99, w) for w in (1, 2))
     d_stem = dist(t_true, t_stem)
-    # the closest factory preset, by fingerprint, to the real guitars
-    r = subprocess.run([tm, "nearest", t_true, prints.replace("fingerprints.txt", "fp_map.txt")], capture_output=True, text=True)
+    # the factory presets: the one closest to the real guitars (an oracle: the pedal never hears them alone), and the
+    # one the pedal would pick from the separated guitars, scored against the real ones (the fair comparison)
     fp_map = prints.replace("fingerprints.txt", "fp_map.txt")
     with open(fp_map, "w") as fo:
         for l in open(prints):
@@ -101,8 +101,15 @@ for name in SONGS:
                 n, v = l.split("|", 1)
                 fo.write(json.dumps({"name": n.strip()}) + " | " + v.strip() + "\n")
     r = subprocess.run([tm, "nearest", t_true, fp_map, "1"], capture_output=True, text=True)
-    os.remove(fp_map)
     fp = json.loads(r.stdout.splitlines()[0])
+    r = subprocess.run([tm, "nearest", t_stem, fp_map, "1"], capture_output=True, text=True)
+    pick = json.loads(r.stdout.splitlines()[0])["chain"]["name"]
+    one = os.path.join(tmp, "one.txt")
+    with open(one, "w") as fo:
+        fo.writelines(l for l in open(fp_map) if l.startswith(json.dumps({"name": pick}) + " |"))
+    r = subprocess.run([tm, "nearest", t_true, one, "1"], capture_output=True, text=True)
+    d_pick = json.loads(r.stdout.splitlines()[0])["d"]
+    os.remove(fp_map)
     # building from the separated guitar; the result rendered and scored against the real guitars
     t0 = time.time()
     b = T.Builder(t_stem, os.path.join(tmp, "dry.f32"), catalog=cat, host=host, tm=tm, workers=os.cpu_count(), log=lambda m: None,
@@ -111,16 +118,18 @@ for name in SONGS:
     b.target = t_true
     d_built = b.score([res["chain"]])[0][0]
     b.close()
-    rows.append((name, d_stem, best_mix[0], fp["d"], d_built, res["rendered"]))
-    print("     %-32s sep %.0fs | guitars vs real %.1f, mix %.1f | best factory preset %.1f (%s) | built %.1f (%d renders, %.0fs): %s" % (
-        name, sep_s, d_stem, best_mix[0], fp["d"], fp["chain"]["name"], d_built, res["rendered"], time.time() - t0, T.describe(res)), flush=True)
+    rows.append((name, d_stem, best_mix[0], d_pick, d_built, res["rendered"], fp["d"]))
+    print("     %-32s sep %.0fs | guitars vs real %.1f, mix %.1f | factory preset picked %.1f (%s), best %.1f (%s) | built %.1f (%d renders, %.0fs): %s" % (
+        name, sep_s, d_stem, best_mix[0], d_pick, pick, fp["d"], fp["chain"]["name"], d_built, res["rendered"], time.time() - t0,
+        T.describe(res)), flush=True)
 if rows:
     a = np.array([r[1:5] for r in rows])
     print("     renders per song: %.0f on average" % np.mean([r[5] for r in rows]))
     check("the guitar stem reads closer to the real guitars than the mix does (on average)", a[:, 0].mean() < a[:, 1].mean(),
           "%.1f vs %.1f" % (a[:, 0].mean(), a[:, 1].mean()))
-    check("the built presets sound closer to the real guitars than the closest factory preset (on average)",
+    check("the built presets sound closer to the real guitars than the factory preset the pedal would pick (on average)",
           a[:, 3].mean() < a[:, 2].mean(), "%.1f vs %.1f" % (a[:, 3].mean(), a[:, 2].mean()))
     check("... in most songs", (a[:, 3] < a[:, 2]).sum() >= 0.6 * len(rows), "%d of %d" % ((a[:, 3] < a[:, 2]).sum(), len(rows)))
+    print("     (the factory preset closest to the real guitars, which the pedal can't know: %.1f on average)" % np.mean([r[6] for r in rows]))
 print("ALL GOOD" if not fails else "%d FAILED" % fails)
 sys.exit(1 if fails else 0)

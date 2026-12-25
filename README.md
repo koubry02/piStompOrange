@@ -51,9 +51,10 @@ Releases → [latest](../../releases/tag/latest):
    pedal a strong password of its own and connects again with it (tap the pedal once more). Settings, Hotspot password
    shows it; paired phones get it over Bluetooth by themselves. The hotspot is on 5 GHz (2.4 GHz if 5 GHz can't
    start); the app gives the pedal your phone's country, which 5 GHz needs.
-5. **Board** shows the chain of the current preset; **Gig** is the stage view with big switches;
-   **Presets**, **Tones** (TONE3000) and **Settings** are in the bottom bar (the side rail on a tablet). A quick
-   tour shows what each one is for the first time (again from Settings, Quick tour).
+5. **Board** shows the chain of the current preset; **Gig** is the stage view with big switches; **Play** has the
+   band, the looper, Play along and Tone match as big tiles that light up while they run; **Presets** and
+   **Settings** close the bottom bar (the side rail on a tablet). **Tones** (TONE3000) sits next to Presets: tap
+   "Tones" in its title. A quick tour shows what each one is for the first time (again from Settings, Quick tour).
 
 Home Wi-Fi: Settings, Pedal Wi-Fi, Look for networks lists the networks the pedal hears; pick yours, type its password
 once, Save. The pedal joins it when it's in range and makes its own hotspot otherwise.
@@ -126,7 +127,7 @@ track or share to your phone. Loops keep playing when you change presets. A foot
 
 ## Tone match
 
-Presets (or Tones), From a song. Play a song on your phone over Bluetooth, press Listen at a part with the guitar, and play
+Play, Tone match. Play a song on your phone over Bluetooth, press Listen at a part with the guitar, and play
 along for eight seconds. The pedal finds the guitars in the song and builds a preset for each from its own amps,
 pedals, cabs and effects, fitted to your guitar. When a song has several guitars, you choose which one. It knows
 222 famous players' rigs (Gilmour, Hendrix, SRV, The Edge, Hetfield...) and starts from theirs when it recognises

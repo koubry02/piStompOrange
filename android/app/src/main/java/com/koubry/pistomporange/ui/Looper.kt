@@ -111,10 +111,10 @@ private fun PadButton(text: String, enabled: Boolean, height: Dp, modifier: Modi
 
 /** On the Gig screen: track 1's switch with Undo and Stop beside it; the title opens the whole looper. */
 @Composable
-fun LooperStrip(vm: PedalViewModel, height: Dp) {
+fun LooperStrip(vm: PedalViewModel, height: Dp, titled: Boolean = true) {
     val k = vm.looperSelected
     val t = vm.looper.tracks.getOrElse(k) { LoopTrack() }
-    Row(Modifier.fillMaxWidth().clickable { vm.openPage("looper"); vm.loadLooper() }.padding(vertical = 4.dp),
+    if (titled) Row(Modifier.fillMaxWidth().clickable { vm.openPage("looper"); vm.loadLooper() }.padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Looper", style = T.heading)

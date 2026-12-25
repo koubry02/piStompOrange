@@ -86,11 +86,16 @@ import com.koubry.pistomporange.sizeLabel
 
 /** Screen title with an optional back arrow and trailing actions. */
 @Composable
-fun Header(title: String, onBack: (() -> Unit)? = null, actions: @Composable () -> Unit = {}) {
+fun Header(title: String, onBack: (() -> Unit)? = null, actions: @Composable () -> Unit = {}) =
+    Header({ Text(title, style = T.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = it) }, onBack, actions)
+
+/** The same header with its own title (Presets and Tones share one). */
+@Composable
+fun Header(title: @Composable (Modifier) -> Unit, onBack: (() -> Unit)? = null, actions: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().height(64.dp).padding(start = if (onBack != null) 4.dp else 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) IconBtn(Icons.AutoMirrored.Outlined.ArrowBack, "Back", onBack, tint = C.text)
-        Text(title, style = T.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        title(Modifier.weight(1f))
         actions()
     }
 }
@@ -228,7 +233,7 @@ private fun PedalRow(vm: PedalViewModel, p: FoundPedal) {
 fun AmpsScreen(vm: PedalViewModel) {
     if (!vm.prefs.t3kEnabled || !vm.t3kSignedIn) {
         Column(Modifier.fillMaxSize()) {
-            Header("Tones")
+            Header({ LibraryTitle(vm, presets = false, modifier = it) })
             Column(Modifier.padding(horizontal = 16.dp)) {
                 Text("Get captures from TONE3000", style = T.heading)
                 Spacer(Modifier.height(6.dp))
@@ -245,10 +250,8 @@ fun AmpsScreen(vm: PedalViewModel) {
     val q = vm.toneSearch
     LaunchedEffect(Unit) { if (vm.tones.isEmpty()) vm.loadTones() }
     Column(Modifier.fillMaxSize()) {
-        Header("Tones") {
+        Header({ LibraryTitle(vm, presets = false, modifier = it) }) {
             if (vm.linkState == Link.Wifi) {
-                SmallButton("From a song") { vm.openPage("tonematch"); vm.loadToneMatch() }
-                Spacer(Modifier.width(6.dp))
                 SmallButton("On the pedal") { vm.openPage("files") }
             }
         }

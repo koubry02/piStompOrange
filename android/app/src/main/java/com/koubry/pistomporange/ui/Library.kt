@@ -98,7 +98,7 @@ fun PresetsScreen(vm: PedalViewModel) {
     val inList = vm.setlists.firstOrNull { it.name == vm.activeSetlist }
 
     Column(Modifier.fillMaxSize()) {
-        Header("Presets") {
+        Header({ LibraryTitle(vm, presets = true, modifier = it) }) {
             if (wifi) Box {
                 IconBtn(Icons.Outlined.MoreVert, "More", { more = true })
                 DropdownMenu(more, { more = false }, containerColor = C.raised) {
@@ -108,7 +108,6 @@ fun PresetsScreen(vm: PedalViewModel) {
                     MenuItem("Export all presets") { more = false; vm.exportPresets(ctx, null) }
                 }
             }
-            if (wifi) { SmallButton("From a song") { vm.openPage("tonematch"); vm.loadToneMatch() }; Spacer(Modifier.width(6.dp)) }
             SmallButton("Save", primary = vm.boardEdited) { saveAs = true }
         }
         // Setlists: the one picked is what the step buttons and Gig mode go through. Hold one to change it.

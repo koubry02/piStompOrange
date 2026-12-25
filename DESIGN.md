@@ -7,7 +7,7 @@ The research behind every rule is in [docs/UX-AUDIT.md](docs/UX-AUDIT.md).
 ## Principles
 
 1. **Stage first.** True black, white type, big targets, readable at arm's length under lights.
-2. **Colour means something.** The accent is for "this is active / do this". Category colours appear only on effect blocks and their controls. Green is "in tune" and nothing else.
+2. **Colour means something.** The accent is for "this is active / do this". Category colours appear only on effect blocks and their controls. Green is "in tune", and on the looper and the band "playing" (the hardware looper habit: red records, green plays); nothing else.
 3. **On is lit, off is dim.** No status dots. A bypassed block, stomp or parameter is dimmed like an unlit LED.
 4. **Never lose the signal chain.** Editing happens in a panel under (or beside) the chain.
 5. **Nothing is hidden behind a gesture only.** Every long-press action is also in a visible ⋮ menu.
@@ -56,6 +56,10 @@ Barlow Semi Condensed (bundled, OFL): narrow enough for long amp names, tabular 
 - **Value panel**: a knob held (or its value tapped) opens full screen: name and block in the header, the value at 56 sp, the range, a slider across the screen, Less and More, Type a value, Reset to the default.
 - **Choice buttons**: filters, sizes and setlists in a row, the same square-cornered (4 dp) buttons as the Tones groups: raised grey, filled accent when picked. Only for picking, never as decoration or status.
 - **Gig switches**: big tiles; on = filled with the block colour and dark text.
+- **Navigation**: Board, Gig, Play, Presets, Settings in the bottom bar (a rail on tablets). Play holds the things you
+  play with (Band, Looper, Play along, Tone match) as big tiles: icon, name and what it is doing now; a tile lights in
+  the accent while it runs. Tones shares the Presets tab: both titles read "Presets  Tones", the other one dim and a
+  tap away. A page opened from a tab keeps that tab lit.
 - **Sheets** for choosing (effects, files, tempo, pedal status); **pages** with a back arrow for settings.
 - **Dialogs** only to confirm something destructive or to ask for a value.
 

@@ -19,7 +19,7 @@ import org.json.JSONObject
 /** A pedal not heard over Bluetooth for this long is taken off the list (it was switched off or carried away). */
 const val FORGET_PEDAL_MS = 15_000L
 
-enum class Screen { Pedals, Board, Gig, Presets, Amps, Settings, Classic }
+enum class Screen { Pedals, Board, Gig, Play, Presets, Amps, Settings, Classic }
 enum class Link { None, Connecting, Wifi, Bluetooth }
 
 data class Preset(val i: Int, val title: String, val bundle: String = "", val tags: List<String> = emptyList(), val mtime: Long = 0,
@@ -83,7 +83,8 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     var tourOpen by mutableStateOf(false)
     /** Settings sub-page ("wifi", "latency", "playalong", "tone3000", "phone"), and where Back returns to from it. */
     var settingsPage by mutableStateOf<String?>(null)
-    private var pageFrom: Screen? = null
+    var pageFrom: Screen? = null
+        private set
     /** Board or Gig when Presets was opened from its preset name: picking a preset goes back there. */
     private var presetsFrom: Screen? = null
     var adding by mutableStateOf(false)
@@ -150,7 +151,8 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun go(s: Screen) {
-        if (s == Screen.Settings && screen != Screen.Settings) settingsPage = null
+        // Settings from the bar opens its list, also from a page that another tab opened (that page belongs there)
+        if (s == Screen.Settings && (screen != Screen.Settings || pageFrom != null)) settingsPage = null
         presetsFrom = if (s == Screen.Presets && (screen == Screen.Board || screen == Screen.Gig)) screen else null
         screen = s
         pageFrom = null
@@ -407,9 +409,9 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
                     if (it is NoKey) { message = it.message; disconnect() }
                 }
                 if (n % 6 == 3) { loadBtAudio(poll = true); loadMetronome() }
-                if (screen == Screen.Gig || settingsPage == "looper") loadLooper()
-                if (screen == Screen.Gig || settingsPage == "jam") loadJam()
-                if (settingsPage == "tonematch") loadToneMatch()
+                if (screen == Screen.Gig || screen == Screen.Play || settingsPage == "looper") loadLooper()
+                if (screen == Screen.Gig || screen == Screen.Play || settingsPage == "jam") loadJam()
+                if (settingsPage == "tonematch" || (screen == Screen.Play && n % 2 == 0)) loadToneMatch()
                 n++
                 delay(1000)
             }

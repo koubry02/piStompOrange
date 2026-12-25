@@ -70,8 +70,15 @@ fun JamPad(vm: PedalViewModel, height: Dp, modifier: Modifier = Modifier) {
     Column(modifier.height(height).clip(R4).background(color)
         .clickable(enabled = j.available) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); vm.jamDo("startstop") }
         .padding(horizontal = 12.dp, vertical = 10.dp)) {
-        Text(j.styleName.ifBlank { "Band" }, style = T.label.copy(color = if (active) C.onAccent.copy(alpha = 0.7f) else C.text3),
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // a short pad (a phone) puts the tempo up by the style's name, so nothing is cut off at the bottom
+        val compact = height < 100.dp
+        val info = if (j.state == "stopped") (if (j.followTempo) "Starts when you play" else "%.0f bpm".format(j.bpm))
+            else "%.0f bpm".format(j.bpm) + (if (j.chord.isNotBlank() && j.followChords) "  ${j.chord}" else "")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(j.styleName.ifBlank { "Band" }, style = T.label.copy(color = if (active) C.onAccent.copy(alpha = 0.7f) else C.text3),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (compact) Text(info, style = T.small.copy(color = if (active) C.onAccent.copy(alpha = 0.8f) else C.text3), maxLines = 1)
+        }
         Spacer(Modifier.weight(1f))
         Text(if (!j.available) "No drum kits" else jamWord(j),
             style = T.heading.copy(fontSize = if (height >= 110.dp) 24.sp else 20.sp, color = if (active) C.onAccent else C.text2), maxLines = 1)
@@ -82,9 +89,8 @@ fun JamPad(vm: PedalViewModel, height: Dp, modifier: Modifier = Modifier) {
                     if (active && b == beat) C.onAccent else (if (active) C.onAccent else C.text3).copy(alpha = 0.25f)))
             }
         }
-        Text(if (j.state == "stopped") (if (j.followTempo) "Starts when you play" else "%.0f bpm".format(j.bpm))
-            else "%.0f bpm".format(j.bpm) + (if (j.chord.isNotBlank() && j.followChords) "  ${j.chord}" else ""),
-            style = T.small.copy(color = if (active) C.onAccent.copy(alpha = 0.8f) else C.text3), modifier = Modifier.padding(top = 3.dp), maxLines = 1)
+        if (!compact) Text(info, style = T.small.copy(color = if (active) C.onAccent.copy(alpha = 0.8f) else C.text3),
+            modifier = Modifier.padding(top = 3.dp), maxLines = 1)
     }
 }
 
@@ -98,9 +104,9 @@ private fun JamButton(text: String, enabled: Boolean, height: Dp, modifier: Modi
 
 /** On the Gig screen: the band's switch, a fill and verse or chorus; the title opens the whole page. */
 @Composable
-fun JamStrip(vm: PedalViewModel, height: Dp) {
+fun JamStrip(vm: PedalViewModel, height: Dp, titled: Boolean = true) {
     val j = vm.jam
-    Row(Modifier.fillMaxWidth().clickable { vm.openPage("jam"); vm.loadJam() }.padding(vertical = 4.dp),
+    if (titled) Row(Modifier.fillMaxWidth().clickable { vm.openPage("jam"); vm.loadJam() }.padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Band", style = T.heading)

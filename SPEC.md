@@ -624,7 +624,7 @@ Design, measurements and tests are in `docs/TONEMATCH.md`.
   - `GET /api/tonematch`;
   - `POST /api/tonematch {action}` with `listen`, `use` (part, name), `try` (part, preset), `tune`, `amount`,
     `remove_eq`, `save`, `reset`.
-- **App:** Presets (and Tones), From a song: Listen, progress, the guitars with Use this and close presets, fine-tune, TONE3000
+- **App:** Play, Tone match: Listen, progress, the guitars with Use this and close presets, fine-tune, TONE3000
   searches for the player's rig.
 
 ## Jam (drums and bass that follow you)
@@ -811,7 +811,7 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
   "Put a pedal on your Wi-Fi" hands a network to a pedal over Bluetooth (see Wi-Fi). A pedal not heard over Bluetooth for 15 s leaves the list (switched off); one restarted or turned
   off from the app leaves it at once.
 - **Classic editor**: mod-ui in a WebView bound to the pedal network (Board ⋮ or Settings, More).
-- **Quick tour**: four pages (Board, Gig, Presets, Tones) after the first pedal connects over Wi-Fi, and from
+- **Quick tour**: four pages (Board, Gig, Play, Presets and Tones) after the first pedal connects over Wi-Fi, and from
   Settings, Help. Screens fade into each other (140 ms).
 - **Amps and cabinets** (Settings, On the pedal; Tones, On the pedal): the pedal's amp captures and cabinet files
   by kind (Amps, Cabinets, Reverb IRs when there are any) and folder, search, count and size; each row says if it

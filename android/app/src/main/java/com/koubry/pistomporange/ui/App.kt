@@ -39,8 +39,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Speaker
 import androidx.compose.material.icons.outlined.ViewModule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -132,15 +132,21 @@ private fun AppBody(vm: PedalViewModel, openUrl: (String) -> Unit, wide: Boolean
         vm.linkState == Link.Bluetooth -> listOf(Dest(Screen.Gig, "Gig", Icons.Outlined.ViewModule), Dest(Screen.Settings, "Settings", Icons.Outlined.Settings))
         else -> listOf(
             Dest(Screen.Board, "Board", Icons.Outlined.AccountTree), Dest(Screen.Gig, "Gig", Icons.Outlined.ViewModule),
-            Dest(Screen.Presets, "Presets", Icons.Outlined.LibraryMusic), Dest(Screen.Amps, "Tones", Icons.Outlined.Speaker),
+            Dest(Screen.Play, "Play", Icons.Outlined.PlayCircleOutline), Dest(Screen.Presets, "Presets", Icons.Outlined.LibraryMusic),
             Dest(Screen.Settings, "Settings", Icons.Outlined.Settings),
         )
     }
     val showNav = dests.isNotEmpty() && screen != Screen.Classic
+    // The tab that stays lit: Tones lives under Presets, and a page opened from a tab (the Band from Play) keeps its tab.
+    val lit = when {
+        screen == Screen.Amps -> Screen.Presets
+        screen == Screen.Settings && vm.settingsPage != null && vm.pageFrom != null && dests.any { it.screen == vm.pageFrom } -> vm.pageFrom!!
+        else -> screen
+    }
 
     Box(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            if (showNav && wide) Rail(dests, screen) { vm.go(it) }
+            if (showNav && wide) Rail(dests, lit) { vm.go(it) }
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 // A short fade between screens: you see where you went without waiting for it.
                 Crossfade(screen, Modifier.weight(1f).fillMaxWidth(), animationSpec = tween(140), label = "screen") { shown ->
@@ -149,6 +155,7 @@ private fun AppBody(vm: PedalViewModel, openUrl: (String) -> Unit, wide: Boolean
                             Screen.Pedals -> PedalsScreen(vm)
                             Screen.Board -> BoardScreen(vm)
                             Screen.Gig -> GigScreen(vm)
+                            Screen.Play -> PlayScreen(vm)
                             Screen.Presets -> PresetsScreen(vm)
                             Screen.Amps -> AmpsScreen(vm)
                             Screen.Settings -> SettingsScreen(vm)
@@ -156,7 +163,7 @@ private fun AppBody(vm: PedalViewModel, openUrl: (String) -> Unit, wide: Boolean
                         }
                     }
                 }
-                if (showNav && !wide) BottomBar(dests, screen) { vm.go(it) }
+                if (showNav && !wide) BottomBar(dests, lit) { vm.go(it) }
             }
         }
         SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
@@ -282,13 +289,13 @@ private val TOUR = listOf(
         "drag a block to move it, tap + to add an effect.", Icons.Outlined.AccountTree, Screen.Board),
     TourPage("Gig", "Big buttons for playing live: scenes, stomps and the next or previous preset. Easy to hit with " +
         "the phone on a music stand.", Icons.Outlined.ViewModule, Screen.Gig),
-    TourPage("Presets", "Every preset on the pedal. Tag them, sort them, put them in setlists for a gig, and export " +
-        "them as a zip to keep or share.", Icons.Outlined.LibraryMusic, Screen.Presets),
-    TourPage("Tones", "Amp and pedal captures from TONE3000. Try one while you play, keep the ones you like on the pedal.",
-        Icons.Outlined.Speaker, Screen.Amps),
+    TourPage("Play", "A band that follows you, a looper, music from your phone through the pedal, and Tone match: a " +
+        "preset built from the guitar in a song.", Icons.Outlined.PlayCircleOutline, Screen.Play),
+    TourPage("Presets and Tones", "Every preset on the pedal, with tags and setlists for a gig. Tones next to it: amp " +
+        "and pedal captures from TONE3000 to try while you play.", Icons.Outlined.LibraryMusic, Screen.Presets),
 )
 
-/** Four pages on what each part of the app is for; shown after the first pedal connects, and from Settings. */
+/** A page for each part of the app; shown after the first pedal connects, and from Settings. */
 @Composable
 private fun Tour(vm: PedalViewModel, wide: Boolean) {
     var page by remember { mutableIntStateOf(0) }

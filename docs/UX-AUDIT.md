@@ -153,6 +153,22 @@ Predictive back is on (`enableOnBackInvokedCallback`).
 Never asks about unsaved edits: on stage, switching wins. The pads grow to fill the screen height, so a tablet in
 landscape is all big targets with nothing empty below.
 
+### Play (was: the band, the looper and Tone match under Gig's last scroll or inside Settings)
+
+The things you play with rather than set up get their own tab, between Gig and Presets: Spark sells its amp on Smart
+Jam and Auto Chords, so ours go where a player looks first, not at the bottom of a list.
+
+| Control | Does |
+|---|---|
+| Band, Looper, Play along, Tone match tiles | open their page; each says what it's doing now ("In E minor, chorus", "2 tracks playing", the phone's name, the step of a build) and lights in the accent while it runs |
+| Band pad, Fill, Chorus | start or stop the band, a fill, verse or chorus, without leaving the tab |
+| Loop pad, Undo, Stop | the looper's track pad (record, play, overdub) |
+| Tap, Click, Tuner | as on Gig |
+
+Tones (TONE3000) moved off the bottom bar to keep it at five tabs: Presets and Tones share a tab, their titles read
+"Presets  Tones" with the other one dim and a tap away. A page opened from a tab keeps that tab lit (the Band from
+Play lights Play, not Settings), and Settings from the bar always opens its own list.
+
 ### Presets, Tones, Settings
 
 Presets: Empty sits on top ("Start from scratch", no number, no menu; Save from it only makes a new preset). Tap loads (asks about unsaved edits outside Gig); Save asks Save or Save as new; Save as new shows the tags it will get (the playing preset's) with Change. Search; a sort button that
@@ -179,7 +195,7 @@ Settings is a short list in groups, each row opening its own page with a back ar
 (Pedal Wi-Fi, Foot controllers, Hotspot password, Sign out other phones), **Amp captures** (TONE3000), **Developer** (Terminal), **More** (Classic editor, Restart,
 Shut down, Disconnect). Each row shows its current value on the right. Restart and Shut down ask first.
 **Screen** has Full screen and Keep the screen on (on by default: while the app is open, the phone doesn't lock).
-**Help**, Quick tour: the four pages shown after the first connection (Board, Gig, Presets, Tones), Skip, Back, Next,
+**Help**, Quick tour: the four pages shown after the first connection (Board, Gig, Play, Presets and Tones), Skip, Back, Next,
 Start playing. Pedal Wi-Fi, Networks to join: the three the pedal remembers (x forgets one) and how the last try went
 in words ("Couldn't join Home: the password is wrong"); This phone's Wi-Fi fills the name, Scan a Wi-Fi code fills name
 and password, What the pedal hears lists networks (band, how strong); Add and join.

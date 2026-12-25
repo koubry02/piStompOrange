@@ -20,6 +20,9 @@
 - [ ] Tone match: test the published CI map against no map and the local one (8 MUSDB songs and the presets: distance
       to the real guitar, renders, seconds, the nearest point alone); a map check in the tests; a compact map format
       (numbered chains or binary, 1 to 4 MB)
+- [ ] Tone match: a brighter cab IR (open-back 1x12 or a Fender 2x12) for songs brighter than our cabs: on MUSDB's
+      80s Rock the match EQ asks for +10 dB at 4 to 8 kHz that the 2x12 and 4x12 IRs don't pass, so the build stays
+      behind the closest factory preset there
 - [ ] Tone match: TONE3000 lookup on its own (the song's artist and rig words, best capture fetched by the phone,
       used as a NAM candidate in the build)
 - [ ] UI pass, then UX pass, over the whole app: the killer features (Band, Looper, Play along, From a song) up front
