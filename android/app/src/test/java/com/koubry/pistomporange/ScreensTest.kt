@@ -104,6 +104,8 @@ class ScreensTest(private val device: String) {
     }
     @Test fun gig() = shot("gig") { go(Screen.Gig) }
     @Test fun play() = shot("play") { go(Screen.Play) }
+    /** Just after a preset change: Back to the one before, under the name. */
+    @Test fun gigBack() { vm.go(Screen.Gig); vm.loadPreset(vm.presets.first { !it.empty && it.i != vm.currentIndex }, force = true); shot("gig-back") }
     /** The QoL pass: undo and redo (a knob and an effect on or off), back to the last preset, a block's saved settings,
      *  the last tab remembered. */
     @Test fun qol() {
