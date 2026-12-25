@@ -1,0 +1,59 @@
+#!/bin/bash
+# The shared data partition (/data, partition 4 of an A/B card): presets, captures and user files live there,
+# the same for slot A and slot B, so a full update or going back never touches them. Bound over
+# /home/pistomp/data before mod-ui and the agent start (pso-data.service).
+#   First start: the factory files the image brings become the player's (copied once).
+#   A new system: its new factory files (presets, captures, IRs it adds) join; nothing the player has, changed or
+#   deleted is put back (/data/.factory/seen lists every factory file ever offered).
+# Without a data partition (an older card) it does nothing: the files stay in the system as before.
+#   PSO_DATA, PSO_HOMEDATA, PSO_SYSVER for the tests.
+set -u
+DATA=${PSO_DATA:-/data}
+HOMEDATA=${PSO_HOMEDATA:-/home/pistomp/data}
+STORE=$DATA/pistomp-data
+FACT=$DATA/.factory
+log() { echo "pso-data: $*"; logger -t pso-data -- "$*" 2>/dev/null || true; }
+
+if [[ -z ${PSO_DATA:-} ]] && ! mountpoint -q "$DATA"; then
+	mount "$DATA" 2>/dev/null || { log "no data partition; the files stay in the system"; exit 0; }
+fi
+if [[ -z ${PSO_DATA:-} ]] && mountpoint -q "$HOMEDATA"; then
+	exit 0                                            # already in place (the service ran before)
+fi
+ver=$(cat "${PSO_SYSVER:-/etc/pso/system-version}" 2>/dev/null || cat /etc/pso/version 2>/dev/null || echo unknown)
+list() { (cd "$1" && find . -mindepth 1 \( -type f -o -type l \) -printf '%P\n' | LC_ALL=C sort); }
+mkdir -p "$FACT"
+
+if [[ ! -d $STORE ]]; then
+	rm -rf "$STORE.tmp"
+	mkdir -p "$STORE.tmp"
+	if [[ -d $HOMEDATA ]]; then
+		cp -a "$HOMEDATA/." "$STORE.tmp/" || { log "copying the factory files failed"; rm -rf "$STORE.tmp"; exit 1; }
+		chown --reference="$HOMEDATA" "$STORE.tmp" 2>/dev/null
+		chmod --reference="$HOMEDATA" "$STORE.tmp" 2>/dev/null
+		list "$HOMEDATA" > "$FACT/seen"
+	else
+		: > "$FACT/seen"
+	fi
+	sync
+	mv "$STORE.tmp" "$STORE"
+	echo "$ver" > "$FACT/version"
+	log "presets and files moved to the data partition"
+elif [[ $(cat "$FACT/version" 2>/dev/null) != "$ver" && -d $HOMEDATA ]]; then
+	list "$HOMEDATA" > "$FACT/now"
+	added=0
+	while IFS= read -r f; do
+		[[ -e $STORE/$f || -L $STORE/$f ]] && continue
+		mkdir -p "$STORE/$(dirname "$f")"
+		cp -a "$HOMEDATA/$f" "$STORE/$f" && added=$((added + 1))
+	done < <(LC_ALL=C comm -13 "$FACT/seen" "$FACT/now")
+	LC_ALL=C sort -u "$FACT/seen" "$FACT/now" > "$FACT/seen.tmp" && mv "$FACT/seen.tmp" "$FACT/seen"
+	rm -f "$FACT/now"
+	echo "$ver" > "$FACT/version"
+	sync
+	log "$ver: $added new factory files added"
+fi
+
+[[ -n ${PSO_DATA:-} ]] && exit 0
+mkdir -p "$HOMEDATA"
+mount --bind "$STORE" "$HOMEDATA" && log "presets and files from the data partition"

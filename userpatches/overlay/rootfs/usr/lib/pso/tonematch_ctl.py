@@ -123,10 +123,14 @@ class ToneMatch:
         seconds = max(6.0, min(15.6, float(seconds)))
         if self._busy():
             raise RuntimeError("tone match is busy; wait for it to finish")
-        lid = time.strftime("%Y%m%d-%H%M%S")
-        n = 2
-        while os.path.exists(os.path.join(self.dir, "listens", lid)):
-            lid, n = "%s-%d" % (time.strftime("%Y%m%d-%H%M%S"), n), n + 1
+        # a new id sorts after every listen from the same second, also after one pruned away (never reused)
+        base = time.strftime("%Y%m%d-%H%M%S")
+        try:
+            same = [x for x in os.listdir(os.path.join(self.dir, "listens")) if x == base or x.startswith(base + "-")]
+        except OSError:
+            same = []
+        nums = [int(x.rsplit("-", 1)[1]) if x != base and x.rsplit("-", 1)[1].isdigit() else 1 for x in same]
+        lid = base if not same else "%s-%d" % (base, max(nums) + 1)
         self.cur = os.path.join(self.dir, "listens", lid)
         os.makedirs(self.cur, exist_ok=True)
         self._start(self._listen, seconds, separate, first=("listening", "Listening to the song (play along)", 0.02))

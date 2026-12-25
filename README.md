@@ -277,8 +277,16 @@ the effects (`PSO_DIRECT_MONITOR=keep` in `/etc/pso/pso.conf` leaves it alone).
 Settings → Updates shows the newest app and pedal software on GitHub. "Download and install" gets the new app and opens
 Android's installer. "Update the pedal" downloads the pedal update on the phone and sends it over the hotspot ("Let the
 pedal download it" when the pedal is on your home Wi-Fi). The pedal keeps the old files: if it doesn't answer within
-3 minutes it puts them back by itself, and "Go back to the previous version" does it by hand. Kernel and system packages still need a
-new image. The app says "Update available" on the Board and the pedal list when there is one.
+3 minutes it puts them back by itself, and "Go back to the previous version" does it by hand. The app says "Update
+available" on the Board and the pedal list when there is one.
+
+Full updates (the whole system: kernel, packages, plugins, factory content) come with the A/B card (every image built from now on):
+Settings → Updates → Full updates → Install. The new system is written next to the running one while you play,
+downloading only what changed (through the phone when the pedal is on its own hotspot; keep the app open), and checked
+block by block. One restart finishes it. If the new system doesn't start properly three times, the pedal goes back
+to the old one by itself; "Go back to …" does it by hand. Presets, captures and settings stay. A pedal on an older
+card gets there with one reflash (export your presets first: Presets menu, Export all presets). docs/UPDATES.md has
+the details; a card of 16 GB or more is needed for two systems.
 
 Signed updates: add a repository secret `PSO_UPDATE_SECRET` (any long random text; Settings, Secrets and variables,
 Actions). From then on CI signs each pedal update and bakes the matching public key into new images, and those

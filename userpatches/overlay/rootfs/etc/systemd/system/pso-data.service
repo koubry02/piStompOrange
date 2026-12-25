@@ -1,0 +1,17 @@
+[Unit]
+Description=piStompOrange: presets and files from the shared data partition
+DefaultDependencies=no
+After=local-fs.target pso-layout.service
+Wants=pso-layout.service
+Before=mod-ui.service mod-host.service jack.service pso-agent.service browsepy.service sysinit.target
+RequiresMountsFor=/home/pistomp
+ConditionKernelCommandLine=pso.slot
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pso-data
+RemainAfterExit=yes
+TimeoutStartSec=15min
+
+[Install]
+WantedBy=sysinit.target

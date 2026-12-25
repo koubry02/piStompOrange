@@ -44,11 +44,16 @@ runs an HTTP agent on port 8090 that the app talks to. mod-ui stays available as
 
 ```
 .github/workflows/image.yml     Images: matrix stable/rt, Armbian pinned at ARMBIAN_REF, release "latest";
-                                job plugins builds NAM (NAM_REF) for the A53, job update packs overlay/rootfs as pso-update.tar.gz
+                                job plugins builds NAM (NAM_REF) for the A53, job update packs overlay/rootfs as pso-update.tar.gz,
+                                job abtest runs the A/B tests, build turns Armbian's image into the A/B card and the full update
 .github/workflows/android.yml   App: lane check + Paparazzi verify, then APK to release "latest" (~3 min)
 userpatches/customize-image.sh  runs inside the image: packages, users, overlay, builds C tools and plugins
 userpatches/extensions/pso-rt.sh  PREEMPT_RT kernel config
 userpatches/update-key.sh       CI only: Ed25519 key pair from the PSO_UPDATE_SECRET secret (signed updates)
+scripts/ab/                     CI: Armbian image -> A/B card (make_card_image.py), system -> full update (make_update.py)
+scripts/ab-test/                A/B tests: boot scripts in U-Boot under qemu, updaters, card layout, end to end
+usr/lib/pso/boot/               the card's boot scripts: stage0.cmd (never updated), boot.cmd (stage 1)
+usr/local/sbin/pso-sysupdate    full updates and the pedal's side of the boot scripts (docs/UPDATES.md)
 userpatches/overlay/rootfs/     files copied into the image
   usr/lib/pso/agent.py          HTTP API (port 8090), BLE, metronome, Bluetooth audio, TONE3000 uploads,
                                 preset library (tags, setlists, plays, own order, zips with models and name clashes,
@@ -331,7 +336,8 @@ connected device, a phone on BLE for the app too, showed as playing).
 3. On the board: the dev round above (preset zips, setlists in Gig, Preset volume, Wi-Fi scan with the hotspot on,
    the terminal's command line, an update with and without a signature once the secret is set).
 4. Regenerate docs/app-design.pdf from the Paparazzi images when the screens settle.
-5. The rest of TODO.md (looper, MIDI learn, A/B updates and read-only root, spillover).
+5. The rest of TODO.md (read-only root, spillover). A/B updates are built and tested in emulation
+   (docs/UPDATES.md); the first A/B card on a real board is the next big check (TODO.md, Updates).
 
 ## 9. Gotchas
 
@@ -350,6 +356,11 @@ connected device, a phone on BLE for the app too, showed as playing).
 - Pedal updates (`pso-update`) replace only files from `overlay/rootfs` and keep `pso.conf`, the pedal identity,
   the variant and `/etc/pso/update-key.pem`. An image with that key takes signed updates only: if the secret is
   ever changed, those pedals need a reflash (or the old secret back). The trial verify (`pso-update-verify`, 3 minutes after apply) rolls back if the agent doesn't answer.
+- Full updates (A/B, docs/UPDATES.md): stage 0 (`usr/lib/pso/boot/stage0.cmd`, /boot.scr on the card) is never
+  updated once a card is out: change stage 1 (`boot.cmd`, bump `pso_boot_version`) instead, and run
+  `scripts/ab-test/test_boot.py`. The manifest must always name the updater (`{"updater": {"name", "sha256"}}`):
+  older pedals use it to fetch the updater that knows the newer format. Keep `pso-sysupdate` one self-contained file.
+  The boot state format is shared by U-Boot and pso-sysupdate; `PSO_` names only.
   Anything outside the overlay (packages, kernel, plugins built in `customize-image.sh`) needs a new image, except
   our own `pso-routing.lv2`: CI builds it for aarch64 into the update and `pso-update` installs it (next audio start).
 - The NAM plugin is built in CI (`plugins` job, cached by `NAM_REF`); if that job fails the image keeps pi-Stomp's

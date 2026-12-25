@@ -10,14 +10,33 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/image-check.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
 cat_img() { if [[ $img == *.xz ]]; then xz -dc "$img"; else cat "$img"; fi || true; }  # true: head closes the pipe early
-# First partition from the MBR (Armbian: one ext4 partition).
-start=$(cat_img | head -c 512 | od -An -tu4 -j454 -N4 | tr -d ' ')
-[[ $start -gt 0 ]] || { echo "no partition table in $img"; exit 1; }
-cat_img | tail -c +$((start * 512 + 1)) > "$work/root.ext4"
+# The A/B card (docs/UPDATES.md): partition 1 the boot partition (FAT, bootable), partition 2 slot A (ext4).
+cat_img | head -c $((16 * 1024 * 1024 + 512)) > "$work/head.bin" || true   # head closes the pipe early
+mbr() { od -An -tu"$2" -j$(($1)) -N"$2" "$work/head.bin" | tr -d ' '; }
+type1=$(mbr 450 1); boot1=$(mbr 446 1); start1=$(mbr 454 4); size1=$(mbr 458 4)
+type2=$(mbr 466 1); start2=$(mbr 470 4); size2=$(mbr 474 4)
+[[ $start2 -gt 0 ]] || { echo "no partition table in $img (or not an A/B card)"; exit 1; }
+cat_img | tail -c +$((start1 * 512 + 1)) | head -c $((size1 * 512)) > "$work/boot.fat" || true   # head closes the pipe early
+cat_img | tail -c +$((start2 * 512 + 1)) | head -c $((size2 * 512)) > "$work/root.ext4" || true   # head closes the pipe early
 fs=$work/root.ext4
 
 fails=0
 bad() { echo "FAIL: $*"; fails=$((fails + 1)); }
+
+# The card: boot partition first and the only bootable one, at 16 MiB (the boot state sits at 12 and 13 MiB),
+# with stage 0 and stage 1; the boot state area blank; slot A ext4; slot B and data made at the first start.
+[[ $type1 == 12 && $boot1 == 128 && $start1 == 32768 ]] || bad "partition 1 is not the bootable FAT boot partition at 16 MiB"
+[[ $type2 == 131 ]] || bad "partition 2 is not slot A (Linux)"
+[[ $(mbr 482 1) == 0 && $(mbr 498 1) == 0 ]] || bad "the card image has more than two partitions"
+cmp -s <(head -c $((16 * 1024 * 1024)) "$work/head.bin" | tail -c $((4 * 1024 * 1024))) <(head -c $((4 * 1024 * 1024)) /dev/zero) ||
+	bad "the boot state area (12 to 16 MiB) is not blank"
+if command -v mdir >/dev/null; then
+	files=$(MTOOLS_SKIP_CHECK=1 mdir -i "$work/boot.fat" -b -/ :: 2>/dev/null)
+	grep -q '::/boot.scr' <<< "$files" || bad "no stage 0 (/boot.scr) on the boot partition"
+	grep -q '::/pso/boot.scr' <<< "$files" || bad "no stage 1 (pso/boot.scr) on the boot partition"
+else
+	echo "note: mtools missing, the boot partition's files weren't checked"
+fi
 dbg() { debugfs -R "$1" "$fs" 2>/dev/null; }
 exists() { dbg "stat \"$1\"" | grep -q '^Inode:'; }
 owner() { dbg "stat $1" | sed -n 's/.*User: *\([0-9]*\).*/\1/p' | head -1; }
@@ -93,6 +112,20 @@ for b in /usr/libexec/bluetooth/bluetoothd /usr/lib/bluetooth/bluetoothd; do
 		break
 	fi
 done
+
+# A/B: the root by slot, the data partition, what lays out the card and checks updates at each start.
+dbg "cat /etc/fstab" | grep -q '^/dev/root / ext4' || bad "fstab doesn't mount the slot that started as root"
+dbg "cat /etc/fstab" | grep -q '^LABEL=pso-data /data ext4' || bad "fstab has no data partition"
+for p in /usr/local/sbin/pso-sysupdate /usr/local/sbin/pso-layout /usr/local/sbin/pso-data /usr/lib/pso/boot/boot.scr \
+	/usr/lib/pso/boot/stage0.scr /etc/pso/system-version /usr/bin/mcopy /usr/sbin/sfdisk /usr/bin/partx /data; do
+	exists "$p" || bad "missing $p"
+done
+dbg "stat /etc/systemd/system/armbian-resize-filesystem.service" | grep -q 'Type: symlink' ||
+	bad "Armbian's resize isn't masked (it would take the whole card)"
+dbg "ls -p /etc/systemd/system/sysinit.target.wants" | cut -d/ -f6 | grep -qx pso-bootguard.service || bad "pso-bootguard.service not enabled"
+dbg "ls -p /etc/systemd/system/sysinit.target.wants" | cut -d/ -f6 | grep -qx pso-data.service || bad "pso-data.service not enabled"
+dbg "ls -p /etc/systemd/system/local-fs.target.wants" | cut -d/ -f6 | grep -qx pso-layout.service || bad "pso-layout.service not enabled"
+grep -qx pso-bootcheck.service <<< "$wants" || bad "pso-bootcheck.service not enabled"
 
 if ((fails)); then echo "$fails problem(s) in $img"; exit 1; fi
 echo "image OK: $(basename "$img") (kernel $kver)"

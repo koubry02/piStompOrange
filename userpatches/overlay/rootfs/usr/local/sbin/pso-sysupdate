@@ -1,0 +1,1200 @@
+#!/usr/bin/env python3
+"""piStompOrange full system updates (A/B), and the pedal's side of the boot scripts.
+
+The card holds two systems, slot A (partition 2) and slot B (partition 3). A full update (kernel, packages,
+plugins, content, everything) is written into the slot that isn't running while the pedal keeps playing, checked
+block by block, and started at the next restart on trial: the pedal must come up properly (the agent answers,
+the audio runs) within a few minutes or it restarts, and after three failed starts the boot script goes back to
+the old slot by itself. docs/UPDATES.md has the whole story.
+
+    pso-sysupdate status                     the slots, the boot state, the last update (JSON)
+    pso-sysupdate check [--base URL]         the newest system on offer (JSON)
+    pso-sysupdate install [--base URL] [--reboot]
+                                             download what's new and write it into the other slot
+    pso-sysupdate go-back [--reboot]         start the other slot (the previous system) on trial
+    pso-sysupdate boot-ok                    at every start (pso-bootcheck.service): keep or give back
+    pso-sysupdate guard                      early at a trial start (pso-bootguard.service): watchdog and deadline
+
+This file updates itself: "install" first reads the manifest of the update, and when the manifest names a
+different pso-sysupdate it downloads that one, checks its SHA-256 (the manifest is signed) and lets it do the
+install. So a bug here is fixed by the next update, not stuck forever. The only promise kept for older pedals:
+the manifest (NAME.json, signed in NAME.json.sig) always names the updater as {"updater": {"name", "sha256"}}.
+
+The boot state (also read and written by the card's boot scripts, usr/lib/pso/boot/): U-Boot environment in
+its checksum format, a little-endian CRC32 then "NAME=value\\0" pairs, 16 KiB at 12 MiB on the card and a copy
+at 13 MiB. Copy one is written first, then the copy, each flushed, so one of them is always whole.
+"""
+import hashlib
+import http.client
+import json
+import lzma
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import queue
+import urllib.parse
+import urllib.request
+import zlib
+
+# ------------------------------------------------------------------ settings (environment for the tests)
+SYSROOT = os.environ.get("PSO_SYSROOT", "/").rstrip("/") or ""
+# On the data partition both slots share (an update started from slot A is finished, or given back, in slot B)
+STATE_DIR = os.environ.get("PSO_SYSUPDATE_DIR") or (
+    SYSROOT + "/data/.sysupdate" if os.path.ismount(SYSROOT + "/data") else SYSROOT + "/var/lib/pso/sysupdate")
+RUN_STATUS = os.environ.get("PSO_SYSUPDATE_STATUS", "/run/pso/sysupdate.json")
+PUBKEY = SYSROOT + "/etc/pso/update-key.pem"
+DEFAULT_BASE = "https://github.com/koubry02/pistomporange/releases/download/latest"
+AGENT = os.environ.get("PSO_AGENT_URL", "http://127.0.0.1:8090")
+HEALTH_SECONDS = int(os.environ.get("PSO_HEALTH_SECONDS", "240"))
+GUARD_SECONDS = int(os.environ.get("PSO_GUARD_SECONDS", "420"))
+BOOT_OK_FLAG = os.environ.get("PSO_BOOT_OK_FLAG", "/run/pso/boot-ok")
+
+STATE_SIZE = 0x4000
+STATE_OFFSETS = (12 << 20, 13 << 20)
+NAMES = ("PSO_ORDER", "PSO_A_LEFT", "PSO_B_LEFT", "PSO_TRIAL", "PSO_SCR_TRY")
+TRIES = 3
+SCR_TRIES = 2
+DEFAULTS = {"PSO_ORDER": "A B", "PSO_A_LEFT": str(TRIES), "PSO_B_LEFT": str(TRIES), "PSO_TRIAL": "0", "PSO_SCR_TRY": "0"}
+SLOTS = ("A", "B")
+PART = {"A": 2, "B": 3}
+BOOT_PART, DATA_PART = 1, 4
+
+BLOCK = 4096
+MAGIC = b"PSOIDX1\0"
+FORMAT = 1
+
+
+def log(msg):
+    print("pso-sysupdate: " + msg, file=sys.stderr, flush=True)
+    try:
+        subprocess.run(["logger", "-t", "pso-sysupdate", "--", msg], timeout=5, check=False)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+class Fail(Exception):
+    """Something the player can be told, in plain words."""
+
+
+def reboot(force=False):
+    """Every restart goes through here (the tests replace it with PSO_REBOOT_CMD)."""
+    if os.environ.get("PSO_REBOOT_CMD"):
+        subprocess.run(os.environ["PSO_REBOOT_CMD"], shell=True, check=False)
+        return
+    subprocess.run(["systemctl", "reboot"] + (["--force"] if force else []), check=False)
+
+
+# ------------------------------------------------------------------ boot state
+def state_encode(env):
+    data = b"".join(("%s=%s" % (k, env[k])).encode() + b"\0" for k in sorted(env) if str(env[k]) != "") + b"\0"
+    if len(data) > STATE_SIZE - 4:
+        raise ValueError("boot state too big")
+    data += b"\0" * (STATE_SIZE - 4 - len(data))
+    return struct.pack("<I", zlib.crc32(data) & 0xFFFFFFFF) + data
+
+
+def state_decode(blob):
+    if len(blob) < STATE_SIZE:
+        return None
+    crc, data = struct.unpack("<I", blob[:4])[0], blob[4:STATE_SIZE]
+    if zlib.crc32(data) & 0xFFFFFFFF != crc:
+        return None
+    env = {}
+    for item in data.split(b"\0"):
+        if not item:
+            break
+        k, sep, v = item.partition(b"=")
+        if not sep:
+            return None
+        try:
+            env[k.decode()] = v.decode()
+        except UnicodeDecodeError:
+            return None
+    return env
+
+
+def state_read_raw(disk):
+    with open(disk, "rb") as f:
+        for n, off in enumerate(STATE_OFFSETS, 1):
+            f.seek(off)
+            env = state_decode(f.read(STATE_SIZE))
+            if env is not None:
+                return env, n
+    return None, 0
+
+
+def state_normalize(env):
+    out = dict(DEFAULTS)
+    out.update({k: v for k, v in (env or {}).items() if k in NAMES})
+    order = [s for s in out["PSO_ORDER"].split() if s in SLOTS]
+    out["PSO_ORDER"] = " ".join(dict.fromkeys(order)) or DEFAULTS["PSO_ORDER"]
+    for k in ("PSO_A_LEFT", "PSO_B_LEFT", "PSO_SCR_TRY"):
+        try:
+            out[k] = str(max(0, min(9, int(out[k], 16))))   # setexpr writes hex; below 10 they agree
+        except ValueError:
+            out[k] = DEFAULTS[k]
+    if out["PSO_TRIAL"] not in SLOTS:
+        out["PSO_TRIAL"] = "0"
+    return out
+
+
+def state_read(disk):
+    return state_normalize(state_read_raw(disk)[0])
+
+
+def state_write(disk, env):
+    blob = state_encode(state_normalize(env))
+    fd = os.open(disk, os.O_RDWR | getattr(os, "O_SYNC", 0))
+    try:
+        for off in STATE_OFFSETS:
+            os.pwrite(fd, blob, off)
+            os.fsync(fd)
+    finally:
+        os.close(fd)
+    if state_read_raw(disk)[0] is None:
+        raise Fail("the boot state didn't read back from the card")
+
+
+def other(slot):
+    return "B" if slot == "A" else "A"
+
+
+# ------------------------------------------------------------------ the card
+def cmdline():
+    if "PSO_CMDLINE" in os.environ:
+        return os.environ["PSO_CMDLINE"]
+    try:
+        return open("/proc/cmdline").read()
+    except OSError:
+        return ""
+
+
+def booted_slot():
+    m = re.search(r"\bpso\.slot=([AB])\b", cmdline())
+    return m.group(1) if m else None
+
+
+def booted_script():
+    m = re.search(r"\bpso\.scr=(\S+)", cmdline())
+    return m.group(1) if m else ""
+
+
+def disk():
+    """The whole card the system runs from (/dev/mmcblk0)."""
+    if os.environ.get("PSO_DISK"):
+        return os.environ["PSO_DISK"]
+    src = subprocess.run(["findmnt", "-no", "SOURCE", "/"], capture_output=True, text=True).stdout.strip()
+    name = os.path.basename(os.path.realpath(src))
+    parent = os.path.basename(os.path.dirname(os.path.realpath("/sys/class/block/" + name)))
+    if not parent or parent == "block":
+        raise Fail("can't tell which card the system runs from")
+    return "/dev/" + parent
+
+
+def part(n, d=None):
+    d = d or disk()
+    return d + ("p%d" % n if d[-1].isdigit() else "%d" % n)
+
+
+def size_of(dev):
+    with open(dev, "rb") as f:
+        return f.seek(0, 2)
+
+
+def layout(d=None):
+    """None when the card is laid out for A/B (boot, two slots, data), else why not."""
+    d = d or disk()
+    try:
+        for n in (BOOT_PART, 2, 3):
+            if not os.path.exists(part(n, d)):
+                return "it has no second system slot (an older card image)"
+        if state_read_raw(d)[1] == 0 and booted_slot() is None:
+            return "it wasn't started by the A/B boot scripts"
+    except OSError as e:
+        return str(e)
+    return None
+
+
+def debugfs_cat(dev, path):
+    """A small file from an ext4 slot, without mounting it."""
+    try:
+        r = subprocess.run(["debugfs", "-R", "cat " + path, dev], capture_output=True, timeout=30)
+        return r.stdout.decode(errors="replace").strip() if r.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def slot_info(slot, d=None):
+    dev = part(PART[slot], d)
+    info = {"slot": slot, "device": dev}
+    try:
+        info["size"] = size_of(dev)
+    except OSError:
+        info["size"] = 0
+        return info
+    info["version"] = debugfs_cat(dev, "/etc/pso/version")
+    info["system"] = debugfs_cat(dev, "/etc/pso/system-version") or info["version"]
+    return info
+
+
+def run_of(version):
+    m = re.search(r"(\d+)\s*$", version or "")
+    return int(m.group(1)) if m else 0
+
+
+# ------------------------------------------------------------------ status file
+def status(**kw):
+    os.makedirs(os.path.dirname(RUN_STATUS), exist_ok=True)
+    cur = {}
+    try:
+        cur = json.load(open(RUN_STATUS))
+    except (OSError, ValueError):
+        pass
+    cur.update(kw)
+    cur["at"] = int(time.time())
+    tmp = RUN_STATUS + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(cur, f)
+    os.replace(tmp, RUN_STATUS)
+
+
+def remember(**kw):
+    """The last update's outcome, kept across starts (the app shows it once)."""
+    os.makedirs(STATE_DIR, exist_ok=True)
+    path = os.path.join(STATE_DIR, "last.json")
+    tmp = path + ".tmp"
+    kw["at"] = int(time.time())
+    with open(tmp, "w") as f:
+        json.dump(kw, f)
+    os.replace(tmp, path)
+
+
+def recalled():
+    try:
+        return json.load(open(os.path.join(STATE_DIR, "last.json")))
+    except (OSError, ValueError):
+        return {}
+
+
+# ------------------------------------------------------------------ downloads
+class Source:
+    """Files of one release: a URL (GitHub, or the app relaying for a pedal without internet) or a folder."""
+
+    def __init__(self, base):
+        self.base = (base or DEFAULT_BASE).rstrip("/")
+        self.local = not re.match(r"^https?://", self.base)
+        self.conn = None
+        self.resolved = {}
+
+    def url(self, name):
+        return self.base + "/" + urllib.parse.quote(name)
+
+    def get(self, name, limit=64 << 20):
+        if self.local:
+            with open(os.path.join(self.base, name), "rb") as f:
+                return f.read(limit)
+        last = None
+        for attempt in range(4):
+            try:
+                req = urllib.request.Request(self.url(name), headers={"User-Agent": "piStompOrange"})
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    return r.read(limit)
+            except urllib.error.HTTPError as e:
+                if e.code in (404, 410):
+                    raise Fail("the update has no %s" % name)
+                last = e
+            except (OSError, http.client.HTTPException) as e:
+                last = e
+            time.sleep(2 * (attempt + 1))
+        raise Fail("can't download %s (%s)" % (name, last))
+
+    def _resolve(self, name):
+        """The final address of a file (GitHub answers with a redirect to its storage)."""
+        url = self.url(name)
+        for _ in range(5):
+            u = urllib.parse.urlsplit(url)
+            c = (http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection)(u.netloc, timeout=60)
+            c.request("GET", (u.path or "/") + ("?" + u.query if u.query else ""),
+                      headers={"Range": "bytes=0-0", "User-Agent": "piStompOrange"})
+            r = c.getresponse()
+            r.read()
+            c.close()
+            if r.status in (301, 302, 303, 307, 308):
+                url = urllib.parse.urljoin(url, r.getheader("Location"))
+                continue
+            if r.status not in (200, 206):
+                raise Fail("can't download %s (HTTP %d)" % (name, r.status))
+            return url
+        raise Fail("too many redirects for %s" % name)
+
+    def read_range(self, name, start, length):
+        if self.local:
+            with open(os.path.join(self.base, name), "rb") as f:
+                f.seek(start)
+                data = f.read(length)
+            if len(data) != length:
+                raise Fail("%s is shorter than the update says" % name)
+            return data
+        got = b""
+        last = None
+        for attempt in range(6):
+            try:
+                url = self.resolved.get(name) or self._resolve(name)
+                self.resolved[name] = url
+                u = urllib.parse.urlsplit(url)
+                if self.conn is None or self.conn[0] != u.netloc:
+                    if self.conn:
+                        self.conn[1].close()
+                    cls = http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection
+                    self.conn = (u.netloc, cls(u.netloc, timeout=60))
+                c = self.conn[1]
+                a = start + len(got)
+                c.request("GET", (u.path or "/") + ("?" + u.query if u.query else ""),
+                          headers={"Range": "bytes=%d-%d" % (a, start + length - 1), "User-Agent": "piStompOrange"})
+                r = c.getresponse()
+                if r.status == 206:
+                    while len(got) < length:
+                        b = r.read(min(1 << 20, length - len(got)))
+                        if not b:
+                            break
+                        got += b
+                    if len(got) == length:
+                        return got
+                    raise OSError("connection closed early")
+                r.read()
+                if r.status in (403, 404) and name in self.resolved:
+                    del self.resolved[name]          # the storage link expired: ask GitHub again
+                    raise OSError("link expired")
+                if r.status == 200:
+                    raise Fail("the server can't send parts of files")
+                raise OSError("HTTP %d" % r.status)
+            except (OSError, http.client.HTTPException) as e:
+                last = e
+                if self.conn:
+                    self.conn[1].close()
+                    self.conn = None
+                time.sleep(min(30, 2 ** attempt))
+        raise Fail("the download keeps stopping (%s)" % last)
+
+
+def verify_signature(data, sig_b64):
+    """True when signed by piStompOrange's key; pedals built without a key take SHA-256-checked updates."""
+    if not os.path.exists(PUBKEY) or os.path.getsize(PUBKEY) == 0:
+        return True
+    import base64
+    try:
+        sig = base64.b64decode(sig_b64.strip(), validate=True)
+    except (ValueError, TypeError):
+        return False
+    with tempfile.TemporaryDirectory() as tmp:
+        m, s = os.path.join(tmp, "m"), os.path.join(tmp, "s")
+        open(m, "wb").write(data)
+        open(s, "wb").write(sig)
+        r = subprocess.run(["openssl", "pkeyutl", "-verify", "-pubin", "-inkey", PUBKEY, "-rawin", "-in", m,
+                            "-sigfile", s], capture_output=True)
+        return r.returncode == 0
+
+
+def variant():
+    try:
+        return open(SYSROOT + "/etc/pso/variant").read().strip() or "stable"
+    except OSError:
+        return "stable"
+
+
+def manifest_name():
+    return "pso-system-%s.json" % variant()
+
+
+def fetch_manifest(src):
+    name = manifest_name()
+    raw = src.get(name, 1 << 20)
+    try:
+        sig = src.get(name + ".sig", 4096).decode()
+    except Fail:
+        sig = ""
+    if os.path.exists(PUBKEY) and os.path.getsize(PUBKEY) and not sig:
+        raise Fail("the update isn't signed; nothing changed")
+    if not verify_signature(raw, sig):
+        raise Fail("the update isn't signed by piStompOrange's key; nothing changed")
+    try:
+        m = json.loads(raw)
+    except ValueError:
+        raise Fail("the update's description can't be read")
+    if m.get("variant") not in (None, variant()):
+        raise Fail("the update is for the %s image, this pedal runs %s" % (m.get("variant"), variant()))
+    return m, raw, sig
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+# ------------------------------------------------------------------ the index
+def parse_index(raw):
+    data = zlib.decompress(raw)
+    if data[:8] != MAGIC:
+        raise Fail("not a piStompOrange update index")
+    block, cblocks, size, nchunks, nblocks = struct.unpack_from("<IIQII", data, 8)
+    pos = 8 + struct.calcsize("<IIQII")
+    table = [struct.unpack_from("<QI", data, pos + 12 * i) for i in range(nchunks)]
+    pos += 12 * nchunks
+    hashes = data[pos:pos + 8 * nblocks]
+    if block != BLOCK or len(hashes) != 8 * nblocks or nblocks != size // block or nchunks * cblocks < nblocks:
+        raise Fail("the update index is damaged")
+    return cblocks, size, table, hashes
+
+
+def bhash(b):
+    return hashlib.sha256(b).digest()[:8]
+
+
+def fs_bytes(dev):
+    """How much of a slot its ext4 file system uses (the rest of the partition is empty)."""
+    with open(dev, "rb") as f:
+        f.seek(1024)
+        sb = f.read(1024)
+    if sb[56:58] != b"\x53\xef":
+        return 0
+    count = struct.unpack_from("<I", sb, 4)[0] | (struct.unpack_from("<I", sb, 0x150)[0] << 32)
+    return count * (1024 << struct.unpack_from("<I", sb, 24)[0])
+
+
+# ------------------------------------------------------------------ install
+class Progress:
+    def __init__(self, version):
+        self.version = version
+        self.last = 0
+
+    def __call__(self, phase, done=0, total=0, **kw):
+        now = time.time()
+        if now - self.last < 0.5 and done != total:
+            return
+        self.last = now
+        pct = int(done * 100 / total) if total else 0
+        status(state=phase, version=self.version, done=done, total=total, percent=pct, **kw)
+
+
+def install(src, man, raw_manifest, sig, reboot_after=False):
+    d = disk()
+    why = layout(d)
+    if why:
+        raise Fail("full updates need the A/B card layout: " + why)
+    cur = booted_slot()
+    if cur not in SLOTS:
+        raise Fail("can't tell which slot is running")
+    target = other(cur)
+    tdev, sdev = part(PART[target], d), part(PART[cur], d)
+    ver = man.get("version", "")
+    prog = Progress(ver)
+    if int(man.get("format", 0)) != FORMAT:
+        raise Fail("this update needs a newer updater")
+    if size_of(tdev) < int(man["image_size"]):
+        raise Fail("the system is bigger than the slot (%d MB, slot %d MB)" % (man["image_size"] >> 20, size_of(tdev) >> 20))
+    st = state_read(d)
+    if st["PSO_TRIAL"] != "0" and booted_slot() == st["PSO_TRIAL"]:
+        raise Fail("the last update is still being checked; try again in a few minutes")
+
+    # The slot is about to be overwritten: it must not be started half-written. If it is next in the order,
+    # take it out first (a power cut during the write then starts the running system, as it should).
+    st[ "PSO_%s_LEFT" % target] = "0"
+    st["PSO_ORDER"] = "%s %s" % (cur, target)
+    st["PSO_TRIAL"] = "0"
+    state_write(d, st)
+
+    prog("checking", note="Reading what's new")
+    idx_raw = src.get(man["index"]["name"], 256 << 20)
+    if hashlib.sha256(idx_raw).hexdigest() != man["index"]["sha256"]:
+        raise Fail("the update index is damaged (checksum)")
+    cblocks, size, table, hashes = parse_index(idx_raw)
+    if size != int(man["image_size"]):
+        raise Fail("the update index doesn't match its description")
+    nblocks = size // BLOCK
+    chunk = BLOCK * cblocks
+
+    # Resuming the same update: chunks already written and flushed are kept (checked again at the end).
+    os.makedirs(STATE_DIR, exist_ok=True)
+    prog_path = os.path.join(STATE_DIR, "progress.json")
+    done_chunks = 0
+    try:
+        p = json.load(open(prog_path))
+        if p.get("image_sha256") == man["image_sha256"] and p.get("slot") == target:
+            done_chunks = int(p.get("chunks", 0))
+    except (OSError, ValueError):
+        pass
+
+    # Every block the new system needs, sorted, and where the running slot has each one (anywhere in it).
+    import array
+    import bisect
+    want = array.array("Q", sorted(set(struct.unpack("<%dQ" % nblocks, hashes))))
+    where = array.array("q", [-1]) * len(want)
+    seed_len = min(fs_bytes(sdev) or size_of(sdev), size_of(sdev))
+    prog("reading", 0, seed_len, note="Looking for what the pedal already has")
+    with open(sdev, "rb", buffering=0) as f:
+        pos = 0
+        while pos < seed_len:
+            buf = f.read(min(4 << 20, seed_len - pos))
+            if not buf:
+                break
+            for i in range(0, len(buf) - BLOCK + 1, BLOCK):
+                h = struct.unpack("<Q", bhash(buf[i:i + BLOCK]))[0]
+                j = bisect.bisect_left(want, h)
+                if j < len(want) and want[j] == h and where[j] < 0:
+                    where[j] = (pos + i) // BLOCK
+            pos += len(buf)
+            prog("reading", pos, seed_len, note="Looking for what the pedal already has")
+
+    def local(b):
+        h = struct.unpack_from("<Q", hashes, 8 * b)[0]
+        return where[bisect.bisect_left(want, h)]
+
+    need = []                      # chunks with at least one block the pedal doesn't have
+    for c in range(done_chunks, len(table)):
+        first, last = c * cblocks, min(nblocks, (c + 1) * cblocks)
+        if table[c][1] and any(local(b) < 0 for b in range(first, last)):
+            need.append(c)
+    dl_total = sum(table[c][1] for c in need)
+    log("update %s into slot %s: %d of %d chunks to download (%.1f MB of %.1f MB)"
+        % (ver, target, len(need), len(table), dl_total / 1e6, man["pack"]["size"] / 1e6))
+
+    # Downloads run ahead in a thread (adjacent chunks in one request), the writing follows in order.
+    groups, g = [], []
+    for c in need:
+        if g and (table[c][0] != table[g[-1]][0] + table[g[-1]][1] or len(g) >= 32):
+            groups.append(g)
+            g = []
+        g.append(c)
+    if g:
+        groups.append(g)
+    q = queue.Queue(maxsize=8)
+    stop = threading.Event()
+
+    def fetcher():
+        try:
+            for grp in groups:
+                if stop.is_set():
+                    return
+                off = table[grp[0]][0]
+                data = src.read_range(man["pack"]["name"], off, table[grp[-1]][0] + table[grp[-1]][1] - off)
+                for c in grp:
+                    o, n = table[c]
+                    q.put((c, data[o - off:o - off + n]))
+            q.put(None)
+        except BaseException as e:  # noqa: BLE001
+            q.put(e)
+
+    th = threading.Thread(target=fetcher, daemon=True)
+    th.start()
+    got = {}
+    dl_done = 0
+    fd = os.open(tdev, os.O_RDWR)
+    sfd = os.open(sdev, os.O_RDONLY)
+    try:
+        since_sync = 0
+        for c in range(done_chunks, len(table)):
+            first, last = c * cblocks, min(nblocks, (c + 1) * cblocks)
+            if table[c][1] == 0:
+                buf = bytes((last - first) * BLOCK)
+            else:
+                raw = None
+                if c in need:
+                    while c not in got:
+                        item = q.get()
+                        if item is None:
+                            raise Fail("the download ended early")
+                        if isinstance(item, BaseException):
+                            raise item
+                        got[item[0]] = item[1]
+                    raw = got.pop(c)
+                    dl_done += len(raw)
+                    try:
+                        unpacked = lzma.decompress(raw)
+                    except lzma.LZMAError:
+                        raise Fail("a downloaded part is damaged")
+                parts, b = [], first
+                while b < last:
+                    s = local(b)
+                    if s >= 0:
+                        run = 1          # neighbours that sit next to each other in the running slot: one read
+                        while b + run < last and local(b + run) == s + run:
+                            run += 1
+                        parts.append(os.pread(sfd, run * BLOCK, s * BLOCK))
+                        b += run
+                    else:
+                        parts.append(unpacked[(b - first) * BLOCK:(b - first + 1) * BLOCK])
+                        b += 1
+                buf = b"".join(parts)
+                for i in range(last - first):
+                    if bhash(buf[i * BLOCK:(i + 1) * BLOCK]) != hashes[8 * (first + i):8 * (first + i + 1)]:
+                        raise Fail("a part of the new system doesn't check out (block %d)" % (first + i))
+            os.pwrite(fd, buf, c * chunk)
+            since_sync += len(buf)
+            if since_sync > min(64 << 20, max(chunk, size // 8)) or c == len(table) - 1:
+                os.fsync(fd)
+                since_sync = 0
+                with open(prog_path + ".tmp", "w") as pf:
+                    json.dump({"image_sha256": man["image_sha256"], "slot": target, "chunks": c + 1}, pf)
+                os.replace(prog_path + ".tmp", prog_path)
+            prog("writing", c + 1, len(table), downloaded=dl_done, download_total=dl_total,
+                 note="Downloading and writing the new system")
+        os.fsync(fd)
+    finally:
+        stop.set()
+        os.close(fd)
+        os.close(sfd)
+
+    # Read the whole slot back: what the card holds is what was built, or nothing changes.
+    prog("verifying", 0, size, note="Checking the new system")
+    with open(tdev, "rb", buffering=0) as f:
+        h = hashlib.sha256()
+        pos = 0
+        try:
+            os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)  # read the card, not the cache
+        except (AttributeError, OSError):
+            pass
+        while pos < size:
+            b = f.read(min(4 << 20, size - pos))
+            if not b:
+                break
+            h.update(b)
+            pos += len(b)
+            prog("verifying", pos, size, note="Checking the new system")
+    if h.hexdigest() != man["image_sha256"]:
+        try:
+            os.remove(prog_path)
+        except OSError:
+            pass
+        raise Fail("the new system didn't check out after writing (the card may be failing); nothing changed")
+    try:
+        os.remove(prog_path)
+    except OSError:
+        pass
+
+    prog("finishing", note="Bringing your settings over")
+    carry_over(tdev)
+    stage_boot_script_from(tdev, d)
+    trial(target, d)
+    remember(result="installed", version=ver, slot=target, previous=current_version())
+    status(state="ready", version=ver, slot=target, percent=100, note="Restart to finish")
+    log("update %s written to slot %s; it starts on trial at the next restart" % (ver, target))
+    if reboot_after:
+        reboot()
+
+
+def current_version():
+    try:
+        return open(SYSROOT + "/etc/pso/version").read().strip()
+    except OSError:
+        return ""
+
+
+# Settings that live in the system's own files (the big things, presets and captures, are on the data
+# partition both slots share): copied into the new slot before it starts.
+CARRY = [
+    "etc/pso/pso.conf", "etc/pso/identity", "etc/machine-id", "etc/hostname", "etc/hosts", "etc/timezone",
+    "etc/localtime", "etc/NetworkManager/system-connections", "var/lib/bluetooth", "etc/ssh/ssh_host_*",
+    "root/.ssh", "var/lib/alsa/asound.state", "var/lib/pso",
+]
+NOT_CARRIED = ("var/lib/pso/update", "var/lib/pso/routing-staged", "var/lib/pso/sysupdate", "var/lib/pso/firstboot.done")
+
+
+def carry_over(tdev, mount=None):
+    """Copy CARRY from the running system into the new slot (mounted for it)."""
+    import glob
+    mnt = mount or tempfile.mkdtemp(prefix="pso-newslot-", dir="/run" if os.path.isdir("/run") else None)
+    mounted = False
+    try:
+        if mount is None:
+            subprocess.run(["mount", "-t", "ext4", tdev, mnt], check=True)
+            mounted = True
+        src_root = SYSROOT or "/"
+        for pat in CARRY:
+            for src in glob.glob(os.path.join(src_root, pat)):
+                rel = os.path.relpath(src, src_root)
+                dst = os.path.join(mnt, rel)
+                if os.path.isdir(src) and not os.path.islink(src):
+                    for dirpath, dirs, files in os.walk(src):
+                        r = os.path.relpath(dirpath, src_root)
+                        if any(r == n or r.startswith(n + "/") for n in NOT_CARRIED):
+                            dirs[:] = []
+                            continue
+                        os.makedirs(os.path.join(mnt, r), exist_ok=True)
+                        shutil.copystat(dirpath, os.path.join(mnt, r))
+                        _own(dirpath, os.path.join(mnt, r))
+                        for fn in files:
+                            if os.path.join(r, fn) in NOT_CARRIED:
+                                continue
+                            _copy(os.path.join(dirpath, fn), os.path.join(mnt, r, fn))
+                else:
+                    if rel in NOT_CARRIED:
+                        continue
+                    os.makedirs(os.path.dirname(dst), exist_ok=True)
+                    _copy(src, dst)
+        subprocess.run(["sync"], check=False)
+    finally:
+        if mounted:
+            subprocess.run(["umount", mnt], check=False)
+        if mount is None:
+            try:
+                os.rmdir(mnt)
+            except OSError:
+                pass
+
+
+def _copy(src, dst):
+    if os.path.islink(src):
+        if os.path.lexists(dst):
+            os.remove(dst)
+        os.symlink(os.readlink(src), dst)
+        return
+    tmp = dst + ".pso-new"
+    shutil.copy2(src, tmp)
+    _own(src, tmp)
+    os.replace(tmp, dst)
+
+
+def _own(src, dst):
+    try:
+        st = os.lstat(src)
+        os.lchown(dst, st.st_uid, st.st_gid)
+    except OSError:
+        pass
+
+
+def trial(slot, d=None):
+    """Start SLOT at the next restart, on trial (three starts; the pedal checks it before keeping it)."""
+    d = d or disk()
+    st = state_read(d)
+    st["PSO_ORDER"] = "%s %s" % (slot, other(slot))
+    st["PSO_%s_LEFT" % slot] = str(TRIES)
+    st["PSO_TRIAL"] = slot
+    state_write(d, st)
+
+
+# ------------------------------------------------------------------ the boot partition and its scripts
+class BootPart:
+    """The card's first partition (FAT), read and written with mtools: no mounting, nothing cached by the kernel,
+    and the same on the pedal as in the tests. Paths are like "pso/boot.scr"."""
+
+    def __init__(self, d=None):
+        self.dev = os.environ.get("PSO_BOOTPART") or part(BOOT_PART, d or disk())
+        self.env = dict(os.environ, MTOOLS_SKIP_CHECK="1", MTOOLS_NO_VFAT="0")
+
+    def _m(self, *cmd, check=True):
+        r = subprocess.run(list(cmd), env=self.env, capture_output=True)
+        if check and r.returncode:
+            raise Fail("the boot partition: %s" % r.stderr.decode(errors="replace").strip())
+        return r
+
+    def read(self, name):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "f")
+            if self._m("mcopy", "-n", "-i", self.dev, "::" + name, out, check=False).returncode:
+                return None
+            return open(out, "rb").read()
+
+    def write(self, name, data):
+        if "/" in name:
+            self._m("mmd", "-i", self.dev, "::" + name.rsplit("/", 1)[0], check=False)
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "f")
+            open(src, "wb").write(data)
+            self._m("mcopy", "-o", "-n", "-i", self.dev, src, "::" + name)
+        self.sync()
+        if self.read(name) != data:
+            raise Fail("the boot partition didn't read back %s" % name)
+
+    def delete(self, name):
+        self._m("mdel", "-i", self.dev, "::" + name, check=False)
+        self.sync()
+
+    def sync(self):
+        subprocess.run(["sync"], check=False)
+        subprocess.run(["blockdev", "--flushbufs", self.dev], capture_output=True, check=False)
+
+
+def _scr_version(blob):
+    m = re.search(rb"setenv pso_boot_version (\d+)", blob or b"")
+    return int(m.group(1)) if m else 0
+
+
+def _scr_ok(blob):
+    """A U-Boot script image whose header and data CRCs check (what U-Boot checks before running it)."""
+    b = blob or b""
+    if len(b) < 64 or b[:4] != b"\x27\x05\x19\x56":
+        return False
+    hdr = bytearray(b[:64])
+    hcrc = struct.unpack(">I", hdr[4:8])[0]
+    hdr[4:8] = b"\0\0\0\0"
+    size, dcrc = struct.unpack(">I", b[12:16])[0], struct.unpack(">I", b[24:28])[0]
+    return (zlib.crc32(bytes(hdr)) & 0xFFFFFFFF) == hcrc and len(b) >= 64 + size and \
+        (zlib.crc32(b[64:64 + size]) & 0xFFFFFFFF) == dcrc
+
+
+def script_version(path):
+    try:
+        return _scr_version(open(path, "rb").read())
+    except OSError:
+        return 0
+
+
+def script_ok(path):
+    try:
+        return _scr_ok(open(path, "rb").read())
+    except OSError:
+        return False
+
+
+def write_file(path, data):
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def stage_boot_script_blob(new, d=None):
+    """Put a newer stage-1 boot script on trial: pso/boot-new.scr, two starts (stage 0 counts them).
+    Never an older one than the card has, never a damaged one."""
+    if not _scr_ok(new):
+        return False
+    d = d or disk()
+    bp = BootPart(d)
+    cur = bp.read("pso/boot.scr")
+    if _scr_ok(cur) and _scr_version(new) <= _scr_version(cur):
+        return False
+    bp.write("pso/boot-new.scr", new)
+    st = state_read(d)
+    st["PSO_SCR_TRY"] = str(SCR_TRIES)
+    state_write(d, st)
+    log("new boot script (version %d) on trial" % _scr_version(new))
+    return True
+
+
+def stage_boot_script(path, d=None):
+    try:
+        return stage_boot_script_blob(open(path, "rb").read(), d)
+    except OSError:
+        return False
+
+
+def stage_boot_script_from(tdev, d):
+    return stage_boot_script_blob(debugfs_bytes(tdev, "/usr/lib/pso/boot/boot.scr"), d)
+
+
+def debugfs_bytes(dev, path):
+    try:
+        r = subprocess.run(["debugfs", "-R", "cat " + path, dev], capture_output=True, timeout=30)
+        return r.stdout if r.returncode == 0 else b""
+    except (OSError, subprocess.SubprocessError):
+        return b""
+
+
+def commit_boot_script(d, used):
+    """After a good start: a new script that started it becomes the one (the old kept as pso/boot-old.scr first,
+    so a power cut while boot.scr is rewritten still leaves a whole script for stage 0); a missing or damaged
+    boot.scr is put back from boot-old.scr; a new script that used up its tries is dropped."""
+    bp = BootPart(d)
+    cur, new, old = bp.read("pso/boot.scr"), bp.read("pso/boot-new.scr"), bp.read("pso/boot-old.scr")
+    if used == "pso/boot-new.scr" and _scr_ok(new):
+        if _scr_ok(cur):
+            bp.write("pso/boot-old.scr", cur)
+        bp.write("pso/boot.scr", new)
+        bp.delete("pso/boot-new.scr")
+        log("boot script version %d kept" % _scr_version(new))
+    elif not _scr_ok(cur) and _scr_ok(old):
+        bp.write("pso/boot.scr", old)
+        log("boot.scr was damaged; put back from boot-old.scr")
+    elif new is not None and used != "pso/boot-new.scr" and state_read(d)["PSO_SCR_TRY"] == "0":
+        bp.delete("pso/boot-new.scr")
+        log("the new boot script didn't work; the old one stays")
+
+
+# ------------------------------------------------------------------ at every start
+def healthy():
+    """The pedal came up: the agent answers and, with an audio interface plugged in, the audio runs."""
+    if os.environ.get("PSO_HEALTH_CMD"):
+        return subprocess.run(os.environ["PSO_HEALTH_CMD"], shell=True).returncode == 0
+    answers = False
+    for path in ("/api/ping", "/api/status"):          # /api/ping is new; an older agent has /api/status
+        try:
+            with urllib.request.urlopen(AGENT + path, timeout=4) as r:
+                answers = r.status < 500
+        except urllib.error.HTTPError as e:
+            # any answer counts (a 401 too: the agent is up); a 404 on /api/ping means an older agent: ask again
+            answers = e.code < 500 and not (e.code == 404 and path == "/api/ping")
+        except (OSError, http.client.HTTPException):
+            answers = False
+        if answers:
+            break
+    if not answers:
+        return False
+    try:
+        cards = open("/proc/asound/cards").read()
+    except OSError:
+        cards = ""
+    if "USB" in cards:
+        r = subprocess.run(["systemctl", "is-active", "--quiet", "mod-host.service"])
+        return r.returncode == 0
+    return True
+
+
+def boot_ok():
+    """Run once the pedal has started. A trial start must also prove healthy within HEALTH_SECONDS or the
+    pedal restarts (one of the slot's three starts gone). Gives the running slot its starts back, finishes a
+    boot script update, and notices a return to the old slot."""
+    slot = booted_slot()
+    if slot is None:
+        return 0                               # started some other way (an older card image)
+    d = disk()
+    st = state_read(d)
+    trial_slot = st["PSO_TRIAL"]
+    if trial_slot == slot or booted_script() == "pso/boot-new.scr":
+        status(state="trial", note="Checking the new system")
+        deadline = time.time() + HEALTH_SECONDS
+        while not healthy():
+            if time.time() > deadline:
+                log("the new system didn't come up properly; restarting (it gets %s more starts)" % st["PSO_%s_LEFT" % slot])
+                status(state="trial-failed", note="The new system didn't come up; restarting")
+                reboot()
+                return 1
+            time.sleep(5)
+    st = state_read(d)
+    changed = dict(st)
+    st["PSO_%s_LEFT" % slot] = str(TRIES)
+    st["PSO_ORDER"] = "%s %s" % (slot, other(slot))
+    last = recalled()
+    if trial_slot == slot:
+        st["PSO_TRIAL"] = "0"
+        remember(result="kept", version=current_version(), slot=slot, previous=last.get("previous", ""))
+        log("the update works: %s kept" % current_version())
+    elif trial_slot == other(slot):
+        st["PSO_TRIAL"] = "0"
+        remember(result="went-back", version=current_version(), slot=slot,
+                 failed=last.get("version", ""), detail="the new system didn't start properly three times")
+        log("went back to slot %s (%s): the new system didn't start" % (slot, current_version()))
+    if st != changed:
+        state_write(d, st)
+    try:
+        commit_boot_script(d, booted_script())
+        # This slot may bring a newer boot script than the card has (a quick update, or the first start).
+        scr = SYSROOT + "/usr/lib/pso/boot/boot.scr"
+        if os.path.exists(scr) and state_read(d)["PSO_SCR_TRY"] == "0":
+            stage_boot_script(scr, d)
+    except (OSError, subprocess.SubprocessError, Fail) as e:
+        log("boot script: %s" % e)
+    status(state="idle", note="")
+    try:
+        os.makedirs(os.path.dirname(BOOT_OK_FLAG), exist_ok=True)
+        open(BOOT_OK_FLAG, "w").write(slot + "\n")
+    except OSError:
+        pass
+    return 0
+
+
+def guard():
+    """At a trial start, as early as possible: the hardware watchdog restarts the pedal if the system hangs
+    (kernel or init), and a deadline restarts it if the start never finishes (stuck in an emergency shell).
+    Ends quietly once boot-ok has kept the slot."""
+    slot = booted_slot()
+    if slot is None:
+        return 0
+    d = disk()
+    st = state_read(d)
+    if st["PSO_TRIAL"] != slot and booted_script() != "pso/boot-new.scr":
+        return 0
+    wd = None
+    try:
+        wd = os.open(os.environ.get("PSO_WATCHDOG", "/dev/watchdog"), os.O_WRONLY)
+    except OSError:
+        log("no hardware watchdog; the deadline alone guards this start")
+    deadline = time.time() + GUARD_SECONDS
+    try:
+        while not os.path.exists(BOOT_OK_FLAG):
+            if time.time() > deadline:
+                log("the trial start didn't finish in %d s; restarting" % GUARD_SECONDS)
+                reboot(force=True)
+                return 1
+            if wd is not None:
+                os.write(wd, b"\0")
+            time.sleep(min(5, max(0.2, GUARD_SECONDS / 20)))
+    finally:
+        if wd is not None:
+            try:
+                os.write(wd, b"V")             # magic close: the watchdog stops
+            finally:
+                os.close(wd)
+    return 0
+
+
+def status_state():
+    try:
+        return json.load(open(RUN_STATUS)).get("state", "")
+    except (OSError, ValueError):
+        return ""
+
+
+# ------------------------------------------------------------------ commands
+def cmd_status():
+    out = {"variant": variant(), "version": current_version(), "last": recalled()}
+    try:
+        d = disk()
+        why = layout(d)
+        out["ab"] = why is None
+        if why:
+            out["why_not"] = why
+        else:
+            st = state_read(d)
+            slot = booted_slot()
+            out.update({"slot": slot, "trial": None if st["PSO_TRIAL"] == "0" else st["PSO_TRIAL"],
+                        "order": st["PSO_ORDER"], "left": {s: int(st["PSO_%s_LEFT" % s]) for s in SLOTS}})
+            if slot:
+                o = slot_info(other(slot), d)
+                out["other"] = {"version": o.get("version", ""), "system": o.get("system", ""),
+                                "size": o.get("size", 0)}
+                # a slot that failed its starts (or is half-written) has none left: nothing to go back to
+                out["can_go_back"] = bool(o.get("version")) and int(st["PSO_%s_LEFT" % other(slot)]) > 0
+    except (OSError, Fail) as e:
+        out["ab"] = False
+        out["why_not"] = str(e)
+    try:
+        out["progress"] = json.load(open(RUN_STATUS))
+    except (OSError, ValueError):
+        pass
+    print(json.dumps(out))
+    return 0
+
+
+def cmd_check(base):
+    src = Source(base)
+    man, _, _ = fetch_manifest(src)
+    sysver = ""
+    try:
+        sysver = open(SYSROOT + "/etc/pso/system-version").read().strip()
+    except OSError:
+        sysver = current_version()
+    out = {"version": man.get("version"), "run": man.get("run"), "commit": man.get("commit", ""),
+           "size": man["pack"]["size"], "image_size": man["image_size"],
+           "newer": int(man.get("run", 0)) > run_of(sysver), "system": sysver}
+    print(json.dumps(out))
+    return 0
+
+
+def cmd_install(base, reboot_after, manifest_file=None, sig_file=None):
+    src = Source(base)
+    status(state="checking", percent=0, note="Reading the update", error="")
+    if manifest_file:
+        raw = open(manifest_file, "rb").read()
+        sig = open(sig_file).read() if sig_file and os.path.exists(sig_file) else ""
+        if not verify_signature(raw, sig):
+            raise Fail("the update isn't signed by piStompOrange's key; nothing changed")
+        man = json.loads(raw)
+    else:
+        man, raw, sig = fetch_manifest(src)
+    # The updater the update asks for: when it isn't this one, fetch it and let it do the work.
+    want = (man.get("updater") or {}).get("sha256", "")
+    me = os.path.realpath(__file__)
+    if want and sha256_file(me) != want and not os.environ.get("PSO_SYSUPDATE_CHILD"):
+        blob = src.get(man["updater"]["name"], 8 << 20)
+        if hashlib.sha256(blob).hexdigest() != want:
+            raise Fail("the new updater is damaged (checksum); nothing changed")
+        os.makedirs(STATE_DIR, exist_ok=True)
+        new = os.path.join(STATE_DIR, "pso-sysupdate.next")
+        write_file(new, blob)
+        os.chmod(new, 0o755)
+        r = subprocess.run([sys.executable, "-c", "import ast,sys; ast.parse(open(sys.argv[1]).read())", new])
+        if r.returncode:
+            raise Fail("the new updater is broken; nothing changed")
+        mf = os.path.join(STATE_DIR, "manifest.json")
+        write_file(mf, raw)
+        write_file(mf + ".sig", (sig or "").encode())
+        log("handing over to the updater the update brought")
+        env = dict(os.environ, PSO_SYSUPDATE_CHILD="1")
+        args = [sys.executable, new, "install", "--manifest", mf, "--sig", mf + ".sig"]
+        if base:
+            args += ["--base", base]
+        if reboot_after:
+            args.append("--reboot")
+        os.execve(sys.executable, args, env)
+    install(src, man, raw, sig, reboot_after)
+    return 0
+
+
+def cmd_go_back(reboot_after):
+    d = disk()
+    why = layout(d)
+    if why:
+        raise Fail("going back needs the A/B card layout: " + why)
+    slot = booted_slot()
+    if slot not in SLOTS:
+        raise Fail("can't tell which slot is running")
+    o = slot_info(other(slot), d)
+    if not o.get("version"):
+        raise Fail("there is no other system to go back to")
+    if int(state_read(d)["PSO_%s_LEFT" % other(slot)]) == 0:
+        raise Fail("the other system didn't start properly last time (or wasn't finished); it can't be gone back to")
+    if not debugfs_bytes(o["device"], "/boot/Image")[:64]:
+        raise Fail("the other system has no kernel")
+    trial(other(slot), d)
+    remember(result="going-back", version=o["version"], slot=other(slot), previous=current_version())
+    status(state="ready", version=o["version"], note="Restart to go back")
+    log("going back to %s (slot %s) at the next restart" % (o["version"], other(slot)))
+    if reboot_after:
+        reboot()
+    return 0
+
+
+def main(argv):
+    if not argv:
+        print(__doc__)
+        return 2
+    cmd, rest = argv[0], argv[1:]
+
+    def opt(name, default=None):
+        if name in rest:
+            i = rest.index(name)
+            return rest[i + 1] if i + 1 < len(rest) else default
+        return default
+
+    try:
+        if cmd == "status":
+            return cmd_status()
+        if cmd == "check":
+            return cmd_check(opt("--base"))
+        if cmd == "install":
+            try:
+                return cmd_install(opt("--base"), "--reboot" in rest, opt("--manifest"), opt("--sig"))
+            except Fail as e:
+                status(state="failed", error=str(e), note=str(e))
+                remember(result="failed", detail=str(e))
+                raise
+        if cmd == "go-back":
+            return cmd_go_back("--reboot" in rest)
+        if cmd == "boot-ok":
+            return boot_ok()
+        if cmd == "guard":
+            return guard()
+        if cmd == "trial" and rest:
+            trial(rest[0])
+            return 0
+    except Fail as e:
+        log(str(e))
+        print(json.dumps({"error": str(e)}))
+        return 1
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

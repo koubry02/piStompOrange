@@ -211,6 +211,15 @@ walked as a player would, against Nielsen's ten heuristics (status shown, undo, 
 | Tuner strobe stripes ran past the screen edges | clipped to its box |
 | Two orange "Play it now" while a capture played | only the playing one is orange |
 
+### Updates: full updates (December 2026)
+
+Settings, Updates: App; Pedal (Software, the quick update); Full updates (System, "Kept to go back to", the newer
+system and Install). While it runs: what it is doing in words, a bar, "Downloaded 54 of 61 MB", "You can keep
+playing", Stop. Then "v0.2.72 is ready. Restart the pedal to finish" with Restart now. After the restart, for a week:
+"Updated to v0.2.72 (from v0.2.60)" or, in the warning colour, "The new system didn't start properly, so the pedal
+went back to v0.2.60. Nothing of yours changed." Go back asks first. A pedal on the old card is told what a reflash
+needs (export the presets first). docs/UPDATES.md.
+
 ### Play (was: the band, the looper and Tone match under Gig's last scroll or inside Settings)
 
 The things you play with rather than set up get their own tab, between Gig and Presets: Spark sells its amp on Smart

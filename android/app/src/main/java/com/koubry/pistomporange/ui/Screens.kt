@@ -1,5 +1,8 @@
 package com.koubry.pistomporange.ui
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.graphics.Color
+import androidx.compose.animation.core.animateFloatAsState
 import android.annotation.SuppressLint
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -858,7 +861,7 @@ private fun UpdatesPage(vm: PedalViewModel, onPedal: Boolean, onBack: () -> Unit
         Text("Connect to the pedal over Wi-Fi to update it.", style = T.body2)
         return@Page
     }
-    ListRow("The pedal", value = p?.version ?: vm.status.version.ifBlank { "Asking…" })
+    ListRow("Software", value = p?.version ?: vm.status.version.ifBlank { "Asking…" })
     if (p != null && p.state in listOf("trial", "done") && p.previous.isNotBlank() && p.previous != p.version) {
         Hairline()
         ListRow("Last update", value = "From ${p.previous}")
@@ -886,7 +889,79 @@ private fun UpdatesPage(vm: PedalViewModel, onPedal: Boolean, onBack: () -> Unit
     }
     if (p?.state == "failed") Text("The last update didn't go in: ${p.detail}", style = T.body2, modifier = Modifier.padding(top = 8.dp))
     if (p?.state == "rolled_back") Text("The pedal went back: ${p.detail}", style = T.body2, modifier = Modifier.padding(top = 8.dp))
+    SystemUpdates(vm)
     Btn("Check again", { vm.checkUpdates() }, Modifier.fillMaxWidth().padding(top = 20.dp))
+}
+
+/** Full system updates (docs/UPDATES.md): everything, written next to the running system, one restart. */
+@Composable
+private fun SystemUpdates(vm: PedalViewModel) {
+    val s = vm.system ?: return
+    var confirmBack by remember { mutableStateOf(false) }
+    SectionHeader("Full updates")
+    if (!s.ab) {
+        Text("Kernel, plugins and factory content update with the newer card layout. Flash the newest card image " +
+            "once: export your presets first (Presets menu, Export all presets).", style = T.body2)
+        return
+    }
+    ListRow("System", value = s.version.ifBlank { "Asking…" })
+    if (s.otherVersion.isNotBlank()) {
+        Hairline()
+        ListRow("Kept to go back to", value = s.otherVersion)
+    }
+    // what the last update did, for a week
+    val recent = s.lastAt > 0 && System.currentTimeMillis() / 1000 - s.lastAt < 7 * 86400
+    if (recent) when (s.lastResult) {
+        "kept" -> if (s.lastPrevious.isNotBlank() && s.lastPrevious != s.lastVersion)
+            Note("Updated to ${s.lastVersion} (from ${s.lastPrevious}).")
+        "went-back" -> Note("The new system${if (s.lastFailed.isNotBlank()) " (${s.lastFailed})" else ""} didn't start properly, " +
+            "so the pedal went back to ${s.lastVersion}. Nothing of yours changed.", C.warn)
+        "failed" -> if (!s.busy && s.state != "ready") Note("The last update didn't go in: ${s.error.ifBlank { "it stopped" }}. The pedal is as it was.", C.warn)
+    }
+    val offer = vm.systemOffer()
+    when {
+        s.busy -> {
+            Text(s.note.ifBlank { "Updating…" }, style = T.body, modifier = Modifier.padding(top = 12.dp))
+            ProgressLine(s.percent / 100f)
+            if (s.downloadTotal > 0) Text("Downloaded %d of %d MB".format(s.downloaded / 1_000_000, s.downloadTotal / 1_000_000),
+                style = T.small, modifier = Modifier.padding(top = 6.dp))
+            Text("You can keep playing. The sound comes first; the update waits for it.", style = T.small,
+                modifier = Modifier.padding(top = 4.dp))
+            Btn("Stop", { vm.cancelSystem() }, Modifier.fillMaxWidth().padding(top = 10.dp))
+        }
+        s.state == "ready" -> {
+            Note("${s.target.ifBlank { "The new system" }} is ready. Restart the pedal to finish: it checks the new " +
+                "system for a minute or two and goes back by itself if something's wrong.")
+            Btn("Restart now", { vm.restartForSystem() }, Modifier.fillMaxWidth().padding(top = 8.dp), kind = Kind.Primary)
+        }
+        s.state == "trial" -> Note("Checking the new system…")
+        offer != null -> {
+            Hairline()
+            ListRow("Newer system", value = offer.version)
+            Btn("Install", { vm.installSystem() }, Modifier.fillMaxWidth().padding(top = 8.dp), kind = Kind.Primary)
+            Text("Kernel, plugins, factory content: everything. Written next to the running system while you play; " +
+                "only what changed is downloaded (at most ${offer.size / 1_000_000} MB). One restart to finish. If the new " +
+                "system doesn't start properly, the pedal goes back by itself.", style = T.small, modifier = Modifier.padding(top = 8.dp))
+        }
+    }
+    if (s.canGoBack && !s.busy && s.state != "ready") {
+        Btn("Go back to ${s.otherVersion}", { confirmBack = true }, Modifier.fillMaxWidth().padding(top = 12.dp))
+    }
+    if (confirmBack) Confirm("Go back to ${s.otherVersion}?", "The pedal restarts on the previous system. Your presets and settings stay.",
+        "Go back", { vm.systemGoBack() }, { confirmBack = false })
+}
+
+@Composable
+private fun Note(text: String, color: Color = C.text2) {
+    Text(text, style = T.body2.copy(color = color), modifier = Modifier.padding(top = 10.dp))
+}
+
+@Composable
+private fun ProgressLine(f: Float) {
+    val anim by animateFloatAsState(f.coerceIn(0f, 1f), label = "progress")
+    Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(6.dp).clip(R4).background(C.accent.copy(alpha = 0.2f))) {
+        Box(Modifier.fillMaxWidth(anim).fillMaxHeight().background(C.accent))
+    }
 }
 
 @Composable

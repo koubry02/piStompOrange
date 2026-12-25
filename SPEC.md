@@ -217,6 +217,11 @@ are written but never read back over the network.
 | POST | `/api/update` | raw `pso-update.tar.gz`, `?sha256=&sig=` | 202; `pso-update apply` in its own unit; `sig` is the base64 Ed25519 signature from `pso-update.json` |
 | POST | `/api/update/fetch` | | 202; the pedal downloads the latest update from GitHub itself |
 | POST | `/api/update/rollback` | | 202; back to the files before the last update |
+| GET | `/api/ping` | | `{ok, version}`: the agent answers (what update trials wait for) |
+| GET | `/api/system` | | full updates (docs/UPDATES.md): `{ab, why_not, variant, version, slot, other{version}, can_go_back, trial, order, left, running, progress{state, percent, note, downloaded, download_total, version, error}, last{result, version, previous, failed}}` |
+| POST | `/api/system/check` | `?base=` or `?relay=PORT` | the newest system on offer (502 when the pedal can't reach it) |
+| POST | `/api/system/install` | `?base=` or `?relay=PORT` | 202; `pso-sysupdate install` in its own unit, below the audio. `relay`: a port on the asking phone, which relays GitHub |
+| POST | `/api/system/cancel` / `go-back` / `restart` | | stop (the pedal stays as it is) / the other slot on trial / restart now |
 | POST | `/api/models/default` | `?path=` relative to `NAM Models` | sets `_current.nam` |
 | POST | `/api/config` | JSON of keys | checks and writes pso.conf (an empty password keeps the current one), restarts Wi-Fi if needed |
 | POST | `/api/power` | `?action=reboot|poweroff` | |
@@ -535,7 +540,23 @@ CI (`image.yml`, job `update`) packs `userpatches/overlay/rootfs` with the run n
   bakes the public key into the image as `/etc/pso/update-key.pem` (the private key never leaves the runner).
   A pedal with that key refuses any update whose signature doesn't check (`openssl pkeyutl -verify -rawin`);
   `pso-update` never replaces the key itself. Without the secret, images take SHA-256-checked updates as before.
-- Kernel, packages, plugins and factory content still need a new image.
+- Quick updates hand over to the `pso-update` they bring (checked with `bash -n` first), so a bug in the old one
+  doesn't stop updates. Python files without `.py` (by their first line) are checked too. The compiled boot scripts
+  ride along; a newer stage 1 goes on trial at the next start.
+- Kernel, packages, plugins and factory content: full updates (A/B, below).
+
+## Full updates (A/B)
+
+docs/UPDATES.md. The card: U-Boot, boot state at 12 and 13 MiB (CRC-checked U-Boot environment, two copies), boot
+partition (FAT, bootable: stage 0 `/boot.scr`, never updated; stage 1 `pso/boot.scr`), slot A, slot B, data
+(`LABEL=pso-data`, bound over `/home/pistomp/data` by `pso-data`). CI turns Armbian's image into the card
+(`scripts/ab/make_card_image.py`: fstab with `/dev/root` and `/data`, compiled boot scripts, `/etc/pso/system-version`,
+the system shrunk) and its system into the update (`scripts/ab/make_update.py`: index of 4 KiB block hashes, pack of
+xz chunks, signed manifest). `pso-layout` makes slot B and the data partition at the first start. `pso-sysupdate`
+installs (only changed chunks downloaded, every block and the whole slot checked, settings carried over, the slot
+and a newer stage 1 on trial), keeps or gives back at each start (`pso-bootcheck`, health: the agent answers and,
+with an interface, mod-host runs), guards trial starts (`pso-bootguard`: watchdog, 7 minute deadline), goes back on
+request, and hands over to the updater the manifest names.
 
 The app (Settings, Updates) reads GitHub's `latest` release over the phone's internet network: a newer
 `piStompOrange-app-N.apk` is downloaded and handed to Android's installer (FileProvider, `REQUEST_INSTALL_PACKAGES`);

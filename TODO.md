@@ -125,14 +125,15 @@
 - [ ] Updates, still open:
       - On the board: update from the app, from home Wi-Fi, "Go back", the automatic return when the agent doesn't
         answer, a power cut during an update, a signed update (and one refused when the signature is wrong)
-      - Deferred: full updates (kernel, packages, plugins, content): A/B root partitions, trial boot, automatic return.
-        Plan: two root partitions (A and B, about 3 GB each) and a data partition, U-Boot picks the slot from
-        `armbianEnv.txt` with a boot counter (`bootcount`, `altbootcmd`), the update writes the other slot from a
-        compressed root image in the release, the agent marks the slot good after a minute of working audio, a
-        failed boot falls back by itself. Needs a new partition layout (one last reflash) and a board to test on:
-        a mistake here leaves a pedal with no screen unable to start
-- [ ] Deferred: read-only root with a separate data partition (safe power pulls). Goes with the A/B layout above: root
-      mounted read-only, `/home/pistomp/data`, `/var/lib/{pso,bluetooth}`, `/etc/pso` and the NetworkManager
+      - [x] Full updates (A/B, docs/UPDATES.md): two system slots and a data partition, U-Boot boot scripts with
+        three starts per slot and a trial for new boot scripts, delta downloads (only changed 4 KiB blocks), signed,
+        resumable, settings carried over, health check and watchdog on trial starts, automatic return, Go back,
+        the updaters update themselves, the phone relays for a pedal without internet. Tested in U-Boot under qemu
+        and on loop devices (scripts/ab-test). Needs one last reflash (the card layout).
+      - [ ] On the board: first start of the A/B card (slot B and data made, presets moved), a full update over home
+        Wi-Fi and through the phone, a power cut while writing, a trial that fails (three starts, back on the old
+        system), the hardware watchdog (/dev/watchdog on the H618), Go back, an update while playing (no dropouts)
+- [ ] Read-only root (the data partition is there now): root mounted read-only, `/home/pistomp/data`, `/var/lib/{pso,bluetooth}`, `/etc/pso` and the NetworkManager
       connections on the data partition. Until then: root writes out every 5 s (was 600 s), is checked at start,
       and the agent syncs after every save
 

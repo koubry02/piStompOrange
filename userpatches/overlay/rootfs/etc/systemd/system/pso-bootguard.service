@@ -1,0 +1,14 @@
+[Unit]
+Description=piStompOrange: watch a trial start of a new system (watchdog, deadline)
+DefaultDependencies=no
+After=systemd-remount-fs.service
+ConditionKernelCommandLine=pso.slot
+# Stays up when the start falls into an emergency shell, so the deadline still restarts the pedal.
+IgnoreOnIsolate=yes
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/pso-sysupdate guard
+
+[Install]
+WantedBy=sysinit.target

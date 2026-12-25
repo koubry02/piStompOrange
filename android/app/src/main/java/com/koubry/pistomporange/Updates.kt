@@ -17,7 +17,39 @@ data class Available(
     val appRun: Int = 0, val appUrl: String = "",
     /** Ed25519 signature of the pedal update (base64), when CI signs updates. */
     val pedalSig: String = "",
+    /** The full system update for each image ("rt", "stable"): its run, version and the most it can download. */
+    val systems: Map<String, SystemOffer> = emptyMap(),
 )
+
+data class SystemOffer(val run: Int, val version: String, val size: Long)
+
+/** The pedal's answer to /api/system: full system updates (A/B slots, docs/UPDATES.md). */
+data class SystemStatus(
+    val ab: Boolean = false, val whyNot: String = "", val variant: String = "", val version: String = "",
+    val slot: String = "", val otherVersion: String = "", val canGoBack: Boolean = false, val trial: String = "",
+    val running: Boolean = false,
+    /** checking, reading, writing, verifying, finishing, ready, failed, stopped, trial, idle */
+    val state: String = "", val percent: Int = 0, val note: String = "", val error: String = "",
+    val downloaded: Long = 0, val downloadTotal: Long = 0, val target: String = "",
+    /** The last update's outcome: installed, kept, went-back, failed, going-back. */
+    val lastResult: String = "", val lastVersion: String = "", val lastFailed: String = "", val lastPrevious: String = "",
+    val lastAt: Long = 0,
+) {
+    val busy get() = running || state in listOf("checking", "reading", "writing", "verifying", "finishing")
+
+    companion object {
+        fun from(o: JSONObject): SystemStatus {
+            val p = o.optJSONObject("progress") ?: JSONObject()
+            val l = o.optJSONObject("last") ?: JSONObject()
+            val other = o.optJSONObject("other") ?: JSONObject()
+            return SystemStatus(o.optBoolean("ab"), o.optString("why_not"), o.optString("variant"), o.optString("version"),
+                o.optString("slot"), other.optString("version"), o.optBoolean("can_go_back"), o.optString("trial").takeIf { it != "null" } ?: "",
+                o.optBoolean("running"), p.optString("state"), p.optInt("percent"), p.optString("note"), p.optString("error"),
+                p.optLong("downloaded"), p.optLong("download_total"), p.optString("version"),
+                l.optString("result"), l.optString("version"), l.optString("failed"), l.optString("previous"), l.optLong("at"))
+        }
+    }
+}
 
 /** The pedal's answer to /api/update. */
 data class PedalUpdate(
@@ -86,6 +118,14 @@ class Updates(private val link: PedalLink, private val ctx: Context) {
                     pedalSig = j.optString("sig"))
             }
             if (name == "pso-update.tar.gz") a = a.copy(pedalUrl = url)
+            Regex("""pso-system-([a-z]+)\.json""").matchEntire(name)?.let { m ->
+                runCatching {
+                    val j = JSONObject(String(fetch(url)))
+                    val pack = j.optJSONObject("pack")
+                    a = a.copy(systems = a.systems + (m.groupValues[1] to SystemOffer(j.optInt("run"), j.optString("version"),
+                        pack?.optLong("size") ?: 0L)))
+                }
+            }
         }
         a
     }

@@ -1,0 +1,12 @@
+[Unit]
+Description=piStompOrange: keep the system that started (or give it back after a failed update)
+After=multi-user.target pso-agent.service
+ConditionKernelCommandLine=pso.slot
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pso-sysupdate boot-ok
+TimeoutStartSec=10min
+
+[Install]
+WantedBy=multi-user.target

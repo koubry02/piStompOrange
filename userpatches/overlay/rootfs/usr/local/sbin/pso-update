@@ -16,18 +16,20 @@
 # while copying (each file is replaced in one step; the old ones are kept until the next update).
 # Never touched: pso.conf, the board's name, keys, presets, captures.
 set -u
-DIR=/var/lib/pso/update
+R=${PSO_ROOT:-}          # the tests run it on a copy of the system (PSO_ROOT=/tmp/x); empty on the pedal
+OWN="-o root -g root"
+DIR=$R/var/lib/pso/update
 NEW=$DIR/new
 BACKUP=$DIR/backup
 STATE=$DIR/state
-PUBKEY=/etc/pso/update-key.pem
+PUBKEY=$R/etc/pso/update-key.pem
 URL=https://github.com/koubry02/pistomporange/releases/download/latest
 log() { echo "pso-update: $*"; logger -t pso-update -- "$*" 2>/dev/null || true; }
 fail() { echo "<3>pso-update: $*" >&2; logger -p user.err -t pso-update -- "$*" 2>/dev/null || true; set_state failed "$*"; exit 1; }
 set_state() {
 	mkdir -p "$DIR"
 	printf '{"state": "%s", "detail": "%s", "at": %s, "version": "%s", "previous": "%s"}\n' \
-		"$1" "${2//\"/\'}" "$(date +%s)" "$(cat /etc/pso/version 2>/dev/null)" "$(cat "$BACKUP/VERSION_BEFORE" 2>/dev/null)" \
+		"$1" "${2//\"/\'}" "$(date +%s)" "$(cat $R/etc/pso/version 2>/dev/null)" "$(cat "$BACKUP/VERSION_BEFORE" 2>/dev/null)" \
 		> "$STATE.tmp" && mv -f "$STATE.tmp" "$STATE"
 }
 state() { sed -n 's/.*"state": "\([a-z]*\)".*/\1/p' "$STATE" 2>/dev/null; }
@@ -35,7 +37,7 @@ state() { sed -n 's/.*"state": "\([a-z]*\)".*/\1/p' "$STATE" 2>/dev/null; }
 # Files an update never replaces: the pedal's settings and identity.
 keep() {
 	case "$1" in
-		etc/pso/pso.conf | etc/pso/identity | etc/pso/version | etc/pso/variant | etc/pso/update-key.pem) return 0 ;;
+		etc/pso/pso.conf | etc/pso/identity | etc/pso/version | etc/pso/variant | etc/pso/update-key.pem | etc/pso/system-version) return 0 ;;
 	esac
 	return 1
 }
@@ -44,8 +46,8 @@ keep() {
 # pso-plugins-install just before mod-host starts (next audio start or boot). Never swapped under a running
 # mod-host: it would keep the old description of the plugin and run the new code with ports left unconnected.
 install_plugins() {
-	local src=/usr/lib/pso/routing dst=/home/pistomp/.lv2/pso-routing.lv2 stage=/var/lib/pso/routing-staged f
-	[[ -f $src/pso-routing.so && -d /home/pistomp ]] || return 0
+	local src=$R/usr/lib/pso/routing dst=$R/home/pistomp/.lv2/pso-routing.lv2 stage=$R/var/lib/pso/routing-staged f
+	[[ -f $src/pso-routing.so && -d $R/home/pistomp ]] || return 0
 	[[ $(od -An -tx1 -j18 -N2 "$src/pso-routing.so" | tr -d ' \n') == b700 ]] || { log "pso-routing.so is not for this pedal; kept the old one"; return 0; }
 	if cmp -s "$src/pso-routing.so" "$dst/pso-routing.so" && cmp -s "$src/pso-routing.ttl" "$dst/pso-routing.ttl"; then
 		rm -rf "$stage"
@@ -69,7 +71,7 @@ restart_services() {
 	if [[ -f $BACKUP/added && $(state) == trial ]]; then
 		while IFS= read -r u; do
 			[[ $u == etc/systemd/system/*.service || $u == etc/systemd/system/*.timer ]] || continue
-			grep -q '^WantedBy=' "/$u" 2>/dev/null || continue
+			grep -q '^WantedBy=' "$R/$u" 2>/dev/null || continue
 			systemctl enable "$(basename "$u")" 2>/dev/null && log "switched on $(basename "$u")"
 		done < "$BACKUP/added"
 	fi
@@ -96,6 +98,14 @@ apply() {
 	rm -rf "$NEW" && mkdir -p "$NEW"
 	tar -xzf "$file" -C "$NEW" --no-same-owner --no-same-permissions 2>/dev/null || fail "the update can't be unpacked; nothing changed"
 	[[ -f $NEW/rootfs/usr/lib/pso/agent.py && -s $NEW/VERSION ]] || fail "not a piStompOrange update; nothing changed"
+	# The update's own pso-update does the rest when it differs from this one: a bug in this script is fixed by
+	# the next update instead of stopping it. Checked first (bash -n), and only one hand-over.
+	local mine="$NEW/rootfs/usr/local/sbin/pso-update"
+	if [[ -z ${PSO_UPDATE_HANDED_OVER:-} && -f $mine ]] && ! cmp -s "$mine" "$0" && bash -n "$mine" 2>/dev/null; then
+		cp "$mine" "$DIR/pso-update.next" && chmod 755 "$DIR/pso-update.next" || fail "can't hand over to the new updater"
+		log "handing over to the update's own pso-update"
+		PSO_UPDATE_HANDED_OVER=1 exec "$DIR/pso-update.next" apply "$file" "$sum" "$sig"
+	fi
 	local run
 	run=$(tr -dc 0-9 < "$NEW/VERSION")
 	[[ -n $run ]] || fail "the update has no version; nothing changed"
@@ -105,7 +115,7 @@ apply() {
 		if head -c 2 "$f" | grep -q '#!' && head -1 "$f" | grep -q bash; then
 			bash -n "$f" 2>/dev/null || fail "a script in the update is broken ($(basename "$f")); nothing changed"
 		fi
-		if [[ $f == *.py ]]; then
+		if [[ $f == *.py ]] || head -1 "$f" | grep -q '^#!.*python3'; then
 			python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' "$f" 2>/dev/null ||
 				fail "a program in the update is broken ($(basename "$f")); nothing changed"
 		fi
@@ -113,14 +123,14 @@ apply() {
 
 	# The files this update replaces, kept for "Go back"; the ones it adds, listed to remove them.
 	rm -rf "$BACKUP" && mkdir -p "$BACKUP/files"
-	cat /etc/pso/version > "$BACKUP/VERSION_BEFORE" 2>/dev/null
+	cat $R/etc/pso/version > "$BACKUP/VERSION_BEFORE" 2>/dev/null
 	: > "$BACKUP/added"
 	(cd "$NEW/rootfs" && find . -type f -printf '%P\n') | while IFS= read -r f; do
 		keep "$f" && continue
-		cmp -s "$NEW/rootfs/$f" "/$f" && continue      # the same file: nothing to keep or copy (the drum kits, mostly)
-		if [[ -e /$f ]]; then
+		cmp -s "$NEW/rootfs/$f" "$R/$f" && continue      # the same file: nothing to keep or copy (the drum kits, mostly)
+		if [[ -e $R/$f ]]; then
 			mkdir -p "$BACKUP/files/$(dirname "$f")"
-			cp -a "/$f" "$BACKUP/files/$f"
+			cp -a "$R/$f" "$BACKUP/files/$f"
 		else
 			echo "$f" >> "$BACKUP/added"
 		fi
@@ -128,14 +138,14 @@ apply() {
 	set_state installing "version $run"
 	(cd "$NEW/rootfs" && find . -type f -printf '%P\n') | while IFS= read -r f; do
 		keep "$f" && continue
-		cmp -s "$NEW/rootfs/$f" "/$f" && [[ $(stat -c %a "/$f") == "$(mode_of "$f")" ]] && continue
-		mkdir -p "/$(dirname "$f")"
+		cmp -s "$NEW/rootfs/$f" "$R/$f" && [[ $(stat -c %a "$R/$f") == "$(mode_of "$f")" ]] && continue
+		mkdir -p "$R/$(dirname "$f")"
 		# Root-owned, and replaced in one step (rename), so a power cut never leaves half a file.
-		install -o root -g root -m "$(mode_of "$f")" "$NEW/rootfs/$f" "/$f.pso-new" && mv -f "/$f.pso-new" "/$f"
+		install $OWN -m "$(mode_of "$f")" "$NEW/rootfs/$f" "$R/$f.pso-new" && mv -f "$R/$f.pso-new" "$R/$f"
 	done
 	local variant
-	variant=$(sed -n 's/^v0\.\([0-9]*\)\..*/\1/p' /etc/pso/version 2>/dev/null)
-	echo "v0.${variant:-2}.$run" > /etc/pso/version.tmp && mv -f /etc/pso/version.tmp /etc/pso/version
+	variant=$(sed -n 's/^v0\.\([0-9]*\)\..*/\1/p' $R/etc/pso/version 2>/dev/null)
+	echo "v0.${variant:-2}.$run" > $R/etc/pso/version.tmp && mv -f $R/etc/pso/version.tmp $R/etc/pso/version
 	sync
 	set_state trial "version $run"
 	log "installed update $run; checking that the pedal answers"
@@ -156,19 +166,19 @@ mode_of() {
 rollback() {
 	[[ -d $BACKUP/files ]] || fail "there is no earlier version to go back to"
 	(cd "$BACKUP/files" && find . -type f -printf '%P\n') | while IFS= read -r f; do
-		mkdir -p "/$(dirname "$f")"
-		cp -a "$BACKUP/files/$f" "/$f.pso-new" && mv -f "/$f.pso-new" "/$f"
+		mkdir -p "$R/$(dirname "$f")"
+		cp -a "$BACKUP/files/$f" "$R/$f.pso-new" && mv -f "$R/$f.pso-new" "$R/$f"
 	done
 	while IFS= read -r f; do
 		[[ -n $f ]] || continue
 		[[ $f == etc/systemd/system/* ]] && systemctl disable "$(basename "$f")" 2>/dev/null
-		rm -f "/$f"
+		rm -f "$R/$f"
 	done < "$BACKUP/added"
-	[[ -s $BACKUP/VERSION_BEFORE ]] && cp "$BACKUP/VERSION_BEFORE" /etc/pso/version
+	[[ -s $BACKUP/VERSION_BEFORE ]] && cp "$BACKUP/VERSION_BEFORE" $R/etc/pso/version
 	sync
 	rm -rf "$BACKUP"
 	set_state rolled_back "${1:-asked from the app}"
-	log "went back to $(cat /etc/pso/version 2>/dev/null) (${1:-asked from the app})"
+	log "went back to $(cat $R/etc/pso/version 2>/dev/null) (${1:-asked from the app})"
 	restart_services
 }
 
@@ -178,8 +188,8 @@ verify() {
 	for _ in $(seq 1 36); do
 		if curl -fs -m 4 http://127.0.0.1:8090/api/ping >/dev/null 2>&1 ||
 			curl -s -m 4 -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/api/status 2>/dev/null | grep -q '^[24]'; then
-			set_state done "$(cat /etc/pso/version 2>/dev/null)"
-			log "update works: $(cat /etc/pso/version 2>/dev/null)"
+			set_state done "$(cat $R/etc/pso/version 2>/dev/null)"
+			log "update works: $(cat $R/etc/pso/version 2>/dev/null)"
 			exit 0
 		fi
 		sleep 5

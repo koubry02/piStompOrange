@@ -3,7 +3,7 @@ name: Images
 on:
   push:
     branches: [main]
-    paths: ["userpatches/**", "scripts/image-check/**", ".github/workflows/image.yml"]
+    paths: ["userpatches/**", "scripts/image-check/**", "scripts/ab/**", "scripts/ab-test/**", ".github/workflows/image.yml"]
   workflow_dispatch:
 
 permissions:
@@ -59,10 +59,44 @@ jobs:
           name: pso-plugins
           path: out/pso-plugins.tar.gz
 
+  # A/B updates (docs/UPDATES.md): the card's boot scripts in real U-Boot under qemu (the version Armbian puts on
+  # the pedal), the full updater against a card on loop devices and a misbehaving server, the card layout.
+  # Nothing is published when these fail.
+  abtest:
+    name: A/B updates (boot scripts in U-Boot, updater, card layout)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -q qemu-system-arm u-boot-tools mtools dosfstools fdisk e2fsprogs cpio \
+            gcc-aarch64-linux-gnu bison flex libssl-dev bc >/dev/null
+      - name: U-Boot for qemu, test kernel (cached)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pso-ab-test
+          key: pso-ab-test-v1-${{ hashFiles('scripts/ab-test/setup.sh') }}
+      - name: Boot scripts in U-Boot
+        run: |
+          eval "$(bash scripts/ab-test/setup.sh)"
+          python3 scripts/ab-test/test_boot.py
+      - name: Full updater, quick updater, card layout
+        run: |
+          sudo python3 scripts/ab-test/test_sysupdate.py
+          sudo python3 scripts/ab-test/test_quick.py
+          sudo python3 scripts/ab-test/test_layout.py
+      - name: End to end (the card, first start, an update kept, a broken one given back)
+        run: |
+          eval "$(bash scripts/ab-test/setup.sh)"
+          sudo -E python3 scripts/ab-test/test_e2e.py
+
   # The pedal's own files as an update the app (or the pedal on home Wi-Fi) installs without reflashing:
   # scripts, services, agent. Kernel, packages, plugins and factory content still need a new image.
   update:
     name: Pedal update (no reflash)
+    needs: abtest
     # arm64, as the pedal: our plugin and JACK programs are built here natively (glibc older than the pedal's)
     runs-on: ubuntu-24.04-arm
     steps:
@@ -70,7 +104,7 @@ jobs:
       - name: Our plugin (In, Out, Split, Mixer) and JACK programs, checked here and built for the pedal
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -q gcc lv2-dev libjack-jackd2-dev jackd2 alsa-utils libasound2-plugins flac >/dev/null
+          sudo apt-get install -y -q gcc lv2-dev libjack-jackd2-dev jackd2 alsa-utils libasound2-plugins flac u-boot-tools >/dev/null
           pip install -q numpy JACK-Client
           python3 scripts/clean-test/test_clean.py
           python3 scripts/looper-test/test_looper.py
@@ -107,12 +141,16 @@ jobs:
           bash scripts/hotplug-test/test_hotplug.sh
           python3 -B scripts/presets/test_factory.py
           for f in $(find userpatches/overlay/rootfs -name '*.py'); do python3 -m py_compile "$f"; done
+          for f in $(grep -rlE '^#!/usr/bin/env python3' userpatches/overlay/rootfs); do python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' "$f"; done
           find userpatches/overlay/rootfs -name __pycache__ -prune -exec rm -rf {} +
           mkdir -p out pack
           cp -r userpatches/overlay/rootfs pack/rootfs
           cp pso-routing.so pack/rootfs/usr/lib/pso/routing/pso-routing.so
           mkdir -p pack/rootfs/usr/local/bin && cp bin/* pack/rootfs/usr/local/bin/
           mkdir -p pack/rootfs/usr/share/pso && cp -r drums pack/rootfs/usr/share/pso/drums
+          # The card's boot scripts, compiled: a newer stage 1 goes on trial at the next start (pso-sysupdate boot-ok)
+          mkimage -A arm64 -O linux -T script -C none -n "piStompOrange stage 1" -d pack/rootfs/usr/lib/pso/boot/boot.cmd pack/rootfs/usr/lib/pso/boot/boot.scr
+          mkimage -A arm64 -O linux -T script -C none -n "piStompOrange stage 0" -d pack/rootfs/usr/lib/pso/boot/stage0.cmd pack/rootfs/usr/lib/pso/boot/stage0.scr
           echo "${{ github.run_number }}" > pack/VERSION
           tar --owner=0 --group=0 --sort=name -C pack -czf out/pso-update.tar.gz rootfs VERSION
           sum=$(sha256sum out/pso-update.tar.gz | cut -d' ' -f1)
@@ -138,7 +176,7 @@ jobs:
 
   build:
     name: Image ${{ matrix.version }} (${{ matrix.variant }})
-    needs: plugins
+    needs: [plugins, abtest]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 340
@@ -236,20 +274,42 @@ jobs:
           ls -la output/packages-hashed 2>/dev/null | head -20 || true
           ./compile.sh build BOARD=orangepizero3 BRANCH=current RELEASE=trixie \
             BUILD_MINIMAL=yes BUILD_DESKTOP=no KERNEL_CONFIGURE=no EXPERT=yes \
-            COMPRESS_OUTPUTIMAGE=sha,xz IMAGE_XZ_COMPRESSION_RATIO=6 \
+            COMPRESS_OUTPUTIMAGE=sha \
             KEEP_HASHED_DEB_ARTIFACTS=yes SHARE_LOG=no ${{ matrix.extensions }}
           # Keep only what this build used (Armbian touches each package it uses).
           sudo find output/packages-hashed -type f -mmin +400 -delete 2>/dev/null || true
           sudo chmod -R a+rX output/packages-hashed 2>/dev/null || true
           du -sh output/packages-hashed 2>/dev/null || true
 
-      - name: Collect image
+      # Armbian's image becomes the A/B card (boot partition, slot A; slot B and data are made at the first start)
+      # and its system the full update: index and pack (only changed parts get downloaded), manifest signed.
+      - name: A/B card image and full update
+        env:
+          PSO_UPDATE_SECRET: ${{ secrets.PSO_UPDATE_SECRET }}
         run: |
-          mkdir -p out
-          img=$(ls armbian/output/images/*.img.xz | head -1)
+          sudo apt-get install -y -q u-boot-tools mtools dosfstools >/dev/null
+          mkdir -p out sys
+          img=$(ls armbian/output/images/*.img | head -1)
+          sudo python3 scripts/ab/make_card_image.py "$img" card.img rootfs.ext4 --version "$PSO_VERSION"
+          sudo rm -f "$img"
+          sudo chown "$USER" card.img rootfs.ext4
+          python3 scripts/ab/make_update.py rootfs.ext4 sys --name "pso-system-${{ matrix.variant }}" \
+            --run "${{ github.run_number }}" --variant "${{ matrix.variant }}" --version "$PSO_VERSION" \
+            --commit "${GITHUB_SHA::7}" --updater userpatches/overlay/rootfs/usr/local/sbin/pso-sysupdate
+          rm -f rootfs.ext4
+          if [ -n "$PSO_UPDATE_SECRET" ]; then
+            bash userpatches/update-key.sh "$PSO_UPDATE_SECRET" key
+            m=sys/pso-system-${{ matrix.variant }}.json
+            openssl pkeyutl -sign -inkey key/key.pem -rawin -in "$m" -out key/sig.bin
+            openssl pkeyutl -verify -pubin -inkey key/pub.pem -rawin -in "$m" -sigfile key/sig.bin
+            base64 -w0 key/sig.bin > "$m.sig"
+            rm -rf key
+          fi
           name="piStompOrange-${PSO_VERSION}-${{ matrix.variant }}-orangepizero3.img.xz"
-          sudo mv "$img" "out/$name"
+          xz -T0 -6 -c card.img > "out/$name"
+          rm -f card.img
           (cd out && sha256sum "$name" > "$name.sha256")
+          mv sys/* out/
           ls -lh out
 
       - name: Check image (ownership, Wi-Fi, Bluetooth, services, update key)
@@ -273,7 +333,10 @@ jobs:
           gh release view latest >/dev/null 2>&1 ||
             gh release create latest --title "Latest build" --notes "Rolling build from main." --prerelease ||
             gh release view latest >/dev/null
-          for a in $(gh release view latest --json assets -q '.assets[].name' | grep -E -- '-${{ matrix.variant }}-orangepizero3\.img\.xz'); do
+          for a in $(gh release view latest --json assets -q '.assets[].name' | grep -E -- '-${{ matrix.variant }}-orangepizero3\.img\.xz|^pso-system-${{ matrix.variant }}\.'); do
             gh release delete-asset latest "$a" -y
           done
-          gh release upload latest out/* --clobber
+          # the system update's manifest last: a pedal never reads a manifest whose index or pack isn't up yet
+          gh release upload latest $(ls out/* | grep -v 'pso-system-.*\.json') --clobber
+          gh release upload latest out/pso-system-*.json.sig --clobber 2>/dev/null || true
+          gh release upload latest out/pso-system-*.json --clobber

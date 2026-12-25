@@ -227,7 +227,17 @@ class ScreensTest(private val device: String) {
     @Test fun wifiScan() { vm.screen = Screen.Settings; vm.openPage("wifi"); vm.loadConfig(); vm.scanWifi(); waitFor("networks") { vm.wifiNets != null && vm.config.isNotEmpty() }; shot("settings-wifi-scan") }
     @Test fun controllers() { vm.screen = Screen.Settings; vm.openPage("controllers"); vm.midiScan(); waitFor("foot controllers") { vm.midi?.found?.isNotEmpty() == true }; shot("settings-controllers") }
     @Test fun pedalFiles() { vm.screen = Screen.Settings; vm.openPage("files"); vm.loadPedalFiles(); waitFor("pedal files") { vm.pedalFiles != null }; shot("settings-files") }
-    @Test fun updates() { vm.screen = Screen.Settings; vm.openPage("updates"); vm.checkUpdates(); waitFor("updates") { vm.available != null }; shot("settings-updates") }
+    @Test fun updatesSystemRunning() {
+        vm.screen = Screen.Settings; vm.openPage("updates")
+        (vm.link.demo as DemoPedal).apply { sysState = "writing"; sysStep = 3 }
+        vm.checkUpdates(); waitFor("system update") { vm.system?.busy == true }; shot("settings-updates-running")
+    }
+    @Test fun updatesSystemReady() {
+        vm.screen = Screen.Settings; vm.openPage("updates")
+        (vm.link.demo as DemoPedal).apply { sysState = "ready"; sysNote = "Restart to finish" }
+        vm.checkUpdates(); waitFor("system ready") { vm.system?.state == "ready" }; shot("settings-updates-ready")
+    }
+    @Test fun updates() { vm.screen = Screen.Settings; vm.openPage("updates"); vm.checkUpdates(); waitFor("updates") { vm.available != null && vm.system != null }; shot("settings-updates") }
     @Test fun inputLevel() = shot("settings-level") { screen = Screen.Settings; openPage("level") }
     @Test fun startup() { vm.screen = Screen.Settings; vm.openPage("boot"); vm.loadBoot(); waitFor("startup time") { vm.boot != null }; shot("settings-boot") }
     /** The top of the socket sheet (In/Out levels); the sheet itself is a popup Paparazzi doesn't draw. */

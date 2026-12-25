@@ -1007,12 +1007,15 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             available = a
             val pedal = if (linkState == Link.Wifi) runCatching { PedalUpdate.from(JSONObject(link.getJson("/api/update"))) }.getOrNull() else null
             pedal?.let { pedalUpdate = it }
+            if (linkState == Link.Wifi) runCatching { system = SystemStatus.from(JSONObject(link.getJson("/api/system", 40000))) }
             val appNew = a.appRun > BuildConfig.VERSION_CODE
             val pedalNew = pedal != null && pedal.run in 1 until a.pedalRun
-            val key = "${if (appNew) a.appRun else 0}/${if (pedalNew) a.pedalRun else 0}"
-            if ((appNew || pedalNew) && key != prefs.updateSeen) updateNotice = when {
-                appNew && pedalNew -> "New app and pedal software are ready"
+            val sys = systemOffer()?.takeIf { system?.ab == true }
+            val key = "${if (appNew) a.appRun else 0}/${if (pedalNew) a.pedalRun else 0}/${sys?.run ?: 0}"
+            if ((appNew || pedalNew || sys != null) && key != prefs.updateSeen) updateNotice = when {
+                appNew && (pedalNew || sys != null) -> "New app and pedal software are ready"
                 appNew -> "A new app is ready (build ${a.appRun})"
+                sys != null -> "A new pedal system is ready (${sys.version})"
                 else -> "New pedal software is ready (build ${a.pedalRun})"
             }.also { prefs.updateSeen = key }
         }
@@ -1022,7 +1025,11 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             updateError = null
             if (linkState == Link.Wifi && !demo) runCatching { pedalUpdate = PedalUpdate.from(JSONObject(link.getJson("/api/update"))) }
-            if (demo) { available = Available(appRun = BuildConfig.VERSION_CODE); return@launch }
+            if (linkState == Link.Wifi || demo) refreshSystem()
+            if (demo) {
+                available = Available(appRun = BuildConfig.VERSION_CODE, systems = mapOf("rt" to SystemOffer(72, "v0.2.72", 412_000_000L)))
+                return@launch
+            }
             runCatching { available = updates.available() }.onFailure { updateError = "Couldn't reach GitHub: ${it.message}" }
         }
     }
@@ -1080,6 +1087,94 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         busy = null
         pedalUpdate = last
         message = "The pedal didn't say how the update went. Check Settings, Updates in a minute."
+    }
+
+    // ---------------------------------------------------------------- full system updates (A/B)
+    var system by mutableStateOf<SystemStatus?>(null)
+        private set
+    private val relay by lazy { Relay(link) }
+    private var systemJob: kotlinx.coroutines.Job? = null
+
+    fun refreshSystem() {
+        if (demo && link.demo == null) return
+        viewModelScope.launch {
+            runCatching { system = SystemStatus.from(JSONObject(link.getJson("/api/system", 40000))) }
+            if (system?.busy == true && systemJob?.isActive != true) followSystem()
+        }
+    }
+
+    /** The newest full system for this pedal's image, when it's newer than what the pedal runs. */
+    fun systemOffer(): SystemOffer? {
+        val s = system ?: return null
+        val o = available?.systems?.get(s.variant.ifBlank { "stable" }) ?: return null
+        val have = Regex("""(\d+)\s*$""").find(s.version)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        return o.takeIf { it.run > have }
+    }
+
+    /**
+     * Writes the new system into the pedal's other slot while it plays on. The pedal downloads only what changed,
+     * from GitHub itself when it has internet, else through this phone (the relay), and checks every part.
+     */
+    fun installSystem() {
+        viewModelScope.launch {
+            runCatching {
+                busy = "Asking the pedal…"
+                val direct = !demo && runCatching { link.post("/api/system/check", ByteArray(0), timeoutMs = 60000) }
+                    .map { !it.has("error") }.getOrDefault(false)
+                val q = if (direct || demo) "" else {
+                    relay.pedal = runCatching { java.net.InetAddress.getByName(java.net.URL(link.baseUrl).host) }.getOrNull()
+                    "?relay=${relay.start()}"
+                }
+                link.post("/api/system/install$q", ByteArray(0), timeoutMs = 30000)
+                busy = null
+                message = if (q.isEmpty()) "The pedal is downloading the update" else "Downloading through this phone. Keep the app open."
+                delay(1500)
+                followSystem()
+            }.onFailure { busy = null; message = "The update didn't start: ${it.message}" }
+        }
+    }
+
+    private fun followSystem() {
+        systemJob?.cancel()
+        systemJob = viewModelScope.launch {
+            while (true) {
+                runCatching { system = SystemStatus.from(JSONObject(link.getJson("/api/system", 40000))) }
+                val s = system
+                if (s == null || !s.busy) break
+                delay(2000)
+            }
+            relay.stop()
+            when (system?.state) {
+                "ready" -> message = "The new system is ready. Restart the pedal to finish"
+                "failed" -> message = "The update didn't go in: ${system?.error}. The pedal is as it was."
+            }
+        }
+    }
+
+    fun cancelSystem() {
+        viewModelScope.launch {
+            runCatching { link.post("/api/system/cancel", ByteArray(0)) }
+            relay.stop()
+            refreshSystem()
+            message = "Stopped. The pedal stays on the system it runs."
+        }
+    }
+
+    /** Restarts into the new system (or the previous one, after Go back). It checks itself before keeping it. */
+    fun restartForSystem() {
+        viewModelScope.launch {
+            runCatching { link.post("/api/system/restart", ByteArray(0)) }
+                .onSuccess { message = "Restarting. The pedal checks the new system for about two minutes and comes back on its own" }
+                .onFailure { message = it.message }
+        }
+    }
+
+    fun systemGoBack() {
+        viewModelScope.launch {
+            runCatching { link.post("/api/system/go-back", ByteArray(0)) }
+                .onSuccess { refreshSystem(); message = "Restart the pedal to go back to ${system?.otherVersion}" }
+                .onFailure { message = it.message }
+        }
     }
 
     fun installApp() {

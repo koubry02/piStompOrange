@@ -2059,6 +2059,9 @@ class Api(BaseHTTPRequestHandler):
         self._seen()
         path = urllib.parse.urlparse(self.path).path
         try:
+            if path == "/api/ping":
+                # "The agent answers": what an update's trial start waits for (pso-sysupdate, pso-update)
+                return self._send(200, {"ok": True, "version": read_version()})
             if path == "/api/status":
                 return self._send(200, status())
             if path == "/api/token":
@@ -2143,6 +2146,8 @@ class Api(BaseHTTPRequestHandler):
                 return self._send(200, diag())
             if path == "/api/update":
                 return self._send(200, update_status())
+            if path == "/api/system":
+                return self._send(200, system_status())
             if path == "/api/dev":
                 return self._send(200, dev_status())
             if path == "/api/tune":
@@ -2318,6 +2323,9 @@ class Api(BaseHTTPRequestHandler):
             if path == "/api/update/rollback":
                 run_update("rollback")
                 return self._send(202, {"ok": True})
+            if path.startswith("/api/system/"):
+                code, res = system_action(path[len("/api/system/"):], q, self.client_address[0])
+                return self._send(code, res)
             if path == "/api/models":
                 # Raw upload from the app (TONE3000 download): .nam captures, or .wav cab IRs. ?name=...&default=1
                 if length <= 0 or length > 50 * 1024 * 1024:
@@ -2895,6 +2903,13 @@ STARTED_ID = "39f53479d3a045ac8e11786248231fbf"   # systemd's "Started <unit>" j
 UPDATE_DIR = "/var/lib/pso/update"
 
 
+def read_version():
+    try:
+        return open("/etc/pso/version").read().strip()
+    except OSError:
+        return "dev"
+
+
 def update_status():
     """Version, the last update's state (installing, trial, done, failed, rolled_back) and whether "Go back" can."""
     st = {}
@@ -2910,6 +2925,88 @@ def update_status():
             # the update's In/Out/Split/Mixer wait (pso-update stages them) for the next audio start
             "restart_audio": os.path.isfile("/var/lib/pso/routing-staged/pso-routing.so"),
             "signed_only": os.path.exists("/etc/pso/update-key.pem")}
+
+
+SYSUPDATE = "/usr/local/sbin/pso-sysupdate"
+SYSUPDATE_STATUS = "/run/pso/sysupdate.json"
+BASE_RE = re.compile(r"^https?://[A-Za-z0-9.\-]+(:\d{1,5})?(/[A-Za-z0-9._~/-]*)?$")
+
+
+_SYS_CACHE = {"at": 0, "out": {}}
+
+
+def system_status():
+    """Full system updates (A/B): the slots, the last update, the one running now (docs/UPDATES.md). The slots
+    are read every 15 s at most (the app asks every 2 s while an update runs); the progress always fresh."""
+    if time.time() - _SYS_CACHE["at"] > 15:
+        try:
+            _SYS_CACHE["out"] = json.loads(sh([SYSUPDATE, "status"], timeout=30) or "{}")
+        except ValueError:
+            _SYS_CACHE["out"] = {"ab": False, "why_not": "the updater didn't answer"}
+        _SYS_CACHE["at"] = time.time()
+    out = dict(_SYS_CACHE["out"])
+    try:
+        out["progress"] = json.load(open(SYSUPDATE_STATUS))
+    except (OSError, ValueError):
+        pass
+    running = sh(["systemctl", "is-active", "pso-sysupdate-run.service"]).strip() in ("active", "activating")
+    out["running"] = running
+    prog = out.get("progress") or {}
+    if not running and prog.get("state") in ("checking", "reading", "writing", "verifying", "finishing"):
+        prog["state"] = "stopped"          # the updater ended without saying so (stopped, or the pedal restarted)
+        out["progress"] = prog
+    return out
+
+
+def system_action(action, q, client):
+    """check, install, cancel, go-back, restart. base: where the update's files are (GitHub by default); relay:
+    a port on the phone asking, which relays GitHub for a pedal without internet."""
+    base = q.get("base") or ""
+    if q.get("relay"):
+        if not re.fullmatch(r"\d{2,5}", q["relay"]):
+            return 400, {"error": "bad relay port"}
+        base = "http://%s:%s/r" % (client, q["relay"])
+    if base and not BASE_RE.match(base):
+        return 400, {"error": "bad update address"}
+    extra = ["--base", base] if base else []
+    if action == "check":
+        r = subprocess.run([SYSUPDATE, "check"] + extra, capture_output=True, text=True, timeout=120)
+        try:
+            res = json.loads(r.stdout or "{}")
+        except ValueError:
+            res = {"error": r.stderr.strip()[-300:] or "the updater didn't answer"}
+        return (200 if r.returncode == 0 else 502), res
+    _SYS_CACHE["at"] = 0
+    if action == "install":
+        if sh(["systemctl", "is-active", "pso-sysupdate-run.service"]).strip() in ("active", "activating"):
+            return 409, {"error": "an update is already running"}
+        sh(["systemctl", "reset-failed", "pso-sysupdate-run.service"])
+        # Below the audio: an update never takes CPU or the card from the sound.
+        subprocess.Popen(["systemd-run", "--quiet", "--unit=pso-sysupdate-run", "--collect", "-p", "Nice=19",
+                          "-p", "IOSchedulingClass=idle", "-p", "CPUSchedulingPolicy=batch", SYSUPDATE, "install"] + extra)
+        return 202, {"ok": True}
+    if action == "cancel":
+        sh(["systemctl", "stop", "pso-sysupdate-run.service"])
+        try:
+            st = json.load(open(SYSUPDATE_STATUS))
+            st.update(state="stopped", note="Stopped. The pedal stays on the system it runs.")
+            with open(SYSUPDATE_STATUS + ".tmp", "w") as f:
+                json.dump(st, f)
+            os.replace(SYSUPDATE_STATUS + ".tmp", SYSUPDATE_STATUS)
+        except (OSError, ValueError):
+            pass
+        return 200, {"ok": True}
+    if action == "go-back":
+        r = subprocess.run([SYSUPDATE, "go-back"], capture_output=True, text=True, timeout=60)
+        try:
+            res = json.loads(r.stdout or "{}")
+        except ValueError:
+            res = {}
+        return (200, {"ok": True}) if r.returncode == 0 else (409, {"error": res.get("error") or r.stderr.strip()[-300:]})
+    if action == "restart":
+        threading.Timer(1.0, lambda: subprocess.run(["systemctl", "reboot"], check=False)).start()
+        return 202, {"ok": True}
+    return 404, {"error": "unknown"}
 
 
 def run_update(*args):

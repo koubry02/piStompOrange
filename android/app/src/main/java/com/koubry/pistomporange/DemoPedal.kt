@@ -300,10 +300,32 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             .put("out", JSONArray().put(l(2, "Out 1")).put(l(3, "Out 2")))
     }
 
+    // A full system update as the pedal runs it: slot A, an older system in slot B; installing goes through
+    // its phases on each read.
+    var sysState = "idle"
+    var sysStep = 0
+    var sysNote = ""
+
+    private fun systemJson(): JSONObject {
+        if (sysState == "writing") {
+            sysStep++
+            if (sysStep > 6) { sysState = "ready"; sysNote = "Restart to finish" }
+        }
+        val pct = if (sysState == "writing") (sysStep * 15).coerceAtMost(95) else if (sysState == "ready") 100 else 0
+        val prog = JSONObject().put("state", sysState).put("percent", pct).put("version", "v0.2.72")
+            .put("note", when (sysState) { "writing" -> "Downloading and writing the new system"; else -> sysNote })
+            .put("downloaded", 9_000_000L * sysStep).put("download_total", 61_000_000L)
+        return JSONObject().put("ab", true).put("variant", "rt").put("version", "v0.2.demo").put("slot", "A")
+            .put("other", JSONObject().put("version", "v0.2.60")).put("can_go_back", true)
+            .put("running", sysState == "writing").put("progress", prog)
+            .put("last", JSONObject().put("result", "kept").put("version", "v0.2.demo").put("previous", "v0.2.60").put("at", System.currentTimeMillis() / 1000))
+    }
+
     fun get(path: String): String {
         val p = path.substringBefore('?')
         val q = query(path)
         return when (p) {
+            "/api/system" -> systemJson().toString()
             "/api/status" -> status().toString()
             "/api/levels" -> levels().toString()
             "/api/dev" -> JSONObject().put("on", devOn).put("ssh", true).toString()
@@ -399,6 +421,11 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
         val o = runCatching { JSONObject(body) }.getOrDefault(JSONObject())
         fun arg(k: String) = if (o.has(k)) o.get(k).toString() else q[k]
         when (p) {
+            "/api/system/check" -> return JSONObject().put("version", "v0.2.72").put("newer", true).put("size", 412_000_000L)
+            "/api/system/install" -> { sysStep = 1; sysState = "writing" }
+            "/api/system/cancel" -> { sysState = "stopped"; sysStep = 0 }
+            "/api/system/go-back" -> { sysState = "ready"; sysNote = "Restart to go back" }
+            "/api/system/restart" -> { sysState = "idle"; sysStep = 0 }
             "/api/command" -> {
                 val cmd = if (body.isNotBlank() && !body.startsWith("{")) body else q["cmd"] ?: ""
                 when {

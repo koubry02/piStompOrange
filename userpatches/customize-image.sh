@@ -26,6 +26,7 @@ apt-get update
 	network-manager dnsmasq-base hostapd avahi-daemon libnss-mdns iptables \
 	bluez rfkill python3 python3-dbus python3-gi python3-websocket \
 	alsa-utils usbutils iw git curl ca-certificates sudo psmisc htop rsync unzip file openssh-server openssl \
+	mtools dosfstools e2fsprogs fdisk \
 	jack-example-tools liblilv-0-0 rtirq-init \
 	bluez-alsa-utils libasound2-plugins
 
@@ -72,6 +73,10 @@ cp -a --no-preserve=ownership "$OVERLAY/rootfs/." /
 chown root:root /
 (cd "$OVERLAY/rootfs" && find . -mindepth 1 -printf '/%P\0') | xargs -0 chown -h root:root
 chmod 755 /usr/local/sbin/pso-* /usr/lib/pso/*.py
+# A/B card (docs/UPDATES.md): the shared data partition is mounted here; Armbian's resize of the root partition
+# would take the whole card, pso-layout makes slot B and the data partition instead.
+mkdir -p /data
+systemctl mask armbian-resize-filesystem.service 2>/dev/null || true
 echo "$VARIANT" > /etc/pso/variant
 echo "$PSO_VERSION" > /etc/pso/version
 
@@ -229,7 +234,8 @@ fi
 
 systemctl enable jack.service mod-host.service mod-ui.service browsepy.service \
 	pso-firstboot.service pso-tune.service pso-network.service pso-agent.service \
-	pso-latency.service pso-console.service pso-update-verify.service avahi-daemon.service
+	pso-latency.service pso-console.service pso-update-verify.service avahi-daemon.service \
+	pso-layout.service pso-data.service pso-bootguard.service pso-bootcheck.service
 # Bluetooth: shows up as a loudspeaker for phone audio, re-pairs without prompts.
 if [[ -f /etc/bluetooth/main.conf ]]; then
 	sed -i 's/^#\?\s*Class\s*=.*/Class = 0x240414/; s/^#\?\s*JustWorksRepairing\s*=.*/JustWorksRepairing = always/; s/^#\?\s*DiscoverableTimeout\s*=.*/DiscoverableTimeout = 0/' /etc/bluetooth/main.conf

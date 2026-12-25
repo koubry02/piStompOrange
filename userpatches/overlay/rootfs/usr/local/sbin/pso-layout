@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""First start of a new card: makes room for full updates (docs/UPDATES.md).
+
+The card image holds the boot partition (1) and slot A (2) sized to the system. Here, from the card's own size:
+  - slot A's partition grows to the slot size (the file system in it stays as it is)
+  - slot B (3), the same size, empty: its start is wiped so the boot script sees no system there
+  - the data partition (4), the rest of the card, ext4 labelled pso-data (presets, captures, user files)
+Slots: 8 GiB on cards of 32 GB and up, 6 GiB on 16 GB cards. A card too small for two slots gets no slot B (full
+updates then need a bigger card; quick updates still work) but still a data partition.
+
+Each step checks what is already there, so a power cut half way is finished at the next start. Runs before
+anything mounts /data (pso-layout.service). Replaces Armbian's resize of the root partition (masked).
+    pso-layout [--dry-run]          PSO_DISK=/dev/loopN for the tests
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+
+MIB = 1 << 20
+GIB = 1 << 30
+SECTOR = 512
+DATA_MIN = 1 * GIB
+DRY = "--dry-run" in sys.argv
+
+
+def log(msg):
+    print("pso-layout: " + msg, flush=True)
+    subprocess.run(["logger", "-t", "pso-layout", "--", msg], check=False, capture_output=True)
+
+
+def run(*cmd, **kw):
+    if DRY and cmd[0] in ("sfdisk", "mkfs.ext4", "dd", "partx", "blockdev", "wipefs"):
+        log("would run: " + " ".join(cmd))
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+    return subprocess.run(list(cmd), check=True, capture_output=True, text=True, **kw)
+
+
+def disk():
+    if os.environ.get("PSO_DISK"):
+        return os.environ["PSO_DISK"]
+    src = subprocess.run(["findmnt", "-no", "SOURCE", "/"], capture_output=True, text=True).stdout.strip()
+    name = os.path.basename(os.path.realpath(src))
+    parent = os.path.basename(os.path.dirname(os.path.realpath("/sys/class/block/" + name)))
+    return "/dev/" + parent
+
+
+def part(d, n):
+    return d + ("p%d" % n if d[-1].isdigit() else "%d" % n)
+
+
+def table(d):
+    t = json.loads(subprocess.run(["sfdisk", "--json", d], check=True, capture_output=True, text=True).stdout)["partitiontable"]
+    parts = {}
+    for p in t.get("partitions", []):
+        n = int(p["node"][len(p["node"].rstrip("0123456789")):])
+        parts[n] = {"start": p["start"], "size": p["size"], "type": p.get("type", "")}
+    return t.get("label"), parts
+
+
+def size_bytes(d):
+    with open(d, "rb") as f:
+        return f.seek(0, 2)
+
+
+def slot_size(card, start, fs):
+    """The slot size for this card (bytes), or 0 when two slots don't fit. A slot must hold the system with room
+    to grow in later updates."""
+    room = card - start
+    for s in (8 * GIB, 6 * GIB):
+        if 2 * s + 2 * GIB <= room and s >= fs + 512 * MIB:
+            return s
+    s = (room - DATA_MIN) // 2 // (4 * MIB) * (4 * MIB)
+    return s if s >= fs + 512 * MIB else 0
+
+
+def fs_size(dev):
+    with open(dev, "rb") as f:
+        f.seek(1024)
+        sb = f.read(1024)
+    if sb[56:58] != b"\x53\xef":
+        return 0
+    count = int.from_bytes(sb[4:8], "little") | (int.from_bytes(sb[0x150:0x154], "little") << 32)
+    return count * (1024 << int.from_bytes(sb[24:28], "little"))
+
+
+def reread(d, n=None):
+    """Tell the kernel about changed partitions, also while one of them is mounted (BLKPG, like growpart)."""
+    if DRY:
+        return
+    if n is not None and os.path.exists(part(d, n)):
+        subprocess.run(["partx", "-u", "-n", str(n), d], capture_output=True)
+    else:
+        subprocess.run(["partx", "-a", d], capture_output=True)
+    for _ in range(50):
+        if n is None or os.path.exists(part(d, n)):
+            return
+        time.sleep(0.1)
+
+
+def main():
+    d = disk()
+    label, parts = table(d)
+    if label != "dos" or 1 not in parts or 2 not in parts:
+        log("not a piStompOrange card (%s); nothing to do" % label)
+        return 0
+    if 3 in parts and 4 in parts:
+        return finish_data(d)
+    if 4 in parts and 3 not in parts:
+        return finish_data(d)      # a small card laid out before: data only
+    card = size_bytes(d)
+    p2 = parts[2]
+    start2 = p2["start"] * SECTOR
+    fs = fs_size(part(d, 2))
+    s = slot_size(card, start2, fs)
+    log("card %.1f GB, system %.2f GB: %s" % (card / 1e9, fs / 1e9, "two slots of %d MiB" % (s // MIB) if s else "no room for a second slot"))
+    if s:
+        a_size = s // SECTOR
+        b_start = p2["start"] + a_size
+        d_start = b_start + a_size
+        lines = {2: (p2["start"], a_size), 3: (b_start, a_size)}
+    else:
+        a_size = p2["size"]
+        d_start = p2["start"] + a_size
+        lines = {2: (p2["start"], a_size)}
+    d_start = (d_start + 2047) // 2048 * 2048
+    d_size = card // SECTOR - d_start
+    if d_size * SECTOR < 256 * MIB:
+        log("no room left for a data partition; the pedal keeps its files in the system")
+        return 0
+    lines[4] = (d_start, d_size)
+    p1 = parts[1]
+    # named partitions, so data is number 4 even when there is no slot B
+    script = "label: dos\nunit: sectors\nlabel-id: %s\n" % disk_id(d)
+    script += "%s : start=%d, size=%d, type=%s, bootable\n" % (part(d, 1), p1["start"], p1["size"], p1["type"] or "c")
+    for n in (2, 3, 4):
+        if n in lines:
+            script += "%s : start=%d, size=%d, type=83\n" % ((part(d, n),) + lines[n])
+    if 3 in lines:
+        # wipe what an earlier use of the card left where slot B goes, before the kernel sees it
+        wipe(d, lines[3][0] * SECTOR, 8 * MIB)
+    wipe(d, lines[4][0] * SECTOR, 8 * MIB)
+    run("sfdisk", "--no-reread", "--no-tell-kernel", "-q", d, input=script)
+    for n in sorted(lines):
+        reread(d, n)
+    log("partitions written")
+    return finish_data(d)
+
+
+def disk_id(d):
+    with open(d, "rb") as f:
+        f.seek(440)
+        return "0x%08x" % int.from_bytes(f.read(4), "little")
+
+
+def wipe(d, offset, length):
+    if DRY:
+        log("would wipe %d MiB at %d MiB" % (length // MIB, offset // MIB))
+        return
+    fd = os.open(d, os.O_WRONLY)
+    try:
+        os.pwrite(fd, bytes(length), offset)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def finish_data(d):
+    dev = part(d, 4)
+    for _ in range(50):
+        if os.path.exists(dev):
+            break
+        reread(d, 4)
+        time.sleep(0.1)
+    if not os.path.exists(dev):
+        log("the data partition isn't there")
+        return 1
+    if fs_size(dev):
+        return 0
+    log("making the data partition")
+    run("mkfs.ext4", "-q", "-F", "-L", "pso-data", "-E", "lazy_itable_init=1,lazy_journal_init=1", dev)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
