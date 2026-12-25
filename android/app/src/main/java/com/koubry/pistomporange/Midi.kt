@@ -16,7 +16,7 @@ data class MidiMap(
     fun json(): JSONObject = JSONObject().put("key", key).put("label", label).put("action", action).put("every", every).put("name", name).apply {
         when (val a = arg) {
             is KnobTarget -> put("arg", JSONObject().put("id", a.id).put("symbol", a.symbol).put("min", a.min.toDouble()).put("max", a.max.toDouble())
-                .put("label", a.label))
+                .put("label", a.label).put("curve", a.curve))
             null -> {}
             else -> put("arg", a)
         }
@@ -24,7 +24,7 @@ data class MidiMap(
 }
 
 /** The knob an expression pedal moves. */
-data class KnobTarget(val id: String, val symbol: String, val min: Float, val max: Float, val label: String = "")
+data class KnobTarget(val id: String, val symbol: String, val min: Float, val max: Float, val label: String = "", val curve: String = "even")
 
 data class MidiMessage(val label: String, val from: String, val ago: Double)
 
@@ -51,7 +51,7 @@ data class MidiState(
                 MidiMap(m.optString("key"), m.optString("label"), m.optString("action"),
                     when (a) {
                         is JSONObject -> KnobTarget(a.optString("id"), a.optString("symbol"), a.optDouble("min", 0.0).toFloat(),
-                            a.optDouble("max", 1.0).toFloat(), a.optString("label"))
+                            a.optDouble("max", 1.0).toFloat(), a.optString("label"), a.optString("curve", "even"))
                         JSONObject.NULL, null -> null
                         else -> a
                     }, m.optBoolean("every"), m.optString("name"))

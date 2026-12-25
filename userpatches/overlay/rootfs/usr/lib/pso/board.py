@@ -198,6 +198,8 @@ class Board:
         self.clean_ok = False        # the running In block has hum and noise removal (new in an update: next audio start)
         self.levels_ok = False       # the running In/Out have the jack's own level and the master (same)
         self.master = {"in": 0.0, "out": 0.0}   # the pedal's master input and output (dB), not part of a preset
+        self.tuner_mute = False      # silent while the tuner is open (every Out muted, each one's own mute kept)
+        self.mute_before = {}        # Out instance -> its mute before the tuner muted it
         self.on_stereo_fixed = None  # called with the load's number after fix_stereo changed the board
         self.load_gen = 0            # bumps when a preset starts loading
         self.busy = threading.RLock()  # held around a load and the stereo fix after it (the agent shares its own)
@@ -523,6 +525,32 @@ class Board:
             self.master["out"] = max(-60.0, min(12.0, float(out)))
         self.apply_master()
         return dict(self.master)
+
+    def set_tuner_mute(self, on):
+        """Mutes every output while tuning (the tuner hears the input itself); off puts each Out's own mute back."""
+        self.tuner_mute = bool(on)
+        return self.apply_tuner_mute()
+
+    def apply_tuner_mute(self):
+        with self.lock:
+            used_out = sorted({b for a, b in self.conns if b.startswith("/graph/playback_")} & set(self.hw_outs()))
+        n = 0
+        if self.tuner_mute:
+            for j in used_out:
+                inst = self.out_inst(j)[0]
+                if inst not in self.io:
+                    inst = self._ensure_io(j)
+                if inst in self.io and self.params.get(inst, {}).get("mute", 0.0) < 0.5:
+                    self.mute_before.setdefault(inst, self.params.get(inst, {}).get("mute", 0.0))
+                    self.set_param(inst, "mute", 1)
+                    n += 1
+        else:
+            for inst, was in list(self.mute_before.items()):
+                if inst in self.io:
+                    self.set_param(inst, "mute", was)
+                    n += 1
+            self.mute_before = {}
+        return n
 
     def apply_master(self):
         if not self.levels_ok:
@@ -1040,6 +1068,9 @@ class Board:
                     self.log("audio restart: put back %d unsaved changes" % n)
             if self.fresh(gen):
                 self.apply_master()
+                if self.tuner_mute:             # a preset picked while tuning stays silent too
+                    self.mute_before = {}
+                    self.apply_tuner_mute()
         except Exception as e:  # noqa: BLE001
             self.log("stereo fix: %s" % e)
         finally:

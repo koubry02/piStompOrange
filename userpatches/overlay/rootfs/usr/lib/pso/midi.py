@@ -12,11 +12,18 @@ one into a sequencer port like a USB one. Remembered ones are connected again wh
 import json
 import os
 import re
+import struct
 import subprocess
 import threading
 import time
 
 BLE_MIDI_UUID = "03b80e5a-ede8-4b33-a751-6ce34ec4c700"
+BLE_HID_UUID = "00001812-0000-1000-8000-00805f9b34fb"   # page turners and other Bluetooth foot switches act as keyboards
+TURNER_RE = r"airstep|midi|page|turner|pageflip|airturn|cubilux|donner|ikkegol|footswitch|foot switch|pedal|m-vave|chocolate"
+KEY_NAMES = {28: "Enter", 57: "Space", 103: "Up", 104: "Page up", 105: "Left", 106: "Right", 108: "Down", 109: "Page down",
+             114: "Volume down", 115: "Volume up", 163: "Next track", 164: "Play/Pause", 165: "Previous track",
+             2: "1", 3: "2", 4: "3", 5: "4", 30: "A", 48: "B", 46: "C", 32: "D"}
+EVENT_FMT = "llHHi"                                      # struct input_event on a 64-bit kernel
 NOT_CONTROLLERS = ("System", "Midi Through", "mod-host", "jack", "JACK", "PipeWire", "a2j", "aseqdump", "pso-")
 NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 ROLAND_MODELS = {"00000033": "Katana"}
@@ -25,6 +32,7 @@ ACTIONS = ("next", "prev", "preset", "program", "scene", "scene_next", "stomp", 
 # the last overdub, 3 s clears the track (as on most loop pedals), when the switch sends its release
 JAM_CMDS = ("startstop", "start", "stop", "fill", "toggle", "verse", "chorus", "arm")
 LOOPER_CMDS = ("button", "stop", "undo", "redo", "clear", "playall", "stopall", "multiply", "reverse", "half", "fade")
+CURVES = ("even", "slow", "fast")   # expression pedal: as it moves; more travel at the heel (volume, wah); at the toe
 SWITCH_GAP = 1.0      # s: a release this soon after a press is the same press (momentary switches)
 
 
@@ -97,7 +105,36 @@ def roland_set(data):
     return None
 
 
+def curve(kind, x):
+    """An expression pedal's travel, 0..1, through its curve: even, slow (more travel at the heel, like a volume
+    pedal's audio taper) or fast (most of the change at the start)."""
+    x = max(0.0, min(1.0, x))
+    if kind == "slow":
+        return x * x
+    if kind == "fast":
+        return 1.0 - (1.0 - x) * (1.0 - x)
+    return x
+
+
+def parse_key_devices(text):
+    """/proc/bus/input/devices: keyboards on USB or Bluetooth (page turners, foot switches that type keys)."""
+    out = []
+    for block in text.split("\n\n"):
+        name = re.search(r'^N: Name="([^"]*)"', block, re.M)
+        bus = re.search(r"^I: Bus=([0-9a-f]{4})", block, re.M)
+        hand = re.search(r"^H: Handlers=(.*)$", block, re.M)
+        if not (name and bus and hand) or bus.group(1) not in ("0003", "0005") or "kbd" not in hand.group(1):
+            continue
+        ev = re.search(r"\bevent(\d+)\b", hand.group(1))
+        if ev and not re.search(r"gpio|hdmi|cec|vc4", name.group(1), re.I):
+            out.append({"port": "/dev/input/event" + ev.group(1), "name": name.group(1).strip(),
+                        "kind": "bluetooth" if bus.group(1) == "0005" else "usb", "keys": True})
+    return out
+
+
 def key_of(ev):
+    if ev["type"] == "key":
+        return "key:%d" % ev["num"]
     if ev["type"] in ("pc", "cc", "note"):
         return "%s:%d:%d" % (ev["type"], ev["ch"], ev["num"])
     r = roland_set(ev["data"])
@@ -116,6 +153,8 @@ def value_of(ev):
 def label_of(ev):
     """What a guitarist reads in the app: which message came in."""
     ch = ev.get("ch", 0) + 1
+    if ev["type"] == "key":
+        return "Key " + KEY_NAMES.get(ev["num"], str(ev["num"]))
     if ev["type"] == "pc":
         return "Program %d, channel %d" % (ev["num"], ch)
     if ev["type"] == "cc":
@@ -132,6 +171,8 @@ def label_of(ev):
 def key_label(key):
     """The same words for a stored key (without its value)."""
     t, _, rest = key.partition(":")
+    if t == "key":
+        return "Key " + KEY_NAMES.get(int(rest), rest)
     if t in ("pc", "cc", "note"):
         ch, _, num = rest.partition(":")
         if num == "*":
@@ -151,7 +192,7 @@ def key_label(key):
 def clean_mapping(m):
     if not isinstance(m, dict) or not isinstance(m.get("key"), str) or m.get("action") not in ACTIONS:
         raise ValueError("a mapping needs a message and one of: " + ", ".join(ACTIONS))
-    if not re.fullmatch(r"(pc|cc|note):\d{1,2}:(\d{1,3}|\*)|roland:[0-9a-f]{2,8}:[0-9a-f]{8}|sysex:[0-9a-f]{2,96}", m["key"]):
+    if not re.fullmatch(r"key:\d{1,3}|(pc|cc|note):\d{1,2}:(\d{1,3}|\*)|roland:[0-9a-f]{2,8}:[0-9a-f]{8}|sysex:[0-9a-f]{2,96}", m["key"]):
         raise ValueError("that isn't a message the pedal knows")
     out = {"key": m["key"], "action": m["action"], "label": key_label(m["key"]),
            "every": bool(m.get("every")), "name": str(m.get("name") or "")[:24]}
@@ -176,7 +217,8 @@ def clean_mapping(m):
             raise ValueError("pick the knob it moves")
         out["arg"] = {"id": str(arg["id"])[:80], "symbol": str(arg["symbol"])[:64],
                       "min": float(arg.get("min", 0.0)), "max": float(arg.get("max", 1.0)),
-                      "label": str(arg.get("label") or "")[:48]}
+                      "label": str(arg.get("label") or "")[:48],
+                      "curve": arg.get("curve") if arg.get("curve") in CURVES else "even"}
     return out
 
 
@@ -189,6 +231,7 @@ class Midi:
         self.lock = threading.RLock()
         self.cfg = self._read()
         self.inputs = []
+        self.key_inputs = []     # keyboards: page turners and foot switches that type keys
         self.last = []           # newest first: what came in, for the app's monitor
         self.learning = None     # {"until", "first", "events"}
         self.learned = None
@@ -237,7 +280,7 @@ class Midi:
     def handle(self, ev, now=None):
         now = time.time() if now is None else now
         key, value = key_of(ev), value_of(ev)
-        port_name = next((i["name"] for i in self.inputs if i["port"] == ev["port"]), ev["port"])
+        port_name = next((i["name"] for i in self.inputs + self.key_inputs if i["port"] == ev["port"]), ev["port"])
         with self.lock:
             self.last.insert(0, {"label": label_of(ev), "key": key, "value": value, "from": port_name, "at": now})
             del self.last[8:]
@@ -257,10 +300,10 @@ class Midi:
             if m["action"] == "knob":
                 if value is not None:
                     a = m["arg"]
-                    self._do("knob", a["id"], a["symbol"], a["min"] + (a["max"] - a["min"]) * min(127, value) / 127.0)
+                    self._do("knob", a["id"], a["symbol"], a["min"] + (a["max"] - a["min"]) * curve(a.get("curve"), min(127, value) / 127.0))
                     done.append(m["action"])
                 continue
-            if ev["type"] in ("cc", "note") and not m["every"]:
+            if ev["type"] in ("cc", "note", "key") and not m["every"]:
                 if not value:            # a release: the switch was already counted when it went down
                     self.held.pop(key, None)
                     continue
@@ -340,7 +383,7 @@ class Midi:
             key, value, label = lr["events"][0]
             same = [v for k, v, _ in lr["events"] if k == key]
             # pressed and let go: count the presses; one message per press (or a value each time): count each
-            momentary = key.split(":")[0] in ("cc", "note") and any(v for v in same) and any(not v for v in same)
+            momentary = key.split(":")[0] in ("cc", "note", "key") and any(v for v in same) and any(not v for v in same)
             self.learned = {"key": key, "label": key_label(key), "heard": label, "from": lr.get("from", ""),
                             "every": not momentary and key.split(":")[0] in ("cc", "note"),
                             "values": sorted({v for v in same if v is not None})}
@@ -405,7 +448,7 @@ class Midi:
                         continue
                     info = self._bt_info(parts[1])
                     name = parts[2] if len(parts) > 2 else parts[1]
-                    if BLE_MIDI_UUID in info.lower() or re.search(r"airstep|midi", name, re.I):
+                    if BLE_MIDI_UUID in info.lower() or BLE_HID_UUID in info.lower() or re.search(TURNER_RE, name, re.I):
                         rssi = re.search(r"RSSI: (?:0x[0-9a-f]+ \()?(-?\d+)", info)
                         found.append({"address": parts[1], "name": name, "rssi": int(rssi.group(1)) if rssi else None,
                                       "connected": "Connected: yes" in info})
@@ -462,12 +505,13 @@ class Midi:
     # ---------------------------------------------------------- the app
     def status(self):
         with self.lock:
-            bt_connected = {i["name"] for i in self.inputs if i["kind"] == "bluetooth"}
+            bt_connected = {i["name"] for i in self.inputs + self.key_inputs if i["kind"] == "bluetooth"}
             remembered = [{"address": b["address"], "name": b["name"],
                            "connected": b["name"] in bt_connected,
                            "connecting": self.connecting == b["address"]} for b in self.cfg["ble"]]
             known = {b["address"] for b in self.cfg["ble"]}
-            return {"inputs": [{"name": i["name"], "kind": i["kind"], "port": i["port"]} for i in self.inputs],
+            return {"inputs": [{"name": i["name"], "kind": i["kind"], "port": i["port"]} for i in self.inputs]
+                    + [{"name": i["name"], "kind": i["kind"], "port": i["port"], "keys": True} for i in self.key_inputs],
                     "bluetooth": remembered,
                     "found": [f for f in self.found if f["address"] not in known],
                     "scanning": self.scanning,
@@ -475,6 +519,46 @@ class Midi:
                     "last": [{k: v for k, v in m.items() if k != "at"} | {"ago": round(time.time() - m["at"], 1)} for m in self.last],
                     "learning": bool(self.learning), "learned": self.learned}
 
+    def _keys(self):
+        """Keyboards come and go (a page turner switched on): one reader each, keys pressed and let go as switches."""
+        reading = set()
+        while True:
+            try:
+                devs = parse_key_devices(open("/proc/bus/input/devices").read())
+            except OSError:
+                devs = []
+            with self.lock:
+                self.key_inputs = devs
+            for d in devs:
+                if d["port"] not in reading:
+                    reading.add(d["port"])
+                    threading.Thread(target=self._read_keys, args=(d["port"], reading), daemon=True).start()
+            time.sleep(2.0)
+
+    def _read_keys(self, path, reading):
+        size = struct.calcsize(EVENT_FMT)
+        try:
+            fd = os.open(path, os.O_RDONLY)
+        except OSError:
+            reading.discard(path)
+            return
+        self.log("midi: keys from %s" % path)
+        try:
+            while True:
+                data = os.read(fd, size * 16)
+                if not data:
+                    break
+                for i in range(0, len(data) - size + 1, size):
+                    _, _, typ, code, value = struct.unpack(EVENT_FMT, data[i:i + size])
+                    if typ == 1 and value in (0, 1):            # a key down or up (2 is the key repeating)
+                        self.handle({"port": path, "type": "key", "ch": 0, "num": code, "value": 127 if value else 0})
+        except OSError:
+            pass                                               # unplugged or switched off
+        finally:
+            os.close(fd)
+            reading.discard(path)
+
     def start(self):
         threading.Thread(target=self._listen, daemon=True).start()
+        threading.Thread(target=self._keys, daemon=True).start()
         threading.Thread(target=self._reconnect, daemon=True).start()

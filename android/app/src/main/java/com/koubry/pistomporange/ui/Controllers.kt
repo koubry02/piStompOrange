@@ -286,7 +286,18 @@ fun ActionPicker(vm: PedalViewModel, key: String, action: String, arg: Any?, onC
                     }
                 }
             }
-            (arg as? KnobTarget)?.let { Text("Heel down: lowest, toe down: highest. Moves ${it.label}.", style = T.body2, modifier = Modifier.padding(top = 8.dp)) }
+            (arg as? KnobTarget)?.let { t ->
+                Text("Heel down: lowest, toe down: highest. Moves ${t.label}.", style = T.body2, modifier = Modifier.padding(top = 8.dp))
+                SectionHeader("How it moves")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("even" to "Evenly", "slow" to "Slow at the heel", "fast" to "Fast at the heel").forEach { (c, words) ->
+                        Choice(words, t.curve == c) { onChange(action, t.copy(curve = c)) }
+                    }
+                }
+                Text(when (t.curve) { "slow" -> "More travel at the heel, like a volume pedal: fine control of quiet settings."
+                    "fast" -> "Most of the change in the first part of the travel."; else -> "The knob follows the pedal evenly." },
+                    style = T.small, modifier = Modifier.padding(top = 6.dp))
+            }
         }
     }
 }

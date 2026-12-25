@@ -88,6 +88,40 @@ m.handle(midi.parse_event(" 20:0   Control change          0, controller 7, valu
 m.handle(midi.parse_event(" 20:0   Control change          0, controller 7, value 0"), t + 4.1)
 check("an expression pedal moves the knob across its range", done == [("knob", "/graph/vol", "gain", 0.0), ("knob", "/graph/vol", "gain", -20.0)])
 done.clear()
+# page turners: Bluetooth keyboards, read from /proc/bus/input/devices; their keys work as switches
+DEVS = """I: Bus=0019 Vendor=0001 Product=0001 Version=0100
+N: Name="gpio-keys"
+H: Handlers=kbd event0
+B: EV=3
+
+I: Bus=0005 Vendor=1234 Product=5678 Version=0001
+N: Name="PageFlip Butterfly"
+H: Handlers=sysrq kbd leds event3
+B: EV=120013
+
+I: Bus=0003 Vendor=046d Product=c52b Version=0111
+N: Name="USB Optical Mouse"
+H: Handlers=mouse0 event4
+B: EV=17
+"""
+kd = midi.parse_key_devices(DEVS)
+check("a Bluetooth page turner is found as keys; the pedal's own buttons and a mouse aren't", [d["name"] for d in kd] == ["PageFlip Butterfly"]
+      and kd[0]["port"] == "/dev/input/event3" and kd[0]["kind"] == "bluetooth")
+mk = midi.Midi(os.path.join(root, "pso-midi-keys.json"), acts, log=lambda *a: None, run=lambda *a, **k: "")
+mk.key_inputs = kd
+mk.set_mappings([{"key": "key:109", "action": "next"}, {"key": "key:104", "action": "prev"}])
+done.clear()
+mk.handle({"port": "/dev/input/event3", "type": "key", "ch": 0, "num": 109, "value": 127}, t + 40)
+mk.handle({"port": "/dev/input/event3", "type": "key", "ch": 0, "num": 109, "value": 0}, t + 40.1)
+mk.handle({"port": "/dev/input/event3", "type": "key", "ch": 0, "num": 104, "value": 127}, t + 41)
+check("Page down: next preset, Page up: previous (one step a press, the release ignored)", done == [("step", 1), ("step", -1)])
+check("a key reads in plain words", midi.key_label("key:109") == "Key Page down" and mk.last[0]["from"] == "PageFlip Butterfly")
+done.clear()
+check("pedal curves: even, slow at the heel (x squared), fast at the heel", midi.curve("even", 0.5) == 0.5
+      and midi.curve("slow", 0.5) == 0.25 and midi.curve("fast", 0.5) == 0.75 and midi.curve("slow", 1.0) == 1.0 and midi.curve(None, 2) == 1.0)
+check("a curve is kept with its mapping, an unknown one becomes even",
+      midi.clean_mapping({"key": "cc:0:7", "action": "knob", "arg": {"id": "/g/v", "symbol": "gain", "curve": "slow"}})["arg"]["curve"] == "slow"
+      and midi.clean_mapping({"key": "cc:0:7", "action": "knob", "arg": {"id": "/g/v", "symbol": "gain", "curve": "x"}})["arg"]["curve"] == "even")
 for k in range(4):
     m.handle(midi.parse_event(" 20:0   Note on                 1, note 60, velocity 100"), t + 10 + 0.5 * k)
 check("tap tempo from the gaps between taps", done[-1] == ("tempo", 120.0))

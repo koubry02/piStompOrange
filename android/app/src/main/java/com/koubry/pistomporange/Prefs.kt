@@ -16,6 +16,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("keep_screen_on", true)
         set(v) = sp.edit().putBoolean("keep_screen_on", v).apply()
 
+    /** Silent while tuning, as hardware tuners are; on unless the player turns it off. */
+    var tunerMute: Boolean
+        get() = sp.getBoolean("tuner_mute", true)
+        set(v) = sp.edit().putBoolean("tuner_mute", v).apply()
+
     /** How much of the Board the block panel takes: height in portrait, width in landscape (0..1). */
     var panelTall: Float
         get() = sp.getFloat("panel_tall", 0.5f)

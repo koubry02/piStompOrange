@@ -1594,6 +1594,8 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     var tunerOpen by mutableStateOf(false)
     var tuner by mutableStateOf(TunerReading())
     var tunerRef by mutableStateOf(440)
+    var tunerMute by mutableStateOf(prefs.tunerMute)
+        private set
     private var tunerJob: Job? = null
 
     fun openTuner(open: Boolean) {
@@ -1601,12 +1603,18 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         tunerJob?.cancel()
         if (!open) { viewModelScope.launch { runCatching { link.post("/api/tuner/stop", ByteArray(0)) } }; return }
         tunerJob = viewModelScope.launch {
-            runCatching { link.post("/api/tuner/start?ref=$tunerRef", ByteArray(0)) }.onFailure { message = it.message }
+            runCatching { link.post("/api/tuner/start?ref=$tunerRef&mute=${if (tunerMute) 1 else 0}", ByteArray(0)) }.onFailure { message = it.message }
             while (isActive && tunerOpen) {
                 runCatching { tuner = TunerReading.from(JSONObject(link.getJson("/api/tuner"))) }
                 delay(80)
             }
         }
+    }
+
+    /** Mute the sound while tuning (remembered); the pedal brings it back when the tuner closes. */
+    fun muteWhileTuning(on: Boolean) {
+        tunerMute = on; prefs.tunerMute = on
+        if (tunerOpen) viewModelScope.launch { runCatching { link.post("/api/tuner/mute?on=${if (on) 1 else 0}", ByteArray(0)) } }
     }
 
     fun changeTunerRef(hz: Int) {

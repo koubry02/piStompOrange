@@ -154,7 +154,7 @@ playing. A footswitch can start and stop the band, play a fill or switch verse a
 
 ## Tuner, tempo and metronome
 
-Tuner: Tuner on the Board or in Gig view. Tempo: tap the BPM button for the tempo sheet (tap pad,
+Tuner: Tuner on the Board, Gig or Play. Mute (lit) keeps the pedal silent while you tune, on by default. Tempo: tap the BPM button for the tempo sheet (tap pad,
 exact BPM, metronome with volume, beats per bar, accent and sound). In Gig view, Tap taps the
 tempo (hold it for the sheet) and Click switches the metronome on and off. Tempo-synced delays
 follow the tempo.

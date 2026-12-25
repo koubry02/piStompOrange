@@ -108,11 +108,11 @@
       bluetoothd has no MIDI support); what it sends with no Katana attached, in Channel and Effect mode, short and
       long presses (Last messages); that the app's own Bluetooth link keeps working while the Kat is connected
       (UWE5622 as peripheral and central at once); reconnect after the Kat is switched off and on; USB as the fallback
-- [ ] MIDI, still open:
+- [x] Expression pedal curves (even, slow, fast); Bluetooth and USB page turners as switches (keys learned like MIDI)
+- [ ] Deferred: MIDI, still open:
       - Ready-made setups for other boards (M-VAVE Chocolate, BOSS FS-1-WL and EV-1-WL, Paint Audio MIDI
         Captain, Morningstar, Line 6 FBV, Sonicake/Cuvave); today they work through learn
-      - Curves for expression pedals, mappings per preset, tuner and looper actions
-      - Bluetooth HID page turners (they act as a keyboard)
+      - Mappings per preset, a tuner action
       - MIDI out (program change, clock) to drive other gear in sync
 - [ ] On the board: a preset zip with a model and a cabinet file into a second pedal (files land in user-files,
       a different file with the same name comes in as "name (2)" and the preset uses it), Replace mine and Leave

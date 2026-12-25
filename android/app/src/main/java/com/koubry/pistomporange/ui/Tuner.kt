@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Text
@@ -24,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.style.TextAlign
@@ -58,6 +60,11 @@ fun TunerOverlay(vm: PedalViewModel) {
             horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (has) "%+.1f".format(t.cents) else "", style = T.title.copy(color = color), modifier = Modifier.weight(1f))
+                // silent while tuning: lit when the sound is off (on is lit)
+                Text("Mute", style = T.button.copy(color = if (vm.tunerMute) C.onAccent else C.text),
+                    modifier = Modifier.clip(R4).background(if (vm.tunerMute) C.accent else C.raised)
+                        .clickable { vm.muteWhileTuning(!vm.tunerMute) }.padding(horizontal = 16.dp, vertical = 12.dp))
+                Spacer(Modifier.width(4.dp))
                 IconBtn(Icons.Outlined.Close, "Close tuner", { vm.openTuner(false) }, tint = C.text)
             }
             Spacer(Modifier.weight(1f))

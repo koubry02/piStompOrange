@@ -261,7 +261,7 @@ through mod-ui, so the classic editor, mod-host and the app stay in sync.
 | POST | `/api/board/tempo` | `{bpm}` | websocket `transport-bpm` |
 | GET/POST | `/api/scenes`, `/api/scene/load|save|saveas|rename|remove` | | mod-ui snapshots (a preset keeps at least one) |
 | POST | `/api/preset/save` | `{title, asNew}` | |
-| POST | `/api/tuner/start?ref=` / GET `/api/tuner` / POST `/api/tuner/stop` | | note, cents, Hz, input dB |
+| POST | `/api/tuner/start?ref=&mute=` / `/api/tuner/mute?on=` / GET `/api/tuner` / POST `/api/tuner/stop` | | note, cents, Hz, input dB, mute |
 | GET/POST | `/api/btaudio`, POST `/api/btaudio/pair` | `{enabled, mode, volume, pan}` | also `device` (only one with a music link; with several, the one playing), `codec`, `playing`; with `?check=1` also `problem` (why no music is heard, in words, or ""; it runs several processes and a JACK client, so only the Play along page asks; the check runs in the background and the answer carries the last finished one, so the page never waits on it; Bluetooth tools get 4 s timeouts) |
 | POST | `/api/btaudio/restart` | | restarts `pso-bluealsa` and `pso-btsink`, then the status |
 
@@ -301,11 +301,18 @@ switch that sends a Katana's BOOST on and off is one mapping. Mappings live in `
 `{key, action, arg, every, name}`; actions `next`, `prev`, `preset` (index), `program` (the preset with the program
 number, for `pc:ch:*`), `scene` (number), `scene_next`, `stomp` (a block kind such as `drive`, `modulation`,
 `delay`, `reverb`, the first of it in whatever preset plays, or a block id), `tap` (tap tempo from the last gaps,
-to the board tempo), `knob` (`{id, symbol, min, max}`, CC 0-127 across the range: expression pedals). A CC or note
+to the board tempo), `knob` (`{id, symbol, min, max, curve}`, CC 0-127 across the range: expression pedals; `curve`
+even, slow (x², more travel at the heel, like a volume pedal) or fast (1-(1-x)²)). A CC or note
 switch fires when it goes down; its release (value 0) is skipped unless `every` (switches that send on and off by
 turns). Learn listens up to 20 s, keeps the first message and what follows for a second, and says what it heard and
 whether the switch lets go by itself (then `every` is off); nothing fires meanwhile. The last eight messages are kept
 for the app's monitor.
+
+Page turners and other foot switches that act as a keyboard (USB or Bluetooth HID): keyboards on bus USB or Bluetooth
+in `/proc/bus/input/devices` (not gpio-keys, HDMI CEC or mice) are read from `/dev/input/eventN` (struct input_event),
+one reader each, found again every 2 s; a key down or up (not its repeat) is a message `key:code` ("Key Page down"),
+learned and mapped like any switch. Find also keeps devices with the BLE HID service (`00001812-...`) or a page turner's
+name.
 
 Bluetooth controllers: Find runs `bluetoothctl --timeout 10 scan le` and keeps devices with the BLE MIDI service
 (`03b80e5a-ede8-4b33-a751-6ce34ec4c700`) or a name with AIRSTEP or MIDI. Connect trusts and connects (pairing allowed
@@ -326,7 +333,9 @@ them (x leaves one out); Save merges them with the other mappings.
 `pso-tuner` (C, built in the image): JACK client on `system:capture_1`; the realtime callback
 only copies into a ring buffer, analysis (YIN on 2x-decimated audio, 85 ms window, 43 ms hop)
 runs in a normal thread at nice 10. Runs only while the app's tuner is open; stops 10 s after the
-last poll. Measured error on synthetic guitar tones: ≤ 0.4 cent from 41 Hz to 660 Hz.
+last poll. Mute (`/api/tuner/start?mute=1`, `/api/tuner/mute?on=`; on by default, the app remembers it): every Out in use
+muted while the tuner runs (a preset picked meanwhile too), each Out's own mute put back when it closes or stops being
+polled. Measured error on synthetic guitar tones: ≤ 0.4 cent from 41 Hz to 660 Hz.
 
 ## Lanes (parallel paths)
 

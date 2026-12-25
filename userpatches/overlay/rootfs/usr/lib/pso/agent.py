@@ -1572,18 +1572,21 @@ class Tuner:
         self.last = {"hz": 0.0, "db": -120.0, "conf": 0.0}
         self.polled = 0.0
         self.ref = 440.0
+        self.mute = False
 
-    def start(self, ref=None):
+    def start(self, ref=None, mute=None):
         if ref:
             self.ref = max(415.0, min(466.0, float(ref)))
+        if mute is not None:
+            self.mute = str(mute).lower() in ("1", "true", "on")
         self.polled = time.time()
-        if self.proc and self.proc.poll() is None:
-            return
-        env = dict(os.environ, JACK_PROMISCUOUS_SERVER="jack", JACK_NO_START_SERVER="1")
-        self.proc = subprocess.Popen(["taskset", "-c", "1-3", "nice", "-n", "10", "/usr/local/bin/pso-tuner"],
-                                     stdout=subprocess.PIPE, text=True, env=env)
-        threading.Thread(target=self._read, args=(self.proc,), daemon=True).start()
-        threading.Thread(target=self._watchdog, daemon=True).start()
+        if not (self.proc and self.proc.poll() is None):
+            env = dict(os.environ, JACK_PROMISCUOUS_SERVER="jack", JACK_NO_START_SERVER="1")
+            self.proc = subprocess.Popen(["taskset", "-c", "1-3", "nice", "-n", "10", "/usr/local/bin/pso-tuner"],
+                                         stdout=subprocess.PIPE, text=True, env=env)
+            threading.Thread(target=self._read, args=(self.proc,), daemon=True).start()
+            threading.Thread(target=self._watchdog, daemon=True).start()
+        self.set_mute(self.mute)
 
     def _read(self, proc):
         for line in proc.stdout:
@@ -1598,17 +1601,32 @@ class Tuner:
             if time.time() - self.polled > 10:
                 self.stop()
 
+    def set_mute(self, on):
+        """Silent while tuning: every output muted until the tuner closes (or the app stops asking, 10 s)."""
+        self.mute = bool(on)
+        if BOARD is not None:
+            try:
+                BOARD.set_tuner_mute(self.mute and self.proc is not None)
+            except Exception as e:  # noqa: BLE001
+                log("tuner mute: %s" % e)
+
     def stop(self):
         if self.proc and self.proc.poll() is None:
             self.proc.terminate()
         self.proc = None
+        if BOARD is not None and BOARD.tuner_mute:
+            try:
+                BOARD.set_tuner_mute(False)     # the sound comes back with the tuner closed
+            except Exception as e:  # noqa: BLE001
+                log("tuner unmute: %s" % e)
 
     def read(self):
         self.polled = time.time()
         d = dict(self.last)
         hz = float(d.get("hz") or 0)
         active = bool(self.proc and self.proc.poll() is None)
-        out = {"active": active, "hz": round(hz, 2), "db": d.get("db", -120.0), "ref": self.ref, "note": "", "octave": 0, "cents": 0.0}
+        out = {"active": active, "hz": round(hz, 2), "db": d.get("db", -120.0), "ref": self.ref, "note": "", "octave": 0, "cents": 0.0,
+               "mute": self.mute}
         if hz > 20 and float(d.get("conf", 0)) > 0.6:
             import math
             n = 12 * math.log2(hz / self.ref) + 69
@@ -2131,7 +2149,10 @@ class Api(BaseHTTPRequestHandler):
                 body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
                 return self._send(200, btaudio_set({**q, **body}))
             if path == "/api/tuner/start":
-                TUNER.start(q.get("ref"))
+                TUNER.start(q.get("ref"), q.get("mute"))
+                return self._send(200, TUNER.read())
+            if path == "/api/tuner/mute":
+                TUNER.set_mute(str(q.get("on", "1")).lower() in ("1", "true", "on"))
                 return self._send(200, TUNER.read())
             if path == "/api/levels/reset":
                 METER.reset()

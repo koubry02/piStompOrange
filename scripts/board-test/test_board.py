@@ -361,6 +361,19 @@ expect(bd.apply_master() == 0, 'set again: nothing sent')
 expect(bd.snapshot()['master'] == {'in': -3.0, 'out': 12.0}, 'the board shows the master levels')
 bd.set_master(0, 0)
 
+print('-- tuner mute')
+o1 = bd.out_inst(sorted(used_out)[0])[0]
+bd.set_param(o1, 'mute', 0)
+others = [bd.out_inst(j)[0] for j in used_out if bd.out_inst(j)[0] != o1]
+if others:
+    bd.set_param(others[0], 'mute', 1)            # one output the player muted on purpose
+n = bd.set_tuner_mute(True)
+expect(all(bd.params.get(bd.out_inst(j)[0], {}).get('mute') == 1.0 for j in used_out), 'tuning: every output in use is muted')
+bd.set_tuner_mute(False)
+expect(bd.params[o1].get('mute') == 0.0, 'tuner closed: the sound comes back')
+expect(not others or bd.params[others[0]].get('mute') == 1.0, "... and an output the player had muted stays muted")
+expect(not bd.tuner_mute and bd.mute_before == {}, 'nothing left over')
+
 print('-- plugins that break on the pedal: not offered, refused')
 CABSIM, V1960, CALF = 'http://VeJaPlugins.com/plugins/Release/cabsim', 'http://VeJaPlugins.com/plugins/Release/veja-1960-cab', 'http://calf.sourceforge.net/plugins/MonoCompressor'
 def refused(fn):
