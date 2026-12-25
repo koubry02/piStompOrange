@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -185,10 +186,11 @@ fun ChoiceCell(name: String, options: List<String>, selected: Int, color: Color,
 
 @Composable
 fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, fill: Color = C.accent) {
-    Row(modifier.fillMaxWidth().height(40.dp).clip(R4).background(C.bg), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    Row(modifier.fillMaxWidth().height(44.dp).clip(R4).background(C.bg), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         options.forEachIndexed { i, o ->
             val on = i == selected
-            Box(Modifier.weight(1f).height(40.dp).background(if (on) fill else C.raised).clickable { onSelect(i) }.padding(horizontal = 4.dp),
+            val bg by androidx.compose.animation.animateColorAsState(if (on) fill else C.raised, label = "segment")
+            Box(Modifier.weight(1f).height(44.dp).background(bg).clickable { onSelect(i) }.padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center) {
                 Text(o, style = T.label.copy(color = if (on) C.onAccent else C.text), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center)
@@ -308,9 +310,12 @@ fun ListRow(
 /** A plain on/off switch drawn like a hardware toggle LED bar. */
 @Composable
 fun Toggle(on: Boolean, onChange: (Boolean) -> Unit, color: Color = C.accent) {
-    Box(Modifier.size(width = 52.dp, height = 30.dp).clip(R4).background(if (on) color else C.high).clickable { onChange(!on) }.padding(3.dp),
-        contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
-        Box(Modifier.size(24.dp).clip(R4).background(if (on) C.onAccent else C.text3))
+    // the switch is 52 x 30 to look like hardware; the finger gets a full 60 x 48 around it. The thumb slides across.
+    val x by animateFloatAsState(if (on) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 700f), label = "toggle")
+    Box(Modifier.size(width = 60.dp, height = 48.dp).press(depth = 0.92f) { onChange(!on) }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(width = 52.dp, height = 30.dp).clip(R4).background(if (on) color else C.high).padding(3.dp)) {
+            Box(Modifier.offset(x = 22.dp * x).size(24.dp).clip(R4).background(if (on) C.onAccent else C.text3))
+        }
     }
 }
 

@@ -72,7 +72,7 @@ fun TunerOverlay(vm: PedalViewModel) {
                 // silent while tuning: lit when the sound is off (on is lit)
                 Text("Mute", style = T.button.copy(color = if (vm.tunerMute) C.onAccent else C.text),
                     modifier = Modifier.clip(R4).background(if (vm.tunerMute) C.accent else C.raised)
-                        .clickable { vm.muteWhileTuning(!vm.tunerMute) }.padding(horizontal = 16.dp, vertical = 12.dp))
+                        .press { vm.muteWhileTuning(!vm.tunerMute) }.padding(horizontal = 16.dp, vertical = 14.dp))
                 Spacer(Modifier.width(4.dp))
                 IconBtn(Icons.Outlined.Close, "Close tuner", { vm.openTuner(false) }, tint = C.text)
             }

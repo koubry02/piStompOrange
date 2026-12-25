@@ -963,11 +963,12 @@ fun SystemSheet(vm: PedalViewModel) {
                 Modifier.fillMaxWidth().padding(top = 12.dp), kind = Kind.Primary)
             var ask by remember { mutableStateOf<String?>(null) }
             if (vm.linkState == Link.Wifi || vm.demo) {
+                // two to a row: three side by side cut "Restart audio" short on a phone
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Btn("Restart audio", { vm.command("apply"); vm.message = "Audio restarting, about 5 s of silence" }, Modifier.weight(1f))
                     Btn("Restart pedal", { ask = "reboot" }, Modifier.weight(1f))
-                    Btn("Turn off", { ask = "poweroff" }, Modifier.weight(1f))
                 }
+                Btn("Turn off", { ask = "poweroff" }, Modifier.fillMaxWidth().padding(top = 8.dp))
             }
             Btn("Disconnect", { vm.systemOpen = false; vm.disconnect() }, Modifier.fillMaxWidth().padding(top = 12.dp), kind = Kind.Danger)
             ask?.let { a ->

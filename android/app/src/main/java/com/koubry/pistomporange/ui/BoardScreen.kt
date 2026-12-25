@@ -238,7 +238,7 @@ fun PresetHeader(vm: PedalViewModel) {
 @Composable
 fun BackToPrevious(vm: PedalViewModel, p: Preset, modifier: Modifier = Modifier) {
     Text("Back to ${p.title}", style = T.button.copy(color = C.accent), maxLines = 1, overflow = TextOverflow.Ellipsis,
-        modifier = modifier.clip(R4).background(C.raised).clickable { vm.goBackToPrevious() }.padding(horizontal = 14.dp, vertical = 10.dp))
+        modifier = modifier.press { vm.goBackToPrevious() }.clip(R4).background(C.raised).padding(horizontal = 14.dp, vertical = 12.dp))
 }
 
 /** A name for the open block's settings, kept on this phone for any preset with the same effect. */
@@ -340,7 +340,7 @@ fun Notice(text: String, color: Color, action: String? = null, onAction: () -> U
 
 @Composable
 fun SmallButton(text: String, primary: Boolean = false, onClick: () -> Unit) {
-    Box(Modifier.press(onClick = onClick).height(40.dp).clip(R4).background(if (primary) C.accent else C.raised).padding(horizontal = 14.dp),
+    Box(Modifier.press(onClick = onClick).height(44.dp).clip(R4).background(if (primary) C.accent else C.raised).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center) {
         Text(text, style = T.button.copy(fontSize = 15.sp, color = if (primary) C.onAccent else C.text))
     }
@@ -355,7 +355,7 @@ fun MenuItem(text: String, color: Color = C.text, icon: ImageVector? = null, onC
 /** BPM button: opens the tempo sheet (tap tempo, exact BPM, metronome). Orange while the click is running. */
 @Composable
 fun TempoButton(vm: PedalViewModel) {
-    Box(Modifier.press { vm.tempoOpen = true }.height(40.dp).clip(R4).background(C.raised).padding(horizontal = 14.dp),
+    Box(Modifier.press { vm.tempoOpen = true }.height(44.dp).clip(R4).background(C.raised).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center) {
         Text("%.0f BPM".format(vm.bpm), style = T.value.copy(color = if (vm.metronome.on) C.accent else C.text))
     }

@@ -221,15 +221,15 @@ class ScreensTest(private val device: String) {
         vm.rigGot.add(11)
         shot("tonematch-rig")
     }
-    @Test fun latency() = shot("settings-latency") { openPage("latency") }
-    @Test fun phonePage() = shot("settings-phone") { openPage("phone") }
-    @Test fun wifi() = shot("settings-wifi") { openPage("wifi") }
-    @Test fun wifiScan() { vm.openPage("wifi"); vm.loadConfig(); vm.scanWifi(); waitFor("networks") { vm.wifiNets != null && vm.config.isNotEmpty() }; shot("settings-wifi-scan") }
-    @Test fun controllers() { vm.openPage("controllers"); vm.midiScan(); waitFor("foot controllers") { vm.midi?.found?.isNotEmpty() == true }; shot("settings-controllers") }
-    @Test fun pedalFiles() { vm.openPage("files"); vm.loadPedalFiles(); waitFor("pedal files") { vm.pedalFiles != null }; shot("settings-files") }
-    @Test fun updates() { vm.openPage("updates"); vm.checkUpdates(); waitFor("updates") { vm.available != null }; shot("settings-updates") }
-    @Test fun inputLevel() = shot("settings-level") { openPage("level") }
-    @Test fun startup() { vm.openPage("boot"); vm.loadBoot(); waitFor("startup time") { vm.boot != null }; shot("settings-boot") }
+    @Test fun latency() = shot("settings-latency") { screen = Screen.Settings; openPage("latency") }
+    @Test fun phonePage() = shot("settings-phone") { screen = Screen.Settings; openPage("phone") }
+    @Test fun wifi() = shot("settings-wifi") { screen = Screen.Settings; openPage("wifi") }
+    @Test fun wifiScan() { vm.screen = Screen.Settings; vm.openPage("wifi"); vm.loadConfig(); vm.scanWifi(); waitFor("networks") { vm.wifiNets != null && vm.config.isNotEmpty() }; shot("settings-wifi-scan") }
+    @Test fun controllers() { vm.screen = Screen.Settings; vm.openPage("controllers"); vm.midiScan(); waitFor("foot controllers") { vm.midi?.found?.isNotEmpty() == true }; shot("settings-controllers") }
+    @Test fun pedalFiles() { vm.screen = Screen.Settings; vm.openPage("files"); vm.loadPedalFiles(); waitFor("pedal files") { vm.pedalFiles != null }; shot("settings-files") }
+    @Test fun updates() { vm.screen = Screen.Settings; vm.openPage("updates"); vm.checkUpdates(); waitFor("updates") { vm.available != null }; shot("settings-updates") }
+    @Test fun inputLevel() = shot("settings-level") { screen = Screen.Settings; openPage("level") }
+    @Test fun startup() { vm.screen = Screen.Settings; vm.openPage("boot"); vm.loadBoot(); waitFor("startup time") { vm.boot != null }; shot("settings-boot") }
     /** The top of the socket sheet (In/Out levels); the sheet itself is a popup Paparazzi doesn't draw. */
     @Test fun jackLevels() {
         vm.setIo("/graph/capture_1", "gain", 3.5f); vm.setIo("/graph/playback_1", "pan", -20f)
@@ -243,6 +243,7 @@ class ScreensTest(private val device: String) {
             }
         } }
     }
+    @Test fun tunerStrobe() { vm.showStrobe(true); vm.go(Screen.Gig); vm.openTuner(true); waitFor("tuner") { vm.tuner.hz > 0 }; shot("tuner-strobe"); vm.showStrobe(false) }
     @Test fun tuner() { vm.go(Screen.Gig); vm.openTuner(true); waitFor("tuner") { vm.tuner.hz > 0 }; shot("tuner") }
     @Test fun connect() = shot("connect") { disconnect() }
 }
