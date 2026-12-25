@@ -72,7 +72,8 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -q qemu-system-arm u-boot-tools mtools dosfstools fdisk e2fsprogs cpio \
-            gcc-aarch64-linux-gnu bison flex libssl-dev bc >/dev/null
+            gcc-aarch64-linux-gnu bison flex libssl-dev bc libgnutls28-dev uuid-dev swig python3-dev \
+            python3-setuptools python3-pyelftools >/dev/null
       - name: U-Boot for qemu, test kernel (cached)
         uses: actions/cache@v4
         with:
@@ -177,7 +178,8 @@ jobs:
   build:
     name: Image ${{ matrix.version }} (${{ matrix.variant }})
     needs: [plugins, abtest]
-    if: ${{ !cancelled() }}
+    # the NAM build may fail (the image keeps pi-Stomp's); the A/B tests may not
+    if: ${{ !cancelled() && needs.abtest.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 340
     strategy:

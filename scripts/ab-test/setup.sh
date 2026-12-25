@@ -3,7 +3,7 @@
 #   - U-Boot at the version Armbian puts on the pedal (sunxi64's BOOTBRANCH), for qemu's arm64 machine, with the
 #     pedal's distro boot (config_distro_bootcmd.h, partitions marked bootable only) and its old hush parser;
 #   - an arm64 kernel and a static busybox (Ubuntu's) for the little test systems in the slots.
-# Needs: git, make, gcc, gcc-aarch64-linux-gnu, bison, flex, libssl-dev, curl, dpkg-deb.
+# Needs: git, make, gcc, gcc-aarch64-linux-gnu, bison, flex, libssl-dev, libgnutls28-dev, uuid-dev, curl, dpkg-deb.
 #   scripts/ab-test/setup.sh [DIR]      (default ~/.cache/pso-ab-test; prints the variables to export)
 set -euo pipefail
 dir=${1:-${XDG_CACHE_HOME:-$HOME/.cache}/pso-ab-test}
