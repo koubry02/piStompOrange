@@ -1,7 +1,13 @@
 # TODO
 
 ## Now
-- [ ] Audio engine speed pass: NAM builds compared on arm64 (`scripts/bench/nam`, Bench workflow), then the chain
+- [ ] Audio engine speed pass: NAM builds compared on arm64 (`scripts/bench/nam`, Bench workflow, on CI's Neoverse-N2).
+      Every variant's output was identical, and none was faster across the board:
+      - multiframe2: +21% for A2 at quality 0.25 (the pedal's default), but -12% at 1.0 and -8% for feather;
+      - clang: +9% for standard, -6% for LSTM;
+      - LTO, frames32/128, inline GEMM and no-PLT: within 2%.
+      Next: the same bench on the board's A53 (in-order, so the ranking may change), then pick per measured use; the
+      audio restart's steps are now timed on the Startup time page
 - [ ] Tone match: on the board after the next image. Check:
       - the time to build on the A53;
       - pso-demucs memory with the audio off;
