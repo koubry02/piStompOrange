@@ -21,7 +21,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
     // Gig Rig, the four-lane board the demo plays
     private val presets = mutableListOf("Clean Sparkle", "Edge of Breakup", "Orange Crunch", "Plexi Crunch", "Blues Lead",
         "Rock Rhythm", "Modern Metal", "Lead Delay", "Ambient Wet and Dry", "Funk Wah",
-        "Country Slapback", "Jazz Warm", "Fuzz Rock", "Doom Fuzz", "Vibe Trip", "Surf Tremolo",
+        "Country Slapback", "Jazz Warm", "Fuzz Rock", "Doom Fuzz", "Phaser Crunch", "Surf Tremolo",
         "Octave Lead", "NAM Amp and IR", "Two Amps Stereo", "Bass DI", "Gig Rig")
     private val tags = mutableMapOf(0 to listOf("Clean"), 1 to listOf("Crunch", "Clean"),
         2 to listOf("Crunch", "Rock"), 3 to listOf("Crunch", "Rock"), 4 to listOf("Lead", "Blues"),
@@ -30,6 +30,58 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
         11 to listOf("Clean", "Jazz"), 12 to listOf("Fuzz", "Rock"), 13 to listOf("Fuzz", "High gain"),
         14 to listOf("Modulation", "Crunch"), 15 to listOf("Clean", "Modulation"), 16 to listOf("Fuzz", "Lead"),
         17 to listOf("NAM", "Crunch"), 18 to listOf("Lanes", "Crunch"), 19 to listOf("Bass"), 20 to listOf("Live", "NAM"))
+    // the looper: track states, lengths (s), when each loop began going round (clock ms), layers
+    private class DemoTrack(var state: String = "empty", var length: Double = 0.0, var start: Long = 0L, var layers: Int = 0,
+                            var redo: Int = 0, var reverse: Boolean = false, var half: Boolean = false, var level: Double = 1.0)
+    private val loopTracks = listOf(DemoTrack("playing", 8.0, 0L, 3), DemoTrack("playing", 16.0, 0L, 1), DemoTrack())
+    private val loopCfg = JSONObject().put("autorec", true).put("sync", true).put("set_tempo", true).put("decay", 1.0).put("threshold", -34.0)
+    private val savedLoops = mutableListOf("Funk groove" to 3_100_000L)
+    private fun looperJson(): JSONObject {
+        val now = clock()
+        val t = JSONArray()
+        loopTracks.forEach { d ->
+            val pos = if ((d.state == "playing" || d.state == "overdubbing") && d.length > 0) ((now - d.start) / 1000.0 * (if (d.half) 0.5 else 1.0)) % d.length
+                else if (d.state == "recording") 0.0 else 0.0
+            val len = if (d.state == "recording") (now - d.start) / 1000.0 else d.length
+            t.put(JSONObject().put("state", d.state).put("length", len).put("position", pos).put("layers", d.layers)
+                .put("undo", if (d.layers > 1) 1 else 0).put("redo", if (d.redo > 0) 1 else 0).put("reverse", if (d.reverse) 1 else 0)
+                .put("half", if (d.half) 1 else 0).put("level", d.level))
+        }
+        val used = loopTracks.sumOf { it.length * it.layers } / 240.0
+        return JSONObject(loopCfg.toString()).put("running", true).put("tracks", t).put("memory", used.coerceAtMost(1.0)).put("seconds", 240)
+            .put("found_tempo", 0.0).put("loops", JSONArray().apply { savedLoops.forEach { (n, sz) -> put(JSONObject().put("name", n).put("size", sz).put("mtime", 1_766_000_000L)) } })
+    }
+    private fun looperDo(cmd: String, k: Int) {
+        val d = loopTracks[k.coerceIn(0, 2)]
+        val now = clock()
+        val master = loopTracks.firstOrNull { it !== d && it.length > 0 }?.length ?: 0.0
+        when (cmd) {
+            "button" -> when (d.state) {
+                "empty" -> { d.state = if (loopCfg.optBoolean("autorec")) "armed" else "recording"; d.start = now }
+                "armed" -> { d.state = "recording"; d.start = now }
+                "recording" -> {
+                    val n = (now - d.start) / 1000.0
+                    d.length = if (master > 0) maxOf(1.0, Math.round(n / master).toDouble()) * master else n.coerceAtLeast(0.5)
+                    d.state = "playing"; d.layers = 1; d.start = now
+                }
+                "playing" -> { d.state = "overdubbing"; d.layers++; d.redo = 0 }
+                "overdubbing" -> d.state = "playing"
+                "stopped" -> { d.state = "playing"; d.start = now }
+            }
+            "play" -> if (d.state == "stopped") { d.state = "playing"; d.start = now }
+            "stop" -> if (d.state == "playing" || d.state == "overdubbing") d.state = "stopped"
+            "fade" -> if (d.state == "playing") d.state = "stopped"
+            "undo" -> if (d.state == "overdubbing") { d.layers--; d.state = "playing" } else if (d.layers > 1) { d.layers--; d.redo++ }
+            "redo" -> if (d.redo > 0) { d.redo--; d.layers++ }
+            "clear" -> { d.state = "empty"; d.length = 0.0; d.layers = 0; d.redo = 0; d.reverse = false; d.half = false }
+            "multiply" -> if (d.length > 0) d.length *= 2
+            "reverse" -> d.reverse = !d.reverse
+            "half" -> d.half = !d.half
+            "playall" -> loopTracks.forEach { if (it.length > 0) { it.state = "playing"; it.start = now } }
+            "stopall" -> loopTracks.forEach { if (it.state == "playing" || it.state == "overdubbing") it.state = "stopped" }
+            "clearall" -> loopTracks.forEach { it.state = "empty"; it.length = 0.0; it.layers = 0; it.redo = 0 }
+        }
+    }
     private val setlists = mutableListOf("Friday gig" to listOf("20", "1", "2", "7"))
     private var activeSetlist = ""
     private val plays = mutableMapOf(20 to 41, 2 to 27, 1 to 19, 7 to 12, 0 to 9, 9 to 4)
@@ -230,6 +282,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                     }).toString()
             }
             "/api/metronome" -> JSONObject(metro.toString()).put("bpm", bpm).toString()
+            "/api/looper" -> looperJson().toString()
             "/api/block" -> block(q["id"] ?: "").toString()
             "/api/plugins" -> JSONArray().apply {
                 PLUGINS.forEach { (n, b, c) -> put(JSONObject().put("uri", "demo:" + n).put("name", n).put("brand", b).put("category", c).put("best", true)) }
@@ -417,6 +470,20 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             "/api/metronome" -> {
                 listOf("on", "volume", "beats", "accent", "sound").forEach { k -> if (o.has(k)) metro.put(k, o.get(k)) }
                 return JSONObject(metro.toString()).put("bpm", bpm)
+            }
+            "/api/looper" -> {
+                if (o.has("action")) looperDo(o.getString("action"), o.optInt("track"))
+                listOf("autorec", "sync", "set_tempo", "decay", "threshold").forEach { k -> if (o.has(k)) loopCfg.put(k, o.get(k)) }
+                if (o.has("level")) loopTracks[o.optInt("track").coerceIn(0, 2)].level = o.getDouble("level")
+                return looperJson()
+            }
+            "/api/looper/save" -> { savedLoops.add(0, (o.optString("name").ifBlank { "Loop" }) to 2_000_000L); return JSONObject().put("ok", true) }
+            "/api/looper/delete" -> { savedLoops.removeAll { it.first == o.optString("name") }; return JSONObject().put("ok", true) }
+            "/api/looper/load" -> {
+                val k = o.optInt("track").coerceIn(0, 2)
+                if (loopTracks[k].state != "empty") throw Exception("that track already has a loop, or the file can't be read")
+                loopTracks[k].apply { state = "stopped"; length = 8.0; layers = 1 }
+                return looperJson()
             }
             "/api/userfiles/remove" -> {
                 val want = o.optJSONArray("paths")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()

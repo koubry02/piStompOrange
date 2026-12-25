@@ -28,6 +28,7 @@ import tune  # noqa: E402
 import leds  # noqa: E402
 import midi  # noqa: E402
 import emptyboard  # noqa: E402
+import looper_ctl  # noqa: E402
 from board import Board, http_json  # noqa: E402
 
 API_PORT = 8090
@@ -1330,6 +1331,7 @@ MIDI = midi.Midi(DATA + "/pso-midi.json", {
     "stomp": lambda t: midi_stomp(t),
     "tempo": lambda bpm: BOARD.set_tempo(bpm),
     "knob": lambda inst, sym, v: BOARD.set_param(inst, sym, v),
+    "looper": lambda cmd, track: LOOPER.action(cmd, track),
     "allow_pairing": lambda s: midi_pairing(s),
 }, log)
 
@@ -1358,6 +1360,34 @@ def _jack_ports():
     except Exception:  # noqa: BLE001
         return None
     return r.stdout if r.returncode == 0 and r.stdout.strip() else None
+
+
+def _bt_wiring():
+    """The Bluetooth player's JACK ports and what they feed: {port: [destinations]}; None when JACK can't be asked."""
+    env = dict(os.environ, JACK_PROMISCUOUS_SERVER="jack", JACK_NO_START_SERVER="1")
+    try:
+        r = subprocess.run(["jack_lsp", "-c"], capture_output=True, text=True, timeout=5, env=env)
+    except Exception:  # noqa: BLE001
+        return None
+    if r.returncode != 0:
+        return None
+    out, cur = {}, None
+    for line in r.stdout.splitlines():
+        if not line.startswith((" ", "\t")):
+            cur = line.strip() if line.startswith("alsa-jack") and ":out" in line else None
+            if cur:
+                out[cur] = []
+        elif cur:
+            out[cur].append(line.strip())
+    return out
+
+
+def _bt_rewire(wiring):
+    """Player ports that feed nothing go to the outputs (as the ALSA device would have done)."""
+    env = dict(os.environ, JACK_PROMISCUOUS_SERVER="jack", JACK_NO_START_SERVER="1")
+    for i, port in enumerate(sorted(wiring)):
+        if not wiring[port]:
+            subprocess.run(["jack_connect", port, "system:playback_%d" % (1 + i % 2)], capture_output=True, timeout=5, env=env)
 
 
 def _classic_links():
@@ -1390,7 +1420,22 @@ def btaudio_problem(c, connected, pcms, running):
                 "or pick %s as the sound output." % (names, identity(), identity()))
     ports = _jack_ports() if running else None
     if ports is not None and "alsa-jack" not in ports:
+        log_ = sh(["journalctl", "-u", "pso-btsink.service", "--since", "-2min", "--no-pager", "-o", "cat"], timeout=6)
+        if re.search(r"(?i)couldn't open|cannot open|open pcm|invalid argument|no such device", log_ or ""):
+            return "The pedal's Bluetooth player can't open its sound device. Restart Bluetooth audio; if it stays, restart audio."
         return "Music comes in over Bluetooth but doesn't reach the pedal's outputs."
+    if running:
+        wiring = _bt_wiring()
+        if wiring and all(not v for v in wiring.values()):
+            _bt_rewire(wiring)            # put it right, and say so only if it stays that way
+            wiring = _bt_wiring()
+            if wiring and all(not v for v in wiring.values()):
+                return "Music reaches the pedal but isn't wired to its outputs."
+        try:
+            if int(float(c.get("PSO_BT_VOLUME", "70"))) == 0:
+                return "Play along volume is at 0."
+        except ValueError:
+            pass
     return ""
 
 
@@ -1713,6 +1758,21 @@ class Metronome:
 
 
 METRONOME = Metronome()
+LOOPER = looper_ctl.Looper(board=lambda: BOARD, log=lambda m: log(m))
+
+
+def looper_route(path, p):
+    if path == "/api/looper":
+        if p.get("action"):
+            return LOOPER.action(p["action"], p.get("track", 0))
+        return LOOPER.set(p)
+    if path == "/api/looper/save":
+        return LOOPER.save(p.get("name"), int(p.get("track", -1)))
+    if path == "/api/looper/load":
+        return LOOPER.load(p.get("name"), int(p.get("track", 0)))
+    if path == "/api/looper/delete":
+        return LOOPER.delete(p.get("name"))
+    raise ValueError("unknown looper request")
 
 
 def board_action(path, body, q):
@@ -1883,6 +1943,21 @@ class Api(BaseHTTPRequestHandler):
                 return self._send(200, METER.read())
             if path == "/api/metronome":
                 return self._send(200, METRONOME.read())
+            if path == "/api/looper":
+                return self._send(200, LOOPER.read())
+            if path == "/api/looper/file":
+                f = LOOPER.file(self._query().get("name"))
+                if not f:
+                    return self._send(404, {"error": "no such loop"})
+                with open(f, "rb") as fh:
+                    data = fh.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "audio/wav")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Content-Disposition", 'attachment; filename="%s"' % os.path.basename(f))
+                self.end_headers()
+                self.wfile.write(data)
+                return None
             if path == "/api/board":
                 snap = BOARD.snapshot()
                 with LOCK:
@@ -1974,6 +2049,12 @@ class Api(BaseHTTPRequestHandler):
             if path == "/api/metronome":
                 body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
                 return self._send(200, METRONOME.set({**q, **body}))
+            if path.startswith("/api/looper"):
+                body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
+                try:
+                    return self._send(200, looper_route(path, {**q, **body}))
+                except (ValueError, RuntimeError) as e:
+                    return self._send(400, {"error": str(e)})
             if path in ("/api/preset/tags", "/api/preset/order", "/api/setlist/save", "/api/setlist/remove", "/api/setlist/use"):
                 body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
                 return self._send(200, preset_meta_action(path, {**q, **body}))

@@ -407,6 +407,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
                     if (it is NoKey) { message = it.message; disconnect() }
                 }
                 if (n % 6 == 3) { loadBtAudio(poll = true); loadMetronome() }
+                if (screen == Screen.Gig || settingsPage == "looper") loadLooper()
                 n++
                 delay(1000)
             }
@@ -1881,6 +1882,80 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     fun terminalInput(bytes: ByteArray) { viewModelScope.launch(Dispatchers.IO) { terminal.write(bytes) } }
     fun terminalResize(cols: Int, rows: Int) { viewModelScope.launch(Dispatchers.IO) { terminal.resize(cols, rows) } }
     fun stopTerminal() { termJob?.cancel(); terminal.close(); termJob = null; if (termState == "open" || termState == "connecting") termState = "" }
+
+    // ---------------------------------------------------------------- looper
+    var looper by mutableStateOf(LooperState())
+    /** When [looper] was read: the progress bars move on from it between reads. */
+    var looperAt by mutableStateOf(0L)
+    var looperSelected by mutableStateOf(0)
+
+    fun loadLooper() {
+        viewModelScope.launch { runCatching { looper = LooperState.from(JSONObject(link.getJson("/api/looper"))); looperAt = System.currentTimeMillis() } }
+    }
+
+    private suspend fun looperPost(body: JSONObject, path: String = "/api/looper") {
+        val r = link.post(path, body.toString().toByteArray(), "application/json")
+        if (r.has("tracks")) { looper = LooperState.from(r); looperAt = System.currentTimeMillis() }
+    }
+
+    /** A looper command: button (record, overdub, play: what a loop pedal's switch does), stop, undo, redo, clear,
+     *  multiply, reverse, half, fade, playall, stopall, clearall. */
+    fun looperDo(cmd: String, track: Int = looperSelected) {
+        viewModelScope.launch {
+            runCatching { looperPost(JSONObject().put("action", cmd).put("track", track)) }.onFailure { message = it.message }
+        }
+    }
+
+    private var looperJob: Job? = null
+    fun setLooper(autorec: Boolean? = null, sync: Boolean? = null, setTempo: Boolean? = null, decay: Float? = null,
+                  threshold: Float? = null, level: Pair<Int, Float>? = null) {
+        val l = looper
+        looper = l.copy(autorec = autorec ?: l.autorec, sync = sync ?: l.sync, setTempo = setTempo ?: l.setTempo,
+            decay = decay ?: l.decay, threshold = threshold ?: l.threshold,
+            tracks = level?.let { (k, v) -> l.tracks.mapIndexed { i, t -> if (i == k) t.copy(level = v) else t } } ?: l.tracks)
+        looperJob?.cancel()
+        looperJob = viewModelScope.launch {
+            if (decay != null || threshold != null || level != null) delay(150)
+            val b = JSONObject()
+            autorec?.let { b.put("autorec", it) }; sync?.let { b.put("sync", it) }; setTempo?.let { b.put("set_tempo", it) }
+            decay?.let { b.put("decay", it) }; threshold?.let { b.put("threshold", it) }
+            level?.let { b.put("track", it.first).put("level", it.second) }
+            runCatching { looperPost(b) }.onFailure { message = it.message }
+        }
+    }
+
+    fun saveLoop(name: String, track: Int = -1) {
+        viewModelScope.launch {
+            runCatching { link.post("/api/looper/save", JSONObject().put("name", name).put("track", track).toString().toByteArray(), "application/json") }
+                .onSuccess { message = "Loop saved on the pedal"; loadLooper() }.onFailure { message = it.message }
+        }
+    }
+
+    fun loadLoop(name: String, track: Int) {
+        viewModelScope.launch {
+            runCatching { looperPost(JSONObject().put("name", name).put("track", track), "/api/looper/load") }
+                .onSuccess { message = "Loaded into track ${track + 1}: press Play" }.onFailure { message = it.message }
+        }
+    }
+
+    fun deleteLoop(name: String) {
+        viewModelScope.launch {
+            runCatching { link.post("/api/looper/delete", JSONObject().put("name", name).toString().toByteArray(), "application/json") }
+            loadLooper()
+        }
+    }
+
+    /** A saved loop to the phone's share sheet (WAV). */
+    fun shareLoop(ctx: android.content.Context, name: String) = viewModelScope.launch {
+        busy = "Getting the loop"
+        runCatching {
+            val bytes = link.getBytes("/api/looper/file?name=" + java.net.URLEncoder.encode(name, "UTF-8"), 120000)
+            val f = Share.file(ctx, "$name.wav")
+            withContext(Dispatchers.IO) { f.writeBytes(bytes) }
+            busy = null
+            Share.send(ctx, f, "audio/wav", "Share loop")
+        }.onFailure { busy = null; message = "Couldn't get the loop: ${it.message}" }
+    }
 
     // ---------------------------------------------------------------- metronome
     var metronome by mutableStateOf(Metronome())

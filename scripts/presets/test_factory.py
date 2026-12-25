@@ -62,13 +62,13 @@ from board import BROKEN  # noqa: E402
 
 # 3. Each preset, as written.
 KIND = {v: k for k, v in M.U.items()}
-RANK = {"gate": 0, "comp": 0, "in": -1, "autowah": 1, "oc2": 1, "vibe": 2, "ts9": 2, "klon": 2, "sd1": 2,
+RANK = {"gate": 0, "comp": 0, "in": -1, "autowah": 1, "oc2": 1, "phaser": 2, "ts9": 2, "klon": 2, "sd1": 2,
         "fuzzface": 2, "muff": 2, "supersonic": 3, "ac30": 3, "plexi": 3, "tinyterror": 3, "darkterror": 3,
-        "svt": 3, "nam": 3, "basscab": 4, "irloader": 4, "eq10": 5, "chorus": 6,
+        "svt": 3, "nam": 3, "irloader": 4, "eq10": 5, "chorus": 6,
         "tremolo": 6, "bollie": 7, "ddelay": 7, "plate": 8, "room": 8, "die": 8, "mverb": 8, "split": None,
         "mixer": None, "out": 9}
-AMPS = {"supersonic", "ac30", "plexi", "tinyterror", "darkterror", "svt", "nam"}
-CABS = {"basscab", "irloader"}
+AMPS = {"supersonic", "ac30", "plexi", "tinyterror", "darkterror", "nam"}   # the SVT has its own cab (checked below)
+CABS = {"irloader"}
 for name in meta["order"]:
     d = os.path.join(M.OUT, name)
     base = name[:-len(".pedalboard")]
@@ -156,6 +156,9 @@ for name in meta["order"]:
                       "<%s>" % fn.replace(" ", "%20") in open(st).read())
                 want = "NAM Models/Tone3000/_current.nam" if k == "nam" else "Speaker Cabinets IRs/piStompOrange/"
                 check("%s: %s plays %s" % (title, b, want), links[lk[0]].startswith(want), links[lk[0]])
+    for b, k in kinds.items():
+        if k == "svt":
+            check("%s: the SVT plays through its own cab" % title, values.get((b, "CABSWITCH")) == 1.0)
     if any(k == "bollie" for k in kinds.values()):
         check("%s: the tempo delay follows the preset's tempo" % title,
               all(values.get((b, "tempo_mode")) == 0 for b, k in kinds.items() if k == "bollie"))

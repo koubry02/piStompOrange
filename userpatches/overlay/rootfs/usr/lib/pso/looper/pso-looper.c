@@ -1,0 +1,270 @@
+/*
+ * pso-looper: the looper, a JACK client of its own, so loops keep playing through preset changes.
+ *
+ * It records what the preset sends to the outputs: whatever feeds system:playback_1/2 from mod-host's plugins (or
+ * straight from an input, on the Empty preset). It wires itself to those sources and again whenever the graph
+ * changes (a preset change). Its own outputs go to system:playback_1/2, next to the preset.
+ *
+ * The agent starts it (pso-looper <seconds of memory>) and talks to it one line at a time:
+ *   in:  button|record|play|overdub|stop|undo|redo|clear|multiply|reverse|half|fade <track 0-2>
+ *        stopall | playall | clearall
+ *        level <track> <0..1>   bpm <tempo, 0 = none>   beats <per bar>   autorec 0|1   threshold <0..1>
+ *        decay <0..1>   save <track or -1 for all> <file.wav>   load <track> <file.wav>
+ *   out: a JSON status line every 100 ms (and at once after a command): tracks, memory, the tempo a fresh loop has.
+ * The realtime callback takes commands from a lock-free queue; files are read and written on the main thread.
+ */
+#define _GNU_SOURCE
+#include <jack/jack.h>
+#include <poll.h>
+#include <pthread.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#include "looper.h"
+
+#define QN 64
+static jack_client_t *client;
+static jack_port_t *in_l, *in_r, *out_l, *out_r;
+static Looper L;
+static int q[QN][2];
+static _Atomic unsigned qw, qr;
+static _Atomic int graph_changed = 1;
+static _Atomic float tempo_found;
+static _Atomic int tempo_beats;
+/* a file loaded into free memory, waiting for the realtime side to take it as a track's first layer */
+static _Atomic int adopt_track = -1;
+static uint64_t adopt_off;
+static uint32_t adopt_frames;
+
+static void push(int track, int c) {
+    unsigned w = atomic_load(&qw);
+    if (w - atomic_load(&qr) >= QN) return;
+    q[w % QN][0] = track; q[w % QN][1] = c;
+    atomic_store(&qw, w + 1);
+}
+
+static int process(jack_nframes_t n, void *arg) {
+    (void)arg;
+    unsigned r = atomic_load(&qr), w = atomic_load(&qw);
+    for (; r != w; r++) looper_command(&L, q[r % QN][0], q[r % QN][1]);
+    atomic_store(&qr, r);
+    int k = atomic_load(&adopt_track);
+    if (k >= 0) {
+        atomic_store(&adopt_track, -1);
+        /* only if nothing took that memory meanwhile, and the track is empty */
+        if (L.used == adopt_off && L.t[k].state == LS_EMPTY && L.nlayers < LOOPER_LAYERS) {
+            int id = looper_new_layer(&L, k, adopt_frames);
+            if (id >= 0) {
+                uint32_t m = looper_snap(&L, k, adopt_frames);
+                if (m <= adopt_frames) L.layers[id].len = adopt_frames;   /* a backing track keeps its length */
+                L.t[k].len = adopt_frames; L.t[k].pos = 0; L.t[k].shift = 0; L.t[k].state = LS_STOPPED;
+            }
+        }
+    }
+    looper_run(&L, jack_port_get_buffer(in_l, n), jack_port_get_buffer(in_r, n),
+               jack_port_get_buffer(out_l, n), jack_port_get_buffer(out_r, n), n);
+    return 0;
+}
+
+static int on_graph(void *arg) { (void)arg; atomic_store(&graph_changed, 1); return 0; }
+
+/* Our inputs take exactly what the preset sends to Out 1 and Out 2. */
+static int ours(const char *p) {
+    return !strncmp(p, "effect_", 7) || !strncmp(p, "mod-host", 8) || !strncmp(p, "system:capture_", 15);
+}
+
+static void rewire(void) {
+    const char *outs[2] = { "system:playback_1", "system:playback_2" };
+    jack_port_t *ins[2] = { in_l, in_r };
+    for (int c = 0; c < 2; c++) {
+        jack_port_t *pb = jack_port_by_name(client, outs[c]);
+        if (!pb) continue;
+        const char **src = jack_port_get_all_connections(client, pb);
+        const char **have = jack_port_get_all_connections(client, ins[c]);
+        char mine[128]; snprintf(mine, sizeof mine, "%s", jack_port_name(ins[c]));
+        for (int i = 0; src && src[i]; i++) {
+            if (!ours(src[i])) continue;
+            int there = 0;
+            for (int j = 0; have && have[j]; j++) if (!strcmp(have[j], src[i])) there = 1;
+            if (!there) jack_connect(client, src[i], mine);
+        }
+        for (int j = 0; have && have[j]; j++) {
+            int still = 0;
+            for (int i = 0; src && src[i]; i++) if (!strcmp(have[j], src[i])) still = 1;
+            if (!still) jack_disconnect(client, have[j], mine);
+        }
+        if (src) jack_free(src);
+        if (have) jack_free(have);
+    }
+}
+
+static const char *state_name(int s) {
+    static const char *n[] = { "empty", "armed", "recording", "playing", "overdubbing", "stopped" };
+    return s >= 0 && s <= 5 ? n[s] : "empty";
+}
+
+static void status(void) {
+    printf("{\"tracks\":[");
+    for (int k = 0; k < LOOPER_TRACKS; k++) {
+        LoopTrack *t = &L.t[k];
+        uint32_t len = t->state == LS_RECORDING ? t->done : t->len;
+        printf("%s{\"state\":\"%s\",\"length\":%.3f,\"position\":%.3f,\"layers\":%d,\"undo\":%d,\"redo\":%d,"
+               "\"reverse\":%d,\"half\":%d,\"level\":%.2f}", k ? "," : "", state_name(t->state), len / L.fs,
+               t->len ? (double)((t->pos + t->len - t->shift % t->len) % t->len) / L.fs : 0.0, t->active,
+               t->active > 1 || (t->writing >= 0 && t->state != LS_RECORDING), t->active < t->n,
+               t->reverse, t->half, t->level_to);
+    }
+    float tp = atomic_load(&tempo_found);
+    printf("],\"memory\":%.3f,\"seconds\":%.0f,\"autorec\":%d,\"decay\":%.2f,\"bpm\":%.2f,\"found_tempo\":%.2f,"
+           "\"found_beats\":%d}\n", (double)L.used / L.cap, L.cap / 2 / L.fs, L.autorec, L.decay, L.bpm, tp,
+           atomic_load(&tempo_beats));
+}
+
+/* WAV out: 32-bit float stereo, the track (or every track) mixed as it plays now, one round of the longest. */
+static int save(int track, const char *path) {
+    uint32_t len = 0;
+    for (int k = 0; k < LOOPER_TRACKS; k++) if ((track < 0 || k == track) && L.t[k].len > len) len = L.t[k].len;
+    if (!len) return -1;
+    FILE *f = fopen(path, "wb");
+    if (!f) return -1;
+    uint32_t data = len * 8, rate = (uint32_t)L.fs, byterate = rate * 8;
+    fwrite("RIFF", 1, 4, f); uint32_t v = 36 + data; fwrite(&v, 4, 1, f); fwrite("WAVEfmt ", 1, 8, f);
+    v = 16; fwrite(&v, 4, 1, f); uint16_t s = 3; fwrite(&s, 2, 1, f); s = 2; fwrite(&s, 2, 1, f);
+    fwrite(&rate, 4, 1, f); fwrite(&byterate, 4, 1, f); s = 8; fwrite(&s, 2, 1, f); s = 32; fwrite(&s, 2, 1, f);
+    fwrite("data", 1, 4, f); fwrite(&data, 4, 1, f);
+    for (uint32_t i = 0; i < len; i++) {
+        float y[2] = { 0.f, 0.f };
+        for (int k = 0; k < LOOPER_TRACKS; k++) {
+            LoopTrack *t = &L.t[k];
+            if ((track >= 0 && k != track) || !t->len) continue;
+            uint32_t ci = i % t->len;
+            for (int j = 0; j < t->n; j++) {
+                LoopLayer *y0 = &L.layers[t->ids[j]];
+                if (!y0->active || t->ids[j] == t->writing) continue;
+                float *p = looper_at(&L, y0, ci);
+                y[0] += p[0] * y0->gain_to * t->level_to; y[1] += p[1] * y0->gain_to * t->level_to;
+            }
+        }
+        fwrite(y, 4, 2, f);
+    }
+    fclose(f);
+    return 0;
+}
+
+/* WAV in (PCM 16/24/32 or float, mono or stereo, any rate: linear resampling) into free memory; the realtime
+ * side then takes it as the track's first layer, stopped (play starts it). */
+static int load(int track, const char *path) {
+    if (track < 0 || track >= LOOPER_TRACKS || L.t[track].state != LS_EMPTY) return -1;
+    FILE *f = fopen(path, "rb");
+    if (!f) return -1;
+    char id[4]; uint32_t sz; uint16_t fmt = 0, ch = 0, bits = 0; uint32_t rate = 0;
+    if (fread(id, 1, 4, f) != 4 || memcmp(id, "RIFF", 4) || fread(&sz, 4, 1, f) != 1 || fread(id, 1, 4, f) != 4) { fclose(f); return -1; }
+    long data_at = -1; uint32_t data_len = 0;
+    while (fread(id, 1, 4, f) == 4 && fread(&sz, 4, 1, f) == 1) {
+        if (!memcmp(id, "fmt ", 4)) {
+            unsigned char b[40] = {0}; size_t got = fread(b, 1, sz < 40 ? sz : 40, f);
+            if (sz > 40) fseek(f, sz - 40, SEEK_CUR);
+            if (got < 16) break;
+            memcpy(&fmt, b, 2); memcpy(&ch, b + 2, 2); memcpy(&rate, b + 4, 4); memcpy(&bits, b + 14, 2);
+            if (fmt == 0xFFFE && got >= 26) memcpy(&fmt, b + 24, 2);
+        } else if (!memcmp(id, "data", 4)) { data_at = ftell(f); data_len = sz; break; }
+        else fseek(f, sz + (sz & 1), SEEK_CUR);
+    }
+    if (data_at < 0 || !ch || !rate || (fmt != 1 && fmt != 3) || (bits != 16 && bits != 24 && bits != 32)) { fclose(f); return -1; }
+    uint32_t bpf = ch * bits / 8, frames_in = data_len / bpf;
+    double ratio = rate / (double)L.fs;
+    uint32_t frames = (uint32_t)(frames_in / ratio);
+    uint64_t off = L.used;
+    if ((L.cap - off) / 2 < frames || frames < L.fs * 0.1) { fclose(f); return -1; }
+    float *dst = L.pool + off;
+    unsigned char *raw = malloc((size_t)frames_in * bpf);
+    if (!raw || fread(raw, bpf, frames_in, f) != frames_in) { free(raw); fclose(f); return -1; }
+    fclose(f);
+    for (uint32_t i = 0; i < frames; i++) {
+        double x = i * ratio; uint32_t a = (uint32_t)x; double fr = x - a;
+        uint32_t b2 = a + 1 < frames_in ? a + 1 : a;
+        for (int c = 0; c < 2; c++) {
+            int cc = c < ch ? c : 0;
+            float va, vb;
+            #define SAMP(idx, out) do { unsigned char *p = raw + (size_t)(idx) * bpf + cc * bits / 8; \
+                if (fmt == 3) { float t; memcpy(&t, p, 4); out = t; } \
+                else if (bits == 16) { int16_t t; memcpy(&t, p, 2); out = t / 32768.f; } \
+                else if (bits == 24) { int32_t t = (p[0] << 8) | (p[1] << 16) | (p[2] << 24); out = t / 2147483648.f; } \
+                else { int32_t t; memcpy(&t, p, 4); out = t / 2147483648.f; } } while (0)
+            SAMP(a, va); SAMP(b2, vb);
+            dst[2ull * i + c] = (float)(va + (vb - va) * fr);
+        }
+    }
+    free(raw);
+    adopt_off = off; adopt_frames = frames;
+    atomic_store(&adopt_track, track);
+    return 0;
+}
+
+static int cmd_of(const char *w) {
+    static const char *names[] = { "", "button", "record", "play", "overdub", "stop", "undo", "redo", "clear",
+                                   "multiply", "reverse", "half", "fade", "stopall", "playall", "clearall" };
+    for (int i = 1; i < (int)(sizeof names / sizeof *names); i++) if (!strcmp(w, names[i])) return i;
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    double seconds = argc > 1 ? atof(argv[1]) : 120;
+    if (seconds < 10) seconds = 10;
+    client = jack_client_open("pso-looper", JackNoStartServer, NULL);
+    if (!client) { fprintf(stderr, "pso-looper: no JACK server\n"); return 1; }
+    float fs = (float)jack_get_sample_rate(client);
+    if (looper_init(&L, fs, (uint64_t)(seconds * fs))) { fprintf(stderr, "pso-looper: not enough memory\n"); return 1; }
+    /* every page now, and kept in memory: no page fault ever reaches the audio thread */
+    memset(L.pool, 0, L.cap * sizeof(float));
+    mlockall(MCL_CURRENT | MCL_FUTURE);
+    in_l = jack_port_register(client, "in_l", JACK_DEFAULT_AUDIO_TYPE, JackPortIsInput, 0);
+    in_r = jack_port_register(client, "in_r", JACK_DEFAULT_AUDIO_TYPE, JackPortIsInput, 0);
+    out_l = jack_port_register(client, "out_l", JACK_DEFAULT_AUDIO_TYPE, JackPortIsOutput, 0);
+    out_r = jack_port_register(client, "out_r", JACK_DEFAULT_AUDIO_TYPE, JackPortIsOutput, 0);
+    jack_set_process_callback(client, process, NULL);
+    jack_set_graph_order_callback(client, on_graph, NULL);
+    if (jack_activate(client)) { fprintf(stderr, "pso-looper: cannot activate\n"); return 1; }
+    jack_connect(client, "pso-looper:out_l", "system:playback_1");
+    jack_connect(client, "pso-looper:out_r", "system:playback_2");
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    char line[1024];
+    int last_closed = -1;
+    for (;;) {
+        struct pollfd p = { 0, POLLIN, 0 };
+        int r = poll(&p, 1, 100);
+        if (atomic_exchange(&graph_changed, 0)) rewire();
+        int ct = L.closed_track;
+        if (ct >= 0 && ct != last_closed) {          /* a fresh loop: what tempo is it? */
+            L.closed_track = -1;
+            int beats = 0;
+            float t = L.bpm >= 20.f ? 0.f : looper_tempo(&L, ct, &beats);
+            atomic_store(&tempo_found, t); atomic_store(&tempo_beats, beats);
+        }
+        if (r > 0) {
+            if (!fgets(line, sizeof line, stdin)) break;   /* the agent stopped us */
+            char w[16] = {0}, a[512] = {0}, b[512] = {0};
+            int nw = sscanf(line, "%15s %511s %511[^\n]", w, a, b);
+            int c = cmd_of(w);
+            if (c) push(nw > 1 ? atoi(a) : 0, c);
+            else if (!strcmp(w, "level") && nw == 3) { int k = atoi(a); if (k >= 0 && k < LOOPER_TRACKS) { float v = strtof(b, NULL); L.t[k].level_to = v < 0 ? 0 : v > 1.5f ? 1.5f : v; } }
+            else if (!strcmp(w, "bpm") && nw >= 2) L.bpm = strtof(a, NULL);
+            else if (!strcmp(w, "beats") && nw >= 2) { int x = atoi(a); L.beats_per_bar = x < 1 ? 1 : x > 12 ? 12 : x; }
+            else if (!strcmp(w, "autorec") && nw >= 2) L.autorec = atoi(a) != 0;
+            else if (!strcmp(w, "threshold") && nw >= 2) L.threshold = strtof(a, NULL);
+            else if (!strcmp(w, "decay") && nw >= 2) { float d = strtof(a, NULL); L.decay = d < 0 ? 0 : d > 1 ? 1 : d; }
+            else if (!strcmp(w, "save") && nw == 3) printf("{\"saved\":%s,\"file\":\"%s\"}\n", save(atoi(a), b) ? "false" : "true", b);
+            else if (!strcmp(w, "load") && nw == 3) printf("{\"loaded\":%s,\"file\":\"%s\"}\n", load(atoi(a), b) ? "false" : "true", b);
+            status();
+        } else {
+            static int tick;
+            if (++tick % 1 == 0) status();
+        }
+    }
+    jack_client_close(client);
+    looper_free(&L);
+    return 0;
+}

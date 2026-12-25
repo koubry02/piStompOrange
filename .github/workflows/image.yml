@@ -63,18 +63,27 @@ jobs:
   # scripts, services, agent. Kernel, packages, plugins and factory content still need a new image.
   update:
     name: Pedal update (no reflash)
-    runs-on: ubuntu-24.04
+    # arm64, as the pedal: our plugin and JACK programs are built here natively (glibc older than the pedal's)
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
-      - name: Our plugin (In, Out, Split, Mixer), checked here and built for the pedal
+      - name: Our plugin (In, Out, Split, Mixer) and JACK programs, checked here and built for the pedal
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -q gcc-aarch64-linux-gnu lv2-dev >/dev/null
-          pip install -q numpy
+          sudo apt-get install -y -q gcc lv2-dev libjack-jackd2-dev jackd2 >/dev/null
+          pip install -q numpy JACK-Client
           python3 scripts/clean-test/test_clean.py
-          aarch64-linux-gnu-gcc -O2 -fPIC -shared -idirafter /usr/include -o pso-routing.so \
-            userpatches/overlay/rootfs/usr/lib/pso/routing/pso-routing.c -lm
+          python3 scripts/looper-test/test_looper.py
+          python3 scripts/looper-test/test_ctl.py
+          python3 scripts/looper-test/test_jack.py
+          gcc -O2 -fPIC -shared -o pso-routing.so userpatches/overlay/rootfs/usr/lib/pso/routing/pso-routing.c -lm
           file pso-routing.so | grep -q 'ARM aarch64'
+          mkdir -p bin
+          for p in pso-tuner pso-meter pso-click; do
+            gcc -O2 -Wall -o bin/$p userpatches/overlay/rootfs/usr/lib/pso/$p.c -ljack -lm
+          done
+          gcc -O2 -Wall -o bin/pso-looper userpatches/overlay/rootfs/usr/lib/pso/looper/pso-looper.c -ljack -lm -lpthread
+          file bin/* | grep -c 'ARM aarch64' | grep -q 4
       - name: Check and pack
         env:
           PSO_UPDATE_SECRET: ${{ secrets.PSO_UPDATE_SECRET }}
@@ -88,6 +97,7 @@ jobs:
           mkdir -p out pack
           cp -r userpatches/overlay/rootfs pack/rootfs
           cp pso-routing.so pack/rootfs/usr/lib/pso/routing/pso-routing.so
+          mkdir -p pack/rootfs/usr/local/bin && cp bin/* pack/rootfs/usr/local/bin/
           echo "${{ github.run_number }}" > pack/VERSION
           tar --owner=0 --group=0 --sort=name -C pack -czf out/pso-update.tar.gz rootfs VERSION
           sum=$(sha256sum out/pso-update.tar.gz | cut -d' ' -f1)

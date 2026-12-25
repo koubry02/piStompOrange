@@ -1,7 +1,7 @@
 #!/bin/bash
 # Applies PSO_BT_VOLUME and PSO_BT_PAN to the softvol control (constant-power pan).
 . /etc/pso/pso.conf 2>/dev/null || true
-card=$(cat /var/lib/pso/last-card 2>/dev/null)
+card=$(cat /run/pso/bt-card 2>/dev/null || cat /var/lib/pso/last-card 2>/dev/null)
 [[ -z $card ]] && exit 0
 read -r l r < <(python3 - "${PSO_BT_VOLUME:-70}" "${PSO_BT_PAN:-0}" <<'PY'
 import math, sys

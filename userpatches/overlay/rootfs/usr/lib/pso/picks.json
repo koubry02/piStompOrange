@@ -92,12 +92,6 @@
    "why": "Low-latency IR loader"
   },
   {
-   "uri": "http://VeJaPlugins.com/plugins/Release/BassCab",
-   "name": "Bass Cabinets",
-   "category": "cab",
-   "why": "Ready-made bass cabs"
-  },
-  {
    "uri": "https://github.com/jatinchowdhury18/KlonCentaur",
    "name": "ChowCentaur",
    "category": "drive",
@@ -420,12 +414,6 @@
    "name": "rkr OpticalTrem",
    "category": "modulation",
    "why": "Optical tremolo"
-  },
-  {
-   "uri": "http://rakarrack.sourceforge.net/effects.html#Vibe",
-   "name": "rkr Vibe",
-   "category": "modulation",
-   "why": "Uni-Vibe"
   },
   {
    "uri": "http://moddevices.com/plugins/mda/Leslie",

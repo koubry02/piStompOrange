@@ -2,12 +2,15 @@
 Description=piStompOrange Bluetooth audio receiver (A2DP sink)
 After=bluetooth.service aw859a-bluetooth.service
 Requires=bluetooth.service
+# bluetoothd restarting (the Bluetooth chip's firmware coming up late does that) drops BlueALSA's speaker
+# registration: the phone then connects but has no music link. Restart along with it.
+PartOf=bluetooth.service
 
 [Service]
 Type=dbus
 BusName=org.bluealsa
 ExecStart=/usr/local/sbin/pso-bluealsa
-Restart=on-failure
+Restart=always
 RestartSec=5
 
 [Install]

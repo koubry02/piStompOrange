@@ -58,7 +58,7 @@ check("labels a guitarist reads",
 
 done = []
 acts = {n: (lambda n: lambda *a: done.append((n,) + a))(n)
-        for n in ("step", "load", "scene", "scene_step", "stomp", "tempo", "knob", "allow_pairing")}
+        for n in ("step", "load", "scene", "scene_step", "stomp", "tempo", "knob", "looper", "allow_pairing")}
 root = tempfile.mkdtemp()
 m = midi.Midi(os.path.join(root, "pso-midi.json"), acts, log=lambda *a: None, run=lambda *a, **k: "")
 m.inputs = ins
@@ -135,6 +135,25 @@ for _ in range(50):
     time.sleep(0.05)
 check("Bluetooth search finds MIDI controllers only", m.status()["found"] == [
     {"address": "AA:BB:CC:DD:EE:01", "name": "AIRSTEP Kat", "rssi": -60, "connected": False}])
+
+# Looper footswitch: a press acts at once; held 1.5 s it undoes, held 3 s it clears (released before: nothing more)
+import time as _t
+m.set_mappings([{"key": "cc:0:90", "action": "looper", "arg": "button:1"}])
+check("a looper mapping keeps what it does and the track", m.cfg["mappings"][-1]["arg"] == "button:1")
+try:
+    midi.clean_mapping({"key": "cc:0:91", "action": "looper", "arg": "explode:0"})
+    check("an unknown looper command is refused", False)
+except ValueError:
+    check("an unknown looper command is refused", True)
+press = lambda v: m.handle(midi.parse_event(" 20:0   Control change          0, controller 90, value %d" % v), _t.time())
+done.clear()
+press(127); _t.sleep(0.2); press(0); _t.sleep(1.6)
+check("a looper press: record/play/overdub on that track, nothing else", done == [("looper", "button", 1)], )
+done.clear()
+press(127); _t.sleep(1.7)
+check("held 1.5 s: undo", done == [("looper", "button", 1), ("looper", "undo", 1)])
+_t.sleep(1.5); press(0)
+check("held 3 s: clear", done[-1] == ("looper", "clear", 1))
 
 print("ALL GOOD" if not fails else "%d FAILED" % fails)
 sys.exit(1 if fails else 0)

@@ -25,21 +25,17 @@ _:b4
 
 _:b5
     ingen:tail <amp/out> ;
-    ingen:head <cab/In> .
-
-_:b6
-    ingen:tail <cab/Out> ;
     ingen:head <pso_out_1/in_l> .
 
-_:b7
-    ingen:tail <cab/Out> ;
+_:b6
+    ingen:tail <amp/out> ;
     ingen:head <pso_out_1/in_r> .
 
-_:b8
+_:b7
     ingen:tail <pso_out_1/out_l> ;
     ingen:head <playback_1> .
 
-_:b9
+_:b8
     ingen:tail <pso_out_1/out_r> ;
     ingen:head <playback_2> .
 
@@ -292,7 +288,7 @@ _:b9
         lv2:InputPort .
 
 <amp/CABSWITCH>
-    ingen:value 0.000000 ;
+    ingen:value 1.000000 ;
     a lv2:ControlPort ,
         lv2:InputPort .
 
@@ -301,50 +297,8 @@ _:b9
     a lv2:ControlPort ,
         lv2:InputPort .
 
-<cab>
-    ingen:canvasX 860.0 ;
-    ingen:canvasY 100.0 ;
-    ingen:enabled true ;
-    ingen:polyphonic false ;
-    lv2:microVersion 0 ;
-    lv2:minorVersion 1 ;
-    mod:builderVersion 0 ;
-    mod:releaseNumber 0 ;
-    lv2:port <cab/In> ,
-             <cab/Out> ,
-             <cab/Attenuation> ,
-             <cab/Model> ,
-             <cab/:bypass> ;
-    lv2:prototype <http://VeJaPlugins.com/plugins/Release/BassCab> ;
-    pedal:instanceNumber 4 ;
-    pedal:preset <> ;
-    a ingen:Block .
-
-<cab/In>
-    a lv2:AudioPort ,
-        lv2:InputPort .
-
-<cab/Out>
-    a lv2:AudioPort ,
-        lv2:OutputPort .
-
-<cab/Attenuation>
-    ingen:value 0.000000 ;
-    a lv2:ControlPort ,
-        lv2:InputPort .
-
-<cab/Model>
-    ingen:value 0.000000 ;
-    a lv2:ControlPort ,
-        lv2:InputPort .
-
-<cab/:bypass>
-    ingen:value 0 ;
-    a lv2:ControlPort ,
-        lv2:InputPort .
-
 <pso_out_1>
-    ingen:canvasX 1140.0 ;
+    ingen:canvasX 860.0 ;
     ingen:canvasY 100.0 ;
     ingen:enabled true ;
     ingen:polyphonic false ;
@@ -364,7 +318,7 @@ _:b9
              <pso_out_1/master> ,
              <pso_out_1/:bypass> ;
     lv2:prototype <https://github.com/koubry02/piStompOrange#out> ;
-    pedal:instanceNumber 5 ;
+    pedal:instanceNumber 4 ;
     pedal:preset <> ;
     a ingen:Block .
 
@@ -385,7 +339,7 @@ _:b9
         lv2:OutputPort .
 
 <pso_out_1/level>
-    ingen:value 9.000000 ;
+    ingen:value -1.500000 ;
     a lv2:ControlPort ,
         lv2:InputPort .
 
@@ -485,12 +439,10 @@ _:b9
         _:b5 ,
         _:b6 ,
         _:b7 ,
-        _:b8 ,
-        _:b9 ;
+        _:b8 ;
     ingen:block <pso_in_1> ,
         <comp> ,
         <amp> ,
-        <cab> ,
         <pso_out_1> ;
     ingen:port <:bpb> ,
         <:bpm> ,

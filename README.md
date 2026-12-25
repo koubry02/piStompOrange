@@ -114,6 +114,16 @@ device's Bluetooth settings. YouTube, Spotify or a lesson app now plays through 
 outputs with its own volume and pan (also in Gig view). Bluetooth adds 150 to 250 ms to the
 track only; your guitar stays at full speed. Put the pedal hotspot on 5 GHz for the cleanest stream.
 
+## Looper
+
+Gig view has a looper under Tap, Click and Tuner: one big switch (record, then play, overdub, play), Undo and Stop.
+The Looper page has three tracks that stay in time (track 1 sets the loop, tracks 2 and 3 are whole multiples of
+it), overdubs as layers you can undo and redo one by one, auto-record from your first note, loops that end on the
+beat (or that set the tempo, so delays, the metronome and the drums follow your loop), double length, reverse, half
+speed, fade out, overdubs that let the older layers fade, a level per track, and saved loops you can load into a
+track or share to your phone. Loops keep playing when you change presets. A foot controller can run it too
+(Controllers, mapping "Looper"): press to record, overdub and play; hold for undo, hold longer to clear.
+
 ## Tuner, tempo and metronome
 
 Tuner: Tuner on the Board or in Gig view. Tempo: tap the BPM button for the tempo sheet (tap pad,
@@ -156,7 +166,7 @@ cab block.
 
 Presets: the pedal starts on **Orange Crunch**, one of 20 factory presets that between them use every kind of
 block: Clean Sparkle, Edge of Breakup, Orange Crunch, Plexi Crunch, Blues Lead, Rock Rhythm, Modern Metal, Lead
-Delay, Ambient Wet and Dry (two lanes), Funk Wah, Country Slapback, Jazz Warm, Fuzz Rock, Doom Fuzz, Vibe Trip,
+Delay, Ambient Wet and Dry (two lanes), Funk Wah, Country Slapback, Jazz Warm, Fuzz Rock, Doom Fuzz, Phaser Crunch,
 Surf Tremolo, Octave Lead, NAM Amp and IR (your TONE3000 amp through the built-in cab IR), Two Amps Stereo (two
 lanes) and Bass DI. Each is tagged and in playing order: dynamics, drive, amp, cab, EQ, modulation, delay, reverb.
 **Empty** sits on top of the list: In straight to Out, to build a preset from scratch;

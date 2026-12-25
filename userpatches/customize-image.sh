@@ -118,6 +118,8 @@ missing=$(find "$HOME_DIR/.lv2" /usr/lib/lv2 -name '*.so' -exec ldd {} \; 2>/dev
 gcc -O2 -o /usr/local/bin/pso-tuner /usr/lib/pso/pso-tuner.c -ljack -lm
 gcc -O2 -o /usr/local/bin/pso-meter /usr/lib/pso/pso-meter.c -ljack -lm
 gcc -O2 -o /usr/local/bin/pso-click /usr/lib/pso/pso-click.c -ljack -lm
+# The looper: a JACK client of its own, so loops play on through preset changes.
+gcc -O2 -o /usr/local/bin/pso-looper /usr/lib/pso/looper/pso-looper.c -ljack -lm -lpthread
 # Split and Mixer blocks for parallel lanes (our own LV2 bundle, next to the other plugins).
 install -d "$HOME_DIR/.lv2/pso-routing.lv2"
 gcc -O2 -fPIC -shared -o "$HOME_DIR/.lv2/pso-routing.lv2/pso-routing.so" /usr/lib/pso/routing/pso-routing.c -lm

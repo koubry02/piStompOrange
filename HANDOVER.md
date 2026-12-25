@@ -59,6 +59,9 @@ userpatches/overlay/rootfs/     files copied into the image
   usr/lib/pso/board.py          live model of the current board from mod-ui's websocket; all lane edits
                                 (also effect groups `category_of`, and capture/restore of unsaved edits across an audio restart)
   usr/lib/pso/tune.py           self-tuning buffer (never changes while audio runs)
+  usr/lib/pso/looper/           pso-looper: looper.h (the realtime core) and pso-looper.c (its JACK client)
+  usr/lib/pso/looper_ctl.py     the agent's side of the looper (start, commands, tempo, saved loops)
+  usr/local/sbin/pso-bt-alsa    the ALSA device Bluetooth audio plays into (volume control on a card that is there)
   usr/lib/pso/prepare_content.py  factory presets in (all other boards out), NAM model prep
   usr/lib/pso/presets/          the 20 factory presets, written by scripts/presets/make_presets.py (do not edit by hand)
   usr/lib/pso/cabir.py          the built-in cab IR (piStompOrange 2x12.wav), made at build time
@@ -99,7 +102,9 @@ scripts/preset-test/  agent.py's preset library (tags, setlists, zips with model
 scripts/midi-test/    midi.py: ports, messages, Katana messages, learn, mappings, tap tempo, Bluetooth search
 scripts/led-test/     test_leds.py: board LED patterns (leds.py) against a fake /sys/class/leds
 scripts/hotplug-test/ test_hotplug.sh: interface plugged in and out (pso-audio-restart hotplug), fake /proc/asound
-scripts/presets/render/  renders the presets through the pedal's arm64 plugins under qemu (setup.sh, then render.py)
+scripts/presets/render/  renders the presets through the pedal's arm64 plugins under qemu (setup.sh, then render.py);
+                      torture.py puts every picked effect through a loud start, a dirty heap and a second copy
+scripts/looper-test/  the looper: core (test_looper.py), agent side (test_ctl.py), real JACK (test_jack.py)
 scripts/bench/nam/    NAM speed and output, build against build (CI: .github/workflows/bench.yml, on arm64)
 scripts/presets/      make_presets.py writes the 20 factory presets from plugins.json (the plugins' ports, made by lv2db.py
                       from the plugin bundle's TTL); test_factory.py checks them (CI runs it)

@@ -235,3 +235,36 @@ data class PedalFile(
         }
     }
 }
+
+/** One looper track: [state] empty, armed (waits for the first note), recording, playing, overdubbing or stopped;
+ *  [length] and [position] in seconds; [layers] the recording and its overdubs still in use. */
+data class LoopTrack(val state: String = "empty", val length: Double = 0.0, val position: Double = 0.0, val layers: Int = 0,
+                     val undo: Boolean = false, val redo: Boolean = false, val reverse: Boolean = false, val half: Boolean = false,
+                     val level: Float = 1f) {
+    companion object {
+        fun from(o: JSONObject) = LoopTrack(o.optString("state", "empty"), o.optDouble("length", 0.0), o.optDouble("position", 0.0),
+            o.optInt("layers"), o.optInt("undo") != 0, o.optInt("redo") != 0, o.optInt("reverse") != 0, o.optInt("half") != 0,
+            o.optDouble("level", 1.0).toFloat())
+    }
+}
+
+data class SavedLoop(val name: String, val size: Long, val mtime: Long)
+
+/** The pedal's looper: three tracks in step, its settings, how full its memory is, and the loops saved on the pedal. */
+data class LooperState(val running: Boolean = false, val tracks: List<LoopTrack> = List(3) { LoopTrack() },
+                       val autorec: Boolean = false, val sync: Boolean = true, val setTempo: Boolean = true, val decay: Float = 1f,
+                       val threshold: Float = -34f, val memory: Float = 0f, val seconds: Int = 120, val foundTempo: Double = 0.0,
+                       val loops: List<SavedLoop> = emptyList()) {
+    val anyLoop get() = tracks.any { it.state != "empty" && it.state != "armed" }
+    companion object {
+        fun from(o: JSONObject): LooperState {
+            val t = o.optJSONArray("tracks")
+            val l = o.optJSONArray("loops")
+            return LooperState(o.optBoolean("running"), (0 until (t?.length() ?: 0)).map { LoopTrack.from(t!!.getJSONObject(it)) }.ifEmpty { List(3) { LoopTrack() } },
+                o.optBoolean("autorec"), o.optBoolean("sync", true), o.optBoolean("set_tempo", true), o.optDouble("decay", 1.0).toFloat(),
+                o.optDouble("threshold", -34.0).toFloat(), o.optDouble("memory", 0.0).toFloat(), o.optInt("seconds", 120),
+                o.optDouble("found_tempo", 0.0),
+                (0 until (l?.length() ?: 0)).map { val x = l!!.getJSONObject(it); SavedLoop(x.optString("name"), x.optLong("size"), x.optLong("mtime")) })
+        }
+    }
+}

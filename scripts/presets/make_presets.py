@@ -35,11 +35,10 @@ U = {
     "tinyterror": "http://guitarix.sourceforge.net/plugins/XTinyTerror_#_tinyterror_",
     "darkterror": "http://guitarix.sourceforge.net/plugins/XDarkTerror_#_darkterror_",
     "svt": "http://guitarix.sourceforge.net/plugins/gx_ampegsvt_#_ampegsvt_",
-    "basscab": "http://VeJaPlugins.com/plugins/Release/BassCab",
     "irloader": "http://moddevices.com/plugins/mod-devel/cabsim-IR-loader",
     "nam": "http://github.com/mikeoliphant/neural-amp-modeler-lv2",
     "chorus": "http://guitarix.sourceforge.net/plugins/gx_chorus_stereo#_chorus_stereo",
-    "vibe": "http://rakarrack.sourceforge.net/effects.html#Vibe",
+    "phaser": "http://guitarix.sourceforge.net/plugins/gx_phaser#_phaser",
     "tremolo": "http://guitarix.sourceforge.net/plugins/gxtubetremelo#tubetremelo",
     "autowah": "http://guitarix.sourceforge.net/plugins/gxautowah#autowah",
     "oc2": "http://guitarix.sourceforge.net/plugins/gx_oc_2_#_oc_2_",
@@ -187,8 +186,8 @@ PRESETS = [
         cab(ir=IR_1960_57CAP),
         B("reverb", "die", blend=0.2, roomsz=0.75, enable=1),
     ]),
-    ("Vibe Trip", ["Modulation", "Crunch"], "A Uni-Vibe throb into a Vox, with a wide reverb.", 90, (1, 0), [
-        B("vibe", "vibe", WIDTH=80, TEMPO=40, DEPTH=80, WETDRY=64, FB=30, TYPE=0, STEREO=0),
+    ("Phaser Crunch", ["Modulation", "Crunch"], "A slow phaser into a Vox, with a wide reverb.", 90, (1, 0), [
+        B("phaser", "phaser", dry_wet=50, speed=0.9, level=0),
         B("amp", "ac30", topboost=0, gain1=0.6, gain2=0.4, treble=0.5, bass=0.5, volume=0.45),
         cab(ir=IR_1960_414),
         B("reverb", "mverb", mix=20, decay=50, size=60, predelay=10, damping=50, density=60, bandwidth=60,
@@ -224,10 +223,9 @@ PRESETS = [
         ]], "mixer": {"a_level": -7.5, "a_pan": -70, "b_level": 1.5, "b_pan": 70}},
         B("reverb", "die", blend=0.12, roomsz=0.55, enable=1),
     ]),
-    ("Bass DI", ["Bass"], "For bass: compressor, an SVT and an Ampeg cab.", 100, (1, 0), [
+    ("Bass DI", ["Bass"], "For bass: compressor into an SVT with its own 8x10 cab.", 100, (1, 0), [
         B("comp", "comp", thr=-16, rat=4, att=15, rel=200, mak=4, kn=3),
-        B("amp", "svt", BASS=0.55, MIDDLE=0.5, TREBLE=0.45, VOLUME=0.3, LOWSWITCH=1, MIDSWITCH=1, HIGHSWITCH=0, CABSWITCH=0),
-        B("cab", "basscab", Model=0),
+        B("amp", "svt", BASS=0.55, MIDDLE=0.5, TREBLE=0.45, VOLUME=0.3, LOWSWITCH=1, MIDSWITCH=1, HIGHSWITCH=0, CABSWITCH=1),
     ]),
 ]
 
@@ -250,12 +248,12 @@ LEVELS = {
     "Jazz Warm": -3.0,
     "Fuzz Rock": -3.0,
     "Doom Fuzz": -1.0,
-    "Vibe Trip": -2.0,
+    "Phaser Crunch": -2.0,
     "Surf Tremolo": -0.5,
     "Octave Lead": -10.0,
     "NAM Amp and IR": 6.5,
     "Two Amps Stereo": 4.5,
-    "Bass DI": 9.0,
+    "Bass DI": -1.5,
 }
 
 
@@ -306,8 +304,6 @@ def build(title, chain, inn):
         f = vals.pop("file", None)
         ins, outs, n = b.add(blk["name"], uri, vals, x, y)
         x += 280.0
-        if blk["kind"] == "vibe":                 # stereo plugin in mono mode: both in, the left out
-            outs = outs[:1]
         b.wire(cur, ins)
         if f:
             files["effect-%d/%s" % (n, f[0])] = {"target": f[1], "param": f[2]}

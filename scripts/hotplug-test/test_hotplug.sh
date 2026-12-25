@@ -85,5 +85,19 @@ echo 'PSO_AUDIO_DEVICE="Other"' > "$PSO_CONF"; on loopback Other; plug 3 Other; 
 expect '[[ $(restarts) == 1 ]]' 'the named one plugged in: audio moves onto it'
 : > "$PSO_CONF"
 
+echo "== Bluetooth audio's device (pso-bt-alsa): its volume control on a card that is there"
+BT=$(cd "$(dirname "$0")/../.." && pwd)/userpatches/overlay/rootfs/usr/local/sbin/pso-bt-alsa
+export PSO_ASOUND_CONF=$T/asound.conf PSO_BT_CARD_FILE=$T/bt-card
+rm -rf "$PSO_ASOUND"/*; plug 1 Gen
+bash "$BT" Gen > /dev/null
+expect 'grep -q "card \"Gen\"" "$PSO_ASOUND_CONF" && [[ $(cat "$PSO_BT_CARD_FILE") == Gen ]]' 'the interface there: the volume control on it'
+unplug 1 Gen; mkdir -p "$PSO_ASOUND/card0"; echo Loopback > "$PSO_ASOUND/card0/id"; ln -sfn card0 "$PSO_ASOUND/Loopback"
+bash "$BT" Gen > /dev/null
+expect 'grep -q "card \"Loopback\"" "$PSO_ASOUND_CONF"' 'the interface gone: on the card that is there (it would not open on a missing one)'
+rm -rf "$PSO_ASOUND"/*
+bash "$BT" Gen > /dev/null
+expect '! grep -q softvol "$PSO_ASOUND_CONF" && grep -q "pcm.pso_bt {" "$PSO_ASOUND_CONF" && [[ ! -e $PSO_BT_CARD_FILE ]]' 'no card at all: still a device, without the volume control'
+expect 'grep -q "system:playback_1" "$PSO_ASOUND_CONF"' 'it plays into the pedal outputs'
+
 [[ $fails == 0 ]] && echo "ALL GOOD" || echo "$fails FAILURES"
 exit $(( fails > 0 ))

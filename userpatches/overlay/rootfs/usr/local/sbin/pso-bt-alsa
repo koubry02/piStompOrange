@@ -1,0 +1,52 @@
+#!/bin/bash
+# Writes the ALSA device Bluetooth audio plays into: "pso_bt" = softvol (volume and pan, its control on a sound
+# card) -> plug (any rate and format) -> JACK (system:playback_1/2). pso-audio-config runs it before every audio
+# start. The volume control lives on the interface; when the interface isn't there (audio on the stand-in),
+# on any other card; with no card at all, pso_bt is the plug alone (no volume, but sound). A softvol pointing at
+# a card that isn't there can't open, and then nothing from the phone is heard.
+# Usage: pso-bt-alsa <interface card id>     (PSO_ASOUND and PSO_ASOUND_CONF for tests)
+set -u
+dev=${1:-}
+asound=${PSO_ASOUND:-/proc/asound}
+out=${PSO_ASOUND_CONF:-/etc/asound.conf}
+card=""
+if [[ -n $dev && -e $asound/$dev ]]; then
+	card=$dev
+else
+	for c in "$asound"/card[0-9]*; do
+		[[ -r $c/id ]] && { card=$(cat "$c/id"); break; }
+	done
+fi
+jack='pcm.pso_bt_plug {
+	type plug
+	slave.pcm "pso_bt_jack"
+}
+pcm.pso_bt_jack {
+	type jack
+	playback_ports { 0 system:playback_1 1 system:playback_2 }
+}'
+if [[ -n $card ]]; then
+	cat > "$out" <<EOT
+pcm.pso_bt {
+	type softvol
+	slave.pcm "pso_bt_plug"
+	control { name "PSO BT Playback Volume"; card "${card}"; count 2 }
+	min_dB -51.0
+	max_dB 0.0
+	resolution 256
+}
+$jack
+EOT
+	echo "$card" > "${PSO_BT_CARD_FILE:-/run/pso/bt-card}" 2>/dev/null || true
+	echo "pso-bt-alsa: volume control on card $card"
+else
+	cat > "$out" <<EOT
+pcm.pso_bt {
+	type plug
+	slave.pcm "pso_bt_jack"
+}
+$jack
+EOT
+	rm -f "${PSO_BT_CARD_FILE:-/run/pso/bt-card}" 2>/dev/null || true
+	echo "pso-bt-alsa: no sound card for the volume control; Bluetooth plays at full level"
+fi

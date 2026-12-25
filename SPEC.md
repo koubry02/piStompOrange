@@ -596,6 +596,40 @@ without restarting the bar. Sounds: click (sine burst), beep, stick (noise); the
 is higher and louder. Settings other than on/off persist in `/var/lib/pso/metronome.json`.
 Timing checked offline: onsets every 24000 samples at 120 BPM / 48 kHz.
 
+## Looper
+
+`pso-looper` (C, `usr/lib/pso/looper/`, built in the image and, for updates, in CI on arm64) is a JACK client of its
+own, so loops keep playing through preset changes. It records what the preset sends to the outputs: it wires its
+inputs to whatever feeds `system:playback_1/2` from mod-host's plugins (`effect_*`, or `system:capture_*` on the
+Empty preset) and again on every graph change; its outputs go to `system:playback_1/2`. The core (`looper.h`) is
+realtime safe: constant work per sample, one memory pool taken at the start (pre-touched and locked), no locks.
+
+- Three tracks, stereo. Track 1 sets the loop; tracks 2 and 3 are rounded to whole multiples of it and stay in step
+  (each keeps the master's position at its start). Every recording and overdub is a layer of its own: undo and redo
+  go back through all of them (up to 64 layers, or as many as memory holds); a new overdub after undo replaces the
+  undone layers. Undo during an overdub drops it. An overdub finishes its first round as the loop plays on.
+- One-button use, as on a loop pedal: record, then play, overdub, play; stop, play from the top. Holding the
+  footswitch 1.5 s undoes, 3 s clears (midi.py, when the switch sends its release).
+- Auto-record: a press arms it; the first note above the threshold starts it, with 20 ms before the note kept.
+- End of a recording: with sync on, rounded to whole beats at the board tempo (a whole bar when within half a beat),
+  at least a bar. With sync off and "loop sets the tempo" on, `looper_tempo` works out the loop's tempo from its note
+  starts (beat grid fit, 60 to 180 bpm, the slower one when every other beat is accented, none without 4 clear note
+  starts) and the agent makes it the board tempo, once per fresh loop.
+- Multiply (twice as long, the loop repeats in it), reverse, half speed (interpolated), decay (older layers fade
+  each round while overdubbing), fade out (4 s), level per track, play all / stop all / clear all.
+- Memory: an eighth of the board's RAM, 60 to 300 s of stereo. Saved loops are 32-bit float WAVs in
+  `~/data/loops` (all tracks mixed or one); a WAV (any rate, 16/24/32-bit or float) loads into an empty track,
+  stopped, as a backing track.
+- API: `GET /api/looper` (tracks, settings, memory, saved loops), `POST /api/looper` `{action, track}` or settings
+  (`autorec`, `sync`, `set_tempo`, `decay`, `threshold`, `level` + `track`), `/api/looper/save|load|delete`,
+  `GET /api/looper/file?name=`. MIDI action `looper` with `button|stop|undo|redo|clear|playall|stopall|multiply|
+  reverse|half|fade` and a track.
+- Checked by `scripts/looper-test`: `test_looper.py` (the core: playback exact, overdubs, undo/redo through all
+  layers, auto-record keeps the attack, rounding, tracks in step, decay, multiply, reverse, half speed, fade, memory
+  running out, tempo found at 75/100/128/140 bpm and none for a held chord, no clicks), `test_ctl.py` (the agent's
+  side with a stand-in), `test_jack.py` (a real JACK server, dummy driver: wiring, playback, a preset change, overdub,
+  save and load).
+
 ## Bluetooth audio in ("Play along" in the app)
 
 Phone or tablet → A2DP → BlueALSA (`pso-bluealsa`, sink role) → `bluealsa-aplay` → ALSA
@@ -613,6 +647,14 @@ Phone or tablet → A2DP → BlueALSA (`pso-bluealsa`, sink role) → `bluealsa-
 `pso-btsink` is bound to JACK and comes back with it (`jack.service` wants it): every audio restart (buffer change,
 interface plugged in, self-tuning) used to leave it stopped. The volume and pan control appears on the interface only
 when a phone first plays; `pso-btsink` sets it as soon as it's there.
+`pso-bt-alsa` (run by `pso-audio-config` before each audio start) writes `pso_bt` with its volume control on a card
+that is there: the interface, else any other card (the loopback stand-in), else no volume stage at all. A softvol on a
+missing card can't open, and then nothing from the phone was heard. `pso-btsink` plays a second of silence through
+`pso_bt` first and falls back to `pso_bt_plug` (full level) when it doesn't open. `pso-bluealsa` is `PartOf`
+`bluetooth.service`: a bluetoothd restart (late Bluetooth firmware) dropped BlueALSA's speaker registration, so phones
+connected with no music link. `problem` also says when the player can't open its device (its log), when the player's
+ports feed nothing (they are wired to the outputs first, and reported only if that doesn't hold) and when the volume
+is 0.
 
 A2DP itself adds about 150 to 250 ms; it is for backing tracks, not for monitoring.
 `/api/btaudio` also lists paired devices (`devices: [{address, name, connected}]`). `problem` names the first of: the

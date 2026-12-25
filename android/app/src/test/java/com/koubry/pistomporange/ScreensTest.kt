@@ -164,6 +164,7 @@ class ScreensTest(private val device: String) {
     }
     @Test fun settings() = shot("settings") { go(Screen.Settings) }
     @Test fun playAlong() = shot("settings-playalong") { openPage("playalong") }
+    @Test fun looper() { vm.openPage("looper"); vm.loadLooper(); waitFor("looper") { vm.looper.running }; shot("looper") }
     @Test fun latency() = shot("settings-latency") { openPage("latency") }
     @Test fun phonePage() = shot("settings-phone") { openPage("phone") }
     @Test fun wifi() = shot("settings-wifi") { openPage("wifi") }

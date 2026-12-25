@@ -2,8 +2,11 @@
 
 ## Now
 - [ ] Audio engine speed pass: NAM builds compared on arm64 (`scripts/bench/nam`, Bench workflow), then the chain
-- [ ] Looper; Jam (drums and bass that follow you); Tone match from a song (find and tune a preset)
-- [ ] Bluetooth audio: phone connects, no sound
+- [ ] Jam (drums and bass that follow you); Tone match from a song (find and tune a preset)
+- [ ] On the board after the next image: the looper (Gig view and the Looper page, a footswitch mapped to it): record,
+      overdub, undo, change preset while it plays, auto-record, a loop setting the tempo; CPU with three tracks
+- [ ] On the board after the next image: Play along with the interface in and out; if a phone connects with no sound,
+      what Play along says
 - [ ] On the board after the next image: play each of the 20 factory presets, levels close to each other, no
       clicks on change; NAM Amp and IR plays the amp picked on TONE3000
 - [ ] On the board after the next image: pull the interface out while playing (app says No interface, red LED), put
@@ -114,6 +117,13 @@
 
 ## Done
 
+- [x] Looper: three tracks in step, unlimited overdubs with undo/redo, auto-record, rounding to the beat or the loop
+      setting the tempo, multiply, reverse, half speed, decay, fade, saved loops; plays on through preset changes;
+      footswitch (hold to undo or clear); tested offline and in a real JACK server
+- [x] Bluetooth audio: the device opens with or without the interface (its volume control on a card that is there,
+      or none), the player falls back rather than stay silent, BlueALSA restarts with bluetoothd, more reasons shown
+- [x] Every picked effect put through a loud first block, a dirty heap and a second copy (`torture.py`): rkr Vibe and
+      VeJa Bass Cabinets read memory they never set (NaN after some preset changes); out, presets changed
 - [x] Presets rendered through the pedal's own plugins (`scripts/presets/render`): levels matched (they were 26 dB
       apart); the British 1960A and VeJa Cabinet (+300 dB garbage from their second copy on, so a scream after a
       preset change) and Calf's Mono Compressor (NaN when a preset loads while you play) replaced by the IR loader

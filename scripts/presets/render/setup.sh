@@ -26,7 +26,7 @@ cp "$repo"/userpatches/overlay/rootfs/usr/lib/pso/routing/*.ttl .lv2/pso-routing
 aarch64-linux-gnu-gcc -O2 -fPIC -shared -o .lv2/pso-routing.lv2/pso-routing.so "$repo/userpatches/overlay/rootfs/usr/lib/pso/routing/pso-routing.c" -lm
 [[ -f deb/Packages ]] || { curl -fsS http://deb.debian.org/debian/dists/trixie/main/binary-arm64/Packages.xz -o deb/Packages.xz && xz -df deb/Packages.xz; }
 python3 "$here/sysroot.py" deb/Packages sysroot libc6 libstdc++6 libgcc-s1 libfftw3-single3 libfftw3-double3 libsndfile1 \
-	libsamplerate0 libexpat1 libfluidsynth3 >/dev/null
+	libsamplerate0 libexpat1 libfluidsynth3 libzita-resampler1 libzita-convolver4 libfreetype6 >/dev/null
 ln -sfn usr/lib sysroot/lib
 ln -sf libfluidsynth.so.3 sysroot/usr/lib/aarch64-linux-gnu/libfluidsynth.so.2   # the image's libfluidsynth2-compat
 mkdir -p sysroot/home/pistomp && ln -sfn "$w/.lv2" sysroot/home/pistomp/.lv2       # some bundles name this path
@@ -36,5 +36,5 @@ if [[ ! -f "nm/Tim R JCM2000 Crunch.nam" ]]; then
 	git -C nm checkout -q HEAD -- "Tim R JCM2000 Crunch.nam"
 fi
 mkdir -p tools
-aarch64-linux-gnu-gcc -O2 -Wall -Wno-array-bounds -Wno-stringop-overflow -o tools/host "$here/host.c" -ldl -lm
+aarch64-linux-gnu-gcc -O2 -Wall -Wno-array-bounds -Wno-stringop-overflow -o tools/host "$here/host.c" -ldl -Wl,--no-as-needed -lm   # libm for every plugin, as mod-host has it
 echo "ready: python3 $here/render.py $w <out dir>"

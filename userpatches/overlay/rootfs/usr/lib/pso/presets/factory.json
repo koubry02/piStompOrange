@@ -14,7 +14,7 @@
   "Jazz_Warm.pedalboard",
   "Fuzz_Rock.pedalboard",
   "Doom_Fuzz.pedalboard",
-  "Vibe_Trip.pedalboard",
+  "Phaser_Crunch.pedalboard",
   "Surf_Tremolo.pedalboard",
   "Octave_Lead.pedalboard",
   "NAM_Amp_and_IR.pedalboard",
@@ -77,7 +77,7 @@
    "Fuzz",
    "High gain"
   ],
-  "Vibe_Trip.pedalboard": [
+  "Phaser_Crunch.pedalboard": [
    "Modulation",
    "Crunch"
   ],
@@ -116,12 +116,12 @@
   "Jazz_Warm.pedalboard": "Dark, round clean with a soft room.",
   "Fuzz_Rock.pedalboard": "A Fuzz Face into a clean-ish Plexi: roll the guitar's volume back to clean it up.",
   "Doom_Fuzz.pedalboard": "Big Muff into a Tiny Terror and a 4x12: low, thick and slow.",
-  "Vibe_Trip.pedalboard": "A Uni-Vibe throb into a Vox, with a wide reverb.",
+  "Phaser_Crunch.pedalboard": "A slow phaser into a Vox, with a wide reverb.",
   "Surf_Tremolo.pedalboard": "Bright Fender, tube tremolo and a splashy plate.",
   "Octave_Lead.pedalboard": "An octave down under a Big Muff: huge single notes, with a delay on the tempo.",
   "NAM_Amp_and_IR.pedalboard": "Your amp from TONE3000 or the Starter amps, through a cab IR. Pick another amp or IR in its block.",
   "Two_Amps_Stereo.pedalboard": "Two lanes: a Vox on the left, an Orange through a 2x12 IR on the right.",
-  "Bass_DI.pedalboard": "For bass: compressor, an SVT and an Ampeg cab."
+  "Bass_DI.pedalboard": "For bass: compressor into an SVT with its own 8x10 cab."
  },
  "links": {
   "Clean_Sparkle.pedalboard": {
@@ -166,7 +166,7 @@
   "Doom_Fuzz.pedalboard": {
    "effect-4/1960 4x12 SM57 cap.wav": "Speaker Cabinets IRs/piStompOrange/1960 4x12 SM57 cap.wav"
   },
-  "Vibe_Trip.pedalboard": {
+  "Phaser_Crunch.pedalboard": {
    "effect-4/1960 4x12 C414.wav": "Speaker Cabinets IRs/piStompOrange/1960 4x12 C414.wav"
   },
   "Surf_Tremolo.pedalboard": {

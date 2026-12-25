@@ -142,7 +142,8 @@ PICKS = load_picks()
 # Plugins that break on the pedal (found by rendering presets through the pedal's own plugins, scripts/presets/render):
 # not offered, and refused when asked for. VeJa's British 1960A and Cabinet share state between copies: from the
 # second copy on (after a preset change too) they put out garbage, +300 dB and more. Calf's Mono Compressor puts out
-# NaN, then silence, when its first sound is already loud (a preset loaded while playing).
+# NaN, then silence, when its first sound is already loud (a preset loaded while playing). rkr Vibe and VeJa Bass
+# Cabinets read memory they never set (scripts/presets/render/torture.py, "dirty heap"): NaN, then silence.
 BROKEN = {
     "http://VeJaPlugins.com/plugins/Release/veja-1960-cab":
         "The British 1960A screams after a preset change. Use the IR loader with a 1960 4x12 IR.",
@@ -150,6 +151,11 @@ BROKEN = {
         "The Cabinet block screams after a preset change. Use the IR loader with a cab IR.",
     "http://calf.sourceforge.net/plugins/MonoCompressor":
         "Calf's compressor goes silent when a preset loads while you play. Use ZamComp.",
+    # these read memory they never set: after some preset changes, NaN and silence
+    "http://rakarrack.sourceforge.net/effects.html#Vibe":
+        "rkr Vibe goes silent after some preset changes. Use GxPhaser or a chorus.",
+    "http://VeJaPlugins.com/plugins/Release/BassCab":
+        "Bass Cabinets goes silent after some preset changes. Use the SVT's own cab or the IR loader.",
 }
 
 

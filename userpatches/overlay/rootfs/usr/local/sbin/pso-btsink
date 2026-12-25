@@ -8,13 +8,23 @@ case "${PSO_BT_MODE:-balanced}" in
 esac
 export JACK_PROMISCUOUS_SERVER=jack JACK_NO_START_SERVER=1
 help="$(bluealsa-aplay --help 2>&1)"
-args=(-D pso_bt --pcm-buffer-time=$buf --pcm-period-time=$per)
+# The device must open, or nothing from the phone is heard: a second of silence through it first. If the volume
+# stage can't open (its card went away), play without it rather than not at all.
+pcm=pso_bt
+if ! timeout 8 aplay -q -D pso_bt -t raw -f S16_LE -r 48000 -c 2 -d 1 /dev/zero 2>/tmp/pso-btsink-probe; then
+	echo "pso-btsink: pso_bt does not open ($(tr '\n' ' ' < /tmp/pso-btsink-probe)); playing without the volume control"
+	pcm=pso_bt_plug
+	echo novolume > /tmp/pso-bt-novolume 2>/dev/null || true
+else
+	rm -f /tmp/pso-bt-novolume 2>/dev/null || true
+fi
+args=(-D $pcm --pcm-buffer-time=$buf --pcm-period-time=$per)
 grep -q -- '--single-audio' <<<"$help" && args+=(--single-audio)
 grep -q -- '--profile-a2dp' <<<"$help" && args+=(--profile-a2dp)
 echo "pso-btsink: bluealsa-aplay ${args[*]}"
 # The volume control appears on the interface only when a phone first plays: set it as soon as it's there.
 # (amixer only while waiting: this runs on the audio cores.)
-card=$(cat /var/lib/pso/last-card 2>/dev/null)
-[[ -n $card ]] && ( until amixer -c "$card" cget name='PSO BT Playback Volume' >/dev/null 2>&1; do sleep 3; done
+card=$(cat /run/pso/bt-card 2>/dev/null || cat /var/lib/pso/last-card 2>/dev/null)
+[[ -n $card && $pcm == pso_bt ]] && ( until amixer -c "$card" cget name='PSO BT Playback Volume' >/dev/null 2>&1; do sleep 3; done
   /usr/local/sbin/pso-btsink-level ) &
 exec bluealsa-aplay "${args[@]}"

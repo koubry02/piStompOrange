@@ -97,7 +97,21 @@ int main(int argc, char **argv) {
     return 0;
 }
 
+/* PSO_DIRTY=1: the heap is left full of NaN bytes before each plan, so a plugin that reads memory it never set
+ * shows it every time (in mod-host, after a few preset changes, the heap is like that by chance). */
+static void dirty(void) {
+    static size_t sizes[] = { 24, 64, 200, 1000, 4096, 20000, 70000, 300000, 1500000 };
+    void *keep[4096]; int n = 0;
+    for (int r = 0; r < 40; r++)
+        for (unsigned i = 0; i < sizeof sizes / sizeof *sizes && n < 4096; i++) {
+            void *b = malloc(sizes[i]);
+            if (b) { memset(b, 0xFF, sizes[i]); keep[n++] = b; }
+        }
+    for (int i = 0; i < n; i++) free(keep[i]);
+}
+
 static int run_plan(const char *plan, const char *inpath, FILE *fo) {
+    if (getenv("PSO_DIRTY")) dirty();
     np = 0;
     float fsr = FS; int32_t blk = BLOCK, seq = ATOMCAP;
     LV2_Options_Option opts[] = {

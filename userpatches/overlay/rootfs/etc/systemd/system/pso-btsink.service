@@ -2,6 +2,7 @@
 Description=piStompOrange Bluetooth audio into the pedal outputs
 After=pso-bluealsa.service jack.service mod-host.service
 Requires=pso-bluealsa.service
+PartOf=pso-bluealsa.service
 BindsTo=jack.service
 # Keep retrying while JACK and Bluetooth settle at boot instead of giving up as "failed".
 StartLimitIntervalSec=0

@@ -1,109 +1,4 @@
 {
-"http://VeJaPlugins.com/plugins/Release/BassCab": {
-"bundle": "veja-bass-cab.lv2",
-"micro": 0,
-"minor": 1,
-"name": "Bass Cabinets",
-"params": [],
-"ports": [
-{
-"default": null,
-"index": 0,
-"max": null,
-"min": null,
-"name": "Input",
-"points": [],
-"props": [],
-"symbol": "In",
-"types": [
-"AudioPort",
-"InputPort"
-]
-},
-{
-"default": null,
-"index": 1,
-"max": null,
-"min": null,
-"name": "Output",
-"points": [],
-"props": [],
-"symbol": "Out",
-"types": [
-"AudioPort",
-"OutputPort"
-]
-},
-{
-"default": 0,
-"index": 2,
-"max": 0,
-"min": -90,
-"name": "Attenuation",
-"points": [],
-"props": [],
-"symbol": "Attenuation",
-"types": [
-"ControlPort",
-"InputPort"
-]
-},
-{
-"default": 0,
-"index": 3,
-"max": 9,
-"min": 0,
-"name": "Model",
-"points": [
-{
-"label": "Ampeg Classic",
-"value": 0
-},
-{
-"label": "Ashtown ABM Bright",
-"value": 1
-},
-{
-"label": "Ashtown ABM Deep",
-"value": 2
-},
-{
-"label": "Ashtown MAG",
-"value": 3
-},
-{
-"label": "BES Gorm",
-"value": 4
-},
-{
-"label": "Kallien Grueger Bright",
-"value": 5
-},
-{
-"label": "Kallien Grueger Dark",
-"value": 6
-},
-{
-"label": "Rondall",
-"value": 7
-},
-{
-"label": "Brittvile",
-"value": 8
-}
-],
-"props": [
-"integer",
-"enumeration"
-],
-"symbol": "Model",
-"types": [
-"ControlPort",
-"InputPort"
-]
-}
-]
-},
 "http://distrho.sf.net/plugins/MVerb": {
 "bundle": "MVerb.lv2",
 "micro": 0,
@@ -2591,316 +2486,6 @@
 "points": [],
 "props": [],
 "symbol": "Gain",
-"types": [
-"ControlPort",
-"InputPort"
-]
-}
-]
-},
-"http://rakarrack.sourceforge.net/effects.html#Vibe": {
-"bundle": "rkr-labs.lv2",
-"micro": 0,
-"minor": 0,
-"name": "rkr Vibe",
-"params": [],
-"ports": [
-{
-"default": null,
-"index": 0,
-"max": null,
-"min": null,
-"name": "Audio In L",
-"points": [],
-"props": [],
-"symbol": "INPUT_L",
-"types": [
-"AudioPort",
-"InputPort"
-]
-},
-{
-"default": null,
-"index": 1,
-"max": null,
-"min": null,
-"name": "Audio In R",
-"points": [],
-"props": [],
-"symbol": "INPUT_R",
-"types": [
-"AudioPort",
-"InputPort"
-]
-},
-{
-"default": null,
-"index": 2,
-"max": null,
-"min": null,
-"name": "Audio Out L",
-"points": [],
-"props": [],
-"symbol": "OUTPUT_L",
-"types": [
-"AudioPort",
-"OutputPort"
-]
-},
-{
-"default": null,
-"index": 3,
-"max": null,
-"min": null,
-"name": "Audio Out R",
-"points": [],
-"props": [],
-"symbol": "OUTPUT_R",
-"types": [
-"AudioPort",
-"OutputPort"
-]
-},
-{
-"default": 0,
-"index": 4,
-"max": 1,
-"min": 0,
-"name": "Bypass",
-"points": [],
-"props": [
-"integer",
-"toggled",
-"notOnGUI"
-],
-"symbol": "BYPASS",
-"types": [
-"ControlPort",
-"InputPort"
-]
-},
-{
-"default": 64,
-"index": 5,
-"max": 127,
-"min": 0,
-"name": "Width",
-"points": [],
-"props": [
-"integer"
-],
-"symbol": "WIDTH",
-"types": [
-"ControlPort",
-"InputPort"
-]
-},
-{
-"default": 14,
-"index": 6,
-"max": 600,
-"min": 1,
-"name": "Tempo",
-"points": [],
-"props": [
-"integer"
-],
-"symbol": "TEMPO",
-"types": [
-"ControlPort",
-"InputPort"
-]
-},
-{
-"default": 0,
-"index": 7,
-"max": 127,
-"min": 0,
-"name": "Randomness",
-"points": [],
-"props": [
-"integer"
-],
-"symbol": "RND",
-"types": [
-"ControlPort",
-"InputPort"
-]
-},
-{
-"default": 1,
-"index": 8,
-"max": 11,
-"min": 0,
-"name": "LFO Type",
-"points": [
-{
-"label": "Sine",
-"value": 0
-},
-{
-"label": "Triangle",
-"value": 1
-},
-{
-"label": "Ramp Up",
-"value": 2
-},
-{
-"label": "Ramp Down",
-"value": 3
-},
-{
-"label": "ZigZag",
-"value": 4
-},
-{
-"label": "Modulated Square",
-"value": 5
-},
-{
-"label": "Modulated Saw",
-"value": 6
-},
-{
-"label": "Lorenz Fractal",
-"value": 7
-},
-{
-"label": "Lorenz Fractal XY",
-"value": 8
-},
-{
-"label": "Random Sample and Hold",
-"value": 9
-},
-{
-"label": "Triangle Topped Sine",
-"value": 10
-},
-{
-"label": "Triangle Bottomed Sine",
-"value": 11
-}
-],
-"props": [
-"integer",
-"enumeration"
-],
-"symbol": "TYPE",
-"types": [
-"ControlPort",
-"InputPort"
-]
-},
-{
-"default": 32,
-"index": 9,
-"max": 63,
-"min": -64,
-"name": "LFO L/R Delay",
-"points": [],
-"props": [
-"integer"
-],
-"symbol": "STDL",
-"types": [
-"ControlPort",
-"InputPort"
-]
-},
-{
-"default": 0,
-"index": 10,
-"max": 64,
-"min": -64,
-"name": "Pan",
-"points": [],
-"props": [
-"integer"
-],
-"symbol": "PAN",
-"types": [
-"ControlPort",
-"InputPort"
-]
-},
-{
-"default": 64,
-"index": 11,
-"max": 128,
-"min": 0,
-"name": "Wet/Dry",
-"points": [],
-"props": [
-"integer"
-],
-"symbol": "WETDRY",
-"types": [
-"ControlPort",
-"InputPort"
-]
-},
-{
-"default": 40,
-"index": 12,
-"max": 64,
-"min": -64,
-"name": "Feedback",
-"points": [],
-"props": [
-"integer"
-],
-"symbol": "FB",
-"types": [
-"ControlPort",
-"InputPort"
-]
-},
-{
-"default": 64,
-"index": 13,
-"max": 127,
-"min": 0,
-"name": "Depth",
-"points": [],
-"props": [
-"integer"
-],
-"symbol": "DEPTH",
-"types": [
-"ControlPort",
-"InputPort"
-]
-},
-{
-"default": 0,
-"index": 14,
-"max": 128,
-"min": 0,
-"name": "Left/Right Crossover",
-"points": [],
-"props": [
-"integer"
-],
-"symbol": "LRCR",
-"types": [
-"ControlPort",
-"InputPort"
-]
-},
-{
-"default": 0,
-"index": 15,
-"max": 1,
-"min": 0,
-"name": "Stereo",
-"points": [],
-"props": [
-"integer",
-"toggled"
-],
-"symbol": "STEREO",
 "types": [
 "ControlPort",
 "InputPort"
@@ -5454,6 +5039,85 @@
 ],
 "minor": 2,
 "micro": 7,
+"params": []
+},
+"http://guitarix.sourceforge.net/plugins/gx_phaser#_phaser": {
+"bundle": "gx_phaser.lv2",
+"name": "GxPhaser",
+"ports": [
+{
+"index": 0,
+"symbol": "dry_wet",
+"name": "Dry/Wet",
+"types": [
+"ControlPort",
+"InputPort"
+],
+"min": 0.0,
+"max": 100.0,
+"default": 50.0,
+"props": [],
+"points": []
+},
+{
+"index": 1,
+"symbol": "level",
+"name": "LEVEL",
+"types": [
+"ControlPort",
+"InputPort"
+],
+"min": -60.0,
+"max": 10.0,
+"default": 0.0,
+"props": [],
+"points": []
+},
+{
+"index": 2,
+"symbol": "speed",
+"name": "SPEED",
+"types": [
+"ControlPort",
+"InputPort"
+],
+"min": 0.0,
+"max": 10.0,
+"default": 0.5,
+"props": [],
+"points": []
+},
+{
+"index": 3,
+"symbol": "out",
+"name": "Out",
+"types": [
+"AudioPort",
+"OutputPort"
+],
+"min": null,
+"max": null,
+"default": null,
+"props": [],
+"points": []
+},
+{
+"index": 4,
+"symbol": "in",
+"name": "In",
+"types": [
+"AudioPort",
+"InputPort"
+],
+"min": null,
+"max": null,
+"default": null,
+"props": [],
+"points": []
+}
+],
+"minor": 28,
+"micro": 3,
 "params": []
 }
 }

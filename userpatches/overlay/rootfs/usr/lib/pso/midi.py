@@ -20,7 +20,10 @@ BLE_MIDI_UUID = "03b80e5a-ede8-4b33-a751-6ce34ec4c700"
 NOT_CONTROLLERS = ("System", "Midi Through", "mod-host", "jack", "JACK", "PipeWire", "a2j", "aseqdump", "pso-")
 NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 ROLAND_MODELS = {"00000033": "Katana"}
-ACTIONS = ("next", "prev", "preset", "program", "scene", "scene_next", "stomp", "tap", "knob")
+ACTIONS = ("next", "prev", "preset", "program", "scene", "scene_next", "stomp", "tap", "knob", "looper")
+# looper footswitch: what a press does (arg "button:0" = record/play/overdub on track 1); holding it 1.5 s undoes
+# the last overdub, 3 s clears the track (as on most loop pedals), when the switch sends its release
+LOOPER_CMDS = ("button", "stop", "undo", "redo", "clear", "playall", "stopall", "multiply", "reverse", "half", "fade")
 SWITCH_GAP = 1.0      # s: a release this soon after a press is the same press (momentary switches)
 
 
@@ -158,6 +161,11 @@ def clean_mapping(m):
         out["arg"] = str(arg or "")[:80]
         if not out["arg"]:
             raise ValueError("pick the effect it turns on and off")
+    elif m["action"] == "looper":
+        cmd, _, track = str(arg or "button:0").partition(":")
+        if cmd not in LOOPER_CMDS:
+            raise ValueError("pick what the looper does")
+        out["arg"] = "%s:%d" % (cmd, max(0, min(2, int(track or 0))))
     elif m["action"] == "knob":
         if not isinstance(arg, dict) or not arg.get("id") or not arg.get("symbol"):
             raise ValueError("pick the knob it moves")
@@ -184,6 +192,7 @@ class Midi:
         self.connecting = ""
         self.taps = []
         self.pressed = {}        # key -> time of the last press (momentary switches send a release too)
+        self.held = {}           # key -> since when a looper switch is down (its release clears it)
         self.proc = None
 
     # ---------------------------------------------------------- settings
@@ -248,6 +257,7 @@ class Midi:
                 continue
             if ev["type"] in ("cc", "note") and not m["every"]:
                 if not value:            # a release: the switch was already counted when it went down
+                    self.held.pop(key, None)
                     continue
                 if now - self.pressed.get(key, 0) < 0.05:
                     continue             # one press, sent twice
@@ -268,8 +278,20 @@ class Midi:
                 self._do("stomp", m["arg"])
             elif m["action"] == "tap":
                 self.tap(now)
+            elif m["action"] == "looper":
+                cmd, _, track = m["arg"].partition(":")
+                self._do("looper", cmd, int(track or 0))
+                if cmd == "button":
+                    self.held[key] = now
+                    threading.Timer(1.5, self._looper_hold, args=(key, now, int(track or 0), "undo")).start()
+                    threading.Timer(3.0, self._looper_hold, args=(key, now, int(track or 0), "clear")).start()
             done.append(m["action"])
         return done
+
+    def _looper_hold(self, key, since, track, cmd):
+        """Still held since `since`: hold = undo (1.5 s), longer = clear (3 s)."""
+        if self.held.get(key) == since:
+            self._do("looper", cmd, track)
 
     def _do(self, name, *args):
         try:

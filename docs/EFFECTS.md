@@ -58,7 +58,6 @@ Sources: [MOD forum, plugin recommendations](https://forum.mod.audio/t/plug-ins-
 | IR loader cabsim | Cab IR loader, the one TONE3000 IRs go into |
 | Convolution Loader | Stereo IR loader for long IRs and rooms |
 | x42 - IR Convolver Mono | Low-latency IR loader |
-| Bass Cabinets | Ready-made bass cabs |
 
 Taken out after rendering every preset through the pedal's own plugins (`scripts/presets/render`), and refused by
 the pedal (`board.BROKEN`):
@@ -67,6 +66,9 @@ the pedal (`board.BROKEN`):
   1960A bundle into `Speaker Cabinets IRs/piStompOrange`) or the built-in 2x12.
 - Calf Mono Compressor: NaN, then silence, when its first sound is already loud (a preset loaded while playing).
   ZamComp takes its place.
+- rkr Vibe and VeJa Bass Cabinets read memory they never set: with mod-host's heap after some preset changes (the
+  render's "dirty heap" run fills it with NaN bytes) they put out NaN, then silence. Phaser Crunch uses GxPhaser,
+  Bass DI the SVT's own cab.
 
 ## Drive
 
@@ -141,7 +143,6 @@ the pedal (`board.BROKEN`):
 | TAP Tremolo | Simple tremolo |
 | GxTubeTremelo | Amp-style tube tremolo |
 | rkr OpticalTrem | Optical tremolo |
-| rkr Vibe | Uni-Vibe |
 | MDA Leslie | Rotary speaker |
 | TAP Rotary Speaker | Rotary speaker |
 | setBfree Whirl Speaker | Best rotary speaker of the lot (setBfree) |

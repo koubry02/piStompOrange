@@ -90,6 +90,8 @@ fun GigScreen(vm: PedalViewModel) {
                 Text("Tuner", style = T.title)
             }
         }
+        Spacer(Modifier.height(16.dp))
+        LooperStrip(vm, padH)
         vm.btAudio?.let { b ->
             if (b.enabled) {
                 Spacer(Modifier.height(16.dp))
