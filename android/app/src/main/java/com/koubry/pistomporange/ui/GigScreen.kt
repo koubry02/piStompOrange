@@ -60,6 +60,7 @@ fun GigScreen(vm: PedalViewModel) {
     val padH = ((maxHeight.value - fixed) / rows).coerceIn(if (wide) 96f else 84f, if (wide) 200f else 120f).dp
     Column(Modifier.fillMaxSize().padding(horizontal = pad).verticalScroll(rememberScrollState())) {
         PresetSwitcher(vm)
+        vm.backTo?.let { p -> BackToPrevious(vm, p, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp)) }
         if (vm.tempoOpen) TempoSheet(vm)
         if (ble) {
             Text("Stage mode: the pedal's Wi-Fi is off. Presets switch over Bluetooth; stomps and scenes need Wi-Fi.",

@@ -111,7 +111,29 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     var pendingImport by mutableStateOf<android.net.Uri?>(null)
     var activeSetlist by mutableStateOf("")
     var currentBundle by mutableStateOf("")
-    var currentIndex by mutableStateOf(-1)
+    private var currentIndexState by mutableStateOf(-1)
+    /** The preset playing; a change (from here, a footswitch or the pedal) offers the way back for a few seconds. */
+    var currentIndex: Int
+        get() = currentIndexState
+        set(v) {
+            val old = currentIndexState
+            currentIndexState = v
+            if (old >= 0 && v >= 0 && old != v) presets.firstOrNull { it.i == old }?.takeIf { !it.empty }?.let { offerBack(it) }
+        }
+    /** The preset just left, offered for a few seconds ("Back to Clean Sparkle"): a wrong press on stage is one tap away. */
+    var backTo by mutableStateOf<Preset?>(null)
+        private set
+    private var backJob: Job? = null
+    private fun offerBack(p: Preset) {
+        backTo = p
+        backJob?.cancel()
+        backJob = viewModelScope.launch { delay(8000); backTo = null }
+    }
+    fun goBackToPrevious() {
+        val p = backTo ?: return
+        backTo = null; backJob?.cancel()
+        loadPreset(p)
+    }
     /** The preset playing is the Empty one: Save makes a new preset. */
     val onEmpty get() = presets.firstOrNull { it.i == currentIndex }?.empty == true
     var config by mutableStateOf<Map<String, String>>(emptyMap())
@@ -140,7 +162,9 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------- navigation
     private val connected get() = linkState == Link.Wifi || linkState == Link.Bluetooth
     /** The screen you land on and Back returns to. */
-    val home get() = if (linkState == Link.Bluetooth) Screen.Gig else Screen.Board
+    val home get() = if (linkState == Link.Bluetooth) Screen.Gig else lastTab()
+    /** The tab used last (Board, Gig or Play), where the app opens. */
+    private fun lastTab() = when (prefs.lastTab) { "Gig" -> Screen.Gig; "Play" -> Screen.Play; else -> Screen.Board }
 
     fun linkStateWifi() = linkState == Link.Wifi
 
@@ -158,6 +182,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         parentPage = null
         presetsFrom = if (s == Screen.Presets && (screen == Screen.Board || screen == Screen.Gig)) screen else null
         screen = s
+        if (s == Screen.Board || s == Screen.Gig || s == Screen.Play) prefs.lastTab = s.name
         pageFrom = null
         if (s == Screen.Settings && linkState == Link.Wifi) loadConfig()
     }
@@ -360,7 +385,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             if (r.isSuccess) {
                 linkState = Link.Wifi
                 busy = null
-                screen = Screen.Board
+                screen = lastTab()
                 if (!prefs.toured) { prefs.toured = true; tourOpen = true }
                 startPolling()
                 pendingImport?.let { screen = Screen.Presets; importPresets(getApplication(), it) }
@@ -485,7 +510,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         if (boardEdited && !force && screen != Screen.Gig) { pendingPreset = p; return }
         pendingPreset = null
         currentIndex = p.i
-        selected = null; detail = null; autoSelected = false; undo.clear()
+        selected = null; detail = null; autoSelected = false; undo.clear(); redo.clear()
         command("load:${p.i}")
         presetsFrom?.let { if (screen == Screen.Presets) { screen = it; presetsFrom = null } }
     }
@@ -1295,14 +1320,19 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Knob moves: the UI updates at once, the pedal gets the latest value every 40 ms. */
+    private val BYPASS = ":bypass"
+
+    /** One edit to undo or redo: a knob (symbol) or a block on or off (symbol BYPASS, value 1 = off). */
     data class Edit(val id: String, val symbol: String, val before: Float, val at: Long)
     val undo = mutableStateListOf<Edit>()
+    val redo = mutableStateListOf<Edit>()
 
     fun setParam(id: String, symbol: String, value: Float, recordUndo: Boolean = true) {
         if (recordUndo) {
             val prev = detail?.takeIf { it.id == id }?.controls?.firstOrNull { it.symbol == symbol }?.value
             val last = undo.lastOrNull()
             val now = System.currentTimeMillis()
+            if (prev != null) redo.clear()
             if (prev != null && !(last != null && last.id == id && last.symbol == symbol && now - last.at < 1500)) {
                 undo.add(Edit(id, symbol, prev, now)); if (undo.size > 50) undo.removeAt(0)
             } else if (last != null && last.id == id && last.symbol == symbol) undo[undo.size - 1] = last.copy(at = now)
@@ -1324,12 +1354,74 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
 
     fun undoLast() {
         val e = undo.removeLastOrNull() ?: return
-        if (selected != e.id) select(e.id)
-        setParam(e.id, e.symbol, e.before, recordUndo = false)
+        redo.add(e.copy(before = valueNow(e)))
+        apply(e)
         message = "Undone"
     }
 
-    fun setBypass(id: String, bypassed: Boolean) {
+    // ---------------------------------------------------------------- a block's saved settings
+    data class BlockSetting(val name: String, val values: Map<String, Float>)
+    /** The "Save these settings" name box is open. */
+    var savingSetting by mutableStateOf(false)
+
+    /** The settings saved for this kind of block (its plugin), newest first. */
+    fun blockSettings(uri: String): List<BlockSetting> = runCatching {
+        val a = JSONObject(prefs.blockSettings).optJSONArray(uri) ?: return emptyList()
+        (0 until a.length()).map { i -> val o = a.getJSONObject(i); val v = o.getJSONObject("values")
+            BlockSetting(o.getString("name"), v.keys().asSequence().associateWith { v.getDouble(it).toFloat() }) }
+    }.getOrDefault(emptyList())
+
+    /** The open block's knobs and switches saved under a name, for any preset with the same effect. */
+    fun saveBlockSetting(name: String) {
+        val d = detail ?: return
+        val uri = blocks.firstOrNull { it.id == d.id }?.uri ?: return
+        val n = name.trim().ifBlank { "My ${d.name}" }.take(32)
+        val all = runCatching { JSONObject(prefs.blockSettings) }.getOrDefault(JSONObject())
+        val old = all.optJSONArray(uri) ?: org.json.JSONArray()
+        val a = org.json.JSONArray().put(JSONObject().put("name", n).put("values", JSONObject().apply { d.controls.forEach { put(it.symbol, it.value.toDouble()) } }))
+        for (i in 0 until old.length()) old.getJSONObject(i).takeIf { it.optString("name") != n }?.let { a.put(it) }
+        all.put(uri, a)
+        prefs.blockSettings = all.toString()
+        message = "Saved as $n"
+    }
+
+    /** Puts a saved setting on the open block (each knob one undo step back). */
+    fun useBlockSetting(s: BlockSetting) {
+        val d = detail ?: return
+        s.values.forEach { (sym, v) -> if (d.controls.any { it.symbol == sym }) setParam(d.id, sym, v) }
+        message = s.name
+    }
+
+    fun forgetBlockSetting(uri: String, name: String) {
+        val all = runCatching { JSONObject(prefs.blockSettings) }.getOrDefault(JSONObject())
+        val old = all.optJSONArray(uri) ?: return
+        val a = org.json.JSONArray()
+        for (i in 0 until old.length()) old.getJSONObject(i).takeIf { it.optString("name") != name }?.let { a.put(it) }
+        all.put(uri, a); prefs.blockSettings = all.toString()
+    }
+
+    /** Puts back what Undo took away. */
+    fun redoLast() {
+        val e = redo.removeLastOrNull() ?: return
+        undo.add(e.copy(before = valueNow(e)))
+        apply(e)
+        message = "Redone"
+    }
+
+    private fun valueNow(e: Edit): Float =
+        if (e.symbol == BYPASS) (if (blocks.firstOrNull { it.id == e.id }?.bypassed == true) 1f else 0f)
+        else detail?.takeIf { it.id == e.id }?.controls?.firstOrNull { it.symbol == e.symbol }?.value ?: e.before
+
+    private fun apply(e: Edit) {
+        if (e.symbol == BYPASS) { setBypass(e.id, e.before > 0.5f, recordUndo = false); return }
+        if (selected != e.id) select(e.id)
+        setParam(e.id, e.symbol, e.before, recordUndo = false)
+    }
+
+    fun setBypass(id: String, bypassed: Boolean, recordUndo: Boolean = true) {
+        if (recordUndo) blocks.firstOrNull { it.id == id }?.let { b ->
+            if (b.bypassed != bypassed) { redo.clear(); undo.add(Edit(id, BYPASS, if (b.bypassed) 1f else 0f, System.currentTimeMillis())); if (undo.size > 50) undo.removeAt(0) }
+        }
         val i = blocks.indexOfFirst { it.id == id }
         if (i >= 0) blocks[i] = blocks[i].copy(bypassed = bypassed)
         detail = detail?.let { if (it.id == id) it.copy(bypassed = bypassed) else it }

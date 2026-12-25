@@ -535,6 +535,11 @@ fun BlockMenu(vm: PedalViewModel, b: Block, close: () -> Unit) {
         else -> {
             MenuItem(if (b.bypassed) "Turn on" else "Turn off") { close(); vm.setBypass(b.id, !b.bypassed) }
             MenuItem("Replace") { close(); vm.startAdd(PedalViewModel.AddTarget.Replace(b.id)) }
+            // this block's settings, kept for any preset with the same effect
+            if (vm.detail?.id == b.id && b.category != "io") {
+                MenuItem("Save these settings") { close(); vm.savingSetting = true }
+                vm.blockSettings(b.uri).take(6).forEach { s -> MenuItem("Use ${s.name}") { close(); vm.useBlockSetting(s) } }
+            }
             MenuItem("Add effect before") { close(); vm.startAdd(PedalViewModel.AddTarget.Before(b.id)) }
             MenuItem("Add effect after") { close(); vm.startAdd(PedalViewModel.AddTarget.After(b.id)) }
             val sec = vm.sectionOf(b)

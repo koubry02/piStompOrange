@@ -104,6 +104,37 @@ class ScreensTest(private val device: String) {
     }
     @Test fun gig() = shot("gig") { go(Screen.Gig) }
     @Test fun play() = shot("play") { go(Screen.Play) }
+    /** The QoL pass: undo and redo (a knob and an effect on or off), back to the last preset, a block's saved settings,
+     *  the last tab remembered. */
+    @Test fun qol() {
+        select("/graph/delay")
+        val b = vm.blocks.first { it.id == "/graph/delay" }
+        val c = vm.detail!!.controls.first { !it.toggle && it.options.isEmpty() }
+        val was = c.value
+        vm.setParam(b.id, c.symbol, c.max)
+        vm.setBypass(b.id, !b.bypassed)
+        vm.undoLast()
+        check(vm.blocks.first { it.id == b.id }.bypassed == b.bypassed) { "undo puts the effect back on or off" }
+        vm.undoLast()
+        check(vm.detail!!.controls.first { it.symbol == c.symbol }.value == was) { "undo puts the knob back" }
+        vm.redoLast()
+        check(vm.detail!!.controls.first { it.symbol == c.symbol }.value == c.max) { "redo moves it again" }
+        vm.saveBlockSetting("Long echo")
+        val saved = vm.blockSettings(b.uri)
+        check(saved.firstOrNull()?.name == "Long echo") { "the block's settings are kept, got $saved" }
+        vm.setParam(b.id, c.symbol, was)
+        vm.useBlockSetting(saved.first())
+        check(vm.detail!!.controls.first { it.symbol == c.symbol }.value == c.max) { "a saved setting comes back on the block" }
+        vm.forgetBlockSetting(b.uri, "Long echo")
+        val first = vm.presets.first { !it.empty && it.i != vm.currentIndex }
+        val from = vm.presets.first { it.i == vm.currentIndex }
+        vm.loadPreset(first, force = true)
+        check(vm.backTo?.i == from.i) { "after a preset change: back to ${from.title} offered, got ${vm.backTo}" }
+        vm.go(Screen.Gig)
+        check(vm.prefs.lastTab == "Gig") { "the last tab is remembered" }
+        vm.go(Screen.Board)
+    }
+
     /** Back from a page opened from another page goes to that page, then to the tab it all started from. */
     @Test fun pageBack() {
         vm.go(Screen.Play); vm.openPage("tonematch"); vm.openPage("playalong")

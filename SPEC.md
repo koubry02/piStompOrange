@@ -802,6 +802,9 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
 - **Connect**: `WifiNetworkSpecifier` (SSID from BLE, saved password). The pedal network is
   app-only; the phone keeps mobile data. Pedal requests go through that `Network`;
   TONE3000 requests go through the phone's internet network.
+- **Quality of life**: undo and redo of knob moves and effects on/off (50 steps, cleared on a preset change); "Back
+  to <preset>" for 8 s after any preset change; a block's settings saved by name on the phone (Prefs `block_settings`,
+  by plugin URI) and used on that effect in any preset from the block menu; the app opens on the last tab used.
 - **Board**: chain, block editor, scenes, tempo, tuner. The block editor's size is the player's: drag the bar on
   its top edge (portrait) or left edge (landscape), 25 to 90 % of the board, kept for next time; dragging it
   nearly shut closes the block. Tapping the preset name opens Presets, on the Board and in Gig; picking a preset there

@@ -16,10 +16,22 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("keep_screen_on", true)
         set(v) = sp.edit().putBoolean("keep_screen_on", v).apply()
 
+    /** The tab the app opens on: the one used last (Board, Gig or Play). */
+    private var lastTabNow: String? = null
+    var lastTab: String
+        get() = lastTabNow ?: (sp.getString("last_tab", "Board") ?: "Board")
+        set(v) { lastTabNow = v; sp.edit().let { it.putString("last_tab", v); it.apply() } }
+
+    /** Saved settings of single blocks, by plugin: {uri: [{name, values: {symbol: value}}]} as JSON. */
+    private var blockSettingsNow: String? = null
+    var blockSettings: String
+        get() = blockSettingsNow ?: (sp.getString("block_settings", "{}") ?: "{}")
+        set(v) { blockSettingsNow = v; sp.edit().let { it.putString("block_settings", v); it.apply() } }
+
     /** Silent while tuning, as hardware tuners are; on unless the player turns it off. */
     var tunerMute: Boolean
         get() = sp.getBoolean("tuner_mute", true)
-        set(v) = sp.edit().putBoolean("tuner_mute", v).apply()
+        set(v) = sp.edit().let { it.putBoolean("tuner_mute", v); it.apply() }
 
     /** How much of the Board the block panel takes: height in portrait, width in landscape (0..1). */
     var panelTall: Float

@@ -34,6 +34,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.automirrored.outlined.Redo
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.MoreVert
@@ -60,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import com.koubry.pistomporange.Preset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -210,15 +212,41 @@ fun PresetHeader(vm: PedalViewModel) {
             TempoButton(vm)
             SmallButton("Tuner") { vm.openTuner(true) }
             IconBtn(Icons.AutoMirrored.Outlined.Undo, "Undo", { vm.undoLast() }, enabled = vm.undo.isNotEmpty(), tint = C.text)
+            if (vm.redo.isNotEmpty()) IconBtn(Icons.AutoMirrored.Outlined.Redo, "Redo", { vm.redoLast() }, tint = C.text)
             Spacer(Modifier.weight(1f))
             HealthChip(vm)
             SmallButton("Save", primary = vm.boardEdited) { saveAs = true }
         }
+        vm.backTo?.let { p -> BackToPrevious(vm, p, Modifier.padding(top = 6.dp)) }
         if (vm.status.pending) Notice("A safer buffer (%.1f ms) is ready.".format(vm.status.pendingLatency ?: 0.0), C.warn, "Use now") { vm.command("apply") }
         vm.updateNotice?.let { n -> Notice(n, C.accent, "Update") { vm.updateNotice = null; vm.openPage("updates") } }
         if (vm.linkStateWifi() && !vm.status.interfaceOk && !vm.demo) Notice("No audio interface. Plug it into the USB-A port.", C.bad)
     }
     if (saveAs) SaveDialog(vm) { saveAs = false }
+    if (vm.savingSetting) SaveSettingDialog(vm)
+}
+
+/** For a few seconds after a preset change: one tap back to the one before (a wrong press on stage). */
+@Composable
+fun BackToPrevious(vm: PedalViewModel, p: Preset, modifier: Modifier = Modifier) {
+    Text("Back to ${p.title}", style = T.button.copy(color = C.accent), maxLines = 1, overflow = TextOverflow.Ellipsis,
+        modifier = modifier.clip(R4).background(C.raised).clickable { vm.goBackToPrevious() }.padding(horizontal = 14.dp, vertical = 10.dp))
+}
+
+/** A name for the open block's settings, kept on this phone for any preset with the same effect. */
+@Composable
+private fun SaveSettingDialog(vm: PedalViewModel) {
+    val d = vm.detail ?: run { vm.savingSetting = false; return }
+    var name by remember { mutableStateOf("") }
+    AlertDialog(onDismissRequest = { vm.savingSetting = false }, containerColor = C.raised,
+        title = { Text("Save ${d.name} settings", style = T.heading) },
+        text = { Column {
+            Text("Its knobs and switches as they are now, to put on this effect in any preset (the block menu, Use).", style = T.body2)
+            Field("Name, such as Warm lead", name, { name = it.take(32) })
+        } },
+        confirmButton = { TextButton(onClick = { vm.saveBlockSetting(name); vm.savingSetting = false }) {
+            Text("Save", style = T.button.copy(color = C.accent)) } },
+        dismissButton = { TextButton(onClick = { vm.savingSetting = false }) { Text("Cancel", style = T.button.copy(color = C.text2)) } })
 }
 
 /**

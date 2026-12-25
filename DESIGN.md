@@ -48,7 +48,7 @@ Barlow Semi Condensed (bundled, OFL): narrow enough for long amp names, tabular 
 
 ## Components
 
-- **Preset header**: number in the accent, name in hero; italic while it has unsaved edits. Under it: BPM (orange while the click runs), Tuner, Undo, a health word (latency, or a warning), Save (orange when there is something to save).
+- **Preset header**: number in the accent, name in hero; italic while it has unsaved edits. Under it: BPM (orange while the click runs), Tuner, Undo (Redo beside it once something was undone), a health word (latency, or a warning), Save (orange when there is something to save).
 - **Scenes**: letter in the accent plus name; the active scene is filled.
 - **Chain**: lanes, one row each: In label, blocks as framed icons with names joined by a cable, "+" right after the last block, Out label at the right edge. Split lanes stack below their Split and join at the Mixer; an empty lane is In, "+", Out. A text-less "+" under everything starts a new lane. Fits the screen by default (70 to 100 %). One finger pans both ways and glides; pinch zooms around the fingers; double-tap the empty board for 100 % or back to fit; "Fit" goes back. Thin scroll bars (3 dp, text3) show when the board is bigger than the screen. A selected or new block scrolls into view. The whole cell, name included, is a block's touch target. Hold and drag to move; an orange line shows where the block lands.
 - **Block editor**: slides up from the bottom (in from the right on a landscape phone). Header tinted with the block colour, with its category, name, ⋮, power button, close. Parameters as cells: name, value, knob in the block colour. While a knob is dragged the header shows its name and value large (the finger covers the cell). On/off cells carry a small switch whose thumb side shows the state. A long editor gets a grab-able scroll bar on its right, because the cells take vertical drags. File parameters (NAM model, IR) as a wide cell with Change.
@@ -56,6 +56,8 @@ Barlow Semi Condensed (bundled, OFL): narrow enough for long amp names, tabular 
 - **Value panel**: a knob held (or its value tapped) opens full screen: name and block in the header, the value at 56 sp, the range, a slider across the screen, Less and More, Type a value, Reset to the default.
 - **Choice buttons**: filters, sizes and setlists in a row, the same square-cornered (4 dp) buttons as the Tones groups: raised grey, filled accent when picked. Only for picking, never as decoration or status.
 - **Gig switches**: big tiles; on = filled with the block colour and dark text.
+- **Back to the last preset**: for 8 s after a preset change, a raised button "Back to <name>" under the preset name
+  (Board and Gig), one tap to undo a wrong press.
 - **Navigation**: Board, Gig, Play, Presets, Settings in the bottom bar (a rail on tablets). Play holds the things you
   play with (Band, Looper, Play along, Tone match) as big tiles: icon, name and what it is doing now; a tile lights in
   the accent while it runs. Tones shares the Presets tab: both titles read "Presets  Tones", the other one dim and a

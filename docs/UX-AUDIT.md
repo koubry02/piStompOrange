@@ -106,7 +106,8 @@ Predictive back is on (`enableOnBackInvokedCallback`).
 | ⋮ (preset) | Save as new preset, Pedal status, Classic editor |
 | BPM | tempo sheet: −/+, type a BPM, big Tap pad, metronome (on/off, volume, beats per bar, accent, sound) |
 | Tuner | opens the tuner |
-| Undo | undoes the last knob move (greyed when there is nothing to undo) |
+| Undo | undoes the last knob move or effect on/off (greyed when there is nothing to undo); Redo appears beside it once something was undone |
+| Back to <preset> | for 8 s after any preset change (app, footswitch, pedal): one tap back to the one before |
 | Latency / warning | opens Pedal status |
 | Save | saves the preset; orange when there are unsaved edits |
 | Scene | loads it; hold for Store current settings (active scene) or Save as new scene |
@@ -152,6 +153,18 @@ Predictive back is on (`enableOnBackInvokedCallback`).
 
 Never asks about unsaved edits: on stage, switching wins. The pads grow to fill the screen height, so a tablet in
 landscape is all big targets with nothing empty below.
+
+### Quality of life (December 2026)
+
+From what players ask Neural DSP and Line 6 for (Quad Cortex feature requests: block presets, assign to all scenes, a
+metronome without accents; Helix: undo, quick save):
+
+- Undo covers turning an effect on or off, not only knobs, and Redo puts back what Undo took away.
+- Back to the last preset, for 8 s after any change: a wrong footswitch press on stage is one tap away.
+- A block's settings saved by name (block menu, Save these settings) and put on the same effect in any preset (Use
+  <name>), kept on the phone.
+- The app opens on the tab used last (Board, Gig or Play).
+- Already there: the metronome's accent can be turned off; tuner mute, on by default.
 
 ### Play (was: the band, the looper and Tone match under Gig's last scroll or inside Settings)
 
