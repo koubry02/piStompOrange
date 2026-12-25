@@ -1,0 +1,68 @@
+name: Tone map
+
+# The tone map for tone match: the pedal's amps, drives and cabs at thousands of settings, rendered natively (arm64,
+# Debian trixie, the pedal's own plugins) and stored as tones. It takes about an hour, so it runs only when something
+# that shapes it changes, and is published to the "tonemap" release; images and updates take it from there (only
+# when its key matches their tone code) and never wait for it.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "userpatches/overlay/rootfs/usr/lib/pso/tonematch/tonematch.h"
+      - "userpatches/overlay/rootfs/usr/lib/pso/tonematch/pso-tonematch.c"
+      - "userpatches/overlay/rootfs/usr/lib/pso/tonematch/lv2render.c"
+      - "userpatches/overlay/rootfs/usr/lib/pso/tonebuild.py"
+      - "userpatches/overlay/rootfs/usr/lib/pso/presetgen.py"
+      - "userpatches/overlay/rootfs/usr/lib/pso/presetgen/plugins.json"
+      - "userpatches/overlay/rootfs/usr/lib/pso/picks.json"
+      - "scripts/tonematch-test/make_tonemap.py"
+      - "scripts/tonematch-test/ci_tonemap.sh"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tonemap
+  cancel-in-progress: true
+
+jobs:
+  tonemap:
+    name: Tone map
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: Key
+        id: key
+        run: echo "key=$(bash scripts/tonematch-test/tonemap_key.sh)" >> "$GITHUB_OUTPUT"
+      - name: Already published?
+        id: have
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release download tonemap -p tonemap.key -D /tmp/k 2>/dev/null && [ "$(cat /tmp/k/tonemap.key)" = "${{ steps.key.outputs.key }}" ]; then
+            echo "same=1" >> "$GITHUB_OUTPUT"; echo "the published map already matches"
+          fi
+      - name: Build the map
+        if: steps.have.outputs.same != '1'
+        run: |
+          mkdir -p out cache
+          for i in 1 2 3 4 5; do
+            curl -fsSL --retry 3 -A "Mozilla/5.0 (X11; Linux x86_64)" -o cache/lv2plugins.tar.gz \
+              https://www.treefallsound.com/downloads/lv2plugins.tar.gz && gzip -t cache/lv2plugins.tar.gz && break
+            sleep 20
+          done
+          docker run --rm -v "$PWD:/repo" debian:trixie bash /repo/scripts/tonematch-test/ci_tonemap.sh /repo /repo/cache/lv2plugins.tar.gz /repo/out/tonemap.txt
+          gzip -9 -c out/tonemap.txt > out/tonemap.txt.gz
+          echo "${{ steps.key.outputs.key }}" > out/tonemap.key
+          ls -lh out
+      - name: Publish to the "tonemap" release
+        if: steps.have.outputs.same != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view tonemap >/dev/null 2>&1 ||
+            gh release create tonemap --title "Tone map" --notes "Made by the Tone map workflow; images and updates take it when its key matches." --prerelease ||
+            gh release view tonemap >/dev/null
+          gh release upload tonemap out/tonemap.txt.gz out/tonemap.key --clobber

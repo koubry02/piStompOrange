@@ -111,11 +111,12 @@ for name in SONGS:
     b.target = t_true
     d_built = b.score([res["chain"]])[0][0]
     b.close()
-    rows.append((name, d_stem, best_mix[0], fp["d"], d_built))
-    print("     %-32s sep %.0fs | stem vs real %.1f, mix %.1f | best factory preset %.1f (%s) | built %.1f in %.0fs: %s" % (
-        name, sep_s, d_stem, best_mix[0], fp["d"], fp["chain"]["name"], d_built, time.time() - t0, T.describe(res)), flush=True)
+    rows.append((name, d_stem, best_mix[0], fp["d"], d_built, res["rendered"]))
+    print("     %-32s sep %.0fs | guitars vs real %.1f, mix %.1f | best factory preset %.1f (%s) | built %.1f (%d renders, %.0fs): %s" % (
+        name, sep_s, d_stem, best_mix[0], fp["d"], fp["chain"]["name"], d_built, res["rendered"], time.time() - t0, T.describe(res)), flush=True)
 if rows:
-    a = np.array([r[1:] for r in rows])
+    a = np.array([r[1:5] for r in rows])
+    print("     renders per song: %.0f on average" % np.mean([r[5] for r in rows]))
     check("the guitar stem reads closer to the real guitars than the mix does (on average)", a[:, 0].mean() < a[:, 1].mean(),
           "%.1f vs %.1f" % (a[:, 0].mean(), a[:, 1].mean()))
     check("the built presets sound closer to the real guitars than the closest factory preset (on average)",

@@ -181,6 +181,7 @@ class Builder:
         self.progress = progress or (lambda frac, step: None)
         self.tmp = tempfile.mkdtemp(prefix="tonebuild-")
         self.renders = 0
+        self.rendered = 0                    # chains rendered, all told
         self.tonemap = tonemap
         self.rig = rig
         fams = load_rigs().get("families", {}) if rig else {}
@@ -206,6 +207,7 @@ class Builder:
             p = os.path.join(self.tmp, "p%d_%d.txt" % (self.renders, k))
             open(p, "w").write(PG.plan(b, files, self.cat.binaries, self._paths(files)))
             plans.append(p)
+        self.rendered += len(plans)
         w = min(self.workers, len(plans))
         groups = [list(range(i, len(plans), w)) for i in range(w)]
 
@@ -488,7 +490,8 @@ class Builder:
         level = max(-12.0, min(12.0, -20.0 - rms)) if rms > -90 else 0.0
         self.progress(1.0, "")
         return {"chain": final, "level": round(level, 1), "distance": round(d_final, 2), "first": round(ranked[0][0][0], 2),
-                "state": s_best, "seconds": round(time.time() - t0, 1), "renders": self.renders, "tone": tone_best}
+                "state": s_best, "seconds": round(time.time() - t0, 1), "renders": self.renders, "rendered": self.rendered, "tone": tone_best,
+                "seed": round(ranked[0][0][0], 2)}
 
     def fix(self, chain):
         b, files = PG.build("tb", chain, (0, 0), 0.0)

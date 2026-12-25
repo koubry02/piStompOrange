@@ -59,43 +59,10 @@ jobs:
           name: pso-plugins
           path: out/pso-plugins.tar.gz
 
-  # The tone map for tone match: the pedal's amps, drives and cabs at thousands of settings, rendered natively (arm64,
-  # Debian trixie, the pedal's own plugins) and stored as tones. Cached on what shapes it. If it fails, the image keeps
-  # the map in the repository.
-  tonemap:
-    name: Tone map (tone match)
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 120
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-      - name: Cached map
-        id: cache
-        uses: actions/cache@v4
-        with:
-          path: out/tonemap.txt
-          key: tonemap-v1-${{ hashFiles('userpatches/overlay/rootfs/usr/lib/pso/tonebuild.py', 'userpatches/overlay/rootfs/usr/lib/pso/presetgen.py', 'userpatches/overlay/rootfs/usr/lib/pso/presetgen/plugins.json', 'userpatches/overlay/rootfs/usr/lib/pso/picks.json', 'userpatches/overlay/rootfs/usr/lib/pso/tonematch/tonematch.h', 'userpatches/overlay/rootfs/usr/lib/pso/tonematch/pso-tonematch.c', 'userpatches/overlay/rootfs/usr/lib/pso/tonematch/lv2render.c', 'scripts/tonematch-test/make_tonemap.py', 'scripts/tonematch-test/ci_tonemap.sh') }}
-      - name: Build the map
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p out cache
-          for i in 1 2 3 4 5; do
-            curl -fsSL --retry 3 -A "Mozilla/5.0 (X11; Linux x86_64)" -o cache/lv2plugins.tar.gz \
-              https://www.treefallsound.com/downloads/lv2plugins.tar.gz && gzip -t cache/lv2plugins.tar.gz && break
-            sleep 20
-          done
-          docker run --rm -v "$PWD:/repo" debian:trixie bash /repo/scripts/tonematch-test/ci_tonemap.sh /repo /repo/cache/lv2plugins.tar.gz /repo/out/tonemap.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tonemap
-          path: out/tonemap.txt
-
   # The pedal's own files as an update the app (or the pedal on home Wi-Fi) installs without reflashing:
   # scripts, services, agent. Kernel, packages, plugins and factory content still need a new image.
   update:
     name: Pedal update (no reflash)
-    needs: tonemap
-    if: ${{ !cancelled() }}
     # arm64, as the pedal: our plugin and JACK programs are built here natively (glibc older than the pedal's)
     runs-on: ubuntu-24.04-arm
     steps:
@@ -126,12 +93,11 @@ jobs:
           gcc -O2 -Wall -Wno-unused-function -o bin/pso-tonematch userpatches/overlay/rootfs/usr/lib/pso/tonematch/pso-tonematch.c -ljack -lm
           gcc -O2 -Wno-array-bounds -Wno-stringop-overflow -o bin/pso-lv2render userpatches/overlay/rootfs/usr/lib/pso/tonematch/lv2render.c -ldl -Wl,--no-as-needed -lm
           file bin/* | grep -c 'ARM aarch64' | grep -q 7
-      - name: Tone map (built in the tonemap job)
-        uses: actions/download-artifact@v4
+      - name: Tone map (published by the Tone map workflow, used when it matches this tone code)
         continue-on-error: true
-        with:
-          name: tonemap
-          path: userpatches/overlay/rootfs/usr/lib/pso/tonematch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/tonematch-test/fetch_tonemap.sh userpatches/overlay/rootfs/usr/lib/pso/tonematch
       - name: Check and pack
         env:
           PSO_UPDATE_SECRET: ${{ secrets.PSO_UPDATE_SECRET }}
@@ -172,7 +138,7 @@ jobs:
 
   build:
     name: Image ${{ matrix.version }} (${{ matrix.variant }})
-    needs: [plugins, tonemap]
+    needs: plugins
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 340
@@ -215,12 +181,11 @@ jobs:
           gzip -t cache/lv2plugins.tar.gz
           ls -lh cache/lv2plugins.tar.gz
 
-      - name: Tone map (built in the tonemap job)
-        uses: actions/download-artifact@v4
+      - name: Tone map (published by the Tone map workflow, used when it matches this tone code)
         continue-on-error: true
-        with:
-          name: tonemap
-          path: userpatches/overlay/rootfs/usr/lib/pso/tonematch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/tonematch-test/fetch_tonemap.sh userpatches/overlay/rootfs/usr/lib/pso/tonematch
 
       - name: NAM plugin (Cortex-A53 build)
         uses: actions/download-artifact@v4
