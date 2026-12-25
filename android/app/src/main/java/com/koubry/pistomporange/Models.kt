@@ -331,7 +331,9 @@ data class ToneMatchState(val state: String = "idle", val step: String = "", val
                           /** The last recording is still there: it can build again without listening (a capture was added). */
                           val again: Boolean = false,
                           /** The guitar whose built tone is playing without being saved (Try it), or null. */
-                          val trying: Int? = null, val history: List<TmListen> = emptyList()) {
+                          val trying: Int? = null, val history: List<TmListen> = emptyList(),
+                          /** The listen on show (its id): what Use this remembers per guitar. */
+                          val listen: String = "") {
     val busy get() = state in listOf("listening", "separating", "building", "tuning")
     companion object {
         fun from(o: JSONObject): ToneMatchState {
@@ -358,7 +360,7 @@ data class ToneMatchState(val state: String = "idle", val step: String = "", val
                 if (o.isNull("trying") || !o.has("trying")) null else o.optInt("trying"),
                 o.optJSONArray("history")?.let { a -> (0 until a.length()).map { i -> val h = a.getJSONObject(i)
                     TmListen(h.optString("id"), h.optLong("at"), h.optString("artist"), h.optString("title"), h.optInt("guitars"), h.optBoolean("current")) } }
-                    ?: emptyList())
+                    ?: emptyList(), o.optString("listen"))
         }
     }
 }

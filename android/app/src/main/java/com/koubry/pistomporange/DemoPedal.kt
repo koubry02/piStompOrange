@@ -108,7 +108,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                 .put(part("rhythm (both sides)", "both sides", "clean, bright", 0.6,
                     "GxSupersonic, piStompOrange 2x12 cab, GxChorus-Stereo, Dragonfly Room Reverb", 86, listOf("Clean Sparkle" to 81))))
         return JSONObject().put("state", "ready").put("step", "").put("progress", 1.0).put("error", "").put("separation", true).put("map", true)
-            .put("elapsed", 0).put("result", result).put("part", 0).put("tried", tmTried).put("again", true)
+            .put("elapsed", 0).put("result", result).put("part", 0).put("tried", tmTried).put("again", true).put("listen", "20261224-211500")
             .put("trying", tmTrying ?: JSONObject.NULL)
             .put("history", JSONArray().put(JSONObject().put("id", "20261224-211500").put("at", 1798146900).put("artist", "Pink Floyd")
                 .put("title", "Comfortably Numb").put("guitars", 2).put("current", true))
@@ -430,6 +430,16 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                 version++
             }
             "/api/preset/volume" -> { edited = false; version++ }
+            "/api/preset/delete" -> {
+                val i = keyOf(arg("bundle") ?: "").toIntOrNull() ?: throw Exception("that preset isn't on the pedal any more")
+                if (i == current) throw Exception("it's playing now: pick another preset first")
+                // as the pedal does: the preset goes, and with it its tags; the ones after it move up
+                presets.removeAt(i)
+                val moved = tags.toMap(); tags.clear()
+                moved.forEach { (k, v) -> if (k < i) tags[k] = v else if (k > i) tags[k - 1] = v }
+                if (current > i) current--
+                version++
+            }
             "/api/preset/tags" -> keyOf(arg("bundle") ?: "").toIntOrNull()?.let { i ->
                 val t = o.optJSONArray("tags"); tags[i] = (0 until (t?.length() ?: 0)).map { t!!.optString(it) }
             }

@@ -189,6 +189,28 @@ Expressive (Google) and Liquid Glass (Apple). Taken from them:
 - Tuner: a strobe beside the needle, as players set intonation with.
 - Play tiles show what runs, live: the band's beat, the loop going round, the build's progress.
 
+### Fourth pass: every screen recorded, every flow walked, the edge cases (December 2026)
+
+All 39 screens recorded on phone, phone on its side, tablet and tablet on its side, and looked at; then each flow
+walked as a player would, against Nielsen's ten heuristics (status shown, undo, no dead ends, errors in plain words).
+
+| Was | Now |
+|---|---|
+| The pedal unplugged or out of range: the app looked connected, edits went nowhere | after 6 s without an answer the header reads "Not answering" in red and Board and Gig say so in a line; it clears by itself when the pedal answers |
+| No way to delete a preset from the app | preset menu, Delete, last and red, with a confirmation; it takes the preset's tags, setlist places and order with it. The preset playing can't go (the line says to pick another first), Empty never does |
+| "Use this" in Tone match pressed twice saved two presets | after the first, the button reads "Saved as Song" and rests |
+| Back to <preset> after that preset was deleted or the list re-ordered loaded the wrong one | it goes by the preset's folder; if it's gone it says so |
+| Undo after a block was removed changed nothing and used up a step | edits on blocks that are gone are skipped |
+| A saved block setting from an older plugin could set knobs out of range | values kept inside each knob's range; knobs the effect lost are left out |
+| The tuner's mute could stay on if the tuner crashed | the pedal unmutes whenever the tuner ends, however it ends |
+| Name boxes: no keyboard, Done did nothing, any length | the name comes up selected with the keyboard open, Done confirms, spaces trimmed, 40 letters (120 for file names; a longer name already there can still be edited) |
+| A new scene could be named like one already there ("Scene 3" after deleting one) | the first free number |
+| A new setlist, or a rename, onto a name already in use replaced that list, on the pedal too | it gets a number ("Gig 2") and a line says so |
+| Toggle's touch area 30 dp tall; segmented choices and header buttons 36 to 40 dp | 48 dp toggle box, 44 dp choices and header buttons |
+| Pedal status: three buttons in a row cut "Restart audio" | two on a row, Turn off below |
+| Tuner strobe stripes ran past the screen edges | clipped to its box |
+| Two orange "Play it now" while a capture played | only the playing one is orange |
+
 ### Play (was: the band, the looper and Tone match under Gig's last scroll or inside Settings)
 
 The things you play with rather than set up get their own tab, between Gig and Presets: Spark sells its amp on Smart

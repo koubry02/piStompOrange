@@ -145,7 +145,7 @@ fun PedalFilesPage(vm: PedalViewModel, onBack: () -> Unit) {
         )
     }
     renaming?.let { f ->
-        NameDialog("Rename ${f.name}", f.name, "Rename", onDismiss = { renaming = null }) { n ->
+        NameDialog("Rename ${f.name}", f.name, "Rename", maxLength = 120, onDismiss = { renaming = null }) { n ->
             renaming = null
             if (n.isNotBlank() && n.trim() != f.name) vm.renamePedalFile(f, n.trim())
         }

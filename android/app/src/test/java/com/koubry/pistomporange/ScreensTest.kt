@@ -105,7 +105,7 @@ class ScreensTest(private val device: String) {
     @Test fun gig() = shot("gig") { go(Screen.Gig) }
     @Test fun play() = shot("play") { go(Screen.Play) }
     /** Just after a preset change: Back to the one before, under the name. */
-    @Test fun gigBack() { vm.go(Screen.Gig); vm.loadPreset(vm.presets.first { !it.empty && it.i != vm.currentIndex }, force = true); shot("gig-back") }
+    @Test fun gigBack() { vm.go(Screen.Gig); vm.loadPreset(vm.presets.toList().first { !it.empty && it.i != vm.currentIndex }, force = true); shot("gig-back") }
     /** The QoL pass: undo and redo (a knob and an effect on or off), back to the last preset, a block's saved settings,
      *  the last tab remembered. */
     @Test fun qol() {
@@ -128,8 +128,8 @@ class ScreensTest(private val device: String) {
         vm.useBlockSetting(saved.first())
         check(vm.detail!!.controls.first { it.symbol == c.symbol }.value == c.max) { "a saved setting comes back on the block" }
         vm.forgetBlockSetting(b.uri, "Long echo")
-        val first = vm.presets.first { !it.empty && it.i != vm.currentIndex }
-        val from = vm.presets.first { it.i == vm.currentIndex }
+        val first = vm.presets.toList().first { !it.empty && it.i != vm.currentIndex }
+        val from = vm.presets.toList().first { it.i == vm.currentIndex }
         vm.loadPreset(first, force = true)
         check(vm.backTo?.i == from.i) { "after a preset change: back to ${from.title} offered, got ${vm.backTo}" }
         vm.go(Screen.Gig)

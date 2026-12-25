@@ -162,7 +162,9 @@ private fun PartCard(vm: PedalViewModel, k: Int, p: TmPart, playing: Boolean) {
             val trying = vm.toneMatch.trying == k
             Btn(if (trying) "Playing now, not saved" else "Try it", { vm.toneMatchDo("try_built", part = k) },
                 Modifier.padding(top = 8.dp).fillMaxWidth(), enabled = !trying)
-            Btn("Use this", { vm.toneMatchDo("use", part = k) }, Modifier.padding(top = 6.dp).fillMaxWidth(), kind = Kind.Primary)
+            val saved = vm.tmUsed[vm.toneMatch.listen + ":" + k]
+            if (saved != null) Btn("Saved as $saved", {}, Modifier.padding(top = 6.dp).fillMaxWidth(), enabled = false)
+            else Btn("Use this", { vm.toneMatchDo("use", part = k) }, Modifier.padding(top = 6.dp).fillMaxWidth(), kind = Kind.Primary)
         } ?: Text("Couldn't build this one.", style = T.small, modifier = Modifier.padding(top = 6.dp))
         if (p.presets.isNotEmpty()) {
             Text("Or a preset you have:", style = T.small, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))

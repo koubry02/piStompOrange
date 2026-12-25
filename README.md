@@ -202,7 +202,7 @@ lanes) and Bass DI. Each is tagged and in playing order: dynamics, drive, amp, c
 **Empty** sits on top of the list: In straight to Out, to build a preset from scratch;
 Save from it makes a new preset, so Empty stays empty (the footswitches skip it). On Presets: search, sort (bank order, your order, A to Z, last saved, most played),
 filter by style, and hold a preset (or tap its ⋮) for Tags (tap one, or type a new one), Setlists, Preset volume (how loud it is next to the
-others, saved with it) and Export. Setlists put presets in playing order for a gig; while one is in use, Next and
+others, saved with it), Export and Delete (not the one playing; Empty stays). Setlists put presets in playing order for a gig; while one is in use, Next and
 Previous and the Gig pads go through it. Save as new keeps the tags of the preset it came from; Change picks others. ⋮ at the top: New setlist, Arrange presets (your order), Add presets from a
 file, Export all presets (a zip to Drive, mail or another pedal, with scenes, tags and the amp models and cabinet
 files they use). Adding a zip shows what's in it first and asks what to do with names you already have (keep both,

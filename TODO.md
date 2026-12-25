@@ -24,6 +24,9 @@
       behind the closest factory preset there
 - [x] Tone match: TONE3000 lookup on its own (the player's amps and full rigs listed, Get it fetches the best capture
       to the pedal, Build again with it reuses the recording and the picked-out guitars)
+- [x] Fourth UX pass: every screen recorded and every flow walked; pedal not answering shown, preset delete, name
+  clashes (scenes, setlists), Use this once, Back to a deleted preset, undo on removed blocks, tuner unmute on crash,
+  name boxes (docs/UX-AUDIT.md)
 - [x] UI pass, then UX pass, over the whole app: the killer features (Band, Looper, Play along, Tone match) up front
       in a Play tab, nothing hidden in Settings; no AI tells (docs/UX-AUDIT.md), DESIGN.md
 - [ ] Dropout trace (what caused each xrun) and independent lanes on different cores

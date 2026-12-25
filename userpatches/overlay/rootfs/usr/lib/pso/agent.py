@@ -321,9 +321,18 @@ def preset_meta_action(path, p):
                 raise ValueError("a setlist needs a name")
             entry = {"name": name, "bundles": [os.path.basename(b.rstrip("/")) for b in p.get("bundles") or []][:200]}
             old = str(p.get("old") or name)
+            # a rename onto another list's name must not wipe that list: the moved one gets a number
+            others = {s["name"].lower() for s in m["setlists"] if s["name"] != old}
+            if name != old and name.lower() in others:
+                n = 2
+                while ("%s %d" % (name, n)).lower() in others:
+                    n += 1
+                name = entry["name"] = "%s %d" % (name, n)
             m["setlists"] = [s for s in m["setlists"] if s["name"] not in (old, name)] + [entry]
             if m["active"] == old:
                 m["active"] = name
+            write_meta(m)
+            return {"ok": True, "name": name}
         elif path == "/api/setlist/remove":
             m["setlists"] = [s for s in m["setlists"] if s["name"] != p.get("name")]
             if m["active"] == p.get("name"):
@@ -337,6 +346,33 @@ def preset_meta_action(path, p):
             raise KeyError(path)
         write_meta(m)
     return {"ok": True}
+
+
+def delete_preset(bundle):
+    """A preset off the pedal, with its tags, its place in setlists and in the player's own order. Not the one
+    playing (pick another first) and never Empty."""
+    bundle = str(bundle or "")
+    with LOCK:
+        known = [p for p in STATE["presets"] if p["bundle"] == bundle]
+        cur = STATE["board_path"]
+    if not known:
+        raise ValueError("that preset isn't on the pedal any more")
+    if is_empty(bundle):
+        raise ValueError("Empty is always there, to start from scratch")
+    if bundle.rstrip("/") == str(cur).rstrip("/"):
+        raise ValueError("it's playing now: pick another preset first")
+    modui_get("/pedalboard/remove/?bundlepath=" + urllib.parse.quote(bundle), timeout=15)
+    name = os.path.basename(bundle.rstrip("/"))
+    with META_LOCK:
+        m = read_meta()
+        m["tags"].pop(name, None)
+        for sl in m["setlists"]:
+            sl["bundles"] = [b for b in sl.get("bundles", []) if b != name]
+        m["order"] = [b for b in m.get("order", []) if b != name]
+        write_meta(m)
+    os.sync()
+    refresh_presets()
+    return {"ok": True, "deleted": known[0].get("title", name)}
 
 
 def presets_listing():
@@ -1600,13 +1636,19 @@ class Tuner:
             time.sleep(2)
             if time.time() - self.polled > 10:
                 self.stop()
+        # the tuner ended (closed, crashed, never started): the sound always comes back
+        if BOARD is not None and BOARD.tuner_mute:
+            try:
+                BOARD.set_tuner_mute(False)
+            except Exception as e:  # noqa: BLE001
+                log("tuner unmute: %s" % e)
 
     def set_mute(self, on):
         """Silent while tuning: every output muted until the tuner closes (or the app stops asking, 10 s)."""
         self.mute = bool(on)
         if BOARD is not None:
             try:
-                BOARD.set_tuner_mute(self.mute and self.proc is not None)
+                BOARD.set_tuner_mute(self.mute and self.proc is not None and self.proc.poll() is None)
             except Exception as e:  # noqa: BLE001
                 log("tuner mute: %s" % e)
 
@@ -2203,6 +2245,12 @@ class Api(BaseHTTPRequestHandler):
                 body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
                 return self._send(200, home_network_set(body.get("op", "add"), body.get("ssid"), body.get("psk", ""),
                                                         join=body.get("join", True) is not False))
+            if path == "/api/preset/delete":
+                body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
+                try:
+                    return self._send(200, delete_preset(body.get("bundle", "")))
+                except ValueError as e:
+                    return self._send(409, {"error": str(e)})
             if path == "/api/preset/volume":
                 body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
                 return self._send(200, preset_volume({**q, **body}.get("db", 0)))

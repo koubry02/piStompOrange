@@ -432,5 +432,39 @@ check("mod-ui's Default board isn't listed", [p["title"] for p in agent.STATE["p
 agent.modui_get, agent.emptyboard.ensure = saved_get, saved_ensure
 agent.STATE["presets"] = saved_presets
 
+print("-- setlist names")
+agent.preset_meta_action("/api/setlist/save", {"name": "One", "bundles": [A]})
+agent.preset_meta_action("/api/setlist/save", {"name": "Two", "bundles": [B]})
+r = agent.preset_meta_action("/api/setlist/save", {"name": "One", "old": "Two", "bundles": [B]})
+names = [sl["name"] for sl in agent.read_meta()["setlists"]]
+check("renaming a setlist onto another's name keeps both (%s)" % names, "One" in names and r.get("name") == "One 2" and "Two" not in names)
+r = agent.preset_meta_action("/api/setlist/save", {"name": "One", "bundles": [A, C]})
+check("saving a list under its own name edits it", [sl["bundles"] for sl in agent.read_meta()["setlists"] if sl["name"] == "One"] == [["A.pedalboard", "C.pedalboard"]])
+
+# deleting a preset: its tags, setlist places and order go with it; never the one playing, never Empty
+print("-- delete")
+saved_get2, saved_refresh2 = agent.modui_get, agent.refresh_presets
+gone = []
+agent.modui_get = lambda path, timeout=5: gone.append(path) or True
+agent.refresh_presets = lambda: None
+D = os.path.join(root, "D.pedalboard"); os.makedirs(D, exist_ok=True)
+agent.STATE["presets"] = [{"i": 0, "title": "A", "bundle": A}, {"i": 1, "title": "D", "bundle": D}]
+agent.STATE["board_path"] = A
+agent.preset_meta_action("/api/preset/tags", {"bundle": D, "tags": ["Lead"]})
+agent.preset_meta_action("/api/setlist/save", {"name": "Del", "bundles": [D, A]})
+agent.preset_meta_action("/api/preset/order", {"bundles": [D, A]})
+r = agent.delete_preset(D)
+m = agent.read_meta()
+check("delete: the preset goes from the pedal", r["ok"] and any("pedalboard/remove" in g and "D.pedalboard" in g for g in gone))
+check("... and its tags, its setlist place and its place in the order", "D.pedalboard" not in m["tags"]
+      and all("D.pedalboard" not in sl["bundles"] for sl in m["setlists"]) and "D.pedalboard" not in m["order"])
+for what, bundle in (("the one playing", A), ("one that isn't there", D + "x")):
+    try:
+        agent.delete_preset(bundle)
+        check("delete refuses %s" % what, False)
+    except ValueError as e:
+        check("delete refuses %s, in words (%s)" % (what, e), True)
+agent.modui_get, agent.refresh_presets = saved_get2, saved_refresh2
+
 print("ALL GOOD" if not fails else "%d FAILED" % fails)
 sys.exit(1 if fails else 0)

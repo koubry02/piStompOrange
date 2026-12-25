@@ -55,6 +55,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -293,6 +294,8 @@ private fun PresetMenu(vm: PedalViewModel, p: Preset, onDismiss: () -> Unit) {
         "tags" -> TagsDialog(vm, "Tags for ${p.title}", p.tags, onDismiss) { vm.setTags(p, it) }
         "lists" -> SetlistsDialog(vm, p, onDismiss)
         "volume" -> VolumeDialog(vm, p, onDismiss)
+        "delete" -> Confirm("Delete ${p.title}?", "It goes from the pedal, with its tags and its place in setlists. Export it first to keep a copy.",
+            "Delete", { vm.deletePreset(p) }, onDismiss, danger = true)
         else -> AlertDialog(
             onDismissRequest = onDismiss, containerColor = C.raised, shape = R6,
             title = { Text(p.title, style = T.heading, maxLines = 2, overflow = TextOverflow.Ellipsis) },
@@ -303,6 +306,10 @@ private fun PresetMenu(vm: PedalViewModel, p: Preset, onDismiss: () -> Unit) {
                     MenuLine("Setlists") { page = "lists" }
                     if (p.i == vm.currentIndex) MenuLine("Preset volume") { page = "volume" }
                     MenuLine("Export") { onDismiss(); vm.exportPresets(ctx, listOf(p)) }
+                    // the one destructive action, last and red; the one playing can't go (pick another first)
+                    if (!p.empty) MenuLine("Delete", if (p.i == vm.currentIndex) C.text3 else C.bad) {
+                        if (p.i == vm.currentIndex) vm.message = "It's playing now. Pick another preset first." else page = "delete"
+                    }
                 }
             },
             confirmButton = { TextButton(onClick = onDismiss) { Text("Close", style = T.button.copy(color = C.text2)) } },
@@ -311,8 +318,8 @@ private fun PresetMenu(vm: PedalViewModel, p: Preset, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun MenuLine(text: String, onClick: () -> Unit) {
-    Text(text, style = T.body, modifier = Modifier.fillMaxWidth().clip(R4).clickable(onClick = onClick).padding(vertical = 14.dp, horizontal = 4.dp))
+private fun MenuLine(text: String, color: Color = C.text, onClick: () -> Unit) {
+    Text(text, style = T.body.copy(color = color), modifier = Modifier.fillMaxWidth().clip(R4).clickable(onClick = onClick).padding(vertical = 14.dp, horizontal = 4.dp))
 }
 
 /**
@@ -385,7 +392,7 @@ private fun SetlistsDialog(vm: PedalViewModel, p: Preset, onDismiss: () -> Unit)
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done", style = T.button.copy(color = C.accent)) } },
     )
-    if (naming) NameDialog("New setlist", "", "Make", onDismiss = { naming = false }) { n -> vm.saveSetlist(n.trim(), listOf(p.key)) }
+    if (naming) NameDialog("New setlist", "", "Make", onDismiss = { naming = false }) { n -> vm.saveSetlist(n.trim(), listOf(p.key), fresh = true) }
 }
 
 /** How loud this preset is against the others: every output's level, saved with the preset. */
@@ -428,7 +435,7 @@ fun SetlistEditor(vm: PedalViewModel, s: Setlist, onDismiss: () -> Unit) {
                 if (s.name.isNotBlank()) { Spacer(Modifier.width(6.dp)); SmallButton("Delete") { deleting = true } }
                 Spacer(Modifier.width(6.dp))
                 SmallButton("Save", primary = true) {
-                    onDismiss(); vm.saveSetlist(name.trim(), order.toList(), s.name.ifBlank { null })
+                    onDismiss(); vm.saveSetlist(name.trim(), order.toList(), s.name.ifBlank { null }, fresh = s.name.isBlank())
                     if (s.name.isBlank()) vm.useSetlist(name.trim())
                 }
             }

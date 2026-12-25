@@ -64,6 +64,7 @@ fun GigScreen(vm: PedalViewModel) {
     val padH = ((maxHeight.value - fixed) / rows).coerceIn(if (wide) 96f else 84f, if (wide) 200f else 120f).dp
     Column(Modifier.fillMaxSize().padding(horizontal = pad).verticalScroll(rememberScrollState())) {
         PresetSwitcher(vm)
+        if (vm.pedalQuiet && !vm.demo) Notice("The pedal isn't answering. The app keeps trying.", C.bad)
         vm.backTo?.let { p -> BackToPrevious(vm, p, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp)) }
         if (vm.tempoOpen) TempoSheet(vm)
         if (ble) {

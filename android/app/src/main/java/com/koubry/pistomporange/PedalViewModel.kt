@@ -3,6 +3,7 @@ package com.koubry.pistomporange
 import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -121,6 +122,10 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             if (old >= 0 && v >= 0 && old != v) presets.firstOrNull { it.i == old }?.takeIf { !it.empty }?.let { offerBack(it) }
         }
     /** The preset just left, offered for a few seconds ("Back to Clean Sparkle"): a wrong press on stage is one tap away. */
+    /** The pedal hasn't answered for a few seconds (unplugged, out of range): shown, never left to look connected. */
+    var pedalQuiet by mutableStateOf(false)
+        private set
+    private var quietSince = 0L
     var backTo by mutableStateOf<Preset?>(null)
         private set
     private var backJob: Job? = null
@@ -132,7 +137,10 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     fun goBackToPrevious() {
         val p = backTo ?: return
         backTo = null; backJob?.cancel()
-        loadPreset(p)
+        // the list may have changed since (a preset deleted or renamed): go by its folder, not its old number
+        val now = presets.firstOrNull { it.bundle == p.bundle && p.bundle.isNotBlank() } ?: presets.firstOrNull { it.title == p.title }
+        if (now == null) { message = "${p.title} isn't on the pedal any more"; return }
+        loadPreset(now)
     }
     /** The preset playing is the Empty one: Save makes a new preset. */
     val onEmpty get() = presets.firstOrNull { it.i == currentIndex }?.empty == true
@@ -439,6 +447,9 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             var n = 0
             while (isActive && linkState == Link.Wifi) {
                 if (n % 2 == 0) runCatching { refreshStatus() }
+                    .onSuccess { quietSince = 0L; pedalQuiet = false }
+                    .onFailure { if (quietSince == 0L) quietSince = System.currentTimeMillis()
+                        pedalQuiet = System.currentTimeMillis() - quietSince > 6000 }
                 if ((screen == Screen.Board || screen == Screen.Gig) && boardCalls == 0) runCatching { refreshBoard() }
                 if (n % 6 == 0) runCatching { refreshPresets(); refreshScenes() }.onFailure {
                     // The pedal got a new key from another phone: this one has to meet it again.
@@ -1353,6 +1364,8 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun undoLast() {
+        // an edit on a block that has gone since (removed) is skipped, not applied to nothing
+        while (undo.isNotEmpty() && blocks.none { it.id == undo.last().id }) undo.removeAt(undo.size - 1)
         val e = undo.removeLastOrNull() ?: return
         redo.add(e.copy(before = valueNow(e)))
         apply(e)
@@ -1388,8 +1401,12 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     /** Puts a saved setting on the open block (each knob one undo step back). */
     fun useBlockSetting(s: BlockSetting) {
         val d = detail ?: return
-        s.values.forEach { (sym, v) -> if (d.controls.any { it.symbol == sym }) setParam(d.id, sym, v) }
-        message = s.name
+        // knobs the effect no longer has are left out; values are kept inside each knob's range (a newer plugin may
+        // have changed it)
+        var used = 0
+        s.values.forEach { (sym, v) -> d.controls.firstOrNull { it.symbol == sym }?.let { c ->
+            setParam(d.id, sym, v.coerceIn(minOf(c.min, c.max), maxOf(c.min, c.max))); used++ } }
+        message = if (used == 0) "${s.name} doesn't fit this version of ${d.name}" else s.name
     }
 
     fun forgetBlockSetting(uri: String, name: String) {
@@ -1402,6 +1419,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Puts back what Undo took away. */
     fun redoLast() {
+        while (redo.isNotEmpty() && blocks.none { it.id == redo.last().id }) redo.removeAt(redo.size - 1)
         val e = redo.removeLastOrNull() ?: return
         undo.add(e.copy(before = valueNow(e)))
         apply(e)
@@ -1901,10 +1919,22 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     fun setTags(p: Preset, tags: List<String>) =
         libraryCall("/api/preset/tags", JSONObject().put("bundle", p.bundle).put("tags", JSONArray(tags)))
 
-    fun saveSetlist(name: String, bundles: List<String>, old: String? = null) =
-        libraryCall("/api/setlist/save", JSONObject().put("name", name).put("bundles", JSONArray(bundles)).apply { old?.let { put("old", it) } })
+    fun saveSetlist(name: String, bundles: List<String>, old: String? = null, fresh: Boolean = false) {
+        // a new list, or a rename, onto a name another list already has would replace that list: it gets a number
+        // instead ("Gig 2"). Saving a list under its own name (adding a preset to it) is an edit.
+        val base = name.trim().take(40).ifBlank { "Setlist" }
+        val renaming = old != null && !old.equals(base, true)
+        val taken = setlists.filter { !it.name.equals(old ?: "\u0000", true) }.map { it.name.lowercase() }.toSet()
+        val free = if (!(fresh || renaming) || base.lowercase() !in taken) base
+            else generateSequence(2) { it + 1 }.map { "$base $it" }.first { it.lowercase() !in taken }
+        if (free != base) message = "There's already a setlist called $base, so this one is $free"
+        libraryCall("/api/setlist/save", JSONObject().put("name", free).put("bundles", JSONArray(bundles)).apply { old?.let { put("old", it) } })
+    }
 
     fun removeSetlist(name: String) = libraryCall("/api/setlist/remove", JSONObject().put("name", name), "Setlist deleted")
+
+    /** A preset off the pedal (not the one playing, never Empty: the pedal says why). */
+    fun deletePreset(p: Preset) = libraryCall("/api/preset/delete", JSONObject().put("bundle", p.bundle), "${p.title} deleted")
 
     /** The presets in your own order. */
     fun presetsInOwnOrder(): List<Preset> {
@@ -2007,6 +2037,8 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------------------------------------------------------- tone match
     var toneMatch by mutableStateOf(ToneMatchState())
+    /** The preset each guitar of the listen on show was saved as (Use this), so a second press doesn't make a copy. */
+    val tmUsed = mutableStateMapOf<String, String>()
 
     fun loadToneMatch() {
         viewModelScope.launch { runCatching { toneMatch = ToneMatchState.from(JSONObject(link.getJson("/api/tonematch"))) } }
@@ -2022,7 +2054,10 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
                 id?.let { b.put("id", it) }
                 val r = link.post("/api/tonematch", b.toString().toByteArray(), "application/json", 30000)
                 if (r.has("state")) toneMatch = ToneMatchState.from(r)
-                r.optString("saved").takeIf { it.isNotBlank() }?.let { message = "Saved as $it"; then(it); refreshPresets() }
+                r.optString("saved").takeIf { it.isNotBlank() }?.let {
+                    if (action == "use" && part != null) tmUsed[r.optString("listen") + ":" + part] = it
+                    message = "Saved as $it"; then(it); refreshPresets()
+                }
             }.onFailure { message = it.message }
         }
     }

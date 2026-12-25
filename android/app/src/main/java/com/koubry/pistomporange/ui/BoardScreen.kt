@@ -1,5 +1,13 @@
 package com.koubry.pistomporange.ui
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
@@ -197,7 +205,7 @@ fun PresetHeader(vm: PedalViewModel) {
                 if (vm.currentIndex >= 0 && !vm.onEmpty) {
                     Text("%02d".format(vm.currentIndex + 1), style = T.hero.copy(color = C.accent, fontSize = if (short) 26.sp else 34.sp))
                     // the scene playing, right after the number (as hardware shows "3A"): which version of the preset this is
-                    vm.scenes.indexOfFirst { it.name == vm.currentScene }.takeIf { it >= 0 && vm.scenes.size > 1 }?.let { i ->
+                    vm.scenes.indexOfFirst { it.name == vm.currentScene }.takeIf { it in 0..25 && vm.scenes.size > 1 }?.let { i ->
                         Text(('A' + i).toString(), style = T.hero.copy(color = C.text2, fontSize = if (short) 26.sp else 34.sp))
                     }
                     Spacer(Modifier.width(10.dp))
@@ -228,7 +236,8 @@ fun PresetHeader(vm: PedalViewModel) {
         vm.backTo?.let { p -> BackToPrevious(vm, p, Modifier.padding(top = 6.dp)) }
         if (vm.status.pending) Notice("A safer buffer (%.1f ms) is ready.".format(vm.status.pendingLatency ?: 0.0), C.warn, "Use now") { vm.command("apply") }
         vm.updateNotice?.let { n -> Notice(n, C.accent, "Update") { vm.updateNotice = null; vm.openPage("updates") } }
-        if (vm.linkStateWifi() && !vm.status.interfaceOk && !vm.demo) Notice("No audio interface. Plug it into the USB-A port.", C.bad)
+        if (vm.pedalQuiet && !vm.demo) Notice("The pedal isn't answering. Is it on, and is this phone on its Wi-Fi? The app keeps trying.", C.bad)
+        else if (vm.linkStateWifi() && !vm.status.interfaceOk && !vm.demo) Notice("No audio interface. Plug it into the USB-A port.", C.bad)
     }
     if (saveAs) SaveDialog(vm) { saveAs = false }
     if (vm.savingSetting) SaveSettingDialog(vm)
@@ -322,6 +331,7 @@ fun HealthChip(vm: PedalViewModel) {
     val s = vm.status
     val (text, color) = when {
         vm.demo -> "Demo" to C.text3
+        vm.pedalQuiet -> "Not answering" to C.bad
         !s.interfaceOk -> "No interface" to C.bad
         s.xruns15 > 0 -> "${s.xruns15} dropout${if (s.xruns15 == 1) "" else "s"}" to C.warn
         else -> "%.1f ms".format(s.latency) to C.text3
@@ -395,7 +405,8 @@ fun ScenesRow(vm: PedalViewModel) {
             Icon(Icons.Outlined.Add, "New scene", tint = C.text2)
         }
     }
-    if (naming) NameDialog("New scene from current settings", "Scene ${vm.scenes.size + 1}", "Add", onDismiss = { naming = false }) { vm.saveSceneAs(it) }
+    if (naming) NameDialog("New scene from current settings",
+        generateSequence(vm.scenes.size + 1) { it + 1 }.map { "Scene $it" }.first { n -> vm.scenes.none { it.name.equals(n, true) } }, "Add", onDismiss = { naming = false }) { vm.saveSceneAs(it) }
     renaming?.let { sc -> NameDialog("Rename scene", sc.name, "Rename", onDismiss = { renaming = null }) { vm.renameScene(sc, it) } }
     deleting?.let { sc ->
         Confirm("Delete ${sc.name}?", "The scene goes from this preset. The other scenes and the preset stay as they are.", "Delete",
@@ -634,18 +645,29 @@ fun SearchField(value: String, onChange: (String) -> Unit, hint: String, modifie
 @Composable
 fun NameDialog(
     title: String, initial: String, confirm: String, keyboard: KeyboardType = KeyboardType.Text,
-    onDismiss: () -> Unit, onConfirm: (String) -> Unit,
+    maxLength: Int = 40, onDismiss: () -> Unit, onConfirm: (String) -> Unit,
 ) {
-    var text by remember { mutableStateOf(initial) }
+    // a name already longer than the limit (a long file name) can still be edited, never only shortened
+    val limit = maxOf(maxLength, initial.length)
+    // the name comes up selected with the keyboard open, so typing replaces it; Done on the keyboard confirms;
+    // spaces at the ends go and names stay short enough for a tile (40)
+    var text by remember { mutableStateOf(TextFieldValue(initial, TextRange(0, initial.length))) }
+    val focus = remember { FocusRequester() }
+    val ok = text.text.isNotBlank()
+    val done = { if (ok) { onDismiss(); onConfirm(text.text.trim().replace(Regex("\\s+"), " ")) } }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     AlertDialog(
         onDismissRequest = onDismiss, containerColor = C.raised, shape = R6,
         title = { Text(title, style = T.heading) },
         text = {
-            OutlinedTextField(text, { text = it }, singleLine = true, textStyle = T.body, shape = R4,
-                keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+            OutlinedTextField(text, { if (it.text.length <= limit) text = it }, singleLine = true, textStyle = T.body, shape = R4,
+                modifier = Modifier.focusRequester(focus),
+                keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = ImeAction.Done,
+                    capitalization = if (keyboard == KeyboardType.Text) KeyboardCapitalization.Words else KeyboardCapitalization.None),
+                keyboardActions = KeyboardActions(onDone = { done() }),
                 colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = C.line, focusedBorderColor = C.text2, cursorColor = C.accent))
         },
-        confirmButton = { TextButton(onClick = { onDismiss(); onConfirm(text) }, enabled = text.isNotBlank()) { Text(confirm, style = T.button.copy(color = C.accent)) } },
+        confirmButton = { TextButton(onClick = { done() }, enabled = ok) { Text(confirm, style = T.button.copy(color = C.accent)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", style = T.button.copy(color = C.text2)) } },
     )
 }

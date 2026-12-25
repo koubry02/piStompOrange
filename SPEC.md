@@ -189,7 +189,8 @@ are written but never read back over the network.
 | POST | `/api/preset/import` | `?mode=keep|replace|skip`, no body: the zip kept by the preview (or a raw zip, 200 MB) | `{ok, added, replaced, skipped, files}`; see Preset library |
 | POST | `/api/preset/order` | `{bundles[]}` | your own order (Presets, Your order) |
 | POST | `/api/preset/tags` | `{bundle, tags[]}` | up to 8 tags of 24 characters |
-| POST | `/api/setlist/save` / `remove` / `use` | `{name, bundles[], old?}` / `{name}` / `{name}` (empty: all presets) | |
+| POST | `/api/setlist/save` / `remove` / `use` | `{name, bundles[], old?}` / `{name}` / `{name}` (empty: all presets) | a rename onto another list's name gets a number (`{name}` in the answer) |
+| POST | `/api/preset/delete` | `{bundle}` | the preset off the pedal with its tags, setlist places and order; 409 with a reason for the one playing, Empty, or one that's gone |
 | POST | `/api/preset/volume` | `{db}` | every output pair's Out level (-30 to +12 dB), then the preset is saved |
 | GET | `/api/wifi/scan` | | networks the pedal hears (see Wi-Fi) |
 | GET/POST | `/api/wifi/home` | `{op, ssid, psk, join}` | remembered networks (names only) and the last join result (see Wi-Fi) |
