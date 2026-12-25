@@ -449,7 +449,8 @@ private fun ToneDetail(vm: PedalViewModel, tone: Tone) {
                             Btn("Stop", { vm.stopTrial() }, Modifier.weight(1f), kind = Kind.Primary)
                             Btn("Keep", { vm.keepTrial() }, Modifier.weight(1f))
                         } else {
-                            Btn("Play it now", { vm.playModel(m) }, Modifier.weight(1f), kind = Kind.Primary)
+                            // one orange button at a time: while another capture plays, this one waits its turn
+                            Btn("Play it now", { vm.playModel(m) }, Modifier.weight(1f), kind = if (vm.trial == null) Kind.Primary else Kind.Secondary)
                             Btn("Save to pedal", { vm.saveModel(m) }, Modifier.weight(1f))
                         }
                     }
@@ -691,7 +692,7 @@ private fun WifiPage(vm: PedalViewModel, onBack: () -> Unit) = Page("Pedal Wi-Fi
     }
     if (mode != "ap") {
         SectionHeader("Networks to join")
-        if (vm.joinResult.isNotBlank()) Text(vm.joinResult, style = T.body2.copy(color = if (vm.joinResult.startsWith("Joined")) C.text2 else C.warn),
+        if (vm.joinResult.isNotBlank()) Text(if (vm.joinResult.startsWith("Joined ")) "The pedal is on " + vm.joinResult.removePrefix("Joined ") + " now" else vm.joinResult, style = T.body2.copy(color = if (vm.joinResult.startsWith("Joined")) C.text2 else C.warn),
             modifier = Modifier.padding(bottom = 6.dp))
         if (vm.homeNets.isEmpty()) Text("None yet. Add your home Wi-Fi below.", style = T.body2)
         vm.homeNets.forEachIndexed { i, n ->

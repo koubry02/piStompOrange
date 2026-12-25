@@ -33,6 +33,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.style.TextAlign
@@ -150,7 +151,7 @@ private fun Strobe(cents: Float, has: Boolean, color: androidx.compose.ui.graphi
             last = t
         }
     }
-    Canvas(Modifier.widthIn(max = 640.dp).fillMaxWidth().height(84.dp)) {
+    Canvas(Modifier.widthIn(max = 640.dp).fillMaxWidth().height(84.dp).clipToBounds()) {
         val bands = 3; val gap = 4.dp.toPx(); val bh = (size.height - gap * (bands - 1)) / bands
         for (b in 0 until bands) {
             val stripe = 22.dp.toPx() / (1 shl b) * 2f           // finer stripes for the higher bands
