@@ -16,7 +16,11 @@ import kotlin.concurrent.thread
  * the new system. The pedal checks every part against the signed manifest, so the phone only carries bytes.
  * Serves only the update's own files, to the pedal only, while the app is open.
  */
-class Relay(private val link: PedalLink) {
+class Relay(
+    /** Opens a connection over the phone's internet network (the pedal's network has none). */
+    private val open: (URL) -> HttpURLConnection,
+    private val base: String = BASE,
+) {
     private var server: ServerSocket? = null
     @Volatile var pedal: InetAddress? = null
     val sent = AtomicLong(0)
@@ -60,30 +64,34 @@ class Relay(private val link: PedalLink) {
             if (parts.getOrNull(0) != "GET" || !NAME.matches(name)) {
                 respond(out, 404, "Not Found", emptyMap(), ByteArray(0)); return
             }
-            proxy(name, headers["range"], out)
-            if (headers["connection"]?.equals("close", true) == true) return
+            val keep = proxy(name, headers["range"], out)
+            if (!keep || headers["connection"]?.equals("close", true) == true) return
         }
     }
 
-    private fun proxy(name: String, range: String?, out: OutputStream) {
-        var url = "$BASE/$name"
+    /** True when the connection can carry the next request (the answer had its length). */
+    private fun proxy(name: String, range: String?, out: OutputStream): Boolean {
+        var url = "$base/$name"
         repeat(5) {
             val u = URL(url)
-            val conn = (link.internet()?.openConnection(u) ?: u.openConnection()) as HttpURLConnection
+            val conn = open(u)
             conn.instanceFollowRedirects = false
             conn.connectTimeout = 15_000
             conn.readTimeout = 60_000
             conn.setRequestProperty("User-Agent", "piStompOrange")
+            conn.setRequestProperty("Accept-Encoding", "identity")    // the bytes as they are: ranges count them
             range?.let { conn.setRequestProperty("Range", it) }
             try {
                 val code = conn.responseCode
                 if (code in 301..308 && conn.getHeaderField("Location") != null) {
                     url = URL(u, conn.getHeaderField("Location")).toString(); return@repeat
                 }
+                val length = conn.getHeaderField("Content-Length")
                 val head = buildMap {
-                    conn.getHeaderField("Content-Length")?.let { put("Content-Length", it) }
+                    length?.let { put("Content-Length", it) }
                     conn.getHeaderField("Content-Range")?.let { put("Content-Range", it) }
                     put("Content-Type", "application/octet-stream")
+                    if (length == null) put("Connection", "close")    // its end is where the connection ends
                 }
                 out.write("HTTP/1.1 $code ${if (code == 206) "Partial Content" else conn.responseMessage ?: ""}\r\n".toByteArray())
                 head.forEach { (k, v) -> out.write("$k: $v\r\n".toByteArray()) }
@@ -99,10 +107,11 @@ class Relay(private val link: PedalLink) {
                     }
                 }
                 out.flush()
-                return
+                return length != null
             } finally { conn.disconnect() }
         }
         respond(out, 502, "Bad Gateway", emptyMap(), ByteArray(0))
+        return false
     }
 
     private fun respond(out: OutputStream, code: Int, msg: String, head: Map<String, String>, body: ByteArray) {

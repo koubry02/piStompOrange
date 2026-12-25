@@ -314,7 +314,8 @@ fun Toggle(on: Boolean, onChange: (Boolean) -> Unit, color: Color = C.accent) {
     val x by animateFloatAsState(if (on) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 700f), label = "toggle")
     Box(Modifier.size(width = 60.dp, height = 48.dp).press(depth = 0.92f) { onChange(!on) }, contentAlignment = Alignment.Center) {
         Box(Modifier.size(width = 52.dp, height = 30.dp).clip(R4).background(if (on) color else C.high).padding(3.dp)) {
-            Box(Modifier.offset(x = 22.dp * x).size(24.dp).clip(R4).background(if (on) C.onAccent else C.text3))
+            Box(Modifier.offset { androidx.compose.ui.unit.IntOffset((22.dp.toPx() * x).toInt(), 0) }.size(24.dp).clip(R4)
+                .background(if (on) C.onAccent else C.text3))
         }
     }
 }

@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -1092,7 +1093,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------- full system updates (A/B)
     var system by mutableStateOf<SystemStatus?>(null)
         private set
-    private val relay by lazy { Relay(link) }
+    private val relay by lazy { Relay({ u -> (link.internet()?.openConnection(u) ?: u.openConnection()) as java.net.HttpURLConnection }) }
     private var systemJob: kotlinx.coroutines.Job? = null
 
     fun refreshSystem() {
@@ -1107,7 +1108,8 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     fun systemOffer(): SystemOffer? {
         val s = system ?: return null
         val o = available?.systems?.get(s.variant.ifBlank { "stable" }) ?: return null
-        val have = Regex("""(\d+)\s*$""").find(s.version)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        // against the image the system came from: quick updates move the software version on, not the kernel
+        val have = Regex("""(\d+)\s*$""").find(s.system.ifBlank { s.version })?.groupValues?.get(1)?.toIntOrNull() ?: 0
         return o.takeIf { it.run > have }
     }
 
@@ -1119,9 +1121,9 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching {
                 busy = "Asking the pedal…"
-                val direct = !demo && runCatching { link.post("/api/system/check", ByteArray(0), timeoutMs = 60000) }
+                val direct = !demo && runCatching { link.post("/api/system/check?quick=1", ByteArray(0), timeoutMs = 30000) }
                     .map { !it.has("error") }.getOrDefault(false)
-                val q = if (direct || demo) "" else {
+                val q = if (direct || demo) "" else withContext(Dispatchers.IO) {
                     relay.pedal = runCatching { java.net.InetAddress.getByName(java.net.URL(link.baseUrl).host) }.getOrNull()
                     "?relay=${relay.start()}"
                 }
@@ -1137,10 +1139,15 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     private fun followSystem() {
         systemJob?.cancel()
         systemJob = viewModelScope.launch {
+            // The pedal starts its updater a moment after it answers: until it is seen running (or 30 s went by),
+            // "not running" means "not started yet", and the relay must stay up for it.
+            val since = System.currentTimeMillis()
+            var seen = false
             while (true) {
                 runCatching { system = SystemStatus.from(JSONObject(link.getJson("/api/system", 40000))) }
                 val s = system
-                if (s == null || !s.busy) break
+                if (s?.busy == true) seen = true
+                if (s != null && !s.busy && (seen || System.currentTimeMillis() - since > 30_000)) break
                 delay(2000)
             }
             relay.stop()
@@ -1761,16 +1768,21 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     /** Board edits on their way to the pedal; the poller leaves the Board alone until they're done. */
     private var boardCalls = 0
 
+    /** Board changes go to the pedal one at a time, in the order they were made: two quick taps (an effect on then
+     *  off, a change then Undo) must not arrive the other way round on separate connections. */
+    private val boardOrder = kotlinx.coroutines.sync.Mutex()
+
     private fun boardCall(path: String, body: JSONObject, okMessage: String? = null, then: ((JSONObject) -> Unit)? = null) {
+        boardCalls++
         viewModelScope.launch {
-            boardCalls++
-            runCatching { link.post(path, body.toString().toByteArray(), "application/json", 45000) }
-                .also { boardCalls-- }
-                .onSuccess { r ->
+            val res = runCatching { boardOrder.withLock { link.post(path, body.toString().toByteArray(), "application/json", 45000) } }
+            boardCalls--
+            // the board is read back once the last change is in: an earlier answer would show a state already gone
+            res.onSuccess { r ->
                     busy = null
                     okMessage?.let { message = it }
                     then?.invoke(r)
-                    runCatching { refreshBoard() }
+                    if (boardCalls == 0) runCatching { refreshBoard() }
                 }
                 .onFailure { busy = null; message = it.message ?: "The pedal refused that"; runCatching { refreshBoard() } }
         }

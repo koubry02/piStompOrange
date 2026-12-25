@@ -516,6 +516,47 @@ def t_too_big_and_wrong_variant(p):
     check("an update for the other image (stable on an rt pedal) is refused", r.returncode != 0 and "stable" in r.stdout, r.stdout)
 
 
+def t_live_slot(p):
+    """The running slot is in use: blocks found in it can change before they are copied (free space fills up,
+    files are rewritten). The install takes those chunks from the download instead of failing."""
+    p.run("boot-ok", slot="A", PSO_HEALTH_CMD="true")
+    p.release("v0.2.7", 2, extra={"usr/lib/pso/seven.py": b"seven\n" * 3000})
+    scribble = p.tmp + "/scribble.py"
+    open(scribble, "w").write(
+        "import os, sys\nfd = os.open(sys.argv[1], os.O_WRONLY)\n"
+        "os.pwrite(fd, os.urandom(30 << 20), 1 << 20)\nos.fsync(fd)\nos.close(fd)\n")
+    p.server.sent = 0
+    r = p.run("install", "--base", p.server.base, slot="A",
+              PSO_TEST_AFTER_SEED="%s %s %s" % (sys.executable, scribble, p.part(2)))
+    check("the running slot changed under the install: it downloads those parts and finishes",
+          r.returncode == 0 and p.same_tree(3, "v0.2.7") and p.server.sent > 0, r.stdout + r.stderr)
+
+
+def t_root_disk(p):
+    mnt = p.mounted(2)
+    try:
+        check("the card under / is found by its device number (the mount may say /dev/root)",
+              su.root_disk(mnt) == p.loop, su.root_disk(mnt))
+    finally:
+        p.unmount(mnt)
+
+
+def t_guard_stopped(p):
+    p.run("trial", "B", slot="A")
+    for f in ("boot-ok", "watchdog"):
+        try:
+            os.remove(p.tmp + "/" + f)
+        except OSError:
+            pass
+    open(p.tmp + "/watchdog", "wb").close()
+    proc = subprocess.Popen([sys.executable, UPDATER, "guard"], env=p.env(slot="B", PSO_GUARD_SECONDS="60",
+                            PSO_WATCHDOG=p.tmp + "/watchdog"), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    time.sleep(2)
+    proc.terminate()
+    proc.wait(10)
+    check("the guard stopped (a restart) stops the watchdog first", open(p.tmp + "/watchdog", "rb").read().endswith(b"V"))
+
+
 def t_health(p):
     """What counts as "the pedal came up" (the agent answers)."""
     codes = {}
@@ -573,7 +614,8 @@ def main():
                          ("resume after a cut", t_resume), ("the updater hands over", t_updater_hands_over),
                          ("trial fails, went back", t_trial_fails_and_went_back), ("guard", t_guard), ("go back", t_go_back),
                          ("too big, wrong variant", t_too_big_and_wrong_variant), ("boot state power cut", t_state_power_cut),
-                         ("health", t_health)]:
+                         ("health", t_health), ("root disk", t_root_disk), ("guard stopped", t_guard_stopped),
+                         ("running slot changes during the install", t_live_slot)]:
             print("-- " + name, flush=True)
             try:
                 fn(p)

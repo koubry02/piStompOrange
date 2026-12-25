@@ -34,6 +34,8 @@ data class SystemStatus(
     /** The last update's outcome: installed, kept, went-back, failed, going-back. */
     val lastResult: String = "", val lastVersion: String = "", val lastFailed: String = "", val lastPrevious: String = "",
     val lastAt: Long = 0,
+    /** The image the running system came from (quick updates move [version] on, not this). */
+    val system: String = "",
 ) {
     val busy get() = running || state in listOf("checking", "reading", "writing", "verifying", "finishing")
 
@@ -46,7 +48,8 @@ data class SystemStatus(
                 o.optString("slot"), other.optString("version"), o.optBoolean("can_go_back"), o.optString("trial").takeIf { it != "null" } ?: "",
                 o.optBoolean("running"), p.optString("state"), p.optInt("percent"), p.optString("note"), p.optString("error"),
                 p.optLong("downloaded"), p.optLong("download_total"), p.optString("version"),
-                l.optString("result"), l.optString("version"), l.optString("failed"), l.optString("previous"), l.optLong("at"))
+                l.optString("result"), l.optString("version"), l.optString("failed"), l.optString("previous"), l.optLong("at"),
+                o.optString("system"))
         }
     }
 }

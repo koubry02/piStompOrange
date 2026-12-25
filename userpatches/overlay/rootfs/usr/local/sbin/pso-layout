@@ -40,9 +40,16 @@ def run(*cmd, **kw):
 def disk():
     if os.environ.get("PSO_DISK"):
         return os.environ["PSO_DISK"]
-    src = subprocess.run(["findmnt", "-no", "SOURCE", "/"], capture_output=True, text=True).stdout.strip()
-    name = os.path.basename(os.path.realpath(src))
-    parent = os.path.basename(os.path.dirname(os.path.realpath("/sys/class/block/" + name)))
+    return root_disk()
+
+
+def root_disk(path="/"):
+    """The card under PATH, by its device number (the mount may only say /dev/root)."""
+    st = os.stat(path)
+    sysdir = os.path.realpath("/sys/dev/block/%d:%d" % (os.major(st.st_dev), os.minor(st.st_dev)))
+    parent = os.path.basename(os.path.dirname(sysdir))
+    if not os.path.exists(os.path.join(sysdir, "partition")) or not os.path.exists("/dev/" + parent):
+        raise SystemExit("pso-layout: can't tell which card the system runs from")
     return "/dev/" + parent
 
 

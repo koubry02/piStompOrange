@@ -189,10 +189,15 @@ def disk():
     """The whole card the system runs from (/dev/mmcblk0)."""
     if os.environ.get("PSO_DISK"):
         return os.environ["PSO_DISK"]
-    src = subprocess.run(["findmnt", "-no", "SOURCE", "/"], capture_output=True, text=True).stdout.strip()
-    name = os.path.basename(os.path.realpath(src))
-    parent = os.path.basename(os.path.dirname(os.path.realpath("/sys/class/block/" + name)))
-    if not parent or parent == "block":
+    return root_disk()
+
+
+def root_disk(path="/"):
+    """The card under PATH, by its device number: the mount may only say /dev/root."""
+    st = os.stat(path)
+    sysdir = os.path.realpath("/sys/dev/block/%d:%d" % (os.major(st.st_dev), os.minor(st.st_dev)))
+    parent = os.path.basename(os.path.dirname(sysdir))
+    if not os.path.exists(os.path.join(sysdir, "partition")) or not os.path.exists("/dev/" + parent):
         raise Fail("can't tell which card the system runs from")
     return "/dev/" + parent
 
@@ -286,7 +291,8 @@ def recalled():
 class Source:
     """Files of one release: a URL (GitHub, or the app relaying for a pedal without internet) or a folder."""
 
-    def __init__(self, base):
+    def __init__(self, base, attempts=4, timeout=60):
+        self.attempts, self.timeout = attempts, timeout
         self.base = (base or DEFAULT_BASE).rstrip("/")
         self.local = not re.match(r"^https?://", self.base)
         self.conn = None
@@ -300,10 +306,10 @@ class Source:
             with open(os.path.join(self.base, name), "rb") as f:
                 return f.read(limit)
         last = None
-        for attempt in range(4):
+        for attempt in range(self.attempts):
             try:
                 req = urllib.request.Request(self.url(name), headers={"User-Agent": "piStompOrange"})
-                with urllib.request.urlopen(req, timeout=60) as r:
+                with urllib.request.urlopen(req, timeout=self.timeout) as r:
                     return r.read(limit)
             except urllib.error.HTTPError as e:
                 if e.code in (404, 410):
@@ -311,7 +317,8 @@ class Source:
                 last = e
             except (OSError, http.client.HTTPException) as e:
                 last = e
-            time.sleep(2 * (attempt + 1))
+            if attempt + 1 < self.attempts:
+                time.sleep(2 * (attempt + 1))
         raise Fail("can't download %s (%s)" % (name, last))
 
     def _resolve(self, name):
@@ -554,14 +561,20 @@ def install(src, man, raw_manifest, sig, reboot_after=False):
             pos += len(buf)
             prog("reading", pos, seed_len, note="Looking for what the pedal already has")
 
-    def local(b):
-        h = struct.unpack_from("<Q", hashes, 8 * b)[0]
-        return where[bisect.bisect_left(want, h)]
+    zero = struct.unpack("<Q", bhash(bytes(BLOCK)))[0]
 
+    def local(b):
+        """Where the running slot has block b, -1 when it doesn't, -2 for an all-zero block (made here: free
+        space in the running slot is no source, it fills up while the pedal runs)."""
+        h = struct.unpack_from("<Q", hashes, 8 * b)[0]
+        return -2 if h == zero else where[bisect.bisect_left(want, h)]
+
+    if os.environ.get("PSO_TEST_AFTER_SEED"):          # the tests change the running slot here
+        subprocess.run(os.environ["PSO_TEST_AFTER_SEED"], shell=True, check=False)
     need = []                      # chunks with at least one block the pedal doesn't have
     for c in range(done_chunks, len(table)):
         first, last = c * cblocks, min(nblocks, (c + 1) * cblocks)
-        if table[c][1] and any(local(b) < 0 for b in range(first, last)):
+        if table[c][1] and any(local(b) == -1 for b in range(first, last)):
             need.append(c)
     dl_total = sum(table[c][1] for c in need)
     log("update %s into slot %s: %d of %d chunks to download (%.1f MB of %.1f MB)"
@@ -593,6 +606,30 @@ def install(src, man, raw_manifest, sig, reboot_after=False):
         except BaseException as e:  # noqa: BLE001
             q.put(e)
 
+    def assemble(first, last, unpacked):
+        parts, b = [], first
+        while b < last:
+            s = local(b)
+            if s >= 0:
+                run = 1          # neighbours that sit next to each other in the running slot: one read
+                while b + run < last and local(b + run) == s + run:
+                    run += 1
+                parts.append(os.pread(sfd, run * BLOCK, s * BLOCK))
+                b += run
+            elif s == -2:
+                parts.append(bytes(BLOCK))
+                b += 1
+            else:
+                parts.append(unpacked[(b - first) * BLOCK:(b - first + 1) * BLOCK] if unpacked else b"")
+                b += 1
+        return b"".join(parts)
+
+    def checks(buf, first, last):
+        if len(buf) != (last - first) * BLOCK:
+            return False
+        return all(bhash(buf[i * BLOCK:(i + 1) * BLOCK]) == hashes[8 * (first + i):8 * (first + i + 1)]
+                   for i in range(last - first))
+
     th = threading.Thread(target=fetcher, daemon=True)
     th.start()
     got = {}
@@ -621,22 +658,20 @@ def install(src, man, raw_manifest, sig, reboot_after=False):
                         unpacked = lzma.decompress(raw)
                     except lzma.LZMAError:
                         raise Fail("a downloaded part is damaged")
-                parts, b = [], first
-                while b < last:
-                    s = local(b)
-                    if s >= 0:
-                        run = 1          # neighbours that sit next to each other in the running slot: one read
-                        while b + run < last and local(b + run) == s + run:
-                            run += 1
-                        parts.append(os.pread(sfd, run * BLOCK, s * BLOCK))
-                        b += run
-                    else:
-                        parts.append(unpacked[(b - first) * BLOCK:(b - first + 1) * BLOCK])
-                        b += 1
-                buf = b"".join(parts)
-                for i in range(last - first):
-                    if bhash(buf[i * BLOCK:(i + 1) * BLOCK]) != hashes[8 * (first + i):8 * (first + i + 1)]:
-                        raise Fail("a part of the new system doesn't check out (block %d)" % (first + i))
+                buf = assemble(first, last, unpacked if raw is not None else None)
+                if not checks(buf, first, last):
+                    # The running slot changed under us since it was read (it's in use): this chunk comes
+                    # from the download instead.
+                    if raw is None:
+                        raw = src.read_range(man["pack"]["name"], table[c][0], table[c][1])
+                        dl_done += len(raw)
+                        try:
+                            unpacked = lzma.decompress(raw)
+                        except lzma.LZMAError:
+                            raise Fail("a downloaded part is damaged")
+                    buf = unpacked
+                    if not checks(buf, first, last):
+                        raise Fail("a part of the new system doesn't check out (blocks %d to %d)" % (first, last - 1))
             os.pwrite(fd, buf, c * chunk)
             since_sync += len(buf)
             if since_sync > min(64 << 20, max(chunk, size // 8)) or c == len(table) - 1:
@@ -1014,6 +1049,8 @@ def guard():
     st = state_read(d)
     if st["PSO_TRIAL"] != slot and booted_script() != "pso/boot-new.scr":
         return 0
+    import signal
+    signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))   # stopped (a restart): stop the watchdog first
     wd = None
     try:
         wd = os.open(os.environ.get("PSO_WATCHDOG", "/dev/watchdog"), os.O_WRONLY)
@@ -1047,7 +1084,7 @@ def status_state():
 
 # ------------------------------------------------------------------ commands
 def cmd_status():
-    out = {"variant": variant(), "version": current_version(), "last": recalled()}
+    out = {"variant": variant(), "version": current_version(), "system": system_version(), "last": recalled()}
     try:
         d = disk()
         why = layout(d)
@@ -1076,14 +1113,19 @@ def cmd_status():
     return 0
 
 
-def cmd_check(base):
-    src = Source(base)
-    man, _, _ = fetch_manifest(src)
-    sysver = ""
+def system_version():
+    """The image the running system came from (quick updates change /etc/pso/version, not this)."""
     try:
-        sysver = open(SYSROOT + "/etc/pso/system-version").read().strip()
+        return open(SYSROOT + "/etc/pso/system-version").read().strip()
     except OSError:
-        sysver = current_version()
+        return current_version()
+
+
+def cmd_check(base, quick=False):
+    # quick: one try (the app asks whether the pedal reaches GitHub itself before it offers to relay)
+    src = Source(base, attempts=1, timeout=10) if quick else Source(base)
+    man, _, _ = fetch_manifest(src)
+    sysver = system_version()
     out = {"version": man.get("version"), "run": man.get("run"), "commit": man.get("commit", ""),
            "size": man["pack"]["size"], "image_size": man["image_size"],
            "newer": int(man.get("run", 0)) > run_of(sysver), "system": sysver}
@@ -1171,7 +1213,7 @@ def main(argv):
         if cmd == "status":
             return cmd_status()
         if cmd == "check":
-            return cmd_check(opt("--base"))
+            return cmd_check(opt("--base"), "--quick" in rest)
         if cmd == "install":
             try:
                 return cmd_install(opt("--base"), "--reboot" in rest, opt("--manifest"), opt("--sig"))
@@ -1179,6 +1221,13 @@ def main(argv):
                 status(state="failed", error=str(e), note=str(e))
                 remember(result="failed", detail=str(e))
                 raise
+            except Exception as e:  # noqa: BLE001  (a bug or the card: say so, the pedal stays as it was)
+                import traceback
+                log(traceback.format_exc())
+                msg = "something went wrong (%s); nothing changed" % (str(e) or type(e).__name__)
+                status(state="failed", error=msg, note=msg)
+                remember(result="failed", detail=msg)
+                raise Fail(msg)
         if cmd == "go-back":
             return cmd_go_back("--reboot" in rest)
         if cmd == "boot-ok":

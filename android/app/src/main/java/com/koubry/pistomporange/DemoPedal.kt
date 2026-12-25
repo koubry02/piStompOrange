@@ -315,7 +315,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
         val prog = JSONObject().put("state", sysState).put("percent", pct).put("version", "v0.2.72")
             .put("note", when (sysState) { "writing" -> "Downloading and writing the new system"; else -> sysNote })
             .put("downloaded", 9_000_000L * sysStep).put("download_total", 61_000_000L)
-        return JSONObject().put("ab", true).put("variant", "rt").put("version", "v0.2.demo").put("slot", "A")
+        return JSONObject().put("ab", true).put("variant", "rt").put("version", "v0.2.demo").put("system", "v0.2.66").put("slot", "A")
             .put("other", JSONObject().put("version", "v0.2.60")).put("can_go_back", true)
             .put("running", sysState == "writing").put("progress", prog)
             .put("last", JSONObject().put("result", "kept").put("version", "v0.2.demo").put("previous", "v0.2.60").put("at", System.currentTimeMillis() / 1000))

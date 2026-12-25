@@ -729,7 +729,9 @@ private fun WifiPage(vm: PedalViewModel, onBack: () -> Unit) = Page("Pedal Wi-Fi
 @Composable
 fun AddHomeNet(vm: PedalViewModel, ssid: String, onSsid: (String) -> Unit, psk: String, onPsk: (String) -> Unit, pedalScan: Boolean = true) {
     val ctx = LocalContext.current
-    val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+    // Android 12 and up ignore a request for fine location alone: both, together
+    val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
+        val ok = res[android.Manifest.permission.ACCESS_FINE_LOCATION] == true
         val n = vm.phoneWifi()
         if (n.isNotBlank()) onSsid(n) else vm.message = if (ok) "The phone isn't on a Wi-Fi network right now" else "Android tells the Wi-Fi name only with location allowed"
     }
@@ -737,7 +739,8 @@ fun AddHomeNet(vm: PedalViewModel, ssid: String, onSsid: (String) -> Unit, psk: 
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SmallButton("This phone's Wi-Fi") {
             val n = vm.phoneWifi()
-            if (n.isNotBlank()) onSsid(n) else askLocation.launch(android.Manifest.permission.ACCESS_FINE_LOCATION)
+            if (n.isNotBlank()) onSsid(n) else askLocation.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION,
+                android.Manifest.permission.ACCESS_COARSE_LOCATION))
         }
         SmallButton("Scan a Wi-Fi code") { vm.scanWifiCode(ctx) { n, p -> onSsid(n); onPsk(p) } }
         if (pedalScan) {
@@ -904,7 +907,7 @@ private fun SystemUpdates(vm: PedalViewModel) {
             "once: export your presets first (Presets menu, Export all presets).", style = T.body2)
         return
     }
-    ListRow("System", value = s.version.ifBlank { "Asking…" })
+    ListRow("System", value = s.system.ifBlank { s.version }.ifBlank { "Asking…" })
     if (s.otherVersion.isNotBlank()) {
         Hairline()
         ListRow("Kept to go back to", value = s.otherVersion)

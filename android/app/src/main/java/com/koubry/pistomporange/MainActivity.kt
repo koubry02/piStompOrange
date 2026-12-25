@@ -34,7 +34,7 @@ class MainActivity : ComponentActivity() {
         }
         val needed = if (Build.VERSION.SDK_INT >= 31)
             arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
-        else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         if (!demoLaunch) permissions.launch(needed)
         takeShared(intent)
         setContent {

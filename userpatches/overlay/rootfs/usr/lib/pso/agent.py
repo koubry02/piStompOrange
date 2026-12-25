@@ -2970,7 +2970,11 @@ def system_action(action, q, client):
         return 400, {"error": "bad update address"}
     extra = ["--base", base] if base else []
     if action == "check":
-        r = subprocess.run([SYSUPDATE, "check"] + extra, capture_output=True, text=True, timeout=120)
+        quick = ["--quick"] if q.get("quick") else []
+        try:
+            r = subprocess.run([SYSUPDATE, "check"] + quick + extra, capture_output=True, text=True, timeout=120)
+        except subprocess.TimeoutExpired:
+            return 502, {"error": "the pedal can't reach the update"}
         try:
             res = json.loads(r.stdout or "{}")
         except ValueError:

@@ -158,4 +158,9 @@ guitars), the fair comparison.
 The built preset wins every band recording, by a lot, and loses the four Music Delta pieces: bright, clean production
 guitars (Country1 may be acoustic) that are brighter than any cab IR on the pedal, so the match EQ asks for +10 dB at
 4 to 8 kHz the chain doesn't pass. Separation takes 50 to 60 s for 7.8 s here (x86, one thread), the build 40 to 140 s
-under qemu. Next: a brighter open-back cab IR, and the same run with the tone map from CI.
+under qemu. Next: a brighter open-back cab IR.
+
+
+With the full map from CI (23,306 points, two reference guitars; the table above used a 562-point map) the same
+songs come out at 13.3 on average, the same 4 of 8 ahead of the factory preset, with 86 renders a song instead of
+104: the nearest points start the search closer, so it finishes sooner.

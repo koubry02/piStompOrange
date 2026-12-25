@@ -171,7 +171,7 @@ class PedalBle(private val context: Context) {
         val c = char(uuid) ?: return false
         val run: (BluetoothGatt) -> Boolean = { g ->
             if (Build.VERSION.SDK_INT >= 33) {
-                g.writeCharacteristic(c, bytes, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == BluetoothGatt.GATT_SUCCESS
+                g.writeCharacteristic(c, bytes, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == android.bluetooth.BluetoothStatusCodes.SUCCESS
             } else {
                 c.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
                 c.value = bytes
@@ -189,7 +189,7 @@ class PedalBle(private val context: Context) {
         val d = c.getDescriptor(CCCD) ?: return
         op { gg ->
             if (Build.VERSION.SDK_INT >= 33) {
-                gg.writeDescriptor(d, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == BluetoothGatt.GATT_SUCCESS
+                gg.writeDescriptor(d, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == android.bluetooth.BluetoothStatusCodes.SUCCESS
             } else {
                 d.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
                 gg.writeDescriptor(d)

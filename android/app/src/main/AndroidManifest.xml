@@ -16,6 +16,8 @@
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
     <!-- up to Android 11 for Bluetooth scans; on all: the name of the Wi-Fi the phone is on (to hand it to the pedal) -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Android 12 and up grant fine location only when coarse is asked for with it -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 
     <application
@@ -37,7 +39,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <!-- a preset zip opened or shared from another app (Files, a chat) -->
-            <intent-filter android:label="Add to the pedal">
+            <intent-filter android:label="Add to the pedal" tools:ignore="AppLinkUrlError">
                 <action android:name="android.intent.action.VIEW" />
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
