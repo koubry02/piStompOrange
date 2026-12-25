@@ -19,6 +19,8 @@ import com.android.resources.Density
 import com.android.resources.ScreenOrientation
 import com.koubry.pistomporange.ui.App
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -73,7 +75,16 @@ class ScreensTest(private val device: String) {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @After
-    fun tearDown() { vm.tunerOpen = false; vm.watchLevels(false); Dispatchers.resetMain() }
+    fun tearDown() {
+        // the view model's own loops and delayed jobs stop here: one waking up while the next test sets the Main
+        // dispatcher made that test fail at random
+        if (::vm.isInitialized) {
+            vm.tunerOpen = false
+            vm.watchLevels(false)
+            vm.viewModelScope.cancel()
+        }
+        Dispatchers.resetMain()
+    }
 
     private fun waitFor(what: String, cond: () -> Boolean) {
         val end = System.currentTimeMillis() + 5000
