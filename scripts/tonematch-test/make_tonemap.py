@@ -9,7 +9,7 @@ for each reference guitar (single coils, humbuckers), each point marked with its
 Run (with the render harness, scripts/presets/render/setup.sh):
   python3 scripts/tonematch-test/make_tonemap.py <render work dir> <dry guitars, by commas> <user-files with IRs>
   (PER=60: samples per amp and cab)
-Writes userpatches/overlay/rootfs/usr/lib/pso/tonematch/tonemap.txt. On an arm64 machine, set HOST=<native host>."""
+Writes userpatches/overlay/rootfs/usr/lib/pso/tonematch/tonemap.txt (CI: .github/workflows/tonemap.yml publishes it). On an arm64 machine, set HOST=<native host>."""
 import json
 import os
 import subprocess
