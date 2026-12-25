@@ -244,7 +244,7 @@ for _ in range(11):
     time.sleep(0.01)
 h = tm.read()["history"]
 check("only the last ten are kept", len(h) == 10 and first not in [x["id"] for x in h] and
-      len(os.listdir(os.path.join(root, "tm", "listens"))) == 10, "%d kept, %d folders" % (len(h), len(os.listdir(os.path.join(root, "tm", "listens")))))
+      len(os.listdir(os.path.join(root, "tm", "listens"))) == 10, "%d kept, %s" % (len(h), [(d, os.listdir(os.path.join(root, "tm", "listens", d))) for d in sorted(os.listdir(os.path.join(root, "tm", "listens")))]))
 older = h[4]["id"]
 mode.update(parts=1)
 r = tm.open(older)

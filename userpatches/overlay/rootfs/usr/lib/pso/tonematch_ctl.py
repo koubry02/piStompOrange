@@ -239,7 +239,10 @@ class ToneMatch:
             ids = [x for x in os.listdir(d) if os.path.exists(os.path.join(d, x, "listen.json"))]
         except OSError:
             return []
-        return sorted(ids, reverse=True)
+        def order(x):                     # "20261225-101439", then "-2", "-3".. "-10" within the same second
+            parts = x.split("-")
+            return parts[0], parts[1] if len(parts) > 1 else "", int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 1
+        return sorted(ids, key=order, reverse=True)
 
     def _open(self, lid):
         with open(os.path.join(self.dir, "listens", lid, "listen.json")) as f:
