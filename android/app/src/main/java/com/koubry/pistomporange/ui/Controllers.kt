@@ -64,38 +64,45 @@ fun ControllersPage(vm: PedalViewModel, onBack: () -> Unit) {
     var searched by remember { mutableStateOf(false) }
     val m = vm.midi
     Column(Modifier.fillMaxSize()) {
-        Header("Foot controllers", onBack = onBack)
+        Header("Foot controllers", onBack = onBack) {
+            GuideButton("Foot controllers", "Plug a MIDI controller into the pedal's USB port, or find a Bluetooth one here. A known Bluetooth controller connects by itself when it is switched on.",
+                "Set up a controller: press each switch in turn and pick what it does; hold a switch once more to set its long press too.",
+                "Every message is a press: for switches that send on and off by turns. Leave it off for switches that send one message when pressed and another when let go.",
+                "A scene number picks the same number in any preset. An effect kind works in every preset: the first effect of that kind turns on or off.",
+                "Looper switches: hold a second and a half to undo, three seconds to clear the track.",
+                "Expression: heel down is lowest, toe down highest. Slow at the heel gives more travel at the heel, like a volume pedal.")
+        }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            if (m == null) { Text("Asking the pedal", style = T.body2, modifier = Modifier.padding(top = 12.dp)); return@Column }
+            if (m == null) { Text("Loading", style = T.body2, modifier = Modifier.padding(top = 12.dp)); return@Column }
             Btn("Set up a controller", { setup = true }, Modifier.fillMaxWidth().padding(top = 8.dp), kind = Kind.Primary)
             SectionHeader("Connected")
-            if (m.inputs.isEmpty()) Text("Nothing yet. Plug a MIDI controller into the pedal's USB port, or connect a Bluetooth one below.", style = T.body2)
+            if (m.inputs.isEmpty()) Text("None", style = T.body2)
             m.inputs.forEach { i ->
                 ListRow(i.name, value = when (i.kind) { "bluetooth" -> "Bluetooth"; "usb" -> "USB"; else -> null })
                 Hairline()
             }
             SectionHeader("Bluetooth controllers")
             m.bluetooth.forEach { b ->
-                ListRow(b.name, detail = when {
+                ListRow(b.name, value = when {
                     b.connected -> "Connected"
                     b.connecting -> "Connecting"
-                    else -> "Not connected. Switch it on and the pedal connects by itself."
+                    else -> "Off"
                 }, trailing = { IconBtn(Icons.Outlined.Close, "Forget ${b.name}", { vm.midiForget(b) }, tint = C.text3) })
                 Hairline()
             }
             if (m.scanning) Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(18.dp), color = C.text3, strokeWidth = 2.dp)
                 Spacer(Modifier.width(12.dp))
-                Text("Looking. Switch the controller on and keep it close.", style = T.body2)
+                Text("Searching", style = T.body2)
             }
             m.found.forEach { f ->
-                ListRow(f.name, detail = when { f.rssi == null -> null; f.rssi > -65 -> "Close"; else -> "Far away" },
+                ListRow(f.name, value = when { f.rssi == null -> null; f.rssi > -65 -> "Near"; else -> "Far" },
                     trailing = { SmallButton("Connect", primary = true) { vm.midiConnect(f) } })
                 Hairline()
             }
-            if (searched && !m.scanning && m.found.isEmpty()) Text("No Bluetooth MIDI controller found. Is it switched on, and not connected to another phone or amp?",
+            if (searched && !m.scanning && m.found.isEmpty()) Text("None found. Is it on, and free of other devices?",
                 style = T.body2, modifier = Modifier.padding(top = 8.dp))
-            if (!m.scanning) Btn("Find Bluetooth controllers", { searched = true; vm.midiScan() }, Modifier.fillMaxWidth().padding(top = 8.dp))
+            if (!m.scanning) Btn("Find Bluetooth", { searched = true; vm.midiScan() }, Modifier.fillMaxWidth().padding(top = 8.dp))
 
             SectionHeader("What the switches do")
             if (m.mappings.isEmpty()) Text("No switches set yet.", style = T.body2)
@@ -180,12 +187,11 @@ private fun ActionDialog(vm: PedalViewModel, mp: MidiMap, onDismiss: () -> Unit,
                 }
             }
             Column(Modifier.fillMaxSize().widthIn(max = 720.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-                Field("Name, such as A or Left switch", name, { name = it.take(24) })
+                Field("Name", name, { name = it.take(24) })
                 ActionPicker(vm, mp.key, action, arg) { a, g -> action = a; arg = g }
                 if (mp.key.startsWith("cc:") || mp.key.startsWith("note:")) {
                     SectionHeader("How the switch counts")
-                    ListRow("Every message is a press", detail = "For switches that send on and off by turns. Leave it off for switches " +
-                        "that send one message when pressed and another when let go.", trailing = { Toggle(every, { every = it }) })
+                    ListRow("Every message is a press", trailing = { Toggle(every, { every = it }) })
                 }
                 Spacer(Modifier.height(24.dp))
             }
@@ -228,7 +234,6 @@ fun ActionPicker(vm: PedalViewModel, key: String, action: String, arg: Any?, onC
                     (0..2).forEach { k -> Choice("Track ${k + 1}", track == k) { onChange(action, "$cmd:$k") } }
                 }
             }
-            if (cmd == "button") Text("Hold it for a second and a half to undo, three seconds to clear the track.", style = T.body2, modifier = Modifier.padding(top = 8.dp))
         }
         "jam" -> {
             SectionHeader("What the band does")
@@ -244,7 +249,6 @@ fun ActionPicker(vm: PedalViewModel, key: String, action: String, arg: Any?, onC
         }
         "scene" -> {
             SectionHeader("Which scene")
-            Text("Scenes are numbered in each preset. This picks the same number in any preset.", style = T.body2, modifier = Modifier.padding(bottom = 6.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val n = maxOf(4, vm.scenes.size)
                 (0 until n).forEach { i ->
@@ -255,7 +259,6 @@ fun ActionPicker(vm: PedalViewModel, key: String, action: String, arg: Any?, onC
         }
         "stomp" -> {
             SectionHeader("Which effect")
-            Text("A kind works in every preset: the first effect of that kind turns on or off.", style = T.body2, modifier = Modifier.padding(bottom = 6.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 STOMP_KINDS.forEach { (k, words) -> Choice(words, arg == k) { onChange(action, k) } }
             }
@@ -287,16 +290,13 @@ fun ActionPicker(vm: PedalViewModel, key: String, action: String, arg: Any?, onC
                 }
             }
             (arg as? KnobTarget)?.let { t ->
-                Text("Heel down: lowest, toe down: highest. Moves ${t.label}.", style = T.body2, modifier = Modifier.padding(top = 8.dp))
+                Text("Moves ${t.label}", style = T.body2, modifier = Modifier.padding(top = 8.dp))
                 SectionHeader("How it moves")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("even" to "Evenly", "slow" to "Slow at the heel", "fast" to "Fast at the heel").forEach { (c, words) ->
                         Choice(words, t.curve == c) { onChange(action, t.copy(curve = c)) }
                     }
                 }
-                Text(when (t.curve) { "slow" -> "More travel at the heel, like a volume pedal: fine control of quiet settings."
-                    "fast" -> "Most of the change in the first part of the travel."; else -> "The knob follows the pedal evenly." },
-                    style = T.small, modifier = Modifier.padding(top = 6.dp))
             }
         }
     }
@@ -334,12 +334,8 @@ private fun ControllerSetup(vm: PedalViewModel, onDismiss: () -> Unit) {
             }
             Column(Modifier.fillMaxSize().widthIn(max = 720.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
                 if (!started) {
-                    Text("Press each switch in turn and pick what it does. For a switch with a long press, hold it down once " +
-                        "more to set that too. Save when you have the ones you use.", style = T.body)
-                    if (m?.inputs.isNullOrEmpty()) Box2 {
-                        Notice("Nothing is connected to the pedal yet. Plug the controller into the pedal's USB port, or switch " +
-                            "it on and find it under Bluetooth controllers.", C.warn)
-                    }
+                    Text("Press a switch, pick what it does. Repeat. Save.", style = T.body)
+                    if (m?.inputs.isNullOrEmpty()) Box2 { Notice("No controller connected", C.warn) }
                     Btn("Start", { started = true }, Modifier.fillMaxWidth().padding(top = 16.dp), kind = Kind.Primary)
                 } else {
                     Text("Switch ${n + 1}", style = T.title, modifier = Modifier.padding(vertical = 8.dp))
@@ -347,10 +343,10 @@ private fun ControllerSetup(vm: PedalViewModel, onDismiss: () -> Unit) {
                         heard != null -> {
                             Text("Heard ${heard.heard}, from ${heard.from}", style = T.body)
                             picked.firstOrNull { it.key == heard.key }?.let { p ->
-                                Text("That is ${p.name} again. Press another switch, or hold one for its long press.",
+                                Text("${p.name} again: press another, or hold for its long press",
                                     style = T.body2.copy(color = C.warn), modifier = Modifier.padding(top = 4.dp))
                             }
-                            Field("Name, such as A or Left switch", name, { name = it.take(24) })
+                            Field("Name", name, { name = it.take(24) })
                             ActionPicker(vm, heard.key, action, arg) { a, g -> action = a; arg = g }
                             Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Btn("Keep it", {

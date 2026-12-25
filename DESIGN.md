@@ -12,7 +12,23 @@ The research behind every rule is in [docs/UX-AUDIT.md](docs/UX-AUDIT.md).
 4. **Never lose the signal chain.** Editing happens in a panel under (or beside) the chain.
 5. **Nothing is hidden behind a gesture only.** Every long-press action is also in a visible ⋮ menu.
 6. **No decoration.** No eyebrow labels, cards in cards, coloured card tops, gradients, glows or instruction text.
-7. **Plain words.** Sentence case, no jargon where a word will do ("Play along", "Delay of the music").
+7. **Plain words.** Sentence case, no jargon where a word will do ("Play along", "Delay").
+8. **Labels and values, not sentences.** Like a Helix, a Quad Cortex or a Teenage Engineering screen: a row is a name
+   and its live value ("Latency 10.5 ms", "Pedal Wi-Fi Automatic"), a switch is a name and its state, a tile is a name
+   and what it is doing now ("Looper Playing", "Band Funk"). No subtitle that explains what a row is for, no tagline
+   on a tile, no paragraph under a control, no "Recommended", no "Best for most people".
+9. **Status only when it carries data.** A line under a control shows what the pedal found or is doing, as a short
+   fragment: "Hiss at -72 dB", "50 Hz, 5 harmonics", "Peak 2.9 kHz", "Listening". Warnings say what is wrong and the
+   fix in one line: "Clipping: gain down", "No audio interface on USB-A".
+10. **Explanations go in the "?".** A page whose controls need a sentence (Band, Looper, Play along, Tone match,
+   Latency, Input level, Pedal Wi-Fi, Foot controllers, Updates, Hotspot password, TONE3000) has a "?" in its header
+   that opens a short guide: one plain paragraph per control. The page itself stays labels and values.
+11. **Fields name the field.** A placeholder is the field's name or an example of its value, never an instruction.
+   Confirm dialogs: the title is the action, the body one short line with the consequence, if any.
+
+The writing rules come from Apple's HIG on labels (label practically, explain only when the label isn't enough), the
+pro audio editors players praise (HX Edit, Cortex Control, Ableton, FabFilter: clean, clear, unambiguous, values on
+screen) and the lists of AI tells designers keep (helper text under everything, generic microcopy, eyebrow labels).
 
 ## Tokens
 

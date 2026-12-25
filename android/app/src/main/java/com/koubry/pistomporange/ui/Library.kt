@@ -153,7 +153,7 @@ fun PresetsScreen(vm: PedalViewModel) {
         }
         if (shown.isEmpty() && empty == null) Text(
             when {
-                inList != null && inList.bundles.isEmpty() -> "${inList.name} has no presets yet. Tap Change to pick them."
+                inList != null && inList.bundles.isEmpty() -> "${inList.name} is empty. Tap Change."
                 vm.presets.isEmpty() -> "No presets on the pedal yet."
                 else -> "No preset matches."
             }, style = T.body2, modifier = Modifier.padding(16.dp))
@@ -229,17 +229,14 @@ fun ImportDialog(vm: PedalViewModel, pv: com.koubry.pistomporange.ImportPreview)
                 if (pv.files.isNotEmpty()) {
                     val n = pv.files.size
                     Text(buildString {
-                        append(if (n == 1) "It brings 1 amp model or cabinet file" else "It brings $n amp models and cabinet files")
-                        val parts = listOfNotNull(fresh.takeIf { it > 0 }?.let { "$it new" }, same.takeIf { it > 0 }?.let { "$it you already have" })
+                        append(if (n == 1) "1 capture or IR" else "$n captures and IRs")
+                        val parts = listOfNotNull(fresh.takeIf { it > 0 }?.let { "$it new" }, same.takeIf { it > 0 }?.let { "$it already here" },
+                            other.takeIf { it > 0 }?.let { "$it renamed" })
                         if (parts.isNotEmpty()) append(": " + parts.joinToString(", "))
-                        append(".")
-                        if (other > 0) append(if (other == 1) " One has the name of a different file of yours. It comes in under a new name and yours stays."
-                            else " $other have the names of different files of yours. They come in under new names and yours stay.")
                     }, style = T.body2, modifier = Modifier.padding(top = 10.dp))
                 }
                 if (pv.clashes > 0) {
-                    Text(if (pv.clashes == 1 && pv.presets.size == 1) "You already have a preset with this name."
-                        else if (pv.clashes == 1) "You already have one of these names." else "You already have ${pv.clashes} of these names.",
+                    Text(if (pv.clashes == 1) "1 name already used" else "${pv.clashes} names already used",
                         style = T.body2, modifier = Modifier.padding(top = 10.dp, bottom = 8.dp))
                     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Choice("Keep both", mode == "keep") { mode = "keep" }
@@ -294,7 +291,7 @@ private fun PresetMenu(vm: PedalViewModel, p: Preset, onDismiss: () -> Unit) {
         "tags" -> TagsDialog(vm, "Tags for ${p.title}", p.tags, onDismiss) { vm.setTags(p, it) }
         "lists" -> SetlistsDialog(vm, p, onDismiss)
         "volume" -> VolumeDialog(vm, p, onDismiss)
-        "delete" -> Confirm("Delete ${p.title}?", "It goes from the pedal, with its tags and its place in setlists. Export it first to keep a copy.",
+        "delete" -> Confirm("Delete ${p.title}?", "Export it first to keep a copy.",
             "Delete", { vm.deletePreset(p) }, onDismiss, danger = true)
         else -> AlertDialog(
             onDismissRequest = onDismiss, containerColor = C.raised, shape = R6,
@@ -308,7 +305,7 @@ private fun PresetMenu(vm: PedalViewModel, p: Preset, onDismiss: () -> Unit) {
                     MenuLine("Export") { onDismiss(); vm.exportPresets(ctx, listOf(p)) }
                     // the one destructive action, last and red; the one playing can't go (pick another first)
                     if (!p.empty) MenuLine("Delete", if (p.i == vm.currentIndex) C.text3 else C.bad) {
-                        if (p.i == vm.currentIndex) vm.message = "It's playing now. Pick another preset first." else page = "delete"
+                        if (p.i == vm.currentIndex) vm.message = "Playing now: load another first" else page = "delete"
                     }
                 }
             },
@@ -407,7 +404,6 @@ private fun VolumeDialog(vm: PedalViewModel, p: Preset, onDismiss: () -> Unit) {
                 Text("%+.1f dB".format(db), style = T.value.copy(fontSize = 32.sp, color = C.accent))
                 Slider(db, { db = Math.round(it * 2) / 2f }, valueRange = -30f..12f,
                     colors = SliderDefaults.colors(thumbColor = C.accent, activeTrackColor = C.accent, inactiveTrackColor = C.line))
-                Text("Sets the level of every output for ${p.title} and saves it, so presets match when you switch.", style = T.body2)
             }
         },
         confirmButton = { TextButton(onClick = { onDismiss(); vm.presetVolume(db.toDouble()) }) { Text("Set and save", style = T.button.copy(color = C.accent)) } },
@@ -441,7 +437,7 @@ fun SetlistEditor(vm: PedalViewModel, s: Setlist, onDismiss: () -> Unit) {
             }
             LazyColumn(Modifier.fillMaxSize().widthIn(max = 720.dp)) {
                 item { SectionHeader("In this setlist", Modifier.padding(horizontal = 16.dp)) }
-                if (order.isEmpty()) item { Text("Nothing yet. Tap presets below to add them in the order you play them.", style = T.body2, modifier = Modifier.padding(16.dp)) }
+                if (order.isEmpty()) item { Text("Empty. Tap presets below in the order you play them.", style = T.body2, modifier = Modifier.padding(16.dp)) }
                 itemsIndexed(order, key = { i, k -> "in$i$k" }) { i, k ->
                     Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("%02d".format(i + 1), style = T.value.copy(color = C.text3), modifier = Modifier.width(40.dp))
@@ -460,6 +456,6 @@ fun SetlistEditor(vm: PedalViewModel, s: Setlist, onDismiss: () -> Unit) {
         }
     }
     if (renaming) NameDialog("Setlist name", name, "Rename", onDismiss = { renaming = false }) { name = it.trim() }
-    if (deleting) Confirm("Delete ${s.name}?", "The presets stay on the pedal. Only this list goes.", "Delete",
+    if (deleting) Confirm("Delete ${s.name}?", "The presets stay.", "Delete",
         { onDismiss(); vm.removeSetlist(s.name) }, { deleting = false }, danger = true)
 }

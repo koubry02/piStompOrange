@@ -64,11 +64,11 @@ fun GigScreen(vm: PedalViewModel) {
     val padH = ((maxHeight.value - fixed) / rows).coerceIn(if (wide) 96f else 84f, if (wide) 200f else 120f).dp
     Column(Modifier.fillMaxSize().padding(horizontal = pad).verticalScroll(rememberScrollState())) {
         PresetSwitcher(vm)
-        if (vm.pedalQuiet && !vm.demo) Notice("The pedal isn't answering. The app keeps trying.", C.bad)
+        if (vm.pedalQuiet && !vm.demo) Notice("Pedal not answering. Retrying.", C.bad)
         vm.backTo?.let { p -> BackToPrevious(vm, p, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp)) }
         if (vm.tempoOpen) TempoSheet(vm)
         if (ble) {
-            Text("Stage mode: the pedal's Wi-Fi is off. Presets switch over Bluetooth. Stomps and scenes need Wi-Fi.",
+            Text("Stage mode: presets only",
                 style = T.body2, modifier = Modifier.padding(vertical = 8.dp))
             Grid(vm.presetsOf(vm.activeSetlist).map { p -> @Composable { m: Modifier ->
                 BigSwitch(p.title, "%02d".format(p.i + 1), p.i == vm.currentIndex, C.accent, m, 80.dp) { vm.loadPreset(p) }

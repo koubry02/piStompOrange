@@ -57,12 +57,11 @@ fun TempoSheet(vm: PedalViewModel) {
                     modifier = Modifier.weight(1f).pointerInput(Unit) { detectTapGestures(onTap = { typing = true }) })
                 IconBtn(Icons.Outlined.Add, "Faster", { vm.setTempo(Math.round(vm.bpm) + 1.0) }, tint = C.text)
             }
-            Text("BPM. Tap the number to type one.", style = T.small, modifier = Modifier.align(Alignment.CenterHorizontally))
+            Text("BPM", style = T.small, modifier = Modifier.align(Alignment.CenterHorizontally))
             Spacer(Modifier.height(12.dp))
             TapPad(vm, 120.dp)
             SectionHeader("Metronome")
-            ListRow("Click", detail = "Plays on the pedal's outputs, in time with this tempo",
-                trailing = { Toggle(m.on, { vm.setMetronome(on = it) }) })
+            ListRow("Click", trailing = { Toggle(m.on, { vm.setMetronome(on = it) }) })
             Hairline()
             LevelSlider("Volume", m.volume.toFloat(), 0f..100f, "${m.volume}") { vm.setMetronome(volume = it.toInt()) }
             Text("Beats per bar", style = T.label, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))

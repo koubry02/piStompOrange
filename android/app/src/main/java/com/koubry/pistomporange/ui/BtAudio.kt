@@ -41,62 +41,55 @@ fun PlayAlongPage(vm: PedalViewModel, onBack: () -> Unit) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { while (true) { delay(3000); vm.loadBtAudio(poll = true, check = true) } }
     }
     Column(Modifier.fillMaxSize()) {
-        Header("Play along", onBack = onBack)
+        Header("Play along", onBack = onBack) {
+            GuideButton("Play along", "Music from your phone or tablet plays through the pedal, mixed with your guitar: backing tracks, YouTube, lessons.",
+                "Pair once, then pick the pedal as a speaker in the phone's Bluetooth settings. It connects without a code.",
+                "Pan moves the music between the left and right outputs, so it can go to one speaker and the guitar to the other.",
+                "Delay: Short arrives sooner but can crackle when 2.4 GHz is busy; Best sound uses the best codec with a bigger margin; Balanced sits between.",
+                "Bluetooth always delays music by about 0.2 s, so a video looks slightly ahead of its sound. Your guitar isn't delayed.")
+        }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             if (b == null) {
                 val err = vm.btAudioError
-                if (err == null) { Text("Reading the pedal's settings", style = T.body2); return@Column }
-                Text("The pedal didn't send its Play along settings ($err).", style = T.body2, modifier = Modifier.padding(bottom = 12.dp))
+                if (err == null) { Text("Loading", style = T.body2); return@Column }
+                Text("Couldn't load ($err)", style = T.body2, modifier = Modifier.padding(bottom = 12.dp))
                 SmallButton("Try again", primary = true) { vm.btAudioError = null; vm.loadBtAudio(check = true) }
                 return@Column
             }
-            Text("Play music from your phone or tablet through the pedal, mixed with your guitar: backing tracks, YouTube, lessons.",
-                style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
-            ListRow("Play along", detail = if (b.enabled) "${vm.status.name} shows up as a speaker on your devices" else "Off: the pedal is not a speaker",
+            ListRow("Pedal as a speaker", value = if (b.enabled) vm.status.name else null,
                 trailing = { Toggle(b.enabled, { vm.setBtAudio(enabled = it) }) })
             Hairline()
             if (!b.enabled) return@Column
 
-            if (b.problem.isNotBlank()) Notice(b.problem, C.warn, "Restart Bluetooth audio") { vm.restartBtAudio() }
+            if (b.problem.isNotBlank()) Notice(b.problem, C.warn, "Restart") { vm.restartBtAudio() }
             SectionHeader("Playing now")
-            if (b.device.isNotBlank()) ListRow(b.device, detail = listOfNotNull(b.playing?.let { if (it) "Playing" else "Connected, not playing" }, b.codec.ifBlank { null }?.let { "codec $it" })
+            if (b.device.isNotBlank()) ListRow(b.device, value = listOfNotNull(b.playing?.let { if (it) "Playing" else "Paused" }, b.codec.ifBlank { null })
                 .joinToString(", ").ifBlank { null })
-            else Text("Nothing is playing. On your phone, open Bluetooth and pick ${vm.status.name}, then play something.", style = T.body2)
+            else Text("Nothing playing", style = T.body2)
             LevelSlider("Volume", b.volume.toFloat(), 0f..100f, "${b.volume}") { vm.setBtAudio(volume = it.toInt()) }
             LevelSlider("Pan", b.pan.toFloat(), -100f..100f, panLabel(b.pan)) { vm.setBtAudio(pan = (it / 5).toInt() * 5) }
-            Text("Pan moves the music between the left and right outputs, so it can go to one speaker and the guitar to the other.",
-                style = T.body2)
 
             SectionHeader("Devices")
-            if (b.devices.isEmpty()) Text("No phone or tablet paired yet.", style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
+            if (b.devices.isEmpty()) Text("None paired", style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
             b.devices.forEach { d ->
-                ListRow(d.name, detail = if (d.connected) "Connected" else "Paired", trailing = {
+                ListRow(d.name, value = if (d.connected) "Connected" else null, trailing = {
                     Text("Forget", style = T.button.copy(color = C.text2),
                         modifier = Modifier.clickable { forget = d }.padding(horizontal = 12.dp, vertical = 12.dp))
                 })
                 Hairline()
             }
-            Btn(if (b.pairing) "Ready to pair for 2 minutes" else "Pair a new phone or tablet", { vm.pairBt() },
+            Btn(if (b.pairing) "Pairing, 2 min" else "Pair a device", { vm.pairBt() },
                 Modifier.fillMaxWidth().padding(top = 12.dp), kind = if (b.pairing) Kind.Secondary else Kind.Primary)
-            if (b.pairing) Text("On the phone or tablet, open Bluetooth settings and pick ${vm.status.name}. It connects without a code.",
-                style = T.body2, modifier = Modifier.padding(top = 8.dp))
+            if (b.pairing) Text("Pick ${vm.status.name} in the device's Bluetooth settings", style = T.body2, modifier = Modifier.padding(top = 8.dp))
 
-            SectionHeader("Delay of the music")
+            SectionHeader("Delay")
             val modes = listOf("low", "balanced", "quality")
             Segmented(listOf("Short", "Balanced", "Best sound"), modes.indexOf(b.mode).coerceAtLeast(0), { vm.setBtAudio(mode = modes[it]) })
-            Text(when (b.mode) {
-                "low" -> "The music arrives sooner. It can crackle if the 2.4 GHz band is busy."
-                "quality" -> "The best codec your device offers, with a bigger safety margin."
-                else -> "A good mix of sound and delay for playing along. Recommended."
-            }, style = T.body2, modifier = Modifier.padding(top = 8.dp))
-            Spacer(Modifier.height(8.dp))
-            Text("Bluetooth always delays music by about 0.2 seconds, so a video looks slightly ahead of its sound. Your guitar isn't delayed.",
-                style = T.small)
             Spacer(Modifier.height(40.dp))
         }
     }
     forget?.let { d ->
-        Confirm("Forget ${d.name}?", "It disconnects, and has to be paired again to play through the pedal.", "Forget",
+        Confirm("Forget ${d.name}?", "It has to be paired again.", "Forget",
             { vm.forgetBt(d.address) }, { forget = null }, danger = true)
     }
 }

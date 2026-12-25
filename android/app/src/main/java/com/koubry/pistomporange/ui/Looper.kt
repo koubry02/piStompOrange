@@ -123,7 +123,7 @@ fun LooperStrip(vm: PedalViewModel, height: Dp, titled: Boolean = true) {
         Column(Modifier.weight(1f)) {
             Text("Looper", style = T.heading)
             val playing = vm.looper.tracks.count { it.state == "playing" || it.state == "overdubbing" }
-            Text(if (playing > 1) "$playing tracks playing" else if (vm.looper.autorec) "Starts at your first note" else "Three tracks, overdubs, undo",
+            Text(if (playing > 1) "$playing tracks playing" else if (playing == 1) "Playing" else if (vm.looper.anyLoop) "Stopped" else "Empty",
                 style = T.small, maxLines = 1)
         }
         Icon(Icons.Outlined.ChevronRight, "Looper", tint = C.text3)
@@ -147,10 +147,15 @@ fun LooperPage(vm: PedalViewModel, onBack: () -> Unit) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { while (true) { vm.loadLooper(); delay(500) } }
     }
     Column(Modifier.fillMaxSize()) {
-        Header("Looper", onBack = onBack)
+        Header("Looper", onBack = onBack) {
+            GuideButton("Looper", "Three tracks that stay in time. Track 1 sets the loop; tracks 2 and 3 are whole multiples of it. Loops keep playing when you change presets.",
+                "Start at the first note: a press arms the track and recording starts when you play, pick attack and all.",
+                "In time with the tempo: loops end on a whole beat at the preset's tempo (a whole bar when close). Count in clicks a bar first.",
+                "Off the tempo, the first loop can set it: delays, the metronome and the drums follow it.",
+                "Saved loops stay on the pedal. Load one into an empty track to play over it, or share it to your phone.",
+                "On a footswitch: hold for a second and a half to undo, three seconds to clear the track.")
+        }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            Text("Three tracks that stay in time. Track 1 sets the loop, and tracks 2 and 3 are whole multiples of it. Loops keep playing when you change presets.",
-                style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
             l.tracks.forEachIndexed { k, t ->
                 TrackRow(vm, k, t)
                 Hairline()
@@ -160,23 +165,19 @@ fun LooperPage(vm: PedalViewModel, onBack: () -> Unit) {
                 Btn("Stop all", { vm.looperDo("stopall", 0) }, Modifier.weight(1f), enabled = l.anyLoop)
                 Btn("Clear all", { confirmClear = true }, Modifier.weight(1f), enabled = l.anyLoop)
             }
-            if (confirmClear) Notice("Clear every track? Loops not saved are lost.", C.warn, "Clear all") { confirmClear = false; vm.looperDo("clearall", 0) }
-            Text("Memory: %d%% of %d s used".format((l.memory * 100).toInt(), l.seconds), style = T.small, modifier = Modifier.padding(bottom = 8.dp))
+            if (confirmClear) Notice("Clear every track?", C.warn, "Clear all") { confirmClear = false; vm.looperDo("clearall", 0) }
+            Text("Memory %d%% of %d s".format((l.memory * 100).toInt(), l.seconds), style = T.small, modifier = Modifier.padding(bottom = 8.dp))
 
-            SectionHeader("How it records")
-            ListRow("Start at the first note", detail = "A press arms it. Recording starts when you play, pick attack and all",
-                trailing = { Toggle(l.autorec, { vm.setLooper(autorec = it) }) })
-            if (l.autorec) LevelSlider("How loud the first note must be", l.threshold, -60f..-12f, "%.0f dB".format(l.threshold)) {
+            SectionHeader("Recording")
+            ListRow("Start at the first note", trailing = { Toggle(l.autorec, { vm.setLooper(autorec = it) }) })
+            if (l.autorec) LevelSlider("Threshold", l.threshold, -60f..-12f, "%.0f dB".format(l.threshold)) {
                 vm.setLooper(threshold = (it / 2).toInt() * 2f)
             }
-            ListRow("In time with the tempo", detail = "Loops end on a whole beat at the preset's tempo (a whole bar when close)",
-                trailing = { Toggle(l.sync, { vm.setLooper(sync = it) }) })
-            if (l.sync && !l.autorec) ListRow("Count in a bar", detail = "Clicks a bar at the tempo, then the first loop records from the one",
-                trailing = { Toggle(l.countIn, { vm.setLooper(countIn = it) }) })
-            if (!l.sync) ListRow("The first loop sets the tempo", detail = "The pedal works out its tempo. Delays, the metronome and the drums follow it" +
-                (if (l.foundTempo > 0) ". Last loop: %.1f bpm".format(l.foundTempo) else ""),
+            ListRow("In time with the tempo", trailing = { Toggle(l.sync, { vm.setLooper(sync = it) }) })
+            if (l.sync && !l.autorec) ListRow("Count in a bar", trailing = { Toggle(l.countIn, { vm.setLooper(countIn = it) }) })
+            if (!l.sync) ListRow("First loop sets the tempo", value = if (l.foundTempo > 0) "%.1f bpm".format(l.foundTempo) else null,
                 trailing = { Toggle(l.setTempo, { vm.setLooper(setTempo = it) }) })
-            LevelSlider("Overdubs fade the older layers", (1f - l.decay) * 100f, 0f..50f,
+            LevelSlider("Overdub fade", (1f - l.decay) * 100f, 0f..50f,
                 if (l.decay >= 0.995f) "Off" else "%.0f%% each round".format((1f - l.decay) * 100)) { vm.setLooper(decay = 1f - (it.toInt() / 100f)) }
 
             SectionHeader("Saved loops")
@@ -184,11 +185,10 @@ fun LooperPage(vm: PedalViewModel, onBack: () -> Unit) {
                 Btn("Save all tracks", { vm.saveLoop(java.text.SimpleDateFormat("'Loop' yyyy-MM-dd HH.mm.ss", java.util.Locale.US).format(java.util.Date())) },
                     Modifier.weight(1f), enabled = l.anyLoop)
             }
-            if (l.loops.isEmpty()) Text("Nothing saved yet. Saved loops stay on the pedal. Load one into a track to play over it, or share it to your phone.",
-                style = T.body2, modifier = Modifier.padding(bottom = 16.dp))
+            if (l.loops.isEmpty()) Text("None", style = T.body2, modifier = Modifier.padding(bottom = 16.dp))
             l.loops.forEach { s ->
                 var open by remember(s.name) { mutableStateOf(false) }
-                ListRow(s.name, detail = "%.1f MB".format(s.size / 1e6), chevron = true, onClick = { open = !open })
+                ListRow(s.name, value = "%.1f MB".format(s.size / 1e6), chevron = true, onClick = { open = !open })
                 if (open) Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     (0..2).forEach { k ->
                         Btn("Track ${k + 1}", { vm.loadLoop(s.name, k) }, Modifier.weight(1f), enabled = l.tracks.getOrNull(k)?.state == "empty")

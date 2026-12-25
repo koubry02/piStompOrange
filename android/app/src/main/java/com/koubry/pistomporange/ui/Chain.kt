@@ -588,8 +588,6 @@ internal fun JackLevels(vm: PedalViewModel, ids: List<String>, input: Boolean) {
             }
             LevelSlider(if (ids.size > 1) "Trim ${j.number}" else "Trim", j.gain, -24f..24f, dbText(j.gain)) { vm.setIo(j.id, "gain", snap(it, 0.5f, 0.4f)) }
         }
-        Text("Trim evens out a quiet or hot input after the interface. The interface's gain knob comes first: see Settings, Input level.",
-            style = T.body2)
         vm.ins.filter { it.id in ids }.sortedBy { it.number }.forEach { j -> HumAndNoise(vm, j, if (ids.size > 1) " ${j.number}" else "") }
         Spacer(Modifier.height(8.dp))
     } else {
@@ -625,8 +623,6 @@ internal fun JackLevels(vm: PedalViewModel, ids: List<String>, input: Boolean) {
                 Toggle(j.mute, { vm.setIo(j.id, "mute", it) })
             }
         }
-        Text(if (vm.jackLevels) "Level, balance and mute act on the jacks, so every lane that plays there follows them. A lane on one jack sets that jack alone. The master output is for every preset."
-            else "Level, balance and mute act on the jacks, so every lane that plays there follows them.", style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
     }
     Hairline(Modifier.padding(top = 4.dp, bottom = 4.dp))
 }
@@ -635,29 +631,26 @@ internal fun JackLevels(vm: PedalViewModel, ids: List<String>, input: Boolean) {
 @Composable
 private fun HumAndNoise(vm: PedalViewModel, j: Jack, n: String) {
     if (!j.clean) {
-        Text("Hum and noise removal comes with the next audio start.", style = T.body2, modifier = Modifier.padding(top = 8.dp))
-        Btn("Restart audio now", { vm.command("apply"); vm.message = "Audio restarting, about 5 s of silence" }, Modifier.padding(top = 8.dp))
+        Text("Hum and noise: restart audio to add", style = T.body2, modifier = Modifier.padding(top = 8.dp))
+        Btn("Restart audio", { vm.command("apply"); vm.message = "Audio restarting, about 5 s of silence" }, Modifier.padding(top = 8.dp))
         return
     }
     Text("Hum$n", style = T.label, modifier = Modifier.padding(top = 12.dp, bottom = 8.dp))
     Segmented(listOf("Off", "Auto", "50 Hz", "60 Hz"), j.hum, { vm.setIo(j.id, "hum", it) })
     val found = j.humFound?.takeIf { it > 0 }
-    Text(when {
-        j.hum == 0 -> "Mains hum from the wiring, lights or amp: 50 Hz in Europe, 60 Hz in the Americas."
-        j.hum == 1 && found == null -> "Listening for hum. It takes a few seconds with the strings quiet."
-        j.hum == 1 -> "Taking out $found Hz hum on the ${j.humLines ?: 0} harmonics it is on, nothing else."
-        else -> "Taking out ${if (j.hum == 2) 50 else 60} Hz hum and its harmonics."
-    }, style = T.body2, modifier = Modifier.padding(top = 6.dp))
+    when {
+        j.hum == 1 && found == null -> "Listening, mute the strings"
+        j.hum == 1 -> "$found Hz, ${j.humLines ?: 0} harmonics"
+        else -> null
+    }?.let { Text(it, style = T.body2, modifier = Modifier.padding(top = 6.dp)) }
     Text("Noise$n", style = T.label, modifier = Modifier.padding(top = 12.dp, bottom = 8.dp))
     Segmented(listOf("Off", "Auto", "Manual"), j.noise, { vm.setIo(j.id, "noise", it) })
     when (j.noise) {
-        0 -> Text("Hiss from pickups and pedals, turned down between notes and as notes die away.", style = T.body2, modifier = Modifier.padding(top = 6.dp))
-        1 -> Text(j.noiseFloor?.let { "Hiss at %.0f dB, turned down between notes and as notes die away.".format(it) }
-            ?: "Learning the hiss. It takes a few seconds.", style = T.body2, modifier = Modifier.padding(top = 6.dp))
+        0 -> {}
+        1 -> Text(j.noiseFloor?.let { "Hiss at %.0f dB".format(it) } ?: "Learning the hiss", style = T.body2, modifier = Modifier.padding(top = 6.dp))
         else -> {
             LevelSlider("Level", j.noiseThresh, -96f..-30f, "%.0f".format(j.noiseThresh)) { vm.setIo(j.id, "noise_thresh", it.roundToInt().toFloat()) }
             LevelSlider("Depth", j.noiseDepth, 0f..40f, "%.0f dB".format(j.noiseDepth)) { vm.setIo(j.id, "noise_depth", it.roundToInt().toFloat()) }
-            Text("Level: just over what the meter shows with the strings muted.", style = T.body2)
         }
     }
 }
@@ -696,11 +689,7 @@ private fun JackSheet(vm: PedalViewModel, t: JackTarget, onDismiss: () -> Unit) 
     Sheet(onDismiss) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(when { newLane -> "New lane"; input -> "Input for this lane"; else -> "Output for this lane" }, style = T.title)
-            Text(when {
-                newLane -> "A lane of its own, for a second instrument or a mic. Until you add an effect it plays the input as it is."
-                input -> "Which interface input feeds this lane. Picking two mixes them together."
-                else -> "Which interface outputs this lane plays to. A pair plays in stereo."
-            }, style = T.body2, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
+            Spacer(Modifier.height(8.dp))
             if (!newLane) JackLevels(vm, if (input) curIn else curOut, input)
             if (newLane || input) {
                 if (newLane || curIn.isNotEmpty()) Text("Input", style = T.label, modifier = Modifier.padding(top = 8.dp))
@@ -715,7 +704,7 @@ private fun JackSheet(vm: PedalViewModel, t: JackTarget, onDismiss: () -> Unit) 
                 if (newLane || curOut.isNotEmpty()) Text("Output", style = T.label, modifier = Modifier.padding(top = 16.dp))
                 outChoices.forEach { c ->
                     val on = if (newLane) c == pickOut else curOut == c.sorted()
-                    ListRow(jackLabel(c, false), detail = if (c.size == 2) "Stereo" else "Mono", titleColor = if (on) C.accent else C.text,
+                    ListRow(jackLabel(c, false), value = if (c.size == 2) "Stereo" else "Mono", titleColor = if (on) C.accent else C.text,
                         onClick = { if (newLane) pickOut = c else { pickOutput(c); onDismiss() } })
                     Hairline()
                 }

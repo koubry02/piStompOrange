@@ -106,7 +106,7 @@ fun PedalFilesPage(vm: PedalViewModel, onBack: () -> Unit) {
                         valueColor = C.accent,
                         onClick = {
                             if (!selecting) open = f
-                            else if (f.current) vm.message = "The default amp stays: make another one the default first"
+                            else if (f.current) vm.message = "Make another amp the default first"
                             else if (on) picked.remove(f.path) else picked.add(f.path)
                         },
                         trailing = if (selecting) ({
@@ -126,8 +126,8 @@ fun PedalFilesPage(vm: PedalViewModel, onBack: () -> Unit) {
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(listOf(f.top, f.folder).filter { it.isNotBlank() }.joinToString(" / ") + ", " + sizeWords(f.size), style = T.body2)
-                    if (f.current) Text("The default amp: the factory presets play it.", style = T.body2, modifier = Modifier.padding(top = 8.dp))
-                    Text(if (f.presets.isEmpty()) "Not in any preset." else "In " + f.presets.joinToString(", ") + ".",
+                    if (f.current) Text("Default amp", style = T.body2, modifier = Modifier.padding(top = 8.dp))
+                    Text(if (f.presets.isEmpty()) "In no preset" else "In " + f.presets.joinToString(", "),
                         style = T.body2, modifier = Modifier.padding(top = 8.dp))
                     TextButton(onClick = { open = null; renaming = f }, modifier = Modifier.padding(top = 8.dp)) {
                         Text("Rename", style = T.button.copy(color = C.text))

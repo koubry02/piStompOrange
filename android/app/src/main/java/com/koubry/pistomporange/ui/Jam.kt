@@ -115,11 +115,10 @@ fun JamStrip(vm: PedalViewModel, height: Dp, titled: Boolean = true) {
         Column(Modifier.weight(1f)) {
             Text("Band", style = T.heading)
             Text(when {
-                !j.available -> "The drum kits come with the next pedal update"
-                j.soloing -> "Keeping the changes under your solo"
-                j.playing && j.key.isNotBlank() && j.followChords -> "In ${j.key}"
-                j.followTempo -> "Drums and bass that follow you"
-                else -> "Drums and bass at your tempo"
+                !j.available -> "Needs an update"
+                j.soloing -> "Solo, keeping the changes"
+                j.playing && j.key.isNotBlank() && j.followChords -> "${j.styles.getOrNull(j.style)?.name ?: ""}, ${j.key}".trimStart(',', ' ')
+                else -> j.styles.getOrNull(j.style)?.name ?: ""
             }, style = T.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Icon(Icons.Outlined.ChevronRight, "Band", tint = C.text3)
@@ -140,11 +139,17 @@ fun JamPage(vm: PedalViewModel, onBack: () -> Unit) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { while (true) { vm.loadJam(); delay(400) } }
     }
     Column(Modifier.fillMaxSize()) {
-        Header("Band", onBack = onBack)
+        Header("Band", onBack = onBack) {
+            GuideButton("Band", "A drummer and a bass player that follow your tempo, your chords and how hard you play, and keep the changes going under a solo.",
+                "Start when I play: a press makes the band wait; it comes in on the beat once it has your tempo, and the pedal's tempo follows it (delays and the looper too).",
+                "Follow my chords: the bass plays the chord you play; under a solo it keeps the progression it heard.",
+                "Follow how hard I play: dig in and the band goes to the chorus groove, play softly and it comes back down.",
+                "Stop when I stop: the band plays a fill and ends with you. Count in: a bar of sticks first.",
+                "Human drummer: learned from ten drummers' playing, ghost notes and accents, never the same bar twice. Off plays the groove as written.",
+                "A footswitch can start and stop the band, play a fill or switch verse and chorus: Settings, Foot controllers.")
+        }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            Text("A drummer and a bass player. They follow your tempo, your chords and how hard you play, and keep the changes going under a solo.",
-                style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
-            if (!j.available) Notice("The drum kits aren't on this pedal yet. A pedal update brings them.", C.warn, "Update") { vm.openPage("updates") }
+            if (!j.available) Notice("Drum kits come with the next update", C.warn, "Update") { vm.openPage("updates") }
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 JamPad(vm, 110.dp, Modifier.weight(2f))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -162,7 +167,7 @@ fun JamPage(vm: PedalViewModel, onBack: () -> Unit) {
                     if (j.key.isNotBlank()) add("key of ${j.key}")
                     if (j.cycle > 0) add(if (j.cycle == 1) "one chord" else "${j.cycle}-bar progression")
                 }
-                if (hears.isNotEmpty()) Text(hears.joinToString(", ") + (if (j.soloing) ". Under your solo, the band keeps the changes." else ""),
+                if (hears.isNotEmpty()) Text(hears.joinToString(", ") + (if (j.soloing) ", solo" else ""),
                     style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
             }
 
@@ -171,8 +176,7 @@ fun JamPage(vm: PedalViewModel, onBack: () -> Unit) {
                 j.styles.forEachIndexed { i, s -> Choice(s.name, j.style == i) { vm.setJam(style = i) } }
             }
             if (!j.followTempo) LevelSlider("Tempo", vm.bpm.toFloat(), 40f..240f, "%.0f bpm".format(vm.bpm)) { vm.setTempo(it.toInt().toDouble()) }
-            else Text("The band takes your tempo when you start playing, and the pedal's tempo follows it (delays and the looper too).",
-                style = T.body2, modifier = Modifier.padding(top = 8.dp))
+            else ListRow("Tempo", value = "From your playing")
 
             SectionHeader("Drums")
             val kitNow = if (j.kit >= 0) j.kit else j.styles.getOrNull(j.style)?.kit ?: 0
@@ -191,21 +195,12 @@ fun JamPage(vm: PedalViewModel, onBack: () -> Unit) {
             }
 
             SectionHeader("Following you")
-            ListRow("Start when I play", detail = "A press makes the band wait. It comes in on the beat once it has your tempo",
-                trailing = { Toggle(j.followTempo, { vm.setJam(followTempo = it) }) })
-            ListRow("Follow my chords", detail = "The bass plays the chord you play. Under a solo it keeps the progression it heard",
-                trailing = { Toggle(j.followChords, { vm.setJam(followChords = it) }) })
-            ListRow("Follow how hard I play", detail = "Dig in and the band goes to the chorus groove. Play softly and it comes back down",
-                trailing = { Toggle(j.followDynamics, { vm.setJam(followDynamics = it) }) })
-            ListRow("Stop when I stop", detail = "When you stop playing, the band plays a fill and ends with you",
-                trailing = { Toggle(j.stopWithMe, { vm.setJam(stopWithMe = it) }) })
-            ListRow("Count in", detail = "A bar of sticks before the band starts at your tempo",
-                trailing = { Toggle(j.countIn, { vm.setJam(countIn = it) }) })
-            if (j.hasDrummer) ListRow("Plays like a real drummer",
-                detail = "Learned from ten drummers' playing: ghost notes, accents and a human feel, never the same bar twice. Off: the groove as written",
-                trailing = { Toggle(j.drummer, { vm.setJam(drummer = it) }) })
-            Text("A footswitch can start and stop the band, play a fill or change between verse and chorus: Settings, Foot controllers.",
-                style = T.small, modifier = Modifier.padding(vertical = 12.dp))
+            ListRow("Start when I play", trailing = { Toggle(j.followTempo, { vm.setJam(followTempo = it) }) })
+            ListRow("Follow my chords", trailing = { Toggle(j.followChords, { vm.setJam(followChords = it) }) })
+            ListRow("Follow how hard I play", trailing = { Toggle(j.followDynamics, { vm.setJam(followDynamics = it) }) })
+            ListRow("Stop when I stop", trailing = { Toggle(j.stopWithMe, { vm.setJam(stopWithMe = it) }) })
+            ListRow("Count in", trailing = { Toggle(j.countIn, { vm.setJam(countIn = it) }) })
+            if (j.hasDrummer) ListRow("Human drummer", trailing = { Toggle(j.drummer, { vm.setJam(drummer = it) }) })
             Spacer(Modifier.height(24.dp))
         }
     }

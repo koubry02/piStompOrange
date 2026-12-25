@@ -154,13 +154,13 @@ fun BoardScreen(vm: PedalViewModel) {
     if (vm.adding) AddBlockSheet(vm, onDismiss = { vm.adding = false })
     if (vm.tempoOpen) TempoSheet(vm)
     vm.confirmRemove?.let { b ->
-        if (b.isSplit || b.isMixer) Confirm("Remove the lanes?", "Lanes B to D and their effects go. Lane A stays in the chain.",
+        if (b.isSplit || b.isMixer) Confirm("Remove the lanes?", "Lanes B to D go with their effects. Lane A stays.",
             "Remove lanes", { vm.removeBlock(b.id) }, { vm.confirmRemove = null }, danger = true)
-        else Confirm("Remove ${b.name}?", "The cable reconnects around it. The saved preset keeps it until you press Save.",
+        else Confirm("Remove ${b.name}?", "The saved preset keeps it until you save.",
             "Remove", { vm.removeBlock(b.id) }, { vm.confirmRemove = null }, danger = true)
     }
     vm.confirmLane?.let { (sp, lane) ->
-        Confirm("Remove lane ${'A' + lane}?", "Its effects go with it. The other lanes keep playing.",
+        Confirm("Remove lane ${'A' + lane}?", "Its effects go with it.",
             "Remove lane", { vm.removeLane(sp.id, lane) }, { vm.confirmLane = null }, danger = true)
     }
 }
@@ -234,10 +234,10 @@ fun PresetHeader(vm: PedalViewModel) {
             SmallButton("Save", primary = vm.boardEdited) { saveAs = true }
         }
         vm.backTo?.let { p -> BackToPrevious(vm, p, Modifier.padding(top = 6.dp)) }
-        if (vm.status.pending) Notice("A safer buffer (%.1f ms) is ready.".format(vm.status.pendingLatency ?: 0.0), C.warn, "Use now") { vm.command("apply") }
+        if (vm.status.pending) Notice("Safer buffer ready: %.1f ms".format(vm.status.pendingLatency ?: 0.0), C.warn, "Use now") { vm.command("apply") }
         vm.updateNotice?.let { n -> Notice(n, C.accent, "Update") { vm.updateNotice = null; vm.openPage("updates") } }
-        if (vm.pedalQuiet && !vm.demo) Notice("The pedal isn't answering. Is it on, and is this phone on its Wi-Fi? The app keeps trying.", C.bad)
-        else if (vm.linkStateWifi() && !vm.status.interfaceOk && !vm.demo) Notice("No audio interface. Plug it into the USB-A port.", C.bad)
+        if (vm.pedalQuiet && !vm.demo) Notice("Pedal not answering. Retrying.", C.bad)
+        else if (vm.linkStateWifi() && !vm.status.interfaceOk && !vm.demo) Notice("No audio interface on USB-A", C.bad)
     }
     if (saveAs) SaveDialog(vm) { saveAs = false }
     if (vm.savingSetting) SaveSettingDialog(vm)
@@ -258,13 +258,12 @@ private fun SaveSettingDialog(vm: PedalViewModel) {
     AlertDialog(onDismissRequest = { vm.savingSetting = false }, containerColor = C.raised,
         title = { Text("Save ${d.name} settings", style = T.heading) },
         text = { Column {
-            Text("Keeps its knobs and switches as they are now, for this effect in any preset (block menu, Use).", style = T.body2)
-            Field("Name, such as Warm lead", name, { name = it.take(32) })
+            Field("Name", name, { name = it.take(32) })
             // the ones already kept for this effect: the same name replaces one, Forget removes it
             val uri = vm.blocks.firstOrNull { it.id == d.id }?.uri.orEmpty()
             var kept by remember { mutableStateOf(vm.blockSettings(uri)) }
             if (kept.isNotEmpty()) {
-                Text("Kept for this effect", style = T.label, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                Text("Saved", style = T.label, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
                 kept.forEach { k ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(k.name, style = T.body, modifier = Modifier.weight(1f).clickable { name = k.name }.padding(vertical = 10.dp))
@@ -299,12 +298,8 @@ fun SaveDialog(vm: PedalViewModel, onDismiss: () -> Unit) {
             Column {
                 OutlinedTextField(name, { name = it }, singleLine = true, textStyle = T.body, shape = R4, label = { Text("Name", style = T.small) },
                     colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = C.line, focusedBorderColor = C.text2, cursorColor = C.accent))
-                Text(if (empty) "Empty stays empty: what you built becomes a new preset."
-                    else if (current.isBlank()) "Save as new keeps these settings as a new preset."
-                    else "Save replaces $current with what you hear now. Save as new keeps $current as it was.",
-                    style = T.body2, modifier = Modifier.padding(top = 10.dp))
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (tags.isEmpty()) "Tags for the new one: none" else "Tags for the new one: " + tags.joinToString(", "),
+                    Text(if (tags.isEmpty()) "No tags" else tags.joinToString(", "),
                         style = T.body2, modifier = Modifier.weight(1f))
                     TextButton(onClick = { picking = true }) { Text("Change", style = T.button.copy(color = C.text)) }
                 }
@@ -409,7 +404,7 @@ fun ScenesRow(vm: PedalViewModel) {
         generateSequence(vm.scenes.size + 1) { it + 1 }.map { "Scene $it" }.first { n -> vm.scenes.none { it.name.equals(n, true) } }, "Add", onDismiss = { naming = false }) { vm.saveSceneAs(it) }
     renaming?.let { sc -> NameDialog("Rename scene", sc.name, "Rename", onDismiss = { renaming = null }) { vm.renameScene(sc, it) } }
     deleting?.let { sc ->
-        Confirm("Delete ${sc.name}?", "The scene goes from this preset. The other scenes and the preset stay as they are.", "Delete",
+        Confirm("Delete ${sc.name}?", "Only this scene goes.", "Delete",
             onConfirm = { vm.deleteScene(sc) }, onDismiss = { deleting = null }, danger = true)
     }
 }
@@ -521,10 +516,8 @@ private fun PickupFound(d: com.koubry.pistomporange.BlockDetail) {
     val sure = (d.readings["sure"] ?: 0f) >= 0.3f && type in 1..5
     val names = listOf("", "a single coil", "a hot single coil", "a P90", "a humbucker", "a hot humbucker")
     Column(Modifier.fillMaxWidth().background(C.cell).padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Text(if (sure) "Your guitar sounds like " + names[type] else "Listening to your guitar", style = T.heading)
-        Text(if (sure) "Its peak is at %.1f kHz. Heard while you play, and followed if you switch pickups.".format(hz / 1000f)
-             else "Play a few notes and chords. Until then you hear your guitar as it is.",
-            style = T.small.copy(color = C.text2))
+        Text(if (sure) "Your guitar sounds like " + names[type] else "Listening", style = T.heading)
+        Text(if (sure) "Peak %.1f kHz".format(hz / 1000f) else "Play a few chords", style = T.small.copy(color = C.text2))
     }
 }
 
@@ -596,7 +589,7 @@ private fun AddBlockSheet(vm: PedalViewModel, onDismiss: () -> Unit) {
                     if (vm.plugins.isEmpty()) item {
                         val err = vm.pluginsError
                         Column(Modifier.padding(16.dp)) {
-                            Text(err ?: "Getting the pedal's effects. The first time after it starts can take up to a minute.", style = T.body2)
+                            Text(err ?: "Loading effects", style = T.body2)
                             if (err != null) Btn("Try again", { vm.loadPlugins() }, Modifier.padding(top = 12.dp))
                         }
                     }
@@ -641,7 +634,7 @@ private fun FilePickerSheet(vm: PedalViewModel, f: FileParam, onPick: (String) -
             val list = vm.files.filter { q.isBlank() || it.name.contains(q, true) || it.folder.contains(q, true) }
             LazyColumn(Modifier.fillMaxSize()) {
                 if (vm.files.isEmpty()) item {
-                    Text("No files on the pedal yet. Get NAM captures in Tones.", style = T.body2, modifier = Modifier.padding(16.dp))
+                    Text("No files. Get captures in Tones.", style = T.body2, modifier = Modifier.padding(16.dp))
                 }
                 items(list, key = { it.path }) { uf ->
                     val current = uf.path == f.value

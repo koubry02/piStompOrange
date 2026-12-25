@@ -59,36 +59,35 @@ fun PlayScreen(vm: PedalViewModel) {
     val tiles = listOf(
         Tile("Band", Icons.Outlined.Groups, j.playing,
             when {
-                !j.available -> "Comes with the next pedal update"
-                j.soloing -> "Keeping the changes under your solo"
+                !j.available -> "Needs an update"
+                j.soloing -> "Solo"
                 j.playing && j.key.isNotBlank() -> "In ${j.key}, ${if (j.part == "chorus") "chorus" else "verse"}"
                 j.playing -> "Playing ${j.styleName.ifBlank { "along" }}"
-                else -> "Drums and bass that follow you"
+                else -> j.styleName.ifBlank { "Stopped" }
             }, live = if (j.playing) { ink -> BeatLights(vm, ink) } else null) { vm.openPage("jam"); vm.loadJam() },
         Tile("Looper", Icons.Outlined.Loop, recording || loopsPlaying > 0,
             when {
                 recording -> "Recording"
                 loopsPlaying > 1 -> "$loopsPlaying tracks playing"
                 loopsPlaying == 1 -> "Playing"
-                l.anyLoop -> "Stopped, loop kept"
-                l.autorec -> "Starts at your first note"
-                else -> "Three tracks, overdubs, undo"
+                l.anyLoop -> "Stopped"
+                else -> "Empty"
             }, live = if (loopsPlaying > 0) { ink -> LoopRound(vm, ink) } else null) { vm.openPage("looper"); vm.loadLooper() },
         Tile("Play along", Icons.Outlined.PhoneAndroid, b?.playing == true,
             when {
-                b == null -> "Music from your phone"
+                b == null -> ""
                 !b.enabled -> "Off"
                 b.problem.isNotBlank() -> b.problem
                 b.device.isNotBlank() -> b.device
-                else -> "Music from your phone, over Bluetooth"
+                else -> "On"
             }) { vm.openPage("playalong") },
         Tile("Tone match", Icons.Outlined.Hearing, tm.busy,
             when {
                 tm.busy -> tm.step.ifBlank { "Working" }
-                tm.state == "error" -> "The last try didn't work"
-                tm.state == "ready" && tm.title.isNotBlank() -> "Ready: ${tm.title}"
-                tm.state == "ready" -> "Your presets are ready"
-                else -> "A preset from the guitar in a song"
+                tm.state == "error" -> "Failed"
+                tm.state == "ready" && tm.title.isNotBlank() -> tm.title
+                tm.state == "ready" -> "Ready"
+                else -> "From a song"
             }, live = if (tm.busy) { ink -> Bar(tm.progress, ink) } else null) { vm.openPage("tonematch"); vm.loadToneMatch() },
     )
 
@@ -96,7 +95,7 @@ fun PlayScreen(vm: PedalViewModel) {
         Header("Play")
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = pad)) {
             if (!wifi) {
-                Text("These need the pedal on Wi-Fi.", style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
+                Text("Needs Wi-Fi to the pedal", style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
             }
             val cols = if (LocalWide.current) 4 else 2
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

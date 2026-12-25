@@ -175,7 +175,7 @@ private fun AppBody(vm: PedalViewModel, openUrl: (String) -> Unit, wide: Boolean
         vm.pendingPreset?.let { p ->
             Confirm(
                 title = "Save changes to ${vm.status.board}?",
-                text = "You edited this preset. Loading ${p.title} without saving drops those edits.",
+                text = "Loading ${p.title} drops your edits.",
                 confirm = "Save and load", onConfirm = { vm.savePreset(vm.status.board, false); vm.loadPreset(p, force = true) },
                 other = "Don't save", onOther = { vm.loadPreset(p, force = true) },
                 onDismiss = { vm.pendingPreset = null },
@@ -260,10 +260,9 @@ private fun Tone3000SignIn(vm: PedalViewModel, dc: com.koubry.pistomporange.Devi
         title = { Text(if (vm.t3kWaiting) "Waiting for TONE3000" else "Connect TONE3000", style = T.heading) },
         text = {
             Column {
-                Text(if (vm.t3kWaiting) "Approve piStompOrange on tone3000.com, then come back here. This closes by itself."
-                    else "tone3000.com opens in your browser. Sign in and approve piStompOrange, then come back to the app.", style = T.body2)
+                Text(if (vm.t3kWaiting) "Approve piStompOrange on tone3000.com" else "Sign in on tone3000.com and approve piStompOrange", style = T.body2)
                 Spacer(Modifier.height(16.dp))
-                Text("On another device? Go to tone3000.com/activate and enter", style = T.small)
+                Text("Other device: tone3000.com/activate", style = T.small)
                 Text(dc.userCode, style = T.title.copy(color = C.accent, letterSpacing = 3.sp))
                 if (vm.t3kWaiting) Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(16.dp), color = C.text3, strokeWidth = 2.dp)
@@ -285,14 +284,11 @@ private fun Tone3000SignIn(vm: PedalViewModel, dc: com.koubry.pistomporange.Devi
 private data class TourPage(val title: String, val text: String, val icon: ImageVector, val screen: Screen?)
 
 private val TOUR = listOf(
-    TourPage("Board", "Your signal chain, left to right. Tap a block to change its knobs, hold a knob for a big slider, " +
-        "drag a block to move it, tap + to add an effect.", Icons.Outlined.AccountTree, Screen.Board),
-    TourPage("Gig", "Big buttons for playing live: scenes, stomps and the next or previous preset. Easy to hit with " +
-        "the phone on a music stand.", Icons.Outlined.ViewModule, Screen.Gig),
-    TourPage("Play", "A band that follows you, a looper, music from your phone through the pedal, and Tone match: a " +
-        "preset built from the guitar in a song.", Icons.Outlined.PlayCircleOutline, Screen.Play),
-    TourPage("Presets and Tones", "Every preset on the pedal, with tags and setlists for a gig. Tones next to it: amp " +
-        "and pedal captures from TONE3000 to try while you play.", Icons.Outlined.LibraryMusic, Screen.Presets),
+    TourPage("Board", "Tap a block for its knobs.\nHold a knob for a big slider.\nDrag a block to move it.\n+ adds an effect.",
+        Icons.Outlined.AccountTree, Screen.Board),
+    TourPage("Gig", "Scenes, stomps, next and previous preset.\nBig enough for a music stand.", Icons.Outlined.ViewModule, Screen.Gig),
+    TourPage("Play", "Band, Looper, Play along.\nTone match: a preset from the guitar in a song.", Icons.Outlined.PlayCircleOutline, Screen.Play),
+    TourPage("Presets and Tones", "Presets, tags and setlists.\nTones: TONE3000 captures to try while you play.", Icons.Outlined.LibraryMusic, Screen.Presets),
 )
 
 /** A page for each part of the app; shown after the first pedal connects, and from Settings. */

@@ -37,7 +37,14 @@ fun ToneMatchPage(vm: PedalViewModel, onBack: () -> Unit) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { while (true) { vm.loadToneMatch(); delay(700) } }
     }
     Column(Modifier.fillMaxSize()) {
-        Header("Tone match", onBack = onBack)
+        Header("Tone match", onBack = onBack) {
+            GuideButton("Tone match", "Play a song on your phone over Bluetooth. At a part where the guitar plays, press Listen and play along for eight seconds.",
+                "The pedal finds the guitars in the song and builds a preset for each from its own amps, pedals and cabs. Playing along fits the match to your guitar; without it a stand-in guitar is used.",
+                "The sound stops for about a minute while the pedal builds, and comes back by itself.",
+                "Try it plays a built tone; Use this saves it as a new preset named after the song. Match the EQ: play the same part again and the pedal adds a matching EQ.",
+                "Signed in to TONE3000, it finds captures of the player's real gear. Get one and build again: it's tried as the amp.",
+                "Guitar separation picks the guitar out of the mix where the pedal has it; otherwise the guitar is found by where it sits in the mix.")
+        }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             when {
                 t.busy -> Busy(t.step, t.progress, t.elapsed, t.state)
@@ -58,20 +65,14 @@ fun ToneMatchPage(vm: PedalViewModel, onBack: () -> Unit) {
 @Composable
 private fun Start(vm: PedalViewModel) {
     val b = vm.btAudio
-    Text("Play a song on your phone over Bluetooth. At a part where the guitar plays, press Listen and play along for eight seconds. " +
-        "The pedal finds the guitars in the song and builds a preset for each, from its own amps, pedals and cabs.",
-        style = T.body2, modifier = Modifier.padding(vertical = 8.dp))
-    ListRow("Playing on the phone", value = when { b == null || !b.enabled -> "Play along is off"; b.device.isNotBlank() -> b.device; else -> "Nothing yet" })
+    ListRow("Phone", value = when { b == null || !b.enabled -> "Play along off"; b.device.isNotBlank() -> b.device; else -> "Not playing" })
     Hairline()
-    ListRow("Guitar separation", detail = if (vm.toneMatch.separation) "On this pedal: the guitar is picked out of the mix"
-        else "Not on this pedal: the guitar is found by where it sits in the mix")
+    ListRow("Guitar separation", value = if (vm.toneMatch.separation) "On" else "Off")
     Hairline()
     Spacer(Modifier.height(12.dp))
     Btn("Listen", { vm.toneMatchDo("listen") }, Modifier.fillMaxWidth(), kind = Kind.Primary,
         enabled = b?.enabled == true)
     if (b?.enabled != true) Btn("Set up Play along", { vm.openPage("playalong") }, Modifier.padding(top = 6.dp).fillMaxWidth())
-    Text("You don't have to play along, but playing along fits the match to your guitar. The sound stops for about a minute while the pedal builds.",
-        style = T.small, modifier = Modifier.padding(top = 10.dp))
 }
 
 @Composable
@@ -82,10 +83,10 @@ private fun Busy(step: String, progress: Float, elapsed: Double, state: String) 
     Box(Modifier.fillMaxWidth().height(6.dp).clip(R4).background(C.raised)) {
         Box(Modifier.fillMaxWidth(progress.coerceIn(0.02f, 1f)).fillMaxHeight().background(C.accent))
     }
-    Text(if (state == "listening") "Play along now, %.0f s left".format((8.0 - elapsed).coerceAtLeast(0.0)) else "%.0f s".format(elapsed),
+    Text(if (state == "listening") "Play along, %.0f s".format((8.0 - elapsed).coerceAtLeast(0.0)) else "%.0f s".format(elapsed),
         style = T.small, modifier = Modifier.padding(top = 6.dp))
     if (state == "separating" || state == "building")
-        Text("The sound is off while the pedal works. It comes back on by itself.", style = T.body2, modifier = Modifier.padding(top = 12.dp))
+        Text("Sound off while building", style = T.body2, modifier = Modifier.padding(top = 12.dp))
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -95,14 +96,14 @@ private fun Results(vm: PedalViewModel) {
     val song = listOf(t.artist, t.title).filter { it.isNotBlank() }.joinToString(" - ")
     if (song.isNotBlank()) Text(song, style = T.heading, modifier = Modifier.padding(top = 8.dp))
     if (t.player.isNotBlank()) Text("${t.player}'s rig: ${t.playerSound}", style = T.body2, modifier = Modifier.padding(top = 2.dp))
-    if (!t.played) Text("Built with a stand-in guitar. Listen again and play along for a match that fits yours.", style = T.small,
+    if (!t.played) Text("Stand-in guitar: listen again and play along", style = T.small,
         modifier = Modifier.padding(top = 6.dp))
-    Text(if (t.parts.size > 1) "${t.parts.size} guitars in this part of the song. Pick the one you want:" else "The guitar in this part of the song:",
+    Text(if (t.parts.size > 1) "${t.parts.size} guitars" else "1 guitar",
         style = T.body2, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
     t.parts.forEachIndexed { k, p -> PartCard(vm, k, p, k == t.part && (t.tried.isNotBlank())) }
     if (t.tried.isNotBlank()) {
         SectionHeader("Fine-tune")
-        Text("Playing: ${t.tried}. Play the same part again and the pedal adds a matching EQ.", style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
+        Text("Playing ${t.tried}", style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Btn("Match the EQ", { vm.toneMatchDo("tune", part = t.part) }, Modifier.weight(1f))
             Btn("Save as new", { vm.toneMatchDo("save") }, Modifier.weight(1f))
@@ -111,9 +112,9 @@ private fun Results(vm: PedalViewModel) {
         if (t.tuned) {
             LevelSlider("EQ amount", t.amount.toFloat(), 0f..100f, "${t.amount}%") { vm.toneMatchDo("amount", value = it.toInt()) }
             val hints = buildList {
-                if (t.tuneGain == "more") add("The song has more gain: turn the drive up a little")
-                if (t.tuneGain == "less") add("The song has less gain: turn the drive down a little")
-                if (t.tuneEcho == "add") add("The song has an echo: add a delay")
+                if (t.tuneGain == "more") add("More gain in the song: drive up")
+                if (t.tuneGain == "less") add("Less gain in the song: drive down")
+                if (t.tuneEcho == "add") add("Echo in the song: add a delay")
             }
             hints.forEach { Text(it, style = T.body2, modifier = Modifier.padding(top = 4.dp)) }
             Btn("Take the EQ out", { vm.toneMatchDo("remove_eq") }, Modifier.padding(top = 8.dp))
@@ -121,11 +122,9 @@ private fun Results(vm: PedalViewModel) {
     }
     if (t.tone3000.isNotEmpty()) {
         LaunchedEffect(t.tone3000) { vm.lookUpRig(t.tone3000) }
-        SectionHeader("Captures of the real rig")
+        SectionHeader("${t.player.ifBlank { "Player" }}'s real gear")
         if (vm.rigTones.isNotEmpty()) {
             // found on TONE3000 by themselves: one tap puts a capture on the pedal, then the build can use it
-            Text("${t.player.ifBlank { "The player" }}'s gear on TONE3000. Get one and build again: it's tried as the amp.",
-                style = T.body2, modifier = Modifier.padding(bottom = 4.dp))
             vm.rigTones.forEach { r ->
                 val got = r.id in vm.rigGot
                 ListRow(r.title, detail = listOf(com.koubry.pistomporange.gearLabel(r.gear), r.creator).filter { it.isNotBlank() }.joinToString(", "),
@@ -136,8 +135,7 @@ private fun Results(vm: PedalViewModel) {
             if (vm.rigGot.isNotEmpty() && t.again)
                 Btn("Build again with it", { vm.toneMatchDo("again") }, Modifier.padding(top = 10.dp).fillMaxWidth(), kind = Kind.Primary)
         } else {
-            Text(if (vm.rigLooking) "Looking on TONE3000…" else
-                "Look for ${t.player.ifBlank { "the player" }}'s amp on TONE3000. A capture you add is tried the next time you listen.",
+            Text(if (vm.rigLooking) "Searching TONE3000" else "Search TONE3000",
                 style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 t.tone3000.forEach { w -> Choice(w, false) { vm.searchTone3000(w) } }

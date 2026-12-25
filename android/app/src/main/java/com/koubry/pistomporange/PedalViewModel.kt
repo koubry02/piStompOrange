@@ -325,7 +325,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun notPaired() {
-        message = "This phone isn't paired with the pedal. Switch the pedal off and on, then connect within 3 minutes."
+        message = "Not paired. Power-cycle the pedal, then connect within 3 minutes."
     }
 
     fun connectAddress(address: String) {
@@ -405,7 +405,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         }
         busy = null
         linkState = Link.None
-        message = "Joined the Wi-Fi but the pedal did not answer. Is it still booting?"
+        message = "On the pedal's Wi-Fi, no answer yet. Still starting?"
     }
 
     /**
@@ -555,8 +555,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
                     link.post("/api/config", JSONObject(mapOf("PSO_AP_PSK" to psk)).toString().toByteArray(), "application/json")
                     prefs.hotspotPassword = psk
                     config = config + ("PSO_AP_PSK_DEFAULT" to "")
-                    message = "The pedal had the factory Wi-Fi password. It now has its own (Settings, Hotspot password shows " +
-                        "it). Its Wi-Fi restarts: tap the pedal to connect again."
+                    message = "New hotspot password set (Settings, Hotspot password). Tap the pedal to reconnect."
                 }
                 // The pedal's 5 GHz hotspot needs the Wi-Fi country; a new pedal takes the phone's (no Wi-Fi
                 // restart, used from the pedal's next start).
@@ -636,7 +635,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { link.post("/api/wifi/home", JSONObject().put("op", "add").put("ssid", ssid).put("psk", psk).toString().toByteArray(), "application/json") }
             .onSuccess {
                 prefs.homeWifiSent = ssid
-                message = "Saved. The pedal tries $ssid now. If it can't get in, its own hotspot comes back."
+                message = "Saved. Trying $ssid; the hotspot returns if it fails."
             }
             .onFailure { message = it.message }
     }
@@ -671,7 +670,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         if (o?.optString("w") == "client" && o.optString("ip").isNotBlank()) {
             message = j.ifBlank { "Joined $ssid" }
             if (phoneWifi() == ssid) { link.useAddress(o.optString("ip")); linkState = Link.Connecting; onConnected() }
-        } else message = j.ifBlank { "No answer from the pedal yet. It may still be trying. Its hotspot comes back if it can't get in." }
+        } else message = j.ifBlank { "No answer yet. The hotspot returns if it can't join." }
     }
 
     /** The Wi-Fi code on a router's sticker or another phone's share screen, read by Google Play services. */
@@ -699,7 +698,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             runCatching {
                 link.post("/api/config", JSONObject(updates).toString().toByteArray(), "application/json")
                 message = if (updates.keys.any { it.startsWith("PSO_AP") || it.startsWith("PSO_CLIENT") || it == "PSO_WIFI_MODE" })
-                    "Saved. The pedal restarts its Wi-Fi. Reconnect in a few seconds." else "Saved. Applies at the next audio start."
+                    "Saved. Wi-Fi restarting." else "Saved. Applies at the next audio start."
                 updates["PSO_AP_PSK"]?.takeIf { it.length >= 8 }?.let { prefs.hotspotPassword = it }
                 loadConfig()
             }.onFailure { message = it.message }
@@ -1076,9 +1075,9 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
                     pedalUpdate = u
                     busy = null
                     message = when (u.state) {
-                        "failed" -> "The update didn't go in (${u.detail}). The pedal is as it was."
+                        "failed" -> "Update failed (${u.detail}). Nothing changed."
                         "rolled_back" -> "Back on ${u.version}."
-                        else -> "The pedal is on ${u.version}. It checks itself for 3 minutes and goes back by itself if something's wrong."
+                        else -> "Updated to ${u.version}. Checking for 3 minutes."
                     }
                     runCatching { refreshStatus() }
                     return
@@ -1087,7 +1086,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         }
         busy = null
         pedalUpdate = last
-        message = "The pedal didn't say how the update went. Check Settings, Updates in a minute."
+        message = "No word on the update. Check Updates in a minute."
     }
 
     // ---------------------------------------------------------------- full system updates (A/B)
@@ -1153,7 +1152,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             relay.stop()
             when (system?.state) {
                 "ready" -> message = "The new system is ready. Restart the pedal to finish"
-                "failed" -> message = "The update didn't go in: ${system?.error}. The pedal is as it was."
+                "failed" -> message = "Update failed: ${system?.error}. Nothing changed."
             }
         }
     }
@@ -1171,7 +1170,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     fun restartForSystem() {
         viewModelScope.launch {
             runCatching { link.post("/api/system/restart", ByteArray(0)) }
-                .onSuccess { message = "Restarting. The pedal checks the new system for about two minutes and comes back on its own" }
+                .onSuccess { message = "Restarting, about two minutes" }
                 .onFailure { message = it.message }
         }
     }
@@ -1218,9 +1217,9 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (n > 0) { if (demo) prefs.starterHeld = true else prefs.starterAmps = true; starterAmps = true }
                 message = when {
-                    n == 0 -> "No A2 amp captures found on TONE3000 right now. Try again later."
-                    demo -> "$n amps kept on this phone. They go to your pedal the first time you connect to it."
-                    else -> "$n amps saved on the pedal (NAM Models, Tone3000). Pick one in your amp capture block."
+                    n == 0 -> "No A2 captures on TONE3000 right now"
+                    demo -> "$n amps kept; they go to the pedal when you connect"
+                    else -> "$n amps on the pedal"
                 }
             }.onFailure { message = it.message }
             busy = null
@@ -1261,9 +1260,9 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         busy = null
         if (n == files.size && prefs.starterHeld) { prefs.starterHeld = false; prefs.starterAmps = true; starterAmps = true }
         message = when {
-            n == files.size -> "$n amp captures and cabinets from the demo are now on the pedal (Tone3000 folders)"
-            unchecked > 0 -> "Sent the files from the demo. The phone keeps its copies until the pedal software is updated and can confirm them."
-            else -> "$n of ${files.size} files from the demo went to the pedal. The rest go next time"
+            n == files.size -> "$n files from the demo on the pedal"
+            unchecked > 0 -> "Demo files sent"
+            else -> "$n of ${files.size} demo files sent; the rest next time"
         }
     }
 
@@ -1278,7 +1277,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     fun loadPedalFiles() {
         viewModelScope.launch {
             runCatching { pedalFiles = PedalFile.list(JSONObject(link.getJson("/api/userfiles", 30000))) }
-                .onFailure { if (pedalFiles == null) message = "The pedal didn't list its files (${it.message}). Is its software up to date?" }
+                .onFailure { if (pedalFiles == null) message = "Couldn't list files (${it.message})" }
         }
     }
 
@@ -1345,7 +1344,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             runCatching {
                 toPedal(m, openTone?.format ?: "nam")
                 message = when {
-                    demo -> "Kept on this phone: it goes to your pedal the first time you connect to it"
+                    demo -> "Kept; it goes to the pedal when you connect"
                     ir -> "Saved on the pedal: Speaker Cabinets IRs/Tone3000"
                     else -> "Saved on the pedal: NAM Models/Tone3000"
                 }
@@ -1997,7 +1996,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
                 termNewHostKey = e.fingerprint; termState = "The pedal's SSH key changed"
             } catch (e: Exception) {
                 termState = when {
-                    e.message?.contains("Auth", true) == true -> "The pedal didn't take this phone's key. Turn the terminal off and on again."
+                    e.message?.contains("Auth", true) == true -> "Key refused. Turn the terminal off and on."
                     e.message?.contains("refused", true) == true -> "The pedal's SSH server isn't running"
                     else -> e.message ?: "Couldn't reach the pedal"
                 }
@@ -2034,7 +2033,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         val taken = setlists.filter { !it.name.equals(old ?: "\u0000", true) }.map { it.name.lowercase() }.toSet()
         val free = if (!(fresh || renaming) || base.lowercase() !in taken) base
             else generateSequence(2) { it + 1 }.map { "$base $it" }.first { it.lowercase() !in taken }
-        if (free != base) message = "There's already a setlist called $base, so this one is $free"
+        if (free != base) message = "Named $free ($base exists)"
         libraryCall("/api/setlist/save", JSONObject().put("name", free).put("bundles", JSONArray(bundles)).apply { old?.let { put("old", it) } })
     }
 
@@ -2080,7 +2079,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     /** A preset zip picked on the phone goes to the pedal, which says what it holds (and what clashes)
      *  before anything is added: the dialog then adds it with [importNow]. */
     fun importPresets(ctx: android.content.Context, uri: android.net.Uri) = viewModelScope.launch {
-        if (link.demo == null && linkState != Link.Wifi) { pendingImport = uri; message = "Connect to the pedal over Wi-Fi to add these presets"; return@launch }
+        if (link.demo == null && linkState != Link.Wifi) { pendingImport = uri; message = "Needs Wi-Fi to the pedal"; return@launch }
         pendingImport = null
         busy = "Sending the presets"
         runCatching {
@@ -2369,7 +2368,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { link.post("/api/btaudio/pair", ByteArray(0)) }
                 .onSuccess {
-                    message = "Pairing open for 2 minutes: pick ${status.name} in your phone's Bluetooth settings"
+                    message = "Pairing for 2 minutes: pick ${status.name} in Bluetooth"
                     loadBtAudio()
                 }
                 .onFailure { message = it.message }

@@ -57,12 +57,12 @@ fun LevelBar(db: Double, modifier: Modifier = Modifier, hold: Double? = null, cl
 
 /** What to do with the interface's gain knob after a hard-playing test, from the highest peak. */
 fun levelAdvice(l: Level): Pair<String, Boolean> = when {
-    l.clip || l.hold >= -1.0 -> "Clipping. Turn the gain knob on the interface down a little and check again." to false
-    l.hold > TARGET_HIGH -> "A bit hot. Turn the gain knob down a touch." to false
-    l.hold >= TARGET_LOW -> "Good level. Leave the knob where it is." to true
-    l.hold >= -24.0 -> "A bit low. Turn the gain knob up a little and check again." to false
-    l.hold > -60.0 -> "Low. Turn the gain knob up, and set the input to Inst if it has that switch." to false
-    else -> "No signal. Check the cable, and that the guitar is in this input." to false
+    l.clip || l.hold >= -1.0 -> "Clipping: gain down" to false
+    l.hold > TARGET_HIGH -> "Hot: gain down a touch" to false
+    l.hold >= TARGET_LOW -> "Good" to true
+    l.hold >= -24.0 -> "Low: gain up a little" to false
+    l.hold > -60.0 -> "Too low: gain up, input on Inst" to false
+    else -> "No signal: check the cable" to false
 }
 
 /**
@@ -79,9 +79,7 @@ fun InputLevelPage(vm: PedalViewModel) {
     }
     val inputs = vm.levels.inputs
     Column {
-        Text("Plug the guitar into the interface and play the loudest part you play on stage, on your hottest pickup. " +
-            "The shaded band is where the peaks should land.", style = T.body2, modifier = Modifier.padding(top = 8.dp))
-        if (inputs.isEmpty()) Text("Waiting for the pedal…", style = T.body2, modifier = Modifier.padding(top = 20.dp))
+        if (inputs.isEmpty()) Text("Waiting for the pedal", style = T.body2, modifier = Modifier.padding(top = 20.dp))
         inputs.forEach { l ->
             Column(Modifier.padding(top = 20.dp)) {
                 Row {
@@ -98,9 +96,7 @@ fun InputLevelPage(vm: PedalViewModel) {
                 }
             }
         }
-        Btn(when { left > 0 -> "Keep playing... $left"; done -> "Check again"; else -> "Check my level" },
+        Btn(when { left > 0 -> "Play hard, $left"; done -> "Check again"; else -> "Check level" },
             { if (left == 0) { done = false; left = 10 } }, Modifier.fillMaxWidth().padding(top = 24.dp), kind = Kind.Primary, enabled = left == 0)
-        Text("The highest peak is marked on each bar. Most interfaces have the gain knob on the front, " +
-            "and the pedal can't turn it for you.", style = T.small, modifier = Modifier.padding(top = 12.dp))
     }
 }

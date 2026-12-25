@@ -211,6 +211,25 @@ walked as a player would, against Nielsen's ten heuristics (status shown, undo, 
 | Tuner strobe stripes ran past the screen edges | clipped to its box |
 | Two orange "Play it now" while a capture played | only the playing one is orange |
 
+### Words pass: labels and values (December 2026)
+
+The app read as generated: a description under almost every row ("How long the pedal takes to play after you plug it
+in"), a tagline on every tile ("Drums and bass that follow you"), a paragraph under controls (Latency, Play along,
+Band, Looper, In), instructions in placeholders ("Name (leave empty for ...)"), "Recommended" and "Best for most
+people". The pro editors players praise (HX Edit, Cortex Control, Ableton, FabFilter, Teenage Engineering) show names
+and values and keep explaining in a manual. Changed:
+
+- Settings rows: name and value only (Pedal: "Wi-Fi", Latency "10.5 ms", Play along: the device).
+- Tiles and strips: what it is doing now (Band: the style, or "Solo"; Looper: Empty, Stopped, Playing, Recording;
+  Play along: Off, On or the device; Tone match: From a song, the last song, Failed).
+- Explanations moved to a "?" in the header of Band, Looper, Play along, Tone match, Latency, Startup time, Input
+  level, Pedal Wi-Fi, Foot controllers, Updates, Hotspot password and TONE3000: nothing is lost, the page stays clean.
+- Status lines kept only where they carry data, as fragments: "Hiss at -72 dB", "50 Hz, 5 harmonics", "Peak 2.9 kHz",
+  "Clipping: gain down", "3 of 61 MB, keep playing".
+- Dialogs: one line of consequence ("The saved preset keeps it until you save.", "Export it first to keep a copy.").
+- Messages after an action: short ("Updated to v0.2.72. Checking for 3 minutes.", "Saved. Wi-Fi restarting.").
+- The tour: four quick lines per part, like a hardware quick start.
+
 ### Pickup block (December 2026)
 
 Tap the Pickup block. On Auto, at the top: "Your guitar sounds like a humbucker", then "Its peak is at 2.9 kHz.

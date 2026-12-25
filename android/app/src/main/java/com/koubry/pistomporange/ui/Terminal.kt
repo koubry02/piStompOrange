@@ -56,27 +56,24 @@ fun TerminalPage(vm: PedalViewModel, onBack: () -> Unit) {
                 modifier = Modifier.clickable { confirmOff = true }.padding(horizontal = 16.dp, vertical = 12.dp))
         }
         when {
-            vm.demo -> Note("The demo pedal has no terminal. Connect to your pedal to use it.")
-            vm.devOn == null -> Note("Asking the pedal")
+            vm.demo -> Note("Needs a pedal")
+            vm.devOn == null -> Note("Loading")
             vm.devOn == false -> Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-                Text("A root shell on the pedal, for looking at logs and fixing things by hand. Commands run as root, " +
-                    "so a wrong one can stop the pedal from starting until you flash it again.", style = T.body2)
-                Text("Turning it on gives the pedal this phone's key. Only this phone can log in with it, and only " +
-                    "while it's on the pedal's own hotspot to turn it on. Anyone holding this phone unlocked can use it.",
+                Text("Root shell. A wrong command can stop the pedal from starting until you reflash it.", style = T.body2.copy(color = C.warn))
+                Text("Only this phone can log in, with its own key, set over the pedal's hotspot.",
                     style = T.body2, modifier = Modifier.padding(top = 12.dp))
                 Btn(if (vm.devBusy) "Turning on" else "Turn on", { vm.devEnable() }, Modifier.fillMaxWidth().padding(top = 20.dp),
                     kind = Kind.Primary, enabled = !vm.devBusy)
             }
             vm.termNewHostKey != null -> Column(Modifier.padding(horizontal = 16.dp)) {
-                Text("The pedal's SSH key is not the one this phone saw before. That's expected after flashing a new image. " +
-                    "If you didn't flash it, something else may be answering as the pedal.", style = T.body2)
+                Text("The pedal's key changed. Expected after a reflash; if you didn't reflash, don't trust it.", style = T.body2.copy(color = C.warn))
                 Text(vm.termNewHostKey ?: "", style = T.small, modifier = Modifier.padding(top = 8.dp))
                 Btn("Trust the new key", { vm.trustNewHostKey() }, Modifier.fillMaxWidth().padding(top = 20.dp), kind = Kind.Primary)
             }
             else -> Shell(vm)
         }
     }
-    if (confirmOff) Confirm("Turn the terminal off?", "The pedal forgets this phone's key. Turning it on again makes a new one.",
+    if (confirmOff) Confirm("Turn the terminal off?", "The pedal forgets this phone's key.",
         "Turn off", { vm.devDisable() }, { confirmOff = false }, danger = true)
 }
 
