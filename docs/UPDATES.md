@@ -91,7 +91,8 @@ imports only the `PSO_` names. `pso-sysupdate` reads and writes the same format.
 5. Downloads only the chunks with something new (HTTP range requests on the pack, adjacent ones in one request,
    ahead of the writing in a thread; GitHub's redirect followed, an expired link asked again, a dropped connection
    resumed), builds each chunk from local blocks and downloaded ones, checks every block against the index and
-   writes it. Progress is saved every so often: run again after a cut and it carries on.
+   writes it. The running slot is in use while this happens: all-zero blocks are made, never borrowed from its free
+   space, and a chunk whose borrowed blocks changed since they were read comes from the download instead. Progress is saved every so often: run again after a cut and it carries on.
 6. Reads the whole slot back from the card and checks it against the image's SHA-256.
 7. Copies the settings that live in the system's own files into the new slot: pedal settings (`/etc/pso`), Wi-Fi
    networks, Bluetooth pairings, SSH keys, machine id, mixer levels, `/var/lib/pso` (not the old slot's update
