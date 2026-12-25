@@ -108,6 +108,7 @@ fun PresetsScreen(vm: PedalViewModel) {
                     MenuItem("Export all presets") { more = false; vm.exportPresets(ctx, null) }
                 }
             }
+            if (wifi) { SmallButton("From a song") { vm.openPage("tonematch"); vm.loadToneMatch() }; Spacer(Modifier.width(6.dp)) }
             SmallButton("Save", primary = vm.boardEdited) { saveAs = true }
         }
         // Setlists: the one picked is what the step buttons and Gig mode go through. Hold one to change it.

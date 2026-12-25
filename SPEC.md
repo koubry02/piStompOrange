@@ -624,7 +624,7 @@ Design, measurements and tests are in `docs/TONEMATCH.md`.
   - `GET /api/tonematch`;
   - `POST /api/tonematch {action}` with `listen`, `use` (part, name), `try` (part, preset), `tune`, `amount`,
     `remove_eq`, `save`, `reset`.
-- **App:** Settings, Tone match: Listen, progress, the guitars with Use this and close presets, fine-tune, TONE3000
+- **App:** Presets (and Tones), From a song: Listen, progress, the guitars with Use this and close presets, fine-tune, TONE3000
   searches for the player's rig.
 
 ## Jam (drums and bass that follow you)

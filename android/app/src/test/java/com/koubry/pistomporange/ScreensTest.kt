@@ -167,7 +167,7 @@ class ScreensTest(private val device: String) {
     @Test fun playAlong() = shot("settings-playalong") { openPage("playalong") }
     @Test fun looper() { vm.openPage("looper"); vm.loadLooper(); waitFor("looper") { vm.looper.running }; shot("looper") }
     @Test fun jam() { vm.openPage("jam"); vm.loadJam(); waitFor("jam") { vm.jam.styles.isNotEmpty() }; shot("jam") }
-    @Test fun tonematch() { vm.openPage("tonematch"); vm.loadToneMatch(); waitFor("tone match") { vm.toneMatch.parts.isNotEmpty() }; shot("tonematch") }
+    @Test fun tonematch() { vm.screen = Screen.Presets; vm.openPage("tonematch"); vm.loadToneMatch(); waitFor("tone match") { vm.toneMatch.parts.isNotEmpty() }; shot("tonematch") }
     @Test fun latency() = shot("settings-latency") { openPage("latency") }
     @Test fun phonePage() = shot("settings-phone") { openPage("phone") }
     @Test fun wifi() = shot("settings-wifi") { openPage("wifi") }
