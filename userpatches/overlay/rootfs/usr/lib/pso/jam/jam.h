@@ -1,0 +1,482 @@
+/*
+ * Jam: a drummer and a bass player for piStompOrange (pso-jam.c runs it in JACK; scripts/jam-test tests it offline).
+ *
+ * Drums: sampled kits (several velocity layers per drum, round-robin between equal layers, choke groups so an open
+ * hi-hat stops when it closes), each drum panned as from the audience, a small room on them, and gentle bus
+ * compression. Bass: a plucked string (Karplus-Strong with a two-pole loss filter and a pick or finger excitation)
+ * or a synth voice; five voices: fingered, picked, slap, upright, synth.
+ * Styles: drum-grid patterns (one character per step: X accent, x normal, o soft, g ghost, ? maybe, . rest) for an
+ * intro, a verse groove (A), a chorus groove (B), several fills and an ending; bass lines in the same grid (R root,
+ * 5 fifth, 8 octave, 3 third of the chord, 7 its seventh, c a chord tone, a approach from below, w walking, x dead
+ * note, - hold, . rest), played over the chord that is sounding. Humanized: small timing pushes and drags per drum,
+ * velocity spread, hi-hat accents, swing.
+ * Following (the control side computes it from the guitar, analysis.h; this side acts on it at the beat or bar):
+ * the tempo and the beat's phase, the chord (the bass changes with you, at once if you change mid-note), the
+ * intensity (play harder: the chorus groove after a fill; softer: back to the verse), and silence (stop playing:
+ * a fill and the ending).
+ * Realtime: constant work per sample, no allocation, no locks. Kits and styles are loaded by the control side
+ * before they are handed over.
+ */
+#ifndef PSO_JAM_H
+#define PSO_JAM_H
+#include <math.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* ---------------------------------------------------------------- drums */
+enum { DR_KICK, DR_SNARE, DR_RIM, DR_STICK, DR_HHC, DR_HHP, DR_HHO, DR_HHS, DR_RIDE, DR_BELL, DR_CRASH, DR_CRASH2,
+       DR_TOM1, DR_TOM2, DR_TOM3, DR_CLAP, DR_COWBELL, DR_SHAKER, DR_N };
+static const char *DRUM_NAMES[DR_N] = { "kick", "snare", "rim", "stick", "hhc", "hhp", "hho", "hhs", "ride", "bell",
+    "crash", "crash2", "tom1", "tom2", "tom3", "clap", "cowbell", "shaker" };
+/* pan from the audience: -1 left .. 1 right (a right-handed drummer's kit) */
+static const float DRUM_PAN[DR_N] = { 0, 0.05f, 0.05f, 0.05f, 0.35f, 0.35f, 0.35f, 0.35f, -0.45f, -0.45f, 0.5f, -0.5f,
+    0.25f, -0.05f, -0.4f, 0, 0.2f, 0.3f };
+static const float DRUM_GAIN[DR_N] = { 1.0f, 0.9f, 0.85f, 0.7f, 0.5f, 0.45f, 0.55f, 0.5f, 0.55f, 0.55f, 0.6f, 0.6f,
+    0.8f, 0.8f, 0.85f, 0.7f, 0.5f, 0.4f };
+/* time feel per drum, in ms (+ late): the kick a hair ahead, the snare a hair behind, as drummers play */
+static const float DRUM_FEEL[DR_N] = { -2, 3, 3, 2, 0, 0, 0, 0, 1, 1, 0, 0, 2, 2, 2, 3, 0, 0 };
+
+#define JAM_LAYERS 8
+#define JAM_VOICES 24
+
+typedef struct { float *data; uint32_t len; int stereo; } JamSample;
+typedef struct {
+    JamSample layer[DR_N][JAM_LAYERS];   /* softest to hardest */
+    int nlayer[DR_N];
+    char name[48];
+} JamKit;
+
+typedef struct { const JamSample *s; uint32_t pos; float gl, gr; int drum; int active; float fade; int wait; } JamVoice;
+
+/* ---------------------------------------------------------------- styles */
+#define JAM_MAX_STEPS 96               /* steps per section: up to 2 bars of 48 */
+#define JAM_FILLS 6
+typedef struct {
+    int steps;                           /* steps in it */
+    float hit[DR_N][JAM_MAX_STEPS];      /* velocity 0..1 (negative: maybe, with that chance) */
+    char bass[JAM_MAX_STEPS];            /* bass grid */
+    int has_bass;
+} JamPart;
+
+typedef struct {
+    char name[32];
+    int per_beat;                        /* steps per beat: 4 (sixteenths) or 3 (triplets) */
+    int beats;                           /* per bar */
+    float swing;                         /* 0..0.33 of a step: how late the off-step comes */
+    float bpm;                           /* its usual tempo */
+    int bass_voice;                      /* the bass that suits it */
+    float bass_len;                      /* how much of a step a note is held when the next step rests (0..1) */
+    int kit;                             /* the kit that suits it (index in the loaded kits) */
+    JamPart intro, a, b, ending;
+    JamPart fill[JAM_FILLS]; int nfill;
+    int fill_b[JAM_FILLS];               /* a fill for going up (into B) */
+} JamStyle;
+
+/* ---------------------------------------------------------------- bass */
+enum { BV_FINGER, BV_PICK, BV_SLAP, BV_UPRIGHT, BV_SYNTH, BV_N };
+static const char *BASS_NAMES[BV_N] = { "Fingered", "Picked", "Slap", "Upright", "Synth" };
+
+#define BASS_MAXDL 4096
+typedef struct {
+    float dl[BASS_MAXDL]; int dlen; int w;
+    double frac;                         /* fractional delay */
+    float lp1, lp2, z;                   /* loss filter state */
+    float loss, bright;                  /* per voice */
+    float amp, damp_to;                  /* note on/off */
+    float env, gate;
+    float tone;                          /* output low-pass */
+    float body;                          /* body resonance state */
+    int note; int on;
+    /* synth voice */
+    double ph; float flt, flt2, cutoff;
+    uint32_t rnd;
+} JamBass;
+
+/* ---------------------------------------------------------------- the jam */
+enum { JS_STOPPED, JS_WAITING, JS_INTRO, JS_PLAYING, JS_ENDING };
+enum { JC_NONE, JC_START, JC_STOP, JC_FILL, JC_PART_A, JC_PART_B, JC_TOGGLE, JC_STOP_NOW };
+
+typedef struct {
+    float fs;
+    JamKit *kits[8]; int nkits;
+    JamStyle *styles; int nstyles;
+    int style, kit, bass_voice;          /* chosen */
+    int state;
+    double beat;                         /* beats since the start (realtime clock of the band) */
+    double nudge, nudge_left;            /* phase correction spread over a beat */
+    float bpm, bpm_to;
+    int part;                            /* 0 = A, 1 = B */
+    int next_part, fill_now, fill_id, ending_bar, bar_in_phrase;
+    long bar;                            /* bars since start */
+    int last_step;                       /* the last step played (absolute, to fire each once) */
+    long last_step_abs;
+    JamVoice v[JAM_VOICES];
+    JamBass bass;
+    float drums_level, bass_level;
+    int follow_tempo, follow_chords, follow_dynamics, stop_with_me, count_in;
+    /* what the listening side found */
+    volatile int chord_root, chord_qual, key_root, key_minor;
+    volatile float intensity;            /* 0..1 */
+    volatile float silence;              /* seconds */
+    int hi_bars, lo_bars;
+    int cur_root;                        /* the bass's current chord root */
+    int walk;                            /* walking bass: last note */
+    /* room */
+    float cb[4][2400]; int cbl[4], cbw[4]; float cbz[4];
+    float ap[2][600]; int apl[2], apw[2];
+    float comp;
+    uint32_t rnd;
+    volatile int cmd;
+    volatile int bar_shift;              /* move the bar line this many beats later (finding the player's "one") */
+    /* published for the control side: where the band is */
+    volatile double pub_beat; volatile uint64_t pub_sample; volatile float pub_bpm;
+    uint64_t sample;
+    float rand_t[DR_N];                  /* this step's timing push per drum (samples) */
+} Jam;
+
+static inline float jam_frand(uint32_t *s) { *s = *s * 1664525u + 1013904223u; return (*s >> 8) / 16777216.f; }
+
+static inline void jam_init(Jam *J, float fs) {
+    memset(J, 0, sizeof *J);
+    J->fs = fs; J->bpm = J->bpm_to = 100.f;
+    J->drums_level = 0.65f; J->bass_level = 0.6f;
+    J->follow_chords = 1; J->stop_with_me = 1;
+    J->chord_root = -1; J->cur_root = 4;  /* E */
+    J->rnd = 0x1234567u;
+    static const int cl[4] = { 1557, 1617, 1491, 1422 }, al[2] = { 225, 341 };
+    for (int i = 0; i < 4; i++) J->cbl[i] = (int)(cl[i] * fs / 44100.f);
+    for (int i = 0; i < 2; i++) J->apl[i] = (int)(al[i] * fs / 44100.f);
+    J->last_step_abs = -1;
+}
+
+/* ---------------------------------------------------------------- drum voices */
+static inline void jam_hit(Jam *J, int d, float vel, int delay) {
+    JamKit *k = J->kits[J->kit < J->nkits ? J->kit : 0];
+    if (!k || vel <= 0) return;
+    int n = k->nlayer[d];
+    /* a drum the kit lacks: a near one */
+    if (!n) {
+        static const int sub[DR_N] = { -1, -1, DR_SNARE, DR_RIM, -1, DR_HHC, DR_HHS, DR_HHO, DR_HHC, DR_RIDE, DR_CRASH2,
+                                       DR_CRASH, DR_TOM2, DR_TOM3, DR_TOM2, DR_SNARE, DR_BELL, DR_HHC };
+        int s = sub[d];
+        if (s < 0 || !k->nlayer[s]) return;
+        d = s; n = k->nlayer[d];
+    }
+    /* velocity -> layer, with a little randomness between neighbours (no machine gun) */
+    float lf = vel * n - 0.5f + (jam_frand(&J->rnd) - 0.5f) * 0.6f;
+    int li = (int)floorf(lf + 0.5f); if (li < 0) li = 0; if (li >= n) li = n - 1;
+    const JamSample *s = &k->layer[d][li];
+    if (!s->data) return;
+    /* choke: a closed or pedal hat stops an open one; a new crash on the same cymbal replaces it */
+    for (int i = 0; i < JAM_VOICES; i++) {
+        JamVoice *v = &J->v[i];
+        if (!v->active) continue;
+        if ((d == DR_HHC || d == DR_HHP) && (v->drum == DR_HHO || v->drum == DR_HHS)) v->fade = 0.995f;
+        if (v->drum == d && (d == DR_HHC || d == DR_HHP || d == DR_HHO || d == DR_HHS)) v->fade = 0.99f;
+    }
+    int slot = -1; uint32_t oldest = 0;
+    for (int i = 0; i < JAM_VOICES; i++) {
+        if (!J->v[i].active) { slot = i; break; }
+        if (J->v[i].pos > oldest) { oldest = J->v[i].pos; slot = i; }
+    }
+    JamVoice *v = &J->v[slot];
+    float layer_vel = (li + 0.5f) / n;
+    float g = DRUM_GAIN[d] * (0.35f + 0.65f * vel / (layer_vel > 0.05f ? layer_vel : 0.05f) * layer_vel);
+    float p = DRUM_PAN[d];
+    v->s = s; v->pos = 0; v->drum = d; v->active = 1; v->fade = 1.f;
+    v->gl = g * sqrtf(0.5f * (1 - p)); v->gr = g * sqrtf(0.5f * (1 + p));
+    v->wait = delay > 0 ? delay : 0;
+}
+
+/* ---------------------------------------------------------------- bass voices */
+static inline float bass_hz(int note) { return 440.f * powf(2.f, (note - 69) / 12.f); }
+
+static inline void bass_note(Jam *J, int note, float vel, int dead) {
+    JamBass *b = &J->bass;
+    int voice = J->bass_voice;
+    b->note = note; b->on = 1;
+    float f = bass_hz(note);
+    if (voice == BV_SYNTH) {
+        b->cutoff = 0.08f + 0.25f * vel; b->env = 1.f; b->gate = 1.f; b->amp = vel; b->on = 1;
+        return;
+    }
+    double len = J->fs / f;
+    if (len > BASS_MAXDL - 2) len = BASS_MAXDL - 2;
+    b->dlen = (int)len; b->frac = len - b->dlen;
+    /* excitation: a pluck shape filtered by the voice (finger soft, pick bright, slap a thump plus a click) */
+    float lp = voice == BV_PICK ? 0.75f : voice == BV_SLAP ? 0.9f : voice == BV_UPRIGHT ? 0.25f : 0.4f;
+    float s = 0, prev = 0;
+    for (int i = 0; i < b->dlen; i++) {
+        float n = jam_frand(&b->rnd) * 2 - 1;
+        float pos = (float)i / b->dlen;
+        float shape = voice == BV_UPRIGHT ? sinf((float)M_PI * pos) : (pos < 0.2f ? pos / 0.2f : (1 - pos) / 0.8f);
+        s = lp * n + (1 - lp) * prev; prev = s;
+        float x = 0.6f * shape * 2 - 0.6f + 0.4f * s;     /* the string's shape plus some noise */
+        if (voice == BV_SLAP && i < b->dlen / 6) x += 0.8f * n;
+        b->dl[i] = x * vel * (dead ? 0.5f : 1.f);
+    }
+    b->w = 0;
+    b->loss = voice == BV_UPRIGHT ? 0.996f : voice == BV_PICK ? 0.9985f : voice == BV_SLAP ? 0.998f : 0.9978f;
+    b->bright = voice == BV_PICK ? 0.62f : voice == BV_SLAP ? 0.7f : voice == BV_UPRIGHT ? 0.35f : 0.45f;
+    if (dead) { b->loss = 0.93f; b->bright = 0.3f; }
+    b->amp = 1.f; b->damp_to = 1.f; b->env = 1.f;
+}
+
+static inline void bass_off(JamBass *b) { b->damp_to = 0.f; b->gate = 0.f; }
+
+static inline float bass_run(Jam *J) {
+    JamBass *b = &J->bass;
+    if (J->bass_voice == BV_SYNTH) {
+        if (!b->on && b->amp < 1e-4f) return 0.f;
+        float f = bass_hz(b->note);
+        b->ph += f / J->fs; if (b->ph >= 1) b->ph -= 1;
+        float saw = (float)(2 * b->ph - 1), sq = b->ph < 0.5 ? 1.f : -1.f;
+        float x = 0.6f * saw + 0.4f * sq;
+        b->env *= 0.9997f;
+        float c = b->cutoff * (0.3f + 0.7f * b->env) + 0.01f;
+        b->flt += c * (x - b->flt); b->flt2 += c * (b->flt - b->flt2);
+        float a = b->gate > 0 ? 1.f : 0.f;
+        b->amp += (a * 0.9f - b->amp) * (a > 0 ? 0.01f : 0.004f);
+        if (b->amp < 1e-4f && b->gate <= 0) b->on = 0;
+        return tanhf(2.2f * b->flt2 * b->amp) * 0.85f;   /* as loud as the plucked voices, a little warmth */
+    }
+    if (!b->dlen) return 0.f;
+    /* the string: read with fractional delay, a two-pole loss filter, write back */
+    int r0 = b->w, r1 = (b->w + 1) % b->dlen;
+    float y = b->dl[r0] * (float)(1 - b->frac) + b->dl[r1] * (float)b->frac;
+    b->lp1 += b->bright * (y - b->lp1);
+    b->lp2 += 0.9f * (b->lp1 - b->lp2);
+    float damp = b->damp_to > 0.5f ? 1.f : 0.93f;      /* note off: the hand mutes the string */
+    b->dl[b->w] = b->lp2 * b->loss * damp;
+    b->w = (b->w + 1) % b->dlen;
+    b->amp += (b->damp_to - b->amp) * 0.0004f;          /* and the last of it dies in about a tenth of a second */
+    if (b->amp < 1e-4f && b->damp_to <= 0) { b->dlen = 0; return 0.f; }
+    /* body and pickup: a little low-mid warmth, the top rolled off, a touch of drive */
+    b->body += 0.02f * (y - b->body);
+    float out = y + 0.6f * b->body;
+    b->tone += (J->bass_voice == BV_UPRIGHT ? 0.18f : J->bass_voice == BV_PICK ? 0.5f : 0.3f) * (out - b->tone);
+    return tanhf(1.4f * b->tone) * 0.8f * b->amp;
+}
+
+/* The note a bass grid character asks for, over the chord sounding now. */
+static inline int bass_pick(Jam *J, char c) {
+    int root = J->cur_root;
+    int qual = J->chord_qual;
+    int third = qual == 1 ? 3 : (qual == 2 ? 7 : 4);
+    int seventh = qual == 3 || qual == 1 ? 10 : 11;
+    int base = 28 + ((root - 4 + 12) % 12);           /* the root between E1 and D#2 */
+    switch (c) {
+    case 'R': return base;
+    case '5': return base + 7;
+    case '8': return base + 12;
+    case '3': return base + third;
+    case '7': return base + seventh;
+    case 'c': return base + ((jam_frand(&J->rnd) < 0.5f) ? third : 7);
+    case 'a': return base - 1;
+    case 'x': return base;
+    case 'w': {                                        /* walking: chord tones and passing notes towards the root */
+        static const int steps[] = { 0, 2, 4, 5, 7, 9, 10, 12 };
+        int n = base + steps[(int)(jam_frand(&J->rnd) * 8) % 8];
+        if (qual == 1 && (n - base) % 12 == 4) n--;
+        if (abs(n - J->walk) > 7) n = J->walk + (n > J->walk ? 2 : -2);
+        J->walk = n; return n;
+    }
+    }
+    return base;
+}
+
+/* ---------------------------------------------------------------- the sequencer */
+static inline JamPart *jam_part_now(Jam *J, JamStyle *S, int *fill) {
+    *fill = 0;
+    if (J->state == JS_INTRO) return &S->intro;
+    if (J->state == JS_ENDING) return &S->ending;
+    if (J->fill_now && S->nfill) { *fill = 1; return &S->fill[J->fill_id % S->nfill]; }
+    return J->part ? &S->b : &S->a;
+}
+
+/* Following the player at a bar line: two bars harder than usual bring the chorus groove, three softer the verse;
+ * a bar of silence ends the song (a fill, then the ending). */
+static inline void jam_listen(Jam *J, JamStyle *S) {
+    if (J->follow_dynamics) {
+        if (J->intensity > 0.68f) { J->hi_bars++; J->lo_bars = 0; }
+        else if (J->intensity < 0.32f) { J->lo_bars++; J->hi_bars = 0; }
+        else { J->hi_bars = J->lo_bars = 0; }
+        if (J->part == 0 && J->hi_bars >= 2) J->next_part = 1;
+        if (J->part == 1 && J->lo_bars >= 3) J->next_part = 0;
+    }
+}
+
+/* A fill for the bar starting now: going up, a bigger one; never the same one twice running. */
+static inline void jam_pick_fill(Jam *J, JamStyle *S) {
+    if (!S->nfill) return;
+    J->fill_now = 1;
+    int pick = (int)(jam_frand(&J->rnd) * S->nfill);
+    if (J->next_part == 1 && J->part == 0)
+        for (int i = 0; i < S->nfill; i++) if (S->fill_b[(pick + i) % S->nfill]) { pick = (pick + i) % S->nfill; break; }
+    if (pick == J->fill_id && S->nfill > 1) pick = (pick + 1) % S->nfill;
+    J->fill_id = pick;
+}
+
+/* Everything that happens at a bar line. */
+static inline void jam_bar(Jam *J, JamStyle *S) {
+    int was_fill = J->fill_now;
+    J->fill_now = 0;
+    J->bar++;
+    if (J->state == JS_INTRO) { J->state = JS_PLAYING; J->bar_in_phrase = 0; return; }
+    if (J->state == JS_ENDING) { J->state = JS_STOPPED; bass_off(&J->bass); return; }
+    if (J->state != JS_PLAYING) return;
+    if (J->ending_bar) { J->state = JS_ENDING; J->ending_bar = 0; return; }
+    J->bar_in_phrase++;
+    jam_listen(J, S);
+    if (J->next_part != J->part && (was_fill || !S->nfill)) { J->part = J->next_part; J->bar_in_phrase = 0; }
+    if (was_fill && J->part == 0) jam_hit(J, DR_CRASH, 0.85f, 0);  /* after a fill: a crash on one */
+    /* this bar is a fill when something changes after it, or a phrase of eight ends */
+    if (J->next_part != J->part || J->ending_bar || (J->bar_in_phrase % 8) == 7) jam_pick_fill(J, S);
+}
+
+static inline void jam_command(Jam *J, int c) {
+    switch (c) {
+    case JC_START:
+        if (J->state == JS_STOPPED || J->state == JS_ENDING) {
+            J->beat = 0; J->bar = 0; J->last_step_abs = -1; J->part = J->next_part = 0; J->bar_in_phrase = 0;
+            J->ending_bar = 0; J->fill_now = 0;
+            J->state = J->count_in ? JS_INTRO : JS_PLAYING;
+            if (!J->count_in) J->fill_now = 0;
+        }
+        break;
+    case JC_STOP: if (J->state == JS_PLAYING || J->state == JS_INTRO) J->ending_bar = 1; else if (J->state == JS_WAITING) J->state = JS_STOPPED; break;
+    case JC_STOP_NOW: J->state = JS_STOPPED; bass_off(&J->bass); break;
+    case JC_FILL: if (J->state == JS_PLAYING) J->fill_now = 2; break;      /* 2: right now, to the end of the bar */
+    case JC_PART_A: J->next_part = 0; break;
+    case JC_PART_B: J->next_part = 1; break;
+    case JC_TOGGLE: J->next_part = !J->part; break;
+    }
+}
+
+/* One block of output (the band only), stereo. */
+static inline void jam_run(Jam *J, float *ol, float *orr, uint32_t n) {
+    int c = J->cmd;
+    if (c) { J->cmd = JC_NONE; jam_command(J, c); }
+    JamStyle *S = J->nstyles ? &J->styles[J->style % J->nstyles] : NULL;
+    if (J->bar_shift && S && J->beat > 0) {
+        /* the player's bar starts this many beats into ours: from here, that beat is one */
+        J->beat -= J->bar_shift;
+        if (J->beat < 0) J->beat += S->beats;
+        J->last_step_abs = (long)floor(J->beat * S->per_beat);
+        J->bar_shift = 0;
+    }
+    for (uint32_t i = 0; i < n; i++) {
+        float l = 0.f, r = 0.f;
+        if (S && (J->state == JS_PLAYING || J->state == JS_INTRO || J->state == JS_ENDING)) {
+            float target = J->bpm_to * (J->part && J->state == JS_PLAYING && !J->follow_tempo ? 1.006f : 1.f);   /* choruses push a little */
+            J->bpm += 0.00002f * (target - J->bpm);
+            double spb = 60.0 / J->bpm * J->fs;       /* samples per beat */
+            double step_beats = 1.0 / S->per_beat;
+            /* where we are: steps, with swing moving every second step later */
+            double b = J->beat;
+            if (b < 0) { J->beat += 1.0 / spb; goto out; }          /* waiting for the first beat */
+            long step_abs = (long)floor(b / step_beats);
+            int steps_bar = S->per_beat * S->beats;
+            double in_step = b / step_beats - step_abs;
+            int odd = step_abs % 2;
+            double swing_at = odd ? S->swing : 0.0;
+            if (step_abs != J->last_step_abs && in_step >= swing_at) {
+                long prev = J->last_step_abs;
+                J->last_step_abs = step_abs;
+                int s_in_bar = (int)(step_abs % steps_bar);
+                if (s_in_bar == 0 && prev >= 0) {
+                    jam_bar(J, S);
+                    if (J->state == JS_STOPPED) goto out;
+                }
+                /* the player stopped mid-bar: the rest of this bar is a fill, the next one the ending */
+                if (J->stop_with_me && J->state == JS_PLAYING && !J->ending_bar &&
+                    J->silence > 0.9f * 60.f / J->bpm * S->beats) {
+                    J->ending_bar = 1;
+                    if (!J->fill_now && s_in_bar <= steps_bar - S->per_beat) jam_pick_fill(J, S);   /* a beat or more left */
+                }
+                int isfill;
+                JamPart *P = jam_part_now(J, S, &isfill);
+                int ps = P->steps ? P->steps : steps_bar;
+                int k = (int)(isfill || J->state != JS_PLAYING ? s_in_bar % ps : (step_abs % ps));
+                /* after a fill, or at the top of a chorus: a crash on one */
+                for (int d = 0; d < DR_N; d++) {
+                    float v = P->hit[d][k];
+                    if (v < 0) v = jam_frand(&J->rnd) < -v ? 0.55f : 0.f;   /* maybe */
+                    if (v > 0 && v < 0.4f && jam_frand(&J->rnd) < 0.18f) v = 0;   /* a ghost note left out now and then */
+                    if (v > 0) {
+                        float vel = v * (0.9f + 0.2f * jam_frand(&J->rnd));
+                        if (J->part && J->state == JS_PLAYING) vel *= 1.06f;
+                        if (vel > 1) vel = 1;
+                        /* where a drummer puts it: each drum's own feel, plus a few ms either way (never the same) */
+                        float jitter = (jam_frand(&J->rnd) + jam_frand(&J->rnd) - 1.f) * 3.f;
+                        int delay = (int)((5.f + DRUM_FEEL[d] + jitter) * J->fs / 1000.f);
+                        jam_hit(J, d, vel, delay);
+                    }
+                }
+                if (J->follow_chords && J->chord_root >= 0) J->cur_root = J->chord_root;
+                char bc = P->has_bass ? P->bass[k] : '.';
+                if (J->state != JS_INTRO) {
+                    if (bc == '.') { if (S->bass_len < 0.99f) bass_off(&J->bass); }
+                    else if (bc != '-') bass_note(J, bass_pick(J, bc), (bc == 'x' ? 0.5f : 0.85f) * (J->part ? 1.f : 0.9f) * (0.9f + 0.2f * jam_frand(&J->rnd)), bc == 'x');
+                }
+            }
+            /* the chord changed under a held note: the bass follows at once (as a player would) */
+            if (J->follow_chords && J->chord_root >= 0 && J->chord_root != J->cur_root && J->bass.on && J->bass.damp_to > 0.5f) {
+                J->cur_root = J->chord_root;
+                bass_note(J, bass_pick(J, 'R'), 0.8f, 0);
+            }
+            double adv = 1.0 / spb;
+            if (J->nudge_left > 0) {                 /* phase correction, spread over a beat */
+                double d = J->nudge / spb;
+                adv += d; J->nudge_left -= 1.0 / spb;
+            }
+            J->beat += adv;
+        }
+out:
+        /* drum voices */
+        for (int k = 0; k < JAM_VOICES; k++) {
+            JamVoice *v = &J->v[k];
+            if (!v->active) continue;
+            if (v->wait > 0) { v->wait--; continue; }
+            const JamSample *s = v->s;
+            float x0, x1;
+            if (s->stereo) { x0 = s->data[2 * v->pos]; x1 = s->data[2 * v->pos + 1]; }
+            else x0 = x1 = s->data[v->pos];
+            if (v->fade < 1.f) { v->gl *= v->fade; v->gr *= v->fade; if (v->gl < 1e-5f && v->gr < 1e-5f) { v->active = 0; continue; } }
+            l += x0 * v->gl; r += x1 * v->gr;
+            if (++v->pos >= s->len) v->active = 0;
+        }
+        /* a small room on the drums */
+        float in = (l + r) * 0.5f, rev = 0;
+        for (int k = 0; k < 4; k++) {
+            float y = J->cb[k][J->cbw[k]];
+            J->cbz[k] += 0.35f * (y - J->cbz[k]);
+            J->cb[k][J->cbw[k]] = in + J->cbz[k] * 0.72f;
+            if (++J->cbw[k] >= J->cbl[k]) J->cbw[k] = 0;
+            rev += y;
+        }
+        for (int k = 0; k < 2; k++) {
+            float y = J->ap[k][J->apw[k]];
+            J->ap[k][J->apw[k]] = rev + y * 0.5f;
+            rev = y - rev * 0.5f;
+            if (++J->apw[k] >= J->apl[k]) J->apw[k] = 0;
+        }
+        l += rev * 0.06f; r += rev * 0.06f;
+        /* gentle glue on the drum bus */
+        float pk = fabsf(l) > fabsf(r) ? fabsf(l) : fabsf(r);
+        J->comp += (pk > J->comp ? 0.01f : 0.0002f) * (pk - J->comp);
+        float g = J->comp > 0.5f ? 0.5f / J->comp : 1.f;
+        g = 0.6f + 0.4f * g;
+        l *= g * J->drums_level; r *= g * J->drums_level;
+        float bs = bass_run(J) * J->bass_level;
+        float yl = l + bs, yr = r + bs;
+        /* a soft limiter: nothing past -1 dBFS reaches the outputs, and below -2 dBFS nothing changes */
+        const float knee = 0.79f, top = 0.89f;
+        #define SOFT(v) (fabsf(v) <= knee ? (v) : copysignf(knee + (top - knee) * tanhf((fabsf(v) - knee) / (top - knee)), (v)))
+        ol[i] = SOFT(yl); orr[i] = SOFT(yr);
+        J->sample++;
+    }
+    J->pub_beat = J->beat; J->pub_sample = J->sample; J->pub_bpm = J->bpm;
+}
+#endif

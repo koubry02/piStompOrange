@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import json
 
 try:
     import jack
@@ -100,6 +101,12 @@ try:
     def say(line):
         lp.stdin.write(line + "\n"); lp.stdin.flush()
 
+    # several lines at once (the agent sends its settings together): every one counts, none waits for the next
+    lp.stdin.write("level 1 0.5\nlevel 2 0.25\ndecay 0.9\n"); lp.stdin.flush()
+    time.sleep(0.4)
+    st = json.loads(next(l for l in reversed(status) if l.startswith('{"tracks"')))
+    check("commands sent together all count", st["tracks"][1]["level"] == 0.5 and st["tracks"][2]["level"] == 0.25 and st["decay"] == 0.9,
+          "%s %s %s" % (st["tracks"][1]["level"], st["tracks"][2]["level"], st["decay"]))
     say("record 0")
     time.sleep(2.0)
     say("record 0")
@@ -143,6 +150,31 @@ try:
     y = ear.listen(1.0)
     level3 = 20 * np.log10(np.sqrt(np.mean(y.astype(np.float64) ** 2)) + 1e-12) if len(y) else -240
     check("a saved loop loads into a track and plays", level3 > -20, "%.1f dB" % level3)
+    # an audio restart (a new buffer size, a new interface): JACK goes and comes back; the loop is still there
+    for c in (ear.c, watch):
+        try:
+            c.deactivate(); c.close()
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        preset.close()
+    except Exception:  # noqa: BLE001
+        pass
+    jackd.terminate(); jackd.wait(5)
+    time.sleep(1.0)
+    jackd = subprocess.Popen(["jackd", "-n", server, "-d", "dummy", "-r", "48000", "-p", "256", "-C", "2", "-P", "2"],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(3.5)
+    check("after JACK restarts, the looper is still running", lp.poll() is None)
+    ear = None
+    for _ in range(20):
+        try:
+            ear = Ear(); break
+        except Exception:  # noqa: BLE001
+            time.sleep(0.3)
+    y = ear.listen(1.0) if ear else np.zeros(0, np.float32)
+    level4 = 20 * np.log10(np.sqrt(np.mean(y.astype(np.float64) ** 2)) + 1e-12) if len(y) else -240
+    check("... back on the new server, and the loop plays on", level4 > -20, "%.1f dB" % level4)
     lp.stdin.close()
     lp.wait(5)
     check("it quits when the agent goes", lp.returncode == 0)
@@ -152,7 +184,9 @@ finally:
             globals()[p].kill()
         except Exception:  # noqa: BLE001
             pass
-    jackd.terminate()
-    jackd.wait(5)
+    try:
+        jackd.terminate(); jackd.wait(5)
+    except Exception:  # noqa: BLE001
+        pass
 print("ALL GOOD" if not fails else "%d FAILED" % fails)
 sys.exit(1 if fails else 0)

@@ -75,6 +75,13 @@ val SETUP_DEFAULTS: List<Pair<String, Any?>> = listOf(
     "stomp" to "modulation", "stomp" to "delay", "stomp" to "reverb", "stomp" to "dynamics", "scene" to 0,
 )
 
+/** What a looper switch can do, in loop pedal words. */
+val LOOPER_CMDS = listOf("button" to "Record, play, overdub", "stop" to "Stop", "undo" to "Undo", "redo" to "Redo", "clear" to "Clear",
+    "playall" to "Play all", "stopall" to "Stop all", "multiply" to "Double length", "reverse" to "Reverse", "half" to "Half speed", "fade" to "Fade out")
+
+/** What a band switch can do. */
+val JAM_CMDS = listOf("startstop" to "Start or stop", "fill" to "A fill", "toggle" to "Verse or chorus", "arm" to "Start when I play")
+
 /** What a mapping does, in words. */
 fun actionWords(m: MidiMap, presets: List<Preset>, scenes: List<Scene>): String = when (m.action) {
     "next" -> "Next preset"
@@ -86,5 +93,11 @@ fun actionWords(m: MidiMap, presets: List<Preset>, scenes: List<Scene>): String 
     "stomp" -> (m.arg as? String)?.let { a -> STOMP_KINDS.firstOrNull { it.first == a }?.second?.let { "$it on or off" } ?: "Effect on or off" } ?: "Effect on or off"
     "tap" -> "Tap tempo"
     "knob" -> (m.arg as? KnobTarget)?.label?.ifBlank { null }?.let { "Moves $it" } ?: "Moves a knob"
+    "looper" -> (m.arg as? String)?.split(":")?.let { p ->
+        val w = LOOPER_CMDS.firstOrNull { it.first == p[0] }?.second ?: "Looper"
+        val t = p.getOrNull(1)?.toIntOrNull() ?: 0
+        if (p[0] in listOf("playall", "stopall")) "Looper: $w" else "Looper track ${t + 1}: $w"
+    } ?: "Looper"
+    "jam" -> "Band: " + (JAM_CMDS.firstOrNull { it.first == m.arg }?.second?.lowercase() ?: "start or stop")
     else -> m.action
 }

@@ -85,6 +85,12 @@ git clone --depth 1 --recurse-submodules --shallow-submodules \
 find "$DATA/user-files" -name .git -prune -exec rm -rf {} +
 mkdir -p "$DATA/user-files/NAM Models/Tone3000"
 
+# Jam drum kits (Hydrogen's and drum_sklad's, at fixed commits; only the samples kits.txt uses, about 30 MB).
+# docs/JAM.md lists them with their licences.
+"${APT[@]}" install flac
+bash /usr/lib/pso/jam/fetch_kits.sh /usr/share/pso/drums
+apt-get -y purge flac >/dev/null 2>&1 || true
+
 # Factory LV2 plugin set used by pi-Stomp (aarch64, runs on Cortex-A53).
 if [[ -f $OVERLAY/lv2plugins.tar.gz ]]; then
 	cp "$OVERLAY/lv2plugins.tar.gz" /tmp/lv2plugins.tar.gz
@@ -120,6 +126,8 @@ gcc -O2 -o /usr/local/bin/pso-meter /usr/lib/pso/pso-meter.c -ljack -lm
 gcc -O2 -o /usr/local/bin/pso-click /usr/lib/pso/pso-click.c -ljack -lm
 # The looper: a JACK client of its own, so loops play on through preset changes.
 gcc -O2 -o /usr/local/bin/pso-looper /usr/lib/pso/looper/pso-looper.c -ljack -lm -lpthread
+# Jam: drums and bass that follow the player (also its own JACK client).
+gcc -O2 -o /usr/local/bin/pso-jam /usr/lib/pso/jam/pso-jam.c -ljack -lm
 # Split and Mixer blocks for parallel lanes (our own LV2 bundle, next to the other plugins).
 install -d "$HOME_DIR/.lv2/pso-routing.lv2"
 gcc -O2 -fPIC -shared -o "$HOME_DIR/.lv2/pso-routing.lv2/pso-routing.so" /usr/lib/pso/routing/pso-routing.c -lm

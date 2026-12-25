@@ -64,6 +64,7 @@ class ScreensTest(private val device: String) {
         Dispatchers.setMain(Dispatchers.Unconfined)
         vm = PedalViewModel(TestApp(paparazzi.context))
         vm.loadImages = false
+        vm.uiClock = { 1_500L }
         vm.startDemo(poll = false, pedal = DemoPedal(clock = { 1_500L }))
         waitFor("demo pedal") { vm.linkState == Link.Wifi && vm.blocks.isNotEmpty() }
         vm.watchLevels(true)  // levels in before the first frame, so the meters always look the same
@@ -165,6 +166,7 @@ class ScreensTest(private val device: String) {
     @Test fun settings() = shot("settings") { go(Screen.Settings) }
     @Test fun playAlong() = shot("settings-playalong") { openPage("playalong") }
     @Test fun looper() { vm.openPage("looper"); vm.loadLooper(); waitFor("looper") { vm.looper.running }; shot("looper") }
+    @Test fun jam() { vm.openPage("jam"); vm.loadJam(); waitFor("jam") { vm.jam.styles.isNotEmpty() }; shot("jam") }
     @Test fun latency() = shot("settings-latency") { openPage("latency") }
     @Test fun phonePage() = shot("settings-phone") { openPage("phone") }
     @Test fun wifi() = shot("settings-wifi") { openPage("wifi") }

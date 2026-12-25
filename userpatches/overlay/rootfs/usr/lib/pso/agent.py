@@ -29,6 +29,7 @@ import leds  # noqa: E402
 import midi  # noqa: E402
 import emptyboard  # noqa: E402
 import looper_ctl  # noqa: E402
+import jam_ctl  # noqa: E402
 from board import Board, http_json  # noqa: E402
 
 API_PORT = 8090
@@ -1332,6 +1333,7 @@ MIDI = midi.Midi(DATA + "/pso-midi.json", {
     "tempo": lambda bpm: BOARD.set_tempo(bpm),
     "knob": lambda inst, sym, v: BOARD.set_param(inst, sym, v),
     "looper": lambda cmd, track: LOOPER.action(cmd, track),
+    "jam": lambda cmd: JAM.action(cmd),
     "allow_pairing": lambda s: midi_pairing(s),
 }, log)
 
@@ -1764,6 +1766,15 @@ class Metronome:
 
 METRONOME = Metronome()
 LOOPER = looper_ctl.Looper(board=lambda: BOARD, log=lambda m: log(m))
+JAM = jam_ctl.Jam(board=lambda: BOARD, log=lambda m: log(m))
+
+
+def jam_route(path, p):
+    if path == "/api/jam":
+        if p.get("action"):
+            return JAM.action(p["action"])
+        return JAM.set(p)
+    raise ValueError("unknown jam request")
 
 
 def looper_route(path, p):
@@ -1950,6 +1961,8 @@ class Api(BaseHTTPRequestHandler):
                 return self._send(200, METRONOME.read())
             if path == "/api/looper":
                 return self._send(200, LOOPER.read())
+            if path == "/api/jam":
+                return self._send(200, JAM.read())
             if path == "/api/looper/file":
                 f = LOOPER.file(self._query().get("name"))
                 if not f:
@@ -2054,6 +2067,12 @@ class Api(BaseHTTPRequestHandler):
             if path == "/api/metronome":
                 body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
                 return self._send(200, METRONOME.set({**q, **body}))
+            if path.startswith("/api/jam"):
+                body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
+                try:
+                    return self._send(200, jam_route(path, {**q, **body}))
+                except (ValueError, RuntimeError) as e:
+                    return self._send(400, {"error": str(e)})
             if path.startswith("/api/looper"):
                 body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
                 try:

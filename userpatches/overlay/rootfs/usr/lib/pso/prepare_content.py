@@ -141,11 +141,15 @@ def install_factory(pedalboards, user_files, data, src=FACTORY, lv2=None):
     emptyboard.write_default(pedalboards)
     irs = os.path.join(user_files, "Speaker Cabinets IRs", "piStompOrange")
     cabir.write(os.path.join(irs, "piStompOrange 2x12.wav"))
+    # the bundle comes as a Debian package (/usr/lib/lv2) or in the plugin tarball (~/.lv2)
+    roots = [r for r in (lv2, "/usr/lib/lv2", "/usr/local/lib/lv2") if r]
     for name, rel in IRS_1960.items():
-        try:
-            shutil.copyfile(os.path.join(lv2 or "", "veja-1960-cab.lv2", "IR", rel), os.path.join(irs, name))
-        except OSError as e:
-            print("WARNING: %s: %s" % (name, e))
+        src_ir = next((os.path.join(r, "veja-1960-cab.lv2", "IR", rel) for r in roots
+                       if os.path.isfile(os.path.join(r, "veja-1960-cab.lv2", "IR", rel))), None)
+        if src_ir:
+            shutil.copyfile(src_ir, os.path.join(irs, name))
+        else:
+            print("WARNING: %s: not in %s" % (name, ", ".join(roots)), file=sys.stderr)
     for name in meta["order"]:
         dst = os.path.join(pedalboards, name)
         shutil.copytree(os.path.join(src, name), dst)

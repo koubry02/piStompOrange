@@ -1,0 +1,96 @@
+# Jam drum kits: "kit <name> | <folder under /usr/share/pso/drums>", then "<drum> <files softest first, by commas>".
+# Drums: kick snare rim stick hhc hhp hho hhs ride bell crash crash2 tom1 tom2 tom3 clap cowbell shaker
+# Where they come from (customize-image.sh fetches them; docs/JAM.md has the licences):
+#   GMRockKit, TR808EmulationKit: Hydrogen's bundled kits (GPL), by Glen MacArthur and the Hydrogen team
+#   Sixties Rock, Sixties Basic, Jazzkit, Drumulator: drum_sklad by Peter Semiletov (public domain)
+
+kit Studio Rock | GMRockKit
+kick Kick-Softest.wav, Kick-Soft.wav, Kick-Med.wav, Kick-Hard.wav, Kick-Hardest.wav
+snare Snare-Softest.wav, Snare-Soft.wav, Snare-Med.wav, Snare-Hard.wav, Snare-Hardest.wav
+rim SnareRimshot-Softest.wav, SnareRimshot-Soft.wav, SnareRimshot-Med.wav, SnareRimshot-Hard.wav, SnareRimshot-Hardest.wav
+stick SideStick-Softest.wav, SideStick-Soft.wav, SideStick-Med.wav, SideStick-Hard.wav, SideStick-Hardest.wav
+hhc HatClosed-Softest.wav, HatClosed-Soft.wav, HatClosed-Med.wav, HatClosed-Hard.wav, HatClosed-Hardest.wav
+hhp HatPedal-Softest.wav, HatPedal-Soft.wav, HatPedal-Med.wav, HatPedal-Hard.wav, HatPedal-Hardest.wav
+hho HatOpen-Softest.wav, HatOpen-Soft.wav, HatOpen-Med.wav, HatOpen-Hard.wav, HatOpen-Hardest.wav
+hhs HatSemiOpen-Softest.wav, HatSemiOpen-Soft.wav, HatSemiOpen-Med.wav, HatSemiOpen-Hard.wav, HatSemiOpen-Hardest.wav
+ride Ride-Softest.wav, Ride-Soft.wav, Ride-Med.wav, Ride-Hard.wav, Ride-Hardest.wav
+bell Bell-Softest.wav, Bell-Soft.wav, Bell-Med.wav, Bell-Hard.wav, Bell-Hardest.wav
+crash Crash-Softest.wav, Crash-Soft.wav, Crash-Med.wav, Crash-Hard.wav, Crash-Hardest.wav
+crash2 Splash-Softest.wav, Splash-Soft.wav, Splash-Med.wav, Splash-Hard.wav, Splash-Hardest.wav
+tom1 Tom1-Softest.wav, Tom1-Soft.wav, Tom1-Med.wav, Tom1-Hard.wav, Tom1-Hardest.wav
+tom2 Tom2-Softest.wav, Tom2-Soft.wav, Tom2-Med.wav, Tom2-Hard.wav, Tom2-Hardest.wav
+tom3 TomFloor-Softest.wav, TomFloor-Soft.wav, TomFloor-Med.wav, TomFloor-Hard.wav, TomFloor-Hardest.wav
+clap HandClap.wav
+cowbell Cowbell-Softest.wav, Cowbell-Soft.wav, Cowbell-Med.wav, Cowbell-Hard.wav, Cowbell-Hardest.wav
+
+kit Sixties Rock | Sixties Rock
+kick K68c01.wav, K68c02.wav, K68c03.wav, K68c04.wav, K68c05.wav, K68c06.wav, K68c07.wav, K68c08.wav, K68c09.wav
+snare Sn67a01.wav, Sn67b01.wav
+rim Sn65a01.wav, Sn65c01.wav, Sn65d01.wav
+hhc HHC14a01.wav, HHC14a02.wav, HHC14a03.wav, HHC14a04.wav, HHC14a05.wav, HHC14a06.wav, HHC14a07.wav, HHC14a08.wav, HHC14a09.wav
+hhp HHF14a01.wav
+hhs HHL14a01.wav, HHL14a02.wav, HHL14a03.wav, HHL14a04.wav, HHL14a05.wav, HHL14a06.wav, HHL14a07.wav, HHL14a08.wav, HHL14a09.wav
+hho HHO14a01.wav
+ride RC17a01.wav, RC17a02.wav, RC17a03.wav, RC17a04.wav, RC17a05.wav, RC17a06.wav, RC17a07.wav, RC17a08.wav, RC17a09.wav
+bell RCB17a01.wav, RCB17a02.wav, RCB17a03.wav, RCB17a04.wav, RCB17a05.wav, RCB17a06.wav, RCB17a07.wav, RCB17a08.wav, RCB17a09.wav
+crash CC16a24.wav, CC16a26.wav
+crash2 CC13a24.wav, CC13a28.wav
+tom1 T169c01.wav, T169c02.wav, T169c03.wav, T169c04.wav, T169c05.wav, T169c06.wav, T169c07.wav, T169c08.wav, T169c09.wav
+tom2 T269c01.wav, T269c02.wav, T269c03.wav, T269c04.wav, T269c05.wav, T269c06.wav, T269c07.wav, T269c08.wav, T269c09.wav
+tom3 T369c01.wav, T369c02.wav, T369c03.wav, T369c04.wav, T369c05.wav, T369c06.wav, T369c07.wav, T369c08.wav, T369c09.wav
+
+kit Sixties Basic | Sixties Basic
+kick KICK - Dry-08.wav, KICK - Dry-07.wav, KICK - Dry-06.wav, KICK - Dry-05.wav, KICK - Dry-04.wav, KICK - Dry-03.wav, KICK - Dry-02.wav, KICK - Dry-01.wav
+snare SNARE - Dry-15.wav, SNARE - Dry-13.wav, SNARE - Dry-11.wav, SNARE - Dry-09.wav, SNARE - Dry-07.wav, SNARE - Dry-05.wav, SNARE - Dry-03.wav, SNARE - Dry-02.wav
+hhc HHC14a01.wav, HHC14a02.wav, HHC14a03.wav, HHC14a04.wav, HHC14a05.wav, HHC14a06.wav, HHC14a07.wav, HHC14a08.wav, HHC14a09.wav
+hhp HHF14a01.wav
+hhs HHL14a01.wav, HHL14a02.wav, HHL14a03.wav, HHL14a04.wav, HHL14a05.wav, HHL14a06.wav, HHL14a07.wav, HHL14a08.wav, HHL14a09.wav
+hho HHO14a01.wav
+ride Ride Crash - Dry-05.wav, Ride Crash - Dry-04.wav, Ride Crash - Dry-02.wav, Ride Crash - Dry-01.wav, Ride Crash - Dry-03.wav
+crash CRASH 16inch - Dry-01.wav, CRASH 16inch - Dry-03.wav, CRASH 16inch - Dry-02.wav
+crash2 CRASH 17inch - Dry-06.wav, CRASH 17inch - Dry-01.wav, CRASH 17inch - Dry-02.wav, CRASH 17inch - Dry-04.wav, CRASH 17inch - Dry-03.wav
+tom2 TOM TOM - Dry-08.wav, TOM TOM - Dry-07.wav, TOM TOM - Dry-06.wav, TOM TOM - Dry-05.wav, TOM TOM - Dry-04.wav, TOM TOM - Dry-03.wav, TOM TOM - Dry-02.wav, TOM TOM - Dry-01.wav
+tom3 FLOOR TOM - Dry-09.wav, FLOOR TOM - Dry-08.wav, FLOOR TOM - Dry-07.wav, FLOOR TOM - Dry-03.wav, FLOOR TOM - Dry-02.wav, FLOOR TOM - Dry-01.wav
+
+kit Jazz | Jazzkit
+kick bass/bass22-01.wav, bass/bass22-02.wav
+snare snare/snare-premier-artist-maple-tight-1.wav, snare/snare-premier-artist-maple-tight-2.wav, snare/snare-premier-artist-maple-loose-hit.wav
+hhc cymbals/hat-closed-1.wav, cymbals/hat-closed-2.wav, cymbals/hat-closed-3.wav, cymbals/hat-closed-4.wav
+hhp cymbals/hat-closed-leg.wav
+hho cymbals/hat-open-short.wav, cymbals/hat-open1.wav, cymbals/hat-open2.wav
+ride cymbals/cymbal-small1.wav, cymbals/cymbal-small2.wav, cymbals/cymbal-small3.wav
+crash cymbals/cymbal-big1.wav, cymbals/cymbal-big2.wav
+crash2 cymbals/cymbal-big3-low.wav, cymbals/cymbal-big4-low.wav
+tom1 toms/cat-maple-8-1.wav
+tom2 toms/tom-gretsch-cat-maple-12-1.wav
+tom3 toms/tom-gretsch-cat-maple-14-floor-1.wav
+
+kit 808 | TR808EmulationKit
+kick 808_Kick_Short.wav, 808_Kick_Long.wav
+snare 808_Snare_1.wav, 808_Snare_2.wav
+hhc 808_Hat_Closed.wav
+hhp 808_Hat_Pedal.wav
+hho 808_Hat_Open.wav
+ride 808_Cymbal.wav
+crash 808_Cymbal.wav
+tom1 808_Tom_Hi.wav
+tom2 808_Tom_Mid.wav
+tom3 808_Tom_Low.wav
+clap 808_Clap.wav
+cowbell 808_Cowbell.wav
+shaker 808_Shaker.wav
+rim 808_Clave.wav
+
+kit Drumulator | Drumulator
+kick bass.wav
+snare snare.wav
+rim rim.wav
+clap clap.wav
+hhc hihat-closed.wav
+hho hihat-open.wav
+ride cymbal.wav
+crash cymbal.wav
+tom1 hi-tom.wav
+tom2 mid-tom.wav
+tom3 lo-tom.wav
+cowbell cowbell.wav

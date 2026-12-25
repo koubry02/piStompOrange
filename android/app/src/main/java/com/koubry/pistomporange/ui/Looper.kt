@@ -61,8 +61,8 @@ internal fun loopColor(t: LoopTrack): Color = when (t.state) {
 /** The loop's position now: the last reading, moved on by the time since (smooth bars between reads). */
 @Composable
 private fun livePosition(vm: PedalViewModel, t: LoopTrack): Double {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(t.state) { while (t.state == "playing" || t.state == "overdubbing" || t.state == "recording") { delay(50); now = System.currentTimeMillis() } }
+    var now by remember { mutableLongStateOf(vm.uiClock()) }
+    LaunchedEffect(t.state) { while (t.state == "playing" || t.state == "overdubbing" || t.state == "recording") { delay(50); now = vm.uiClock() } }
     val moved = (now - vm.looperAt).coerceAtLeast(0) / 1000.0
     return when (t.state) {
         "playing", "overdubbing" -> if (t.length > 0) ((t.position + moved * (if (t.half) 0.5 else 1.0)) % t.length) else 0.0

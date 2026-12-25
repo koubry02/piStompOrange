@@ -70,13 +70,17 @@ jobs:
       - name: Our plugin (In, Out, Split, Mixer) and JACK programs, checked here and built for the pedal
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -q gcc lv2-dev libjack-jackd2-dev jackd2 alsa-utils libasound2-plugins >/dev/null
+          sudo apt-get install -y -q gcc lv2-dev libjack-jackd2-dev jackd2 alsa-utils libasound2-plugins flac >/dev/null
           pip install -q numpy JACK-Client
           python3 scripts/clean-test/test_clean.py
           python3 scripts/looper-test/test_looper.py
           python3 scripts/looper-test/test_ctl.py
           python3 scripts/looper-test/test_jack.py
           bash scripts/bt-test/test_bt_alsa.sh
+          bash userpatches/overlay/rootfs/usr/lib/pso/jam/fetch_kits.sh "$PWD/drums"
+          FAST=1 python3 scripts/jam-test/test_jam.py "$PWD/drums"
+          python3 scripts/jam-test/test_jack.py "$PWD/drums"
+          python3 scripts/jam-test/test_ctl.py
           gcc -O2 -fPIC -shared -o pso-routing.so userpatches/overlay/rootfs/usr/lib/pso/routing/pso-routing.c -lm
           file pso-routing.so | grep -q 'ARM aarch64'
           mkdir -p bin
@@ -84,7 +88,8 @@ jobs:
             gcc -O2 -Wall -o bin/$p userpatches/overlay/rootfs/usr/lib/pso/$p.c -ljack -lm
           done
           gcc -O2 -Wall -o bin/pso-looper userpatches/overlay/rootfs/usr/lib/pso/looper/pso-looper.c -ljack -lm -lpthread
-          file bin/* | grep -c 'ARM aarch64' | grep -q 4
+          gcc -O2 -Wall -Wno-unused-function -o bin/pso-jam userpatches/overlay/rootfs/usr/lib/pso/jam/pso-jam.c -ljack -lm
+          file bin/* | grep -c 'ARM aarch64' | grep -q 5
       - name: Check and pack
         env:
           PSO_UPDATE_SECRET: ${{ secrets.PSO_UPDATE_SECRET }}
@@ -99,6 +104,7 @@ jobs:
           cp -r userpatches/overlay/rootfs pack/rootfs
           cp pso-routing.so pack/rootfs/usr/lib/pso/routing/pso-routing.so
           mkdir -p pack/rootfs/usr/local/bin && cp bin/* pack/rootfs/usr/local/bin/
+          mkdir -p pack/rootfs/usr/share/pso && cp -r drums pack/rootfs/usr/share/pso/drums
           echo "${{ github.run_number }}" > pack/VERSION
           tar --owner=0 --group=0 --sort=name -C pack -czf out/pso-update.tar.gz rootfs VERSION
           sum=$(sha256sum out/pso-update.tar.gz | cut -d' ' -f1)

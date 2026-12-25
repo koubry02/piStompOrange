@@ -408,6 +408,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (n % 6 == 3) { loadBtAudio(poll = true); loadMetronome() }
                 if (screen == Screen.Gig || settingsPage == "looper") loadLooper()
+                if (screen == Screen.Gig || settingsPage == "jam") loadJam()
                 n++
                 delay(1000)
             }
@@ -1883,6 +1884,51 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     fun terminalResize(cols: Int, rows: Int) { viewModelScope.launch(Dispatchers.IO) { terminal.resize(cols, rows) } }
     fun stopTerminal() { termJob?.cancel(); terminal.close(); termJob = null; if (termState == "open" || termState == "connecting") termState = "" }
 
+    /** The clock the live loop and beat displays run on (a fixed one in screenshot tests). */
+    var uiClock: () -> Long = System::currentTimeMillis
+
+    // ---------------------------------------------------------------- jam
+    var jam by mutableStateOf(JamState())
+    var jamAt by mutableStateOf(0L)
+
+    fun loadJam() {
+        viewModelScope.launch { runCatching { jam = JamState.from(JSONObject(link.getJson("/api/jam"))); jamAt = uiClock() } }
+    }
+
+    private suspend fun jamPost(body: JSONObject) {
+        val r = link.post("/api/jam", body.toString().toByteArray(), "application/json")
+        if (r.has("state")) { jam = JamState.from(r); jamAt = uiClock() }
+        if (r.has("error")) message = r.optString("error")
+    }
+
+    /** start, stop, fill, toggle (verse and chorus), verse, chorus, arm (start when I play), startstop. */
+    fun jamDo(cmd: String) {
+        viewModelScope.launch { runCatching { jamPost(JSONObject().put("action", cmd)) }.onFailure { message = it.message } }
+    }
+
+    private var jamJob: Job? = null
+    fun setJam(style: Int? = null, kit: Int? = null, bass: Int? = null, drums: Float? = null, bassLevel: Float? = null,
+               followTempo: Boolean? = null, followChords: Boolean? = null, followDynamics: Boolean? = null,
+               stopWithMe: Boolean? = null, countIn: Boolean? = null) {
+        val j = jam
+        jam = j.copy(style = style ?: j.style, kit = if (style != null && kit == null) -1 else kit ?: j.kit,
+            bass = if (style != null && bass == null) -1 else bass ?: j.bass, drums = drums ?: j.drums, bassLevel = bassLevel ?: j.bassLevel,
+            followTempo = followTempo ?: j.followTempo, followChords = followChords ?: j.followChords,
+            followDynamics = followDynamics ?: j.followDynamics, stopWithMe = stopWithMe ?: j.stopWithMe, countIn = countIn ?: j.countIn)
+        if (style != null) j.styles.getOrNull(style)?.let { if (!j.followTempo) bpm = it.bpm.toDouble() }   // the pedal sets the board tempo itself
+        jamJob?.cancel()
+        jamJob = viewModelScope.launch {
+            if (drums != null || bassLevel != null) delay(150)
+            val b = JSONObject()
+            style?.let { b.put("style", it) }; kit?.let { b.put("kit", it) }; bass?.let { b.put("bass", it) }
+            drums?.let { b.put("drums", it) }; bassLevel?.let { b.put("bass_level", it) }
+            followTempo?.let { b.put("follow_tempo", it) }; followChords?.let { b.put("follow_chords", it) }
+            followDynamics?.let { b.put("follow_dynamics", it) }; stopWithMe?.let { b.put("stop_with_me", it) }
+            countIn?.let { b.put("count_in", it) }
+            runCatching { jamPost(b) }.onFailure { message = it.message }
+        }
+    }
+
     // ---------------------------------------------------------------- looper
     var looper by mutableStateOf(LooperState())
     /** When [looper] was read: the progress bars move on from it between reads. */
@@ -1890,12 +1936,12 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     var looperSelected by mutableStateOf(0)
 
     fun loadLooper() {
-        viewModelScope.launch { runCatching { looper = LooperState.from(JSONObject(link.getJson("/api/looper"))); looperAt = System.currentTimeMillis() } }
+        viewModelScope.launch { runCatching { looper = LooperState.from(JSONObject(link.getJson("/api/looper"))); looperAt = uiClock() } }
     }
 
     private suspend fun looperPost(body: JSONObject, path: String = "/api/looper") {
         val r = link.post(path, body.toString().toByteArray(), "application/json")
-        if (r.has("tracks")) { looper = LooperState.from(r); looperAt = System.currentTimeMillis() }
+        if (r.has("tracks")) { looper = LooperState.from(r); looperAt = uiClock() }
     }
 
     /** A looper command: button (record, overdub, play: what a loop pedal's switch does), stop, undo, redo, clear,

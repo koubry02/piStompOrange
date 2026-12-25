@@ -51,6 +51,43 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
         return JSONObject(loopCfg.toString()).put("running", true).put("tracks", t).put("memory", used.coerceAtMost(1.0)).put("seconds", 240)
             .put("found_tempo", 0.0).put("loops", JSONArray().apply { savedLoops.forEach { (n, sz) -> put(JSONObject().put("name", n).put("size", sz).put("mtime", 1_766_000_000L)) } })
     }
+    // the band: a style, a state and when it began (clock ms); the demo plays G D Em C, four bars each chord round
+    private val jamStyles = listOf("Rock" to 112, "Hard Rock" to 132, "Pop" to 104, "Funk" to 100, "Disco" to 120, "Hip Hop" to 90,
+        "R&B" to 76, "Motown" to 116, "Blues Shuffle" to 96, "Texas Shuffle" to 124, "Slow Blues" to 60, "Country" to 118,
+        "Reggae" to 76, "Punk" to 172, "Metal" to 140, "Grunge" to 104, "Indie" to 124, "Ballad" to 72, "Jazz Swing" to 140,
+        "Bossa Nova" to 130, "Waltz" to 96, "80s Pop" to 118)
+    private val jamKitOf = listOf(0, 1, 0, 0, 0, 4, 0, 2, 2, 1, 2, 2, 2, 1, 1, 1, 2, 0, 3, 3, 2, 5)
+    private val jamBassOf = listOf(0, 1, 0, 2, 1, 4, 4, 0, 0, 1, 0, 1, 0, 1, 1, 1, 1, 0, 3, 3, 0, 4)
+    private val jamCfg = JSONObject().put("style", 3).put("kit", -1).put("bass", -1).put("drums", 0.65).put("bass_level", 0.6)
+        .put("follow_tempo", true).put("follow_chords", true).put("follow_dynamics", true).put("stop_with_me", true).put("count_in", true)
+    private var jamState = "playing"
+    private var jamPart = "verse"
+    private var jamSince = 0L
+    private fun jamJson(): JSONObject {
+        val st = jamCfg.optInt("style")
+        val beats = if (jamStyles[st].first == "Waltz") 3 else 4
+        val beat = ((clock() - jamSince) / 1000.0 * bpm / 60.0).toLong()
+        val bar = beat / beats
+        val playing = jamState == "playing"
+        return JSONObject(jamCfg.toString()).put("running", true).put("available", true).put("state", jamState).put("part", jamPart)
+            .put("bar", bar).put("beat", (beat % beats + 1).toInt()).put("bpm", bpm)
+            .put("chord", if (playing) listOf("G", "D", "Em", "C")[(bar % 4).toInt()] else "").put("key", if (playing) "G major" else "")
+            .put("intensity", 0.5).put("soloing", false).put("cycle", if (playing) 4 else 0).put("heard", playing)
+            .put("playing_kit", jamCfg.optInt("kit").takeIf { it >= 0 } ?: jamKitOf[st]).put("playing_bass", jamCfg.optInt("bass").takeIf { it >= 0 } ?: jamBassOf[st])
+            .put("styles", JSONArray().apply { jamStyles.forEachIndexed { i, (n, b) ->
+                put(JSONObject().put("name", n).put("bpm", b).put("kit", jamKitOf[i]).put("bass", jamBassOf[i]).put("beats", if (n == "Waltz") 3 else 4)) } })
+            .put("kits", JSONArray(listOf("Studio Rock", "Sixties Rock", "Sixties Basic", "Jazz", "808", "Drumulator")))
+            .put("basses", JSONArray(listOf("Fingered", "Picked", "Slap", "Upright", "Synth")))
+    }
+    private fun jamDo(cmd: String) {
+        val c = if (cmd == "startstop") (if (jamState == "stopped") (if (jamCfg.optBoolean("follow_tempo")) "arm" else "start") else "stop") else cmd
+        when (c) {
+            "start", "arm" -> { jamState = "playing"; jamPart = "verse"; jamSince = clock() }
+            "stop", "stopnow" -> jamState = "stopped"
+            "toggle" -> jamPart = if (jamPart == "chorus") "verse" else "chorus"
+            "verse", "chorus" -> jamPart = c
+        }
+    }
     private fun looperDo(cmd: String, k: Int) {
         val d = loopTracks[k.coerceIn(0, 2)]
         val now = clock()
@@ -283,6 +320,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             }
             "/api/metronome" -> JSONObject(metro.toString()).put("bpm", bpm).toString()
             "/api/looper" -> looperJson().toString()
+            "/api/jam" -> jamJson().toString()
             "/api/block" -> block(q["id"] ?: "").toString()
             "/api/plugins" -> JSONArray().apply {
                 PLUGINS.forEach { (n, b, c) -> put(JSONObject().put("uri", "demo:" + n).put("name", n).put("brand", b).put("category", c).put("best", true)) }
@@ -470,6 +508,19 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             "/api/metronome" -> {
                 listOf("on", "volume", "beats", "accent", "sound").forEach { k -> if (o.has(k)) metro.put(k, o.get(k)) }
                 return JSONObject(metro.toString()).put("bpm", bpm)
+            }
+            "/api/jam" -> {
+                if (o.has("action")) jamDo(o.getString("action"))
+                listOf("kit", "bass", "drums", "bass_level", "follow_tempo", "follow_chords", "follow_dynamics", "stop_with_me", "count_in")
+                    .forEach { k -> if (o.has(k)) jamCfg.put(k, o.get(k)) }
+                if (o.has("style")) {
+                    val st = o.optInt("style").coerceIn(0, jamStyles.size - 1)
+                    jamCfg.put("style", st)
+                    if (!o.has("kit")) jamCfg.put("kit", -1)
+                    if (!o.has("bass")) jamCfg.put("bass", -1)
+                    if (!jamCfg.optBoolean("follow_tempo")) bpm = jamStyles[st].second.toDouble()
+                }
+                return jamJson()
             }
             "/api/looper" -> {
                 if (o.has("action")) looperDo(o.getString("action"), o.optInt("track"))

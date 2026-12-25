@@ -2,7 +2,10 @@
 
 ## Now
 - [ ] Audio engine speed pass: NAM builds compared on arm64 (`scripts/bench/nam`, Bench workflow), then the chain
-- [ ] Jam (drums and bass that follow you); Tone match from a song (find and tune a preset)
+- [ ] Tone match from a song (find and tune a preset)
+- [ ] Jam: a neural drummer (Groove MIDI Dataset, plays a bar ahead) and real drummers' grooves as styles
+- [ ] On the board after the next image: the Band (start when I play, chords, chorus when digging in, a solo, the
+      ending; a footswitch mapped to it; CPU next to a NAM preset); a JACK restart with loops and the band playing
 - [ ] On the board after the next image: the looper (Gig view and the Looper page, a footswitch mapped to it): record,
       overdub, undo, change preset while it plays, auto-record, a loop setting the tempo; CPU with three tracks
 - [ ] On the board after the next image: Play along with the interface in and out; if a phone connects with no sound,
@@ -116,6 +119,10 @@
 - [ ] Custom I2S audio board (PCM1808 + PCM5102A) instead of USB
 
 ## Done
+
+- [x] Jam: drums and bass that follow you (tempo, chords and power chords, dynamics, solos over the learned changes,
+      ending with you), 22 styles, 6 kits, 5 basses, Band strip and page in the app, footswitch actions; the looper
+      and the band survive a JACK restart; tested offline, with the agent side, and in a real JACK server
 
 - [x] Looper: three tracks in step, unlimited overdubs with undo/redo, auto-record, rounding to the beat or the loop
       setting the tempo, multiply, reverse, half speed, decay, fade, saved loops; plays on through preset changes;

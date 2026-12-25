@@ -58,7 +58,7 @@ check("labels a guitarist reads",
 
 done = []
 acts = {n: (lambda n: lambda *a: done.append((n,) + a))(n)
-        for n in ("step", "load", "scene", "scene_step", "stomp", "tempo", "knob", "looper", "allow_pairing")}
+        for n in ("step", "load", "scene", "scene_step", "stomp", "tempo", "knob", "looper", "jam", "allow_pairing")}
 root = tempfile.mkdtemp()
 m = midi.Midi(os.path.join(root, "pso-midi.json"), acts, log=lambda *a: None, run=lambda *a, **k: "")
 m.inputs = ins
@@ -138,6 +138,13 @@ check("Bluetooth search finds MIDI controllers only", m.status()["found"] == [
 
 # Looper footswitch: a press acts at once; held 1.5 s it undoes, held 3 s it clears (released before: nothing more)
 import time as _t
+m.set_mappings([{"key": "cc:0:92", "action": "jam", "arg": "startstop"}])
+check("a band mapping keeps what it does", m.cfg["mappings"][-1]["arg"] == "startstop")
+try:
+    midi.clean_mapping({"key": "cc:0:93", "action": "jam", "arg": "dance"})
+    check("an unknown band command is refused", False)
+except ValueError:
+    check("an unknown band command is refused", True)
 m.set_mappings([{"key": "cc:0:90", "action": "looper", "arg": "button:1"}])
 check("a looper mapping keeps what it does and the track", m.cfg["mappings"][-1]["arg"] == "button:1")
 try:
@@ -149,6 +156,10 @@ press = lambda v: m.handle(midi.parse_event(" 20:0   Control change          0, 
 done.clear()
 press(127); _t.sleep(0.2); press(0); _t.sleep(1.6)
 check("a looper press: record/play/overdub on that track, nothing else", done == [("looper", "button", 1)], )
+m.set_mappings([{"key": "cc:0:92", "action": "jam", "arg": "startstop"}], replace_keys=True)
+done.clear()
+m.handle(midi.parse_event(" 20:0   Control change          0, controller 92, value 127"), _t.time())
+check("a band press: start or stop the band", done == [("jam", "startstop")], )
 done.clear()
 press(127); _t.sleep(1.7)
 check("held 1.5 s: undo", done == [("looper", "button", 1), ("looper", "undo", 1)])

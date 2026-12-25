@@ -248,7 +248,7 @@ LEVELS = {
     "Jazz Warm": -3.0,
     "Fuzz Rock": -3.0,
     "Doom Fuzz": -1.0,
-    "Phaser Crunch": -2.0,
+    "Phaser Crunch": -3.2,
     "Surf Tremolo": -0.5,
     "Octave Lead": -10.0,
     "NAM Amp and IR": 6.5,

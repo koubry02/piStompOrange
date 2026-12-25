@@ -596,6 +596,42 @@ without restarting the bar. Sounds: click (sine burst), beep, stick (noise); the
 is higher and louder. Settings other than on/off persist in `/var/lib/pso/metronome.json`.
 Timing checked offline: onsets every 24000 samples at 120 BPM / 48 kHz.
 
+## Jam (drums and bass that follow you)
+
+`pso-jam` (C, `usr/lib/pso/jam/`) is a JACK client of its own, like the looper. It listens to the dry guitar
+(`system:capture_1`) and the looper's output, and plays drums and bass into `system:playback_1/2`. The design, the
+kits and their licences, and the tests are in `docs/JAM.md`.
+
+- 22 styles (`styles.txt`, grids with verse, chorus, intro, ending and fills) and 6 kits (`kits.txt`): Hydrogen's
+  GMRockKit and TR808 (GPL), and drum_sklad's Sixties Rock, Sixties Basic, Jazzkit and Drumulator (public domain).
+  The kits are fetched at fixed commits by `jam/fetch_kits.sh` and trimmed to 16-bit WAVs (about 29 MB in
+  `/usr/share/pso/drums`). The update pack carries them too; `pso-update` skips files that haven't changed. Five
+  bass voices (Karplus-Strong).
+- Following you, each one a setting:
+  - Start when I play: waits for you, then comes in on the beat at your tempo.
+  - Follow my chords: the bass plays your chord, including power chords; under a solo, the progression it learned.
+  - Follow how hard I play: the chorus groove when you dig in, back down when you play softly.
+  - Stop when I stop: a fill and an ending.
+  - Count in.
+- One tempo with the board. When following is off, the board's tempo (tap, a preset, the tempo sheet) drives the
+  band, and a style brings its tempo. When following is on, the band's tempo becomes the board's, once per change
+  of a bpm or more, so delays and the looper follow.
+- `jam_ctl.py` starts it on first use and starts it again after a crash. Settings are kept in `/var/lib/pso/jam.json`.
+  When JACK restarts, `pso-jam` (and `pso-looper`) join the new server, with the kit (and the loops) still in memory.
+- Commands from the agent come on stdin, read with `linein.h` (a plain read, not stdio, so lines sent together are
+  never left waiting). Status is a JSON line about 4 times a second.
+- API:
+  - `GET /api/jam`
+  - `POST /api/jam {action}`: `start|stop|stopnow|fill|verse|chorus|toggle|arm|startstop`
+  - `POST /api/jam {settings}`
+  - MIDI action `jam`
+- App: a Band strip on Gig (start or stop, Fill, Verse or Chorus, beat lights) and the Band page (styles, tempo, kits,
+  basses, levels, what it follows). The app's MIDI mappings offer Looper and Band actions.
+- Checked by:
+  - `scripts/jam-test/test_jam.py`: the core, the styles and following a guitar;
+  - `test_ctl.py`: the agent's side;
+  - `test_jack.py`: a real JACK server, including a restart.
+
 ## Looper
 
 `pso-looper` (C, `usr/lib/pso/looper/`, built in the image and, for updates, in CI on arm64) is a JACK client of its

@@ -268,3 +268,35 @@ data class LooperState(val running: Boolean = false, val tracks: List<LoopTrack>
         }
     }
 }
+
+/** A Jam style: its name, usual tempo, the kit and bass it brings, beats in a bar. */
+data class JamStyle(val name: String, val bpm: Int, val kit: Int, val bass: Int, val beats: Int)
+
+/** The band: drums and bass that follow the player. [state] stopped, waiting (for the player's first notes), intro,
+ *  playing or ending; [part] verse or chorus; [chord] and [key] what it hears; [soloing] single notes over the changes. */
+data class JamState(val available: Boolean = true, val state: String = "stopped", val part: String = "verse", val bar: Int = 0,
+                    val beat: Int = 1, val bpm: Double = 100.0, val chord: String = "", val key: String = "", val intensity: Float = 0f,
+                    val soloing: Boolean = false, val cycle: Int = 0, val heard: Boolean = false,
+                    val style: Int = 0, val kit: Int = -1, val bass: Int = -1, val playingKit: Int = -1, val playingBass: Int = -1,
+                    val drums: Float = 0.65f, val bassLevel: Float = 0.6f,
+                    val followTempo: Boolean = false, val followChords: Boolean = true, val followDynamics: Boolean = true,
+                    val stopWithMe: Boolean = true, val countIn: Boolean = true,
+                    val styles: List<JamStyle> = emptyList(), val kits: List<String> = emptyList(), val basses: List<String> = emptyList()) {
+    val playing get() = state == "playing" || state == "intro" || state == "ending"
+    val styleName get() = styles.getOrNull(style)?.name ?: ""
+    companion object {
+        private fun strings(a: org.json.JSONArray?) = (0 until (a?.length() ?: 0)).map { a!!.optString(it) }
+        fun from(o: JSONObject): JamState {
+            val st = o.optJSONArray("styles")
+            return JamState(o.optBoolean("available", true), o.optString("state", "stopped"), o.optString("part", "verse"), o.optInt("bar"),
+                o.optInt("beat", 1), o.optDouble("bpm", 100.0), o.optString("chord"), o.optString("key"), o.optDouble("intensity", 0.0).toFloat(),
+                o.optBoolean("soloing"), o.optInt("cycle"), o.optBoolean("heard"),
+                o.optInt("style"), o.optInt("kit", -1), o.optInt("bass", -1), o.optInt("playing_kit", -1), o.optInt("playing_bass", -1),
+                o.optDouble("drums", 0.65).toFloat(), o.optDouble("bass_level", 0.6).toFloat(),
+                o.optBoolean("follow_tempo"), o.optBoolean("follow_chords", true), o.optBoolean("follow_dynamics", true),
+                o.optBoolean("stop_with_me", true), o.optBoolean("count_in", true),
+                (0 until (st?.length() ?: 0)).map { val x = st!!.getJSONObject(it); JamStyle(x.optString("name"), x.optInt("bpm", 100), x.optInt("kit"), x.optInt("bass"), x.optInt("beats", 4)) },
+                strings(o.optJSONArray("kits")), strings(o.optJSONArray("basses")))
+        }
+    }
+}

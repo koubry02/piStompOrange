@@ -37,6 +37,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.koubry.pistomporange.BlockDetail
 import com.koubry.pistomporange.KnobTarget
+import com.koubry.pistomporange.LOOPER_CMDS
+import com.koubry.pistomporange.JAM_CMDS
 import com.koubry.pistomporange.MidiMap
 import com.koubry.pistomporange.PedalViewModel
 import com.koubry.pistomporange.SETUP_DEFAULTS
@@ -199,6 +201,7 @@ fun ActionPicker(vm: PedalViewModel, key: String, action: String, arg: Any?, onC
     val actions = buildList {
         add("prev" to "Previous preset"); add("next" to "Next preset"); add("scene_next" to "Next scene"); add("tap" to "Tap tempo")
         add("stomp" to "Effect on or off"); add("preset" to "A preset"); add("scene" to "A scene")
+        add("looper" to "Looper"); add("jam" to "Band")
         if (key.startsWith("cc:")) add("knob" to "Moves a knob")
         if (key.startsWith("pc:")) add("program" to "The preset with that number")
     }
@@ -206,11 +209,33 @@ fun ActionPicker(vm: PedalViewModel, key: String, action: String, arg: Any?, onC
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         actions.forEach { (a, words) ->
             Choice(words, action == a) {
-                onChange(a, when (a) { "preset", "scene" -> (arg as? Number)?.toInt() ?: 0; "stomp" -> arg as? String; "knob" -> arg as? KnobTarget; else -> null })
+                onChange(a, when (a) { "preset", "scene" -> (arg as? Number)?.toInt() ?: 0; "stomp" -> arg as? String; "knob" -> arg as? KnobTarget
+                    "looper" -> (arg as? String)?.takeIf { it.contains(":") } ?: "button:0"; "jam" -> (arg as? String)?.takeIf { it in JAM_CMDS.map { c -> c.first } } ?: "startstop"
+                    else -> null })
             }
         }
     }
     when (action) {
+        "looper" -> {
+            val (cmd, track) = (arg as? String ?: "button:0").split(":").let { it[0] to (it.getOrNull(1)?.toIntOrNull() ?: 0) }
+            SectionHeader("What the looper does")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LOOPER_CMDS.forEach { (c, words) -> Choice(words, cmd == c) { onChange(action, "$c:$track") } }
+            }
+            if (cmd !in listOf("playall", "stopall")) {
+                SectionHeader("Which track")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (0..2).forEach { k -> Choice("Track ${k + 1}", track == k) { onChange(action, "$cmd:$k") } }
+                }
+            }
+            if (cmd == "button") Text("Hold it for a second and a half to undo, three seconds to clear the track.", style = T.body2, modifier = Modifier.padding(top = 8.dp))
+        }
+        "jam" -> {
+            SectionHeader("What the band does")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                JAM_CMDS.forEach { (c, words) -> Choice(words, arg == c) { onChange(action, c) } }
+            }
+        }
         "preset" -> {
             SectionHeader("Which preset")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -490,6 +490,7 @@ fun SettingsScreen(vm: PedalViewModel) {
                 "latency" -> LatencyPage(vm, back)
                 "playalong" -> PlayAlongPage(vm, back)
                 "looper" -> LooperPage(vm, back)
+                "jam" -> JamPage(vm, back)
                 "tone3000" -> Tone3000Page(vm, back)
                 "phone" -> PhonePage(vm, back)
                 "boot" -> BootPage(vm, back)

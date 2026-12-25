@@ -124,6 +124,22 @@ speed, fade out, overdubs that let the older layers fade, a level per track, and
 track or share to your phone. Loops keep playing when you change presets. A foot controller can run it too
 (Controllers, mapping "Looper"): press to record, overdub and play; hold for undo, hold longer to clear.
 
+## Band (drums and bass that follow you)
+
+Gig view has a Band strip under the looper. The big switch starts the band; press it again and it ends the song at
+the end of the bar. Fill and Verse or Chorus sit beside it. The Band page has 22 styles (rock to bossa nova, with
+the genre's feel), 6 drum kits, 5 basses and their levels.
+
+Turn on "Start when I play" and the band waits for you, then comes in on the beat at your tempo. From there:
+- the bass plays the chords you play, power chords included;
+- dig in and the band goes to the chorus groove;
+- take a solo and it keeps the progression it heard;
+- stop and it plays a fill and ends with you.
+
+The pedal's tempo follows the band, so delays and the looper stay in time. A loop playing on its own counts as you
+playing. A footswitch can start and stop the band, play a fill or switch verse and chorus (Controllers, mapping
+"Band"). The drum kits come from Hydrogen (GPL) and drum_sklad (public domain); see docs/JAM.md.
+
 ## Tuner, tempo and metronome
 
 Tuner: Tuner on the Board or in Gig view. Tempo: tap the BPM button for the tempo sheet (tap pad,

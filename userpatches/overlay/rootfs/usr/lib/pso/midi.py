@@ -20,9 +20,10 @@ BLE_MIDI_UUID = "03b80e5a-ede8-4b33-a751-6ce34ec4c700"
 NOT_CONTROLLERS = ("System", "Midi Through", "mod-host", "jack", "JACK", "PipeWire", "a2j", "aseqdump", "pso-")
 NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 ROLAND_MODELS = {"00000033": "Katana"}
-ACTIONS = ("next", "prev", "preset", "program", "scene", "scene_next", "stomp", "tap", "knob", "looper")
+ACTIONS = ("next", "prev", "preset", "program", "scene", "scene_next", "stomp", "tap", "knob", "looper", "jam")
 # looper footswitch: what a press does (arg "button:0" = record/play/overdub on track 1); holding it 1.5 s undoes
 # the last overdub, 3 s clears the track (as on most loop pedals), when the switch sends its release
+JAM_CMDS = ("startstop", "start", "stop", "fill", "toggle", "verse", "chorus", "arm")
 LOOPER_CMDS = ("button", "stop", "undo", "redo", "clear", "playall", "stopall", "multiply", "reverse", "half", "fade")
 SWITCH_GAP = 1.0      # s: a release this soon after a press is the same press (momentary switches)
 
@@ -166,6 +167,10 @@ def clean_mapping(m):
         if cmd not in LOOPER_CMDS:
             raise ValueError("pick what the looper does")
         out["arg"] = "%s:%d" % (cmd, max(0, min(2, int(track or 0))))
+    elif m["action"] == "jam":
+        out["arg"] = str(arg or "startstop")
+        if out["arg"] not in JAM_CMDS:
+            raise ValueError("pick what the band does")
     elif m["action"] == "knob":
         if not isinstance(arg, dict) or not arg.get("id") or not arg.get("symbol"):
             raise ValueError("pick the knob it moves")
@@ -285,6 +290,8 @@ class Midi:
                     self.held[key] = now
                     threading.Timer(1.5, self._looper_hold, args=(key, now, int(track or 0), "undo")).start()
                     threading.Timer(3.0, self._looper_hold, args=(key, now, int(track or 0), "clear")).start()
+            elif m["action"] == "jam":
+                self._do("jam", m["arg"])
             done.append(m["action"])
         return done
 

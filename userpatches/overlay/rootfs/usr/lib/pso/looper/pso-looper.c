@@ -24,6 +24,7 @@
 #include <sys/mman.h>
 #include <unistd.h>
 #include "looper.h"
+#include "../linein.h"
 
 #define QN 64
 static jack_client_t *client;
@@ -70,6 +71,27 @@ static int process(jack_nframes_t n, void *arg) {
 }
 
 static int on_graph(void *arg) { (void)arg; atomic_store(&graph_changed, 1); return 0; }
+
+/* JACK went away (an audio restart, a new buffer size): the loops stay in memory and we join the new server. */
+static _Atomic int jack_gone;
+static void on_shutdown(void *arg) { (void)arg; atomic_store(&jack_gone, 1); }
+
+static int join_jack(void) {
+    client = jack_client_open("pso-looper", JackNoStartServer, NULL);
+    if (!client) return -1;
+    in_l = jack_port_register(client, "in_l", JACK_DEFAULT_AUDIO_TYPE, JackPortIsInput, 0);
+    in_r = jack_port_register(client, "in_r", JACK_DEFAULT_AUDIO_TYPE, JackPortIsInput, 0);
+    out_l = jack_port_register(client, "out_l", JACK_DEFAULT_AUDIO_TYPE, JackPortIsOutput, 0);
+    out_r = jack_port_register(client, "out_r", JACK_DEFAULT_AUDIO_TYPE, JackPortIsOutput, 0);
+    jack_set_process_callback(client, process, NULL);
+    jack_set_graph_order_callback(client, on_graph, NULL);
+    jack_on_shutdown(client, on_shutdown, NULL);
+    if (jack_activate(client)) { jack_client_close(client); client = NULL; return -1; }
+    jack_connect(client, "pso-looper:out_l", "system:playback_1");
+    jack_connect(client, "pso-looper:out_r", "system:playback_2");
+    atomic_store(&graph_changed, 1);
+    return 0;
+}
 
 /* Our inputs take exactly what the preset sends to Out 1 and Out 2. */
 static int ours(const char *p) {
@@ -214,29 +236,28 @@ static int cmd_of(const char *w) {
 int main(int argc, char **argv) {
     double seconds = argc > 1 ? atof(argv[1]) : 120;
     if (seconds < 10) seconds = 10;
-    client = jack_client_open("pso-looper", JackNoStartServer, NULL);
+    client = jack_client_open("pso-looper-probe", JackNoStartServer, NULL);
     if (!client) { fprintf(stderr, "pso-looper: no JACK server\n"); return 1; }
     float fs = (float)jack_get_sample_rate(client);
+    jack_client_close(client); client = NULL;
     if (looper_init(&L, fs, (uint64_t)(seconds * fs))) { fprintf(stderr, "pso-looper: not enough memory\n"); return 1; }
     /* every page now, and kept in memory: no page fault ever reaches the audio thread */
     memset(L.pool, 0, L.cap * sizeof(float));
     mlockall(MCL_CURRENT | MCL_FUTURE);
-    in_l = jack_port_register(client, "in_l", JACK_DEFAULT_AUDIO_TYPE, JackPortIsInput, 0);
-    in_r = jack_port_register(client, "in_r", JACK_DEFAULT_AUDIO_TYPE, JackPortIsInput, 0);
-    out_l = jack_port_register(client, "out_l", JACK_DEFAULT_AUDIO_TYPE, JackPortIsOutput, 0);
-    out_r = jack_port_register(client, "out_r", JACK_DEFAULT_AUDIO_TYPE, JackPortIsOutput, 0);
-    jack_set_process_callback(client, process, NULL);
-    jack_set_graph_order_callback(client, on_graph, NULL);
-    if (jack_activate(client)) { fprintf(stderr, "pso-looper: cannot activate\n"); return 1; }
-    jack_connect(client, "pso-looper:out_l", "system:playback_1");
-    jack_connect(client, "pso-looper:out_r", "system:playback_2");
+    if (join_jack()) { fprintf(stderr, "pso-looper: cannot join JACK\n"); return 1; }
     setvbuf(stdout, NULL, _IOLBF, 0);
     char line[1024];
+    LineIn in = { .n = 0 };
     int last_closed = -1;
     for (;;) {
         struct pollfd p = { 0, POLLIN, 0 };
         int r = poll(&p, 1, 100);
-        if (atomic_exchange(&graph_changed, 0)) rewire();
+        if (atomic_load(&jack_gone)) {                       /* try the new server about twice a second */
+            static int wait;
+            if (client) { jack_client_close(client); client = NULL; }
+            if (++wait >= 5) { wait = 0; if (!join_jack()) { atomic_store(&jack_gone, 0); fprintf(stderr, "pso-looper: back on JACK\n"); } }
+        }
+        if (client && !atomic_load(&jack_gone) && atomic_exchange(&graph_changed, 0)) rewire();
         int ct = L.closed_track;
         if (ct >= 0 && ct != last_closed) {          /* a fresh loop: what tempo is it? */
             L.closed_track = -1;
@@ -244,8 +265,10 @@ int main(int argc, char **argv) {
             float t = L.bpm >= 20.f ? 0.f : looper_tempo(&L, ct, &beats);
             atomic_store(&tempo_found, t); atomic_store(&tempo_beats, beats);
         }
-        if (r > 0) {
-            if (!fgets(line, sizeof line, stdin)) break;   /* the agent stopped us */
+        if (r > 0 && !linein_fill(&in)) break;              /* the agent stopped us */
+        int got = 0;
+        while (linein_next(&in, line, sizeof line)) {
+            got = 1;
             char w[16] = {0}, a[512] = {0}, b[512] = {0};
             int nw = sscanf(line, "%15s %511s %511[^\n]", w, a, b);
             int c = cmd_of(w);
@@ -259,12 +282,10 @@ int main(int argc, char **argv) {
             else if (!strcmp(w, "save") && nw == 3) printf("{\"saved\":%s,\"file\":\"%s\"}\n", save(atoi(a), b) ? "false" : "true", b);
             else if (!strcmp(w, "load") && nw == 3) printf("{\"loaded\":%s,\"file\":\"%s\"}\n", load(atoi(a), b) ? "false" : "true", b);
             status();
-        } else {
-            static int tick;
-            if (++tick % 1 == 0) status();
         }
+        if (!got) status();
     }
-    jack_client_close(client);
+    if (client) jack_client_close(client);
     looper_free(&L);
     return 0;
 }
