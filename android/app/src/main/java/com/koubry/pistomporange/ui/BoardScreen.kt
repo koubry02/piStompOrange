@@ -243,6 +243,19 @@ private fun SaveSettingDialog(vm: PedalViewModel) {
         text = { Column {
             Text("Its knobs and switches as they are now, to put on this effect in any preset (the block menu, Use).", style = T.body2)
             Field("Name, such as Warm lead", name, { name = it.take(32) })
+            // the ones already kept for this effect: the same name replaces one, Forget removes it
+            val uri = vm.blocks.firstOrNull { it.id == d.id }?.uri.orEmpty()
+            var kept by remember { mutableStateOf(vm.blockSettings(uri)) }
+            if (kept.isNotEmpty()) {
+                Text("Kept for this effect", style = T.label, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                kept.forEach { k ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(k.name, style = T.body, modifier = Modifier.weight(1f).clickable { name = k.name }.padding(vertical = 10.dp))
+                        Text("Forget", style = T.button.copy(color = C.bad), modifier = Modifier.clip(R4)
+                            .clickable { vm.forgetBlockSetting(uri, k.name); kept = vm.blockSettings(uri) }.padding(12.dp))
+                    }
+                }
+            }
         } },
         confirmButton = { TextButton(onClick = { vm.saveBlockSetting(name); vm.savingSetting = false }) {
             Text("Save", style = T.button.copy(color = C.accent)) } },

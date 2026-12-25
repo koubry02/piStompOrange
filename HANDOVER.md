@@ -96,7 +96,11 @@ android/app/src/main/java/com/koubry/pistomporange/
   ui/App.kt           navigation, Back rule, overlays, TONE3000 sign-in dialog, quick tour, Sheet (inline in tests)
   ui/BoardScreen.kt   preset header, scenes, chain host, block editor (Inspector), effect browser
   ui/Chain.kt         the chain view (draws ChainPlan), BoardCamera (pan, fling, pinch, reveal), drag and drop, block menu, jack sheet
-  ui/GigScreen.kt     stage view; ui/Tempo.kt tempo sheet; ui/Tuner.kt; ui/BtAudio.kt Play along
+  ui/GigScreen.kt     stage view; ui/Tempo.kt tempo sheet; ui/Tuner.kt (Mute while tuning); ui/BtAudio.kt Play along
+  ui/PlayScreen.kt    Play tab: Band, Looper, Play along, Tone match tiles, the band and looper pads; LibraryTitle
+                      ("Presets  Tones", the shared tab's title)
+  ui/ToneMatch.kt     Tone match: listen, the guitars, Try it, Use this, Earlier listens, TONE3000 rig lookup
+  ui/Jam.kt, ui/Looper.kt   Band and Looper pages and their strips
   ui/Screens.kt       Pedals, Tones, Settings pages, pedal status sheet, classic editor
   ui/Library.kt       Presets: sort, style filter, setlists and their editor, preset menu (tags, volume, export),
                       Arrange presets, import preview dialog
@@ -290,6 +294,15 @@ start), preset zips with models and IRs, a demo video.
     a firewall, "Sign out other phones" (SPEC "Security").
 - "Curate the best of the best. No shitty stuff": `picks.json` (116 of 545) marks `best` in `/api/plugins`; the add
   sheet shows those, "Show all effects" the rest. Reasons and sources in docs/EFFECTS.md. Visual EQ dropped for now.
+
+Christmas 2026 round (all in SPEC, docs/TONEMATCH.md, docs/JAM.md, docs/UX-AUDIT.md):
+- Bottom bar Board, Gig, Play, Presets, Settings; Tones shares the Presets tab ("Presets  Tones").
+- Tone match: per-listen folders, the last 10 kept (`/var/lib/pso/tonematch/listens`), Try it from a trial folder
+  outside the presets, Build again, TONE3000 rig lookup; the tone map has its own workflow and release (images never
+  wait for it; the key in `tonemap_key.sh`).
+- Band: the drummer trained on the Groove MIDI Dataset (`jam/drummer.h`, `drummer.bin`, `train_drummer.py`).
+- Looper count-in; tuner mute; pedal curves and page turners (rest of MIDI deferred); QoL (redo, Back to <preset>,
+  saved block settings, last tab).
 
 ## 8. Suggested next steps, in order
 

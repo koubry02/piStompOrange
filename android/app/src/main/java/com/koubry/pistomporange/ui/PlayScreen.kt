@@ -43,6 +43,7 @@ import com.koubry.pistomporange.PedalViewModel
 @Composable
 fun PlayScreen(vm: PedalViewModel) {
     val wide = LocalWide.current && !LocalShort.current
+    val short = LocalShort.current                    // a phone on its side: four low tiles, the pads in view
     val pad = if (wide) 24.dp else 12.dp
     val wifi = vm.linkState == Link.Wifi
     val j = vm.jam
@@ -94,18 +95,18 @@ fun PlayScreen(vm: PedalViewModel) {
             if (!wifi) {
                 Text("These need the pedal on Wi-Fi.", style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
             }
-            val cols = if (wide) 4 else 2
+            val cols = if (LocalWide.current) 4 else 2
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 tiles.chunked(cols).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        row.forEach { t -> FeatureTile(t, if (wide) 220.dp else 132.dp, wifi, Modifier.weight(1f)) }
+                        row.forEach { t -> FeatureTile(t, if (short) 104.dp else if (wide) 220.dp else 132.dp, wifi, Modifier.weight(1f)) }
                     }
                 }
             }
             if (wifi) {
                 // The band's and the looper's own pads (their tiles above open the full pages)
                 val h = if (wide) 140.dp else 84.dp
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(if (short) 8.dp else 20.dp))
                 JamStrip(vm, h, titled = false)
                 Spacer(Modifier.height(6.dp))
                 LooperStrip(vm, h, titled = false)

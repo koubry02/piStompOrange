@@ -166,6 +166,12 @@ metronome without accents; Helix: undo, quick save):
 - The app opens on the tab used last (Board, Gig or Play).
 - Already there: the metronome's accent can be turned off; tuner mute, on by default.
 
+Second UI and UX passes (after the QoL pass): every screen recorded again and looked at. Play on a phone on its side
+had two tall columns that pushed the band's and looper's pads out of view: four low tiles there now. Saved block
+settings could be used but never removed: the save box lists the ones kept for that effect, a tap takes a name, Forget
+removes one. The new pieces checked as flows: Back to <preset> toggles between the two presets; a tone being tried
+saves as a real preset; tuner mute comes undone by itself if the app goes away (the tuner stops after 10 s unpolled).
+
 ### Play (was: the band, the looper and Tone match under Gig's last scroll or inside Settings)
 
 The things you play with rather than set up get their own tab, between Gig and Presets: Spark sells its amp on Smart
