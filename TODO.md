@@ -2,7 +2,13 @@
 
 ## Now
 - [ ] Audio engine speed pass: NAM builds compared on arm64 (`scripts/bench/nam`, Bench workflow), then the chain
-- [ ] Tone match from a song (find and tune a preset)
+- [ ] Tone match from a song: build a preset that sounds like the song's guitar. In place: the tone reading and guitar
+      parts (tonematch/tonematch.h, pso-tonematch), the agent side (tonematch_ctl.py, /api/tonematch), the block
+      builder (tonebuild.py: every amp, drive, cab and the knobs found by name, rendered offline and measured), the
+      preset writer shared with the factory presets (presetgen.py), guitar separation with demucs.cpp (patch in
+      tonematch/, half the memory). Still to do: the tone map in the image, the play-along recording and audio-off
+      flow on the pedal, building demucs.cpp and the render host in the image, the app page; then the main guitarist
+      first, a TONE3000 lookup from the song's title, famous players' rigs as seeds
 - [ ] Jam: a neural drummer (Groove MIDI Dataset, plays a bar ahead) and real drummers' grooves as styles
 - [ ] On the board after the next image: the Band (start when I play, chords, chorus when digging in, a solo, the
       ending; a footswitch mapped to it; CPU next to a NAM preset); a JACK restart with loops and the band playing

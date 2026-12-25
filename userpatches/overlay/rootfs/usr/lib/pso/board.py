@@ -28,7 +28,8 @@ LANES = 4
 # A NAM block added for one kind of TONE3000 capture carries its role in its instance name (kept in saved
 # presets), so the app knows where an amp, a full rig, a pedal or an outboard capture belongs.
 ROLES = {"NAM_amp": ("amp", "NAM amp"), "NAM_amp_cab": ("amp-cab", "NAM amp+cab"),
-         "NAM_pedal": ("pedal", "NAM pedal"), "NAM_outboard": ("outboard", "NAM outboard")}
+         "NAM_pedal": ("pedal", "NAM pedal"), "NAM_outboard": ("outboard", "NAM outboard"),
+         "Tone_match_EQ": ("eq", "Tone match EQ")}
 
 
 def role_of(inst):

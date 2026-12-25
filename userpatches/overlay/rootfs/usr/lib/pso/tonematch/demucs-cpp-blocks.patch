@@ -1,0 +1,189 @@
+diff --git a/src/conv.hpp b/src/conv.hpp
+index b967048..806fa4f 100644
+--- a/src/conv.hpp
++++ b/src/conv.hpp
+@@ -68,6 +68,96 @@ inline Eigen::MatrixXf im2col(const Eigen::Tensor3dXf &input)
+     return output;
+ }
+ 
++
++// piStompOrange: im2col and the GEMM done a block of output positions at a time, so the patch matrix (which reached
++// over 1 GB for the last decoder layers of a 7.8 s segment) is never built whole. The same numbers, a fraction of
++// the memory: each block's rows are made exactly as im2col / im2col_transposed make them.
++#ifndef PSO_IM2COL_BLOCK_FLOATS
++#define PSO_IM2COL_BLOCK_FLOATS (4 * 1024 * 1024)
++#endif
++template <int kernel_height, int kernel_width, int stride_height,
++          int stride_width, int pad_height, int pad_width, int dilation_height,
++          int dilation_width>
++inline Eigen::MatrixXf im2col_gemm(const Eigen::Tensor3dXf &input, const Eigen::MatrixXf &weights)
++{
++    int in_channels = input.dimension(0);
++    int in_height = input.dimension(1);
++    int in_width = input.dimension(2);
++    int height_col = static_cast<int>(std::ceil((in_height + 2 * pad_height - dilation_height * (kernel_height - 1) - 1) / float(stride_height)) + 1);
++    int width_col = static_cast<int>(std::ceil((in_width + 2 * pad_width - dilation_width * (kernel_width - 1) - 1) / float(stride_width)) + 1);
++    long rows = (long)height_col * width_col;
++    int cols = in_channels * kernel_height * kernel_width;
++    Eigen::MatrixXf result(rows, weights.rows());
++    long block = std::max(1L, (long)PSO_IM2COL_BLOCK_FLOATS / cols);
++    Eigen::MatrixXf chunk;
++    for (long r0 = 0; r0 < rows; r0 += block)
++    {
++        long n = std::min(block, rows - r0);
++        chunk.setZero(n, cols);
++        for (long r = 0; r < n; r++)
++        {
++            int h = (int)((r0 + r) / width_col), w = (int)((r0 + r) % width_col);
++            for (int c = 0; c < in_channels; c++)
++                for (int kh = 0; kh < kernel_height; kh++)
++                    for (int kw = 0; kw < kernel_width; kw++)
++                    {
++                        int h_pad = h * stride_height + kh * dilation_height - pad_height;
++                        int w_pad = w * stride_width + kw * dilation_width - pad_width;
++                        if (h_pad >= 0 && h_pad < in_height && w_pad >= 0 && w_pad < in_width)
++                            chunk(r, c * kernel_height * kernel_width + kh * kernel_width + kw) = input(c, h_pad, w_pad);
++                    }
++        }
++        result.middleRows(r0, n).noalias() = chunk * weights.transpose();
++    }
++    return result;
++}
++
++template <int kernel_height, int kernel_width, int stride_height,
++          int stride_width, int pad_height, int pad_width, int dilation_height,
++          int dilation_width>
++inline Eigen::MatrixXf im2col_transposed_gemm(const Eigen::Tensor3dXf &input, const Eigen::MatrixXf &weights)
++{
++    int channels = input.dimension(0);
++    int input_height = input.dimension(1);
++    int input_width = input.dimension(2);
++    int ekh = kernel_height + (kernel_height - 1) * (dilation_height - 1);
++    int ekw = kernel_width + (kernel_width - 1) * (dilation_width - 1);
++    int expanded_height = (input_height - 1) * stride_height + ekh;
++    int expanded_width = (input_width - 1) * stride_width + ekw;
++    long rows = (long)expanded_height * expanded_width;
++    int cols = channels * kernel_height * kernel_width;
++    Eigen::MatrixXf result(rows, weights.rows());
++    long block = std::max(1L, (long)PSO_IM2COL_BLOCK_FLOATS / cols);
++    Eigen::MatrixXf chunk;
++    for (long r0 = 0; r0 < rows; r0 += block)
++    {
++        long n = std::min(block, rows - r0);
++        chunk.setZero(n, cols);
++        for (long r = 0; r < n; r++)
++        {
++            int eh = (int)((r0 + r) / expanded_width), ew = (int)((r0 + r) % expanded_width);
++            for (int kh = 0; kh < kernel_height; kh++)
++            {
++                int hn = eh + pad_height - kh * dilation_height;          // = h * stride_height
++                if (hn < 0 || hn % stride_height) continue;
++                int h = hn / stride_height;
++                if (h >= input_height) continue;
++                for (int kw = 0; kw < kernel_width; kw++)
++                {
++                    int wn = ew + pad_width - kw * dilation_width;
++                    if (wn < 0 || wn % stride_width) continue;
++                    int w = wn / stride_width;
++                    if (w >= input_width) continue;
++                    for (int c = 0; c < channels; c++)
++                        chunk(r, c * kernel_height * kernel_width + kh * kernel_width + kw) = input(c, h, w);
++                }
++            }
++        }
++        result.middleRows(r0, n).noalias() = chunk * weights.transpose();
++    }
++    return result;
++}
++
+ template <int in_channels, int out_channels, int kernel_height,
+           int kernel_width, int stride_height, int stride_width, int pad_height,
+           int pad_width, int dilation_height, int dilation_width>
+@@ -90,9 +180,7 @@ Eigen::Tensor3dXf conv2d(const Eigen::Tensor3dXf &x, const Eigen::Tensor4dXf &w,
+         1;
+ 
+     // Apply im2col
+-    Eigen::MatrixXf im2col_matrix =
+-        im2col<kernel_height, kernel_width, stride_height, stride_width,
+-               pad_height, pad_width, dilation_height, dilation_width>(x);
++    
+ 
+     // Reshape weights
+     // reverse last 3 axes (out chanel x in chan x kernel height x kernel width
+@@ -107,7 +195,8 @@ Eigen::Tensor3dXf conv2d(const Eigen::Tensor3dXf &x, const Eigen::Tensor4dXf &w,
+         reshaped_weights_tensor.dimension(1));
+ 
+     // Perform matrix multiplication with GEMM
+-    Eigen::MatrixXf result = im2col_matrix * reshaped_weights.transpose();
++    Eigen::MatrixXf result = im2col_gemm<kernel_height, kernel_width, stride_height, stride_width,
++               pad_height, pad_width, dilation_height, dilation_width>(x, reshaped_weights);
+ 
+     // Add bias to each column of the result matrix
+     for (int chout = 0; chout < out_channels; ++chout)
+@@ -161,9 +250,7 @@ Eigen::Tensor3dXf conv2d_fused_gelu(const Eigen::Tensor3dXf &x,
+         1;
+ 
+     // Apply im2col
+-    Eigen::MatrixXf im2col_matrix =
+-        im2col<kernel_height, kernel_width, stride_height, stride_width,
+-               pad_height, pad_width, dilation_height, dilation_width>(x);
++    
+ 
+     // Reshape weights
+     // reverse last 3 axes (out chanel x in chan x kernel height x kernel width
+@@ -178,7 +265,8 @@ Eigen::Tensor3dXf conv2d_fused_gelu(const Eigen::Tensor3dXf &x,
+         reshaped_weights_tensor.dimension(1));
+ 
+     // Perform matrix multiplication with GEMM
+-    Eigen::MatrixXf result = im2col_matrix * reshaped_weights.transpose();
++    Eigen::MatrixXf result = im2col_gemm<kernel_height, kernel_width, stride_height, stride_width,
++               pad_height, pad_width, dilation_height, dilation_width>(x, reshaped_weights);
+ 
+     // Add bias to each column of the result matrix
+     for (int chout = 0; chout < out_channels; ++chout)
+@@ -345,10 +433,7 @@ Eigen::Tensor3dXf conv2d_tr(const Eigen::Tensor3dXf &x,
+         (in_width - 1) * stride_width + effective_kernel_width - 2 * pad_width;
+ 
+     //  Apply an adapted im2col for transposed convolution
+-    Eigen::MatrixXf im2col_matrix =
+-        im2col_transposed<kernel_height, kernel_width, stride_height,
+-                          stride_width, pad_height, pad_width, dilation_height,
+-                          dilation_width>(x);
++    
+ 
+     //  Reshape and prepare the weights as in conv2d_gemm
+     //  keeping in mind transpose weights are stored as (Cin, Cout, Kh, Kw) (not
+@@ -363,7 +448,9 @@ Eigen::Tensor3dXf conv2d_tr(const Eigen::Tensor3dXf &x,
+         reshaped_weights_tensor.dimension(1));
+ 
+     // Perform matrix multiplication with GEMM
+-    Eigen::MatrixXf result = im2col_matrix * reshaped_weights.transpose();
++    Eigen::MatrixXf result = im2col_transposed_gemm<kernel_height, kernel_width, stride_height,
++                          stride_width, pad_height, pad_width, dilation_height,
++                          dilation_width>(x, reshaped_weights);
+ 
+     // Add bias to result
+     for (int chout = 0; chout < out_channels; ++chout)
+@@ -416,10 +503,7 @@ Eigen::Tensor3dXf conv2d_tr_fused_gelu(const Eigen::Tensor3dXf &x,
+         (in_width - 1) * stride_width + effective_kernel_width - 2 * pad_width;
+ 
+     //  Apply an adapted im2col for transposed convolution
+-    Eigen::MatrixXf im2col_matrix =
+-        im2col_transposed<kernel_height, kernel_width, stride_height,
+-                          stride_width, pad_height, pad_width, dilation_height,
+-                          dilation_width>(x);
++    
+ 
+     //  Reshape and prepare the weights as in conv2d_gemm
+     //  keeping in mind transpose weights are stored as (Cin, Cout, Kh, Kw) (not
+@@ -434,7 +518,9 @@ Eigen::Tensor3dXf conv2d_tr_fused_gelu(const Eigen::Tensor3dXf &x,
+         reshaped_weights_tensor.dimension(1));
+ 
+     // Perform matrix multiplication with GEMM
+-    Eigen::MatrixXf result = im2col_matrix * reshaped_weights.transpose();
++    Eigen::MatrixXf result = im2col_transposed_gemm<kernel_height, kernel_width, stride_height,
++                          stride_width, pad_height, pad_width, dilation_height,
++                          dilation_width>(x, reshaped_weights);
+ 
+     // Add bias to result
+     for (int chout = 0; chout < out_channels; ++chout)

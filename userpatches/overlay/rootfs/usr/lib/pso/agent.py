@@ -30,6 +30,7 @@ import midi  # noqa: E402
 import emptyboard  # noqa: E402
 import looper_ctl  # noqa: E402
 import jam_ctl  # noqa: E402
+import tonematch_ctl  # noqa: E402
 from board import Board, http_json  # noqa: E402
 
 API_PORT = 8090
@@ -1769,6 +1770,47 @@ LOOPER = looper_ctl.Looper(board=lambda: BOARD, log=lambda m: log(m))
 JAM = jam_ctl.Jam(board=lambda: BOARD, log=lambda m: log(m))
 
 
+def _tonematch_save(title):
+    r = board_action("/api/preset/save", {"title": title, "asNew": "1"}, {})
+    if not r.get("ok"):
+        raise RuntimeError("the pedal couldn't save the preset")
+    refresh_presets()
+
+
+def _tonematch_tag(title, tags):
+    for _ in range(20):                     # the new preset shows up in the list once mod-ui has written it
+        p = next((p for p in STATE["presets"] if p.get("title") == title), None)
+        if p:
+            preset_meta_action("/api/preset/tags", {"bundle": p["bundle"], "tags": tags})
+            return
+        time.sleep(0.25)
+        refresh_presets()
+
+
+TONEMATCH = tonematch_ctl.ToneMatch(board=lambda: BOARD, presets=lambda: list(STATE["presets"]),
+                                    load=lambda i: load_preset(int(i)), log=lambda m: log(m),
+                                    save=_tonematch_save, tag=_tonematch_tag)
+
+
+def tonematch_route(path, p):
+    a = p.get("action", "")
+    if a == "listen":
+        return TONEMATCH.listen(p.get("seconds", 12), str(p.get("separate", True)).lower() not in ("0", "false"))
+    if a == "try":
+        return TONEMATCH.try_preset(p.get("part", 0), p.get("preset", ""))
+    if a == "tune":
+        return TONEMATCH.tune_to(p.get("part"), p.get("seconds", 10))
+    if a == "amount":
+        return TONEMATCH.set_amount(p.get("value", 100))
+    if a == "remove_eq":
+        return TONEMATCH.remove_eq()
+    if a == "save":
+        return TONEMATCH.save(p.get("name", ""))
+    if a == "reset":
+        return TONEMATCH.reset()
+    raise ValueError("unknown tone match request")
+
+
 def jam_route(path, p):
     if path == "/api/jam":
         if p.get("action"):
@@ -1963,6 +2005,8 @@ class Api(BaseHTTPRequestHandler):
                 return self._send(200, LOOPER.read())
             if path == "/api/jam":
                 return self._send(200, JAM.read())
+            if path == "/api/tonematch":
+                return self._send(200, TONEMATCH.read())
             if path == "/api/looper/file":
                 f = LOOPER.file(self._query().get("name"))
                 if not f:
@@ -2067,6 +2111,12 @@ class Api(BaseHTTPRequestHandler):
             if path == "/api/metronome":
                 body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
                 return self._send(200, METRONOME.set({**q, **body}))
+            if path == "/api/tonematch":
+                body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
+                try:
+                    return self._send(200, tonematch_route(path, {**q, **body}))
+                except (ValueError, RuntimeError) as e:
+                    return self._send(400, {"error": str(e)})
             if path.startswith("/api/jam"):
                 body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
                 try:
