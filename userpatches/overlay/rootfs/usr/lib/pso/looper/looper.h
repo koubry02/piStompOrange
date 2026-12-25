@@ -6,7 +6,8 @@
  * every overdub (as many as memory holds), and an overdub can let the older layers fade (decay, as tape loops
  * do). A layer may be shorter than its track (after Multiply): it repeats within it.
  *
- * Per track: EMPTY, ARMED (waits for the first note), RECORDING, PLAYING, OVERDUBBING, STOPPED.
+ * Per track: EMPTY, ARMED (waits for the first note), RECORDING, PLAYING, OVERDUBBING, STOPPED, COUNTING (a bar of
+ * clicks before the first loop records, with a tempo set and count-in on; pressing again stops it).
  * One-button use (a footswitch):
  *   EMPTY: record (or arm, with auto-record on). ARMED: record now. RECORDING: close the loop and play.
  *   PLAYING: overdub. OVERDUBBING: play. STOPPED: play from the top.
@@ -29,7 +30,7 @@
 #define LOOPER_RAMP 96            /* 2 ms at 48 kHz */
 #define LOOPER_PREROLL 960        /* 20 ms kept before an auto-record starts, so the pick's attack is there */
 
-enum { LS_EMPTY, LS_ARMED, LS_RECORDING, LS_PLAYING, LS_OVERDUBBING, LS_STOPPED };
+enum { LS_EMPTY, LS_ARMED, LS_RECORDING, LS_PLAYING, LS_OVERDUBBING, LS_STOPPED, LS_COUNTING };
 enum { LC_NONE, LC_BUTTON, LC_RECORD, LC_PLAY, LC_OVERDUB, LC_STOP, LC_UNDO, LC_REDO, LC_CLEAR,
        LC_MULTIPLY, LC_REVERSE, LC_HALF, LC_FADE, LC_STOP_ALL, LC_PLAY_ALL, LC_CLEAR_ALL };
 
@@ -67,6 +68,8 @@ typedef struct {
     float fs, bpm;
     int beats_per_bar;
     int autorec;                  /* EMPTY + record arms instead of recording */
+    int countin;                  /* the first loop: a bar of clicks at the tempo, then it records on the downbeat */
+    uint32_t count_pos, count_len; /* where the count-in is, and its length (frames) */
     float threshold;              /* auto-record: peak that starts it */
     float decay;                  /* overdub: older layers keep this much each round (1 = no fade) */
     float pre[LOOPER_PREROLL * 2];
@@ -230,6 +233,7 @@ static inline void looper_command(Looper *L, int k, int c) {
     case LC_BUTTON:
         switch (t->state) {
         case LS_EMPTY: looper_command(L, k, LC_RECORD); break;
+        case LS_COUNTING: t->state = LS_EMPTY; break;
         case LS_ARMED: looper_start_record(L, k, 0); break;
         case LS_RECORDING: looper_close_record(L, k); break;
         case LS_PLAYING: looper_start_overdub(L, k); break;
@@ -240,8 +244,15 @@ static inline void looper_command(Looper *L, int k, int c) {
     case LC_RECORD:
         if (t->state == LS_RECORDING) looper_close_record(L, k);
         else if (t->state == LS_ARMED) looper_start_record(L, k, 0);
+        else if (t->state == LS_COUNTING) t->state = LS_EMPTY;
         else if (t->state == LS_EMPTY) {
-            if (L->autorec) t->state = LS_ARMED; else looper_start_record(L, k, 0);
+            if (L->autorec) t->state = LS_ARMED;
+            else if (L->countin && L->bpm > 0.f && looper_master_track(L, k) < 0) {
+                /* the first loop with a tempo: one bar counted in, so it starts on the one */
+                L->count_len = (uint32_t)(L->fs * 60.0 / L->bpm * L->beats_per_bar);
+                L->count_pos = 0;
+                t->state = LS_COUNTING;
+            } else looper_start_record(L, k, 0);
         }
         break;
     case LC_PLAY:
@@ -258,7 +269,7 @@ static inline void looper_command(Looper *L, int k, int c) {
     case LC_STOP:
         if (t->state == LS_RECORDING) looper_close_record(L, k);
         if (t->state == LS_PLAYING || t->state == LS_OVERDUBBING) { t->live = 0; t->state = LS_STOPPED; }
-        if (t->state == LS_ARMED) t->state = LS_EMPTY;
+        if (t->state == LS_ARMED || t->state == LS_COUNTING) t->state = LS_EMPTY;
         break;
     case LC_FADE:                            /* slow fade (4 s), then stop */
         if (t->state == LS_PLAYING || t->state == LS_OVERDUBBING) { t->live = 0; t->state = LS_PLAYING; t->fading = 1; }
@@ -348,6 +359,35 @@ static inline void looper_run(Looper *L, const float *il, const float *ir, float
                 t->live = -1;                /* this block is already in: start writing at the next one */
             }
         }
+    /* the count-in: a click on each beat (higher on the one), then recording starts exactly on the next downbeat */
+    for (int k = 0; k < LOOPER_TRACKS; k++) {
+        if (L->t[k].state != LS_COUNTING) continue;
+        uint32_t beat = L->count_len / (uint32_t)(L->beats_per_bar > 0 ? L->beats_per_bar : 4);
+        uint32_t click = (uint32_t)(L->fs * 0.03f);
+        for (uint32_t i = 0; i < n; i++) {
+            if (L->count_pos >= L->count_len) {
+                looper_start_record(L, k, 0);
+                LoopTrack *t = &L->t[k];
+                if (t->writing >= 0) {        /* the rest of this block is the loop's first samples */
+                    LoopLayer *y = &L->layers[t->writing];
+                    t->in_g = 1.f;
+                    for (uint32_t j = i; j < n && t->done < y->len; j++) {
+                        float *d = L->pool + y->off + 2ull * t->done;
+                        d[0] = il[j]; d[1] = ir[j]; t->done++;
+                    }
+                    t->live = -1;             /* this block is in: go on at the next one */
+                }
+                break;
+            }
+            uint32_t b = beat ? L->count_pos / beat : 0, in = beat ? L->count_pos % beat : 0;
+            if (in < click) {
+                float f = b == 0 ? 1500.f : 1000.f, env = 1.f - (float)in / click;
+                float v = 0.25f * env * env * sinf(6.2831853f * f * in / L->fs);
+                ol[i] += v; orr[i] += v;
+            }
+            L->count_pos++;
+        }
+    }
     for (int k = 0; k < LOOPER_TRACKS; k++) {
         LoopTrack *t = &L->t[k];
         if (t->state == LS_RECORDING) {

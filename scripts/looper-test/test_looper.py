@@ -19,7 +19,7 @@ lib = C.CDLL(so)
 FS, BLOCK = 48000, 128
 (BUTTON, RECORD, PLAY, OVERDUB, STOP, UNDO, REDO, CLEAR, MULTIPLY, REVERSE, HALF, FADE, STOP_ALL, PLAY_ALL,
  CLEAR_ALL) = range(1, 16)
-EMPTY, ARMED, RECORDING, PLAYING, OVERDUBBING, STOPPED = range(6)
+EMPTY, ARMED, RECORDING, PLAYING, OVERDUBBING, STOPPED, COUNTING = range(7)
 lib.lp_init.argtypes = [C.c_float, C.c_double]
 lib.lp_level.argtypes = [C.c_int, C.c_float]
 lib.lp_bpm.argtypes = [C.c_float]
@@ -287,6 +287,37 @@ run(tone(3.0, 220))
 cmd(0, RECORD)
 check("a held chord has no beat: no tempo made up", lib.lp_tempo(0) == 0, "%.1f" % lib.lp_tempo(0))
 cmd(0, CLEAR)
+
+print("-- count-in")
+lib.lp_free()
+assert lib.lp_init(FS, 120 * FS) == 0
+lib.lp_bpm(120.0)
+lib.lp_countin(1)
+cmd(0, RECORD)
+check("with a tempo and count-in on: the first loop counts a bar in", lib.lp_state(0) == COUNTING)
+out = run(np.zeros((int(1.9 * FS), 2), np.float32))
+beats = [i * FS // 2 for i in range(4)]
+loud = [rms(out[b:b + 600, 0]) for b in beats]
+quiet = rms(out[beats[0] + 2000:beats[1] - 200, 0])
+check("... a click on each of the four beats, silence between", min(loud) > 0.05 and quiet < 1e-4, "%s / %.5f" % (["%.3f" % v for v in loud], quiet))
+check("... the one higher than the others", np.argmax(np.abs(np.fft.rfft(out[0:1400, 0]))) > np.argmax(np.abs(np.fft.rfft(out[beats[1]:beats[1] + 1400, 0]))))
+check("... still counting before the bar is up", lib.lp_state(0) == COUNTING)
+x = tone(2.2, 330)
+run(x)
+check("... then it records, from the downbeat", lib.lp_state(0) == RECORDING)
+cmd(0, RECORD)
+check("a bar after the count, the loop is a bar (2 s at 120 bpm)", lib.lp_state(0) == PLAYING and abs(int(lib.lp_len(0)) - 2 * FS) <= BLOCK * 2,
+      "%d" % lib.lp_len(0))
+cmd(1, RECORD)
+check("a second track doesn't count in (the first loop keeps the time)", lib.lp_state(1) == RECORDING)
+cmd(1, STOP); cmd(1, CLEAR); cmd(0, CLEAR)
+cmd(0, RECORD); run(0.5); cmd(0, BUTTON)
+check("pressing again during the count stops it", lib.lp_state(0) == EMPTY)
+lib.lp_bpm(0.0)
+cmd(0, RECORD)
+check("no tempo: no count-in, it records at once", lib.lp_state(0) == RECORDING)
+cmd(0, RECORD); cmd(0, CLEAR)
+lib.lp_countin(0)
 
 print("-- cost")
 lib.lp_free()

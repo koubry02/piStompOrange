@@ -44,6 +44,7 @@ import kotlinx.coroutines.delay
 /** What a track is doing, in a loop pedal's words. */
 internal fun loopWord(t: LoopTrack) = when (t.state) {
     "armed" -> "Play to start"
+    "counting" -> "Counting in"
     "recording" -> "Recording"
     "playing" -> "Playing"
     "overdubbing" -> "Overdub"
@@ -52,7 +53,7 @@ internal fun loopWord(t: LoopTrack) = when (t.state) {
 }
 
 internal fun loopColor(t: LoopTrack): Color = when (t.state) {
-    "recording", "armed" -> C.bad
+    "recording", "armed", "counting" -> C.bad
     "overdubbing" -> C.warn
     "playing" -> C.ok
     else -> C.raised
@@ -167,6 +168,8 @@ fun LooperPage(vm: PedalViewModel, onBack: () -> Unit) {
             }
             ListRow("In time with the tempo", detail = "Loops end on a whole beat at the preset's tempo (a whole bar when close)",
                 trailing = { Toggle(l.sync, { vm.setLooper(sync = it) }) })
+            if (l.sync && !l.autorec) ListRow("Count in a bar", detail = "Clicks a bar at the tempo, then the first loop records from the one",
+                trailing = { Toggle(l.countIn, { vm.setLooper(countIn = it) }) })
             if (!l.sync) ListRow("The first loop sets the tempo", detail = "The pedal works out its tempo; delays, the metronome and the drums follow it" +
                 (if (l.foundTempo > 0) ". Last loop: %.1f bpm".format(l.foundTempo) else ""),
                 trailing = { Toggle(l.setTempo, { vm.setLooper(setTempo = it) }) })

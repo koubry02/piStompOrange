@@ -561,7 +561,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             }
             "/api/looper" -> {
                 if (o.has("action")) looperDo(o.getString("action"), o.optInt("track"))
-                listOf("autorec", "sync", "set_tempo", "decay", "threshold").forEach { k -> if (o.has(k)) loopCfg.put(k, o.get(k)) }
+                listOf("autorec", "sync", "set_tempo", "countin", "decay", "threshold").forEach { k -> if (o.has(k)) loopCfg.put(k, o.get(k)) }
                 if (o.has("level")) loopTracks[o.optInt("track").coerceIn(0, 2)].level = o.getDouble("level")
                 return looperJson()
             }

@@ -7,6 +7,7 @@ void lp_cmd(int k, int c) { L.cmd_track = k; L.cmd = c; }
 void lp_level(int k, float v) { L.t[k].level_to = v; L.t[k].level = v; }
 void lp_bpm(float b) { L.bpm = b; }
 void lp_autorec(int on) { L.autorec = on; }
+void lp_countin(int on) { L.countin = on; }
 void lp_decay(float d) { L.decay = d; }
 void lp_run(const float *il, const float *ir, float *ol, float *orr, unsigned n) { looper_run(&L, il, ir, ol, orr, n); }
 int lp_state(int k) { return L.t[k].state; }

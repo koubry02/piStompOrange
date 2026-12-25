@@ -48,7 +48,7 @@ class Looper:
         self.lock = threading.Lock()
         self.status = {}
         self.replies = []
-        self.cfg = {"autorec": False, "sync": True, "set_tempo": True, "decay": 1.0, "threshold": -34.0,
+        self.cfg = {"autorec": False, "sync": True, "set_tempo": True, "countin": False, "decay": 1.0, "threshold": -34.0,
                     "levels": [1.0, 1.0, 1.0]}
         try:
             with open(self.PATH) as f:
@@ -90,6 +90,7 @@ class Looper:
     def _push(self):
         c = self.cfg
         self._say("autorec %d" % (1 if c["autorec"] else 0))
+        self._say("countin %d" % (1 if c["countin"] else 0))
         self._say("decay %.3f" % float(c["decay"]))
         self._say("threshold %.5f" % (10 ** (float(c["threshold"]) / 20.0)))
         for k, v in enumerate(c["levels"][:3]):
@@ -149,7 +150,7 @@ class Looper:
 
     def set(self, p):
         with self.lock:
-            for k in ("autorec", "sync", "set_tempo"):
+            for k in ("autorec", "sync", "set_tempo", "countin"):
                 if k in p:
                     self.cfg[k] = str(p[k]).lower() in ("1", "true", "on")
             if "decay" in p:

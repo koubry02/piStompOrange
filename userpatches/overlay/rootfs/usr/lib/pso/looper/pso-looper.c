@@ -8,7 +8,7 @@
  * The agent starts it (pso-looper <seconds of memory>) and talks to it one line at a time:
  *   in:  button|record|play|overdub|stop|undo|redo|clear|multiply|reverse|half|fade <track 0-2>
  *        stopall | playall | clearall
- *        level <track> <0..1>   bpm <tempo, 0 = none>   beats <per bar>   autorec 0|1   threshold <0..1>
+ *        level <track> <0..1>   bpm <tempo, 0 = none>   beats <per bar>   autorec 0|1   countin 0|1   threshold <0..1>
  *        decay <0..1>   save <track or -1 for all> <file.wav>   load <track> <file.wav>
  *   out: a JSON status line every 100 ms (and at once after a command): tracks, memory, the tempo a fresh loop has.
  * The realtime callback takes commands from a lock-free queue; files are read and written on the main thread.
@@ -124,8 +124,8 @@ static void rewire(void) {
 }
 
 static const char *state_name(int s) {
-    static const char *n[] = { "empty", "armed", "recording", "playing", "overdubbing", "stopped" };
-    return s >= 0 && s <= 5 ? n[s] : "empty";
+    static const char *n[] = { "empty", "armed", "recording", "playing", "overdubbing", "stopped", "counting" };
+    return s >= 0 && s <= 6 ? n[s] : "empty";
 }
 
 static void status(void) {
@@ -277,6 +277,7 @@ int main(int argc, char **argv) {
             else if (!strcmp(w, "bpm") && nw >= 2) L.bpm = strtof(a, NULL);
             else if (!strcmp(w, "beats") && nw >= 2) { int x = atoi(a); L.beats_per_bar = x < 1 ? 1 : x > 12 ? 12 : x; }
             else if (!strcmp(w, "autorec") && nw >= 2) L.autorec = atoi(a) != 0;
+            else if (!strcmp(w, "countin") && nw >= 2) L.countin = atoi(a) != 0;
             else if (!strcmp(w, "threshold") && nw >= 2) L.threshold = strtof(a, NULL);
             else if (!strcmp(w, "decay") && nw >= 2) { float d = strtof(a, NULL); L.decay = d < 0 ? 0 : d > 1 ? 1 : d; }
             else if (!strcmp(w, "save") && nw == 3) printf("{\"saved\":%s,\"file\":\"%s\"}\n", save(atoi(a), b) ? "false" : "true", b);

@@ -119,7 +119,7 @@ track only; your guitar stays at full speed. Put the pedal hotspot on 5 GHz for 
 
 Gig view has a looper under Tap, Click and Tuner: one big switch (record, then play, overdub, play), Undo and Stop.
 The Looper page has three tracks that stay in time (track 1 sets the loop, tracks 2 and 3 are whole multiples of
-it), overdubs as layers you can undo and redo one by one, auto-record from your first note, loops that end on the
+it), overdubs as layers you can undo and redo one by one, auto-record from your first note or a bar counted in, loops that end on the
 beat (or that set the tempo, so delays, the metronome and the drums follow your loop), double length, reverse, half
 speed, fade out, overdubs that let the older layers fade, a level per track, and saved loops you can load into a
 track or share to your phone. Loops keep playing when you change presets. A foot controller can run it too

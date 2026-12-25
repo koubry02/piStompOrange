@@ -680,6 +680,9 @@ realtime safe: constant work per sample, one memory pool taken at the start (pre
 - One-button use, as on a loop pedal: record, then play, overdub, play; stop, play from the top. Holding the
   footswitch 1.5 s undoes, 3 s clears (midi.py, when the switch sends its release).
 - Auto-record: a press arms it; the first note above the threshold starts it, with 20 ms before the note kept.
+- Count-in (`countin`, with sync on and a tempo): the first loop (no other track holding one) clicks a bar at the
+  tempo (higher on the one, in the looper's own output), then records from the downbeat, sample exact; a press during
+  the count stops it. Tracks 2 and 3 never count in.
 - End of a recording: with sync on, rounded to whole beats at the board tempo (a whole bar when within half a beat),
   at least a bar. With sync off and "loop sets the tempo" on, `looper_tempo` works out the loop's tempo from its note
   starts (beat grid fit, 60 to 180 bpm, the slower one when every other beat is accented, none without 4 clear note
@@ -690,11 +693,11 @@ realtime safe: constant work per sample, one memory pool taken at the start (pre
   `~/data/loops` (all tracks mixed or one); a WAV (any rate, 16/24/32-bit or float) loads into an empty track,
   stopped, as a backing track.
 - API: `GET /api/looper` (tracks, settings, memory, saved loops), `POST /api/looper` `{action, track}` or settings
-  (`autorec`, `sync`, `set_tempo`, `decay`, `threshold`, `level` + `track`), `/api/looper/save|load|delete`,
+  (`autorec`, `sync`, `set_tempo`, `countin`, `decay`, `threshold`, `level` + `track`), `/api/looper/save|load|delete`,
   `GET /api/looper/file?name=`. MIDI action `looper` with `button|stop|undo|redo|clear|playall|stopall|multiply|
   reverse|half|fade` and a track.
 - Checked by `scripts/looper-test`: `test_looper.py` (the core: playback exact, overdubs, undo/redo through all
-  layers, auto-record keeps the attack, rounding, tracks in step, decay, multiply, reverse, half speed, fade, memory
+  layers, auto-record keeps the attack, the count-in (clicks, the one higher, records from the downbeat, cancel), rounding, tracks in step, decay, multiply, reverse, half speed, fade, memory
   running out, tempo found at 75/100/128/140 bpm and none for a held chord, no clicks), `test_ctl.py` (the agent's
   side with a stand-in), `test_jack.py` (a real JACK server, dummy driver: wiring, playback, a preset change, overdub,
   save and load).

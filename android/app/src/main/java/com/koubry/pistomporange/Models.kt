@@ -257,8 +257,8 @@ data class SavedLoop(val name: String, val size: Long, val mtime: Long)
 data class LooperState(val running: Boolean = false, val tracks: List<LoopTrack> = List(3) { LoopTrack() },
                        val autorec: Boolean = false, val sync: Boolean = true, val setTempo: Boolean = true, val decay: Float = 1f,
                        val threshold: Float = -34f, val memory: Float = 0f, val seconds: Int = 120, val foundTempo: Double = 0.0,
-                       val loops: List<SavedLoop> = emptyList()) {
-    val anyLoop get() = tracks.any { it.state != "empty" && it.state != "armed" }
+                       val loops: List<SavedLoop> = emptyList(), val countIn: Boolean = false) {
+    val anyLoop get() = tracks.any { it.state != "empty" && it.state != "armed" && it.state != "counting" }
     companion object {
         fun from(o: JSONObject): LooperState {
             val t = o.optJSONArray("tracks")
@@ -267,7 +267,8 @@ data class LooperState(val running: Boolean = false, val tracks: List<LoopTrack>
                 o.optBoolean("autorec"), o.optBoolean("sync", true), o.optBoolean("set_tempo", true), o.optDouble("decay", 1.0).toFloat(),
                 o.optDouble("threshold", -34.0).toFloat(), o.optDouble("memory", 0.0).toFloat(), o.optInt("seconds", 120),
                 o.optDouble("found_tempo", 0.0),
-                (0 until (l?.length() ?: 0)).map { val x = l!!.getJSONObject(it); SavedLoop(x.optString("name"), x.optLong("size"), x.optLong("mtime")) })
+                (0 until (l?.length() ?: 0)).map { val x = l!!.getJSONObject(it); SavedLoop(x.optString("name"), x.optLong("size"), x.optLong("mtime")) },
+                o.optBoolean("countin"))
         }
     }
 }

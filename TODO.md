@@ -88,17 +88,15 @@
       if it sounds or runs better; TONE3000 AIDA-X files in the app if it serves them
 - [ ] NAM: compare the Cortex-A53 build with pi-Stomp's on the board (CPU per capture, A1 light and A2 at Quality
       0.25 and 1.0); try `WAVENET_FRAMES` / multiframe settings with NeuralAudio's ModelTest
-- [ ] Snapshot buttons in Live
+- [x] Snapshot buttons in Live: the scenes on Gig (A to D, filled when on) are the snapshots
 - [ ] Presets on the board: levels match when switching, no dropouts, scenes and stomps for live use; a few song-style
       ones and some without NAM (lowest CPU); acoustic sim and bass
 - [ ] A2 amps in the image itself, if TONE3000 creators allow redistribution (credit in the image); until then
       Starter amps in the app fetch them with the player's own TONE3000 account
-- [ ] A full looper
-      - Record, overdub, play, stop, undo and redo, clear; from footswitches, MIDI and the app
-      - Several layers and tracks; half speed, reverse, fade out; record before or after the effects; tempo
-        sync with the metronome and a count-in; quantized start and stop; loop length shown in the app
-      - Keeps playing across preset changes; save and load loops; export a loop as a WAV to the phone
-      - Within this CPU and RAM (the loop lives in memory; how long a loop fits is shown)
+- [x] A full looper: record, overdub, play, stop, undo and redo, clear (footswitches, MIDI, the app); three tracks
+      of layers; half speed, reverse, fade out; loops end on the tempo's beat or bar; a bar of count-in; across
+      preset changes; save, load, share as WAV; memory shown
+- [ ] Looper, still open: record before the effects (the dry guitar, re-amped live) as well as after
 - [ ] AIRSTEP Kat: XSONIC's own table says the Kat Edition has no Bluetooth MIDI (only the full AIRSTEP has it); its
       Bluetooth is a bridge for the BTS app, and it talks to the Katana over USB as the USB host. So over Bluetooth
       the pedal may see nothing from its switches without a Katana on the other end (maybe the amp's replies, which
