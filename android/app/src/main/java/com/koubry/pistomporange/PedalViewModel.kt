@@ -85,6 +85,8 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     var settingsPage by mutableStateOf<String?>(null)
     var pageFrom: Screen? = null
         private set
+    /** The page a page was opened from (Tone match, when it opened Play along); Back returns to it. */
+    private var parentPage: String? = null
     /** Board or Gig when Presets was opened from its preset name: picking a preset goes back there. */
     private var presetsFrom: Screen? = null
     var adding by mutableStateOf(false)
@@ -153,6 +155,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     fun go(s: Screen) {
         // Settings from the bar opens its list, also from a page that another tab opened (that page belongs there)
         if (s == Screen.Settings && (screen != Screen.Settings || pageFrom != null)) settingsPage = null
+        parentPage = null
         presetsFrom = if (s == Screen.Presets && (screen == Screen.Board || screen == Screen.Gig)) screen else null
         screen = s
         pageFrom = null
@@ -161,7 +164,9 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Open a settings page directly, e.g. Play along from the Gig screen; Back returns there. */
     fun openPage(page: String) {
-        pageFrom = if (screen != Screen.Settings) screen else null
+        // from another page (Tone match to Play along): Back returns to that page, and the tab it came from stays
+        parentPage = if (screen == Screen.Settings && settingsPage != null && settingsPage != page) settingsPage else null
+        if (parentPage == null) pageFrom = if (screen != Screen.Settings) screen else null
         screen = Screen.Settings
         settingsPage = page
         if (linkState == Link.Wifi) { loadConfig(); loadBtAudio(); if (page == "wifi") loadHomeNets() }
@@ -178,6 +183,10 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         if (tempoOpen) { tempoOpen = false; return true }
         val s = visibleScreen()
         when {
+            s == Screen.Settings && settingsPage != null && parentPage != null -> {
+                settingsPage = parentPage; parentPage = null
+                return true
+            }
             s == Screen.Settings && settingsPage != null -> {
                 settingsPage = null
                 pageFrom?.let { screen = it; pageFrom = null }

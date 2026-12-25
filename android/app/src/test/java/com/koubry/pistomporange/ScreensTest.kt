@@ -104,6 +104,14 @@ class ScreensTest(private val device: String) {
     }
     @Test fun gig() = shot("gig") { go(Screen.Gig) }
     @Test fun play() = shot("play") { go(Screen.Play) }
+    /** Back from a page opened from another page goes to that page, then to the tab it all started from. */
+    @Test fun pageBack() {
+        vm.go(Screen.Play); vm.openPage("tonematch"); vm.openPage("playalong")
+        check(vm.back() && vm.settingsPage == "tonematch") { "back to Tone match, got ${vm.settingsPage}" }
+        check(vm.back() && vm.screen == Screen.Play) { "back to Play, got ${vm.screen}" }
+        vm.openPage("jam"); vm.go(Screen.Settings)
+        check(vm.settingsPage == null) { "Settings from the bar opens its list" }
+    }
     @Test fun systemSheet() = shot("sheet-system") { systemOpen = true }
     @Test fun tempoSheet() = shot("sheet-tempo") { tempoOpen = true }
     @Test fun addSheet() { vm.loadPlugins(); waitFor("plugins") { vm.plugins.isNotEmpty() }; shot("sheet-add") { adding = true } }

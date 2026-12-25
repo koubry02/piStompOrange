@@ -169,6 +169,10 @@ Tones (TONE3000) moved off the bottom bar to keep it at five tabs: Presets and T
 "Presets  Tones" with the other one dim and a tap away. A page opened from a tab keeps that tab lit (the Band from
 Play lights Play, not Settings), and Settings from the bar always opens its own list.
 
+Tone match: with Play along off the page offers "Set up Play along" (it said where to go and left you to find it);
+Back from there returns to Tone match. While it listens it counts down the seconds left to play. After "Use this",
+"See it on the board" shows the new preset's chain.
+
 ### Presets, Tones, Settings
 
 Presets: Empty sits on top ("Start from scratch", no number, no menu; Save from it only makes a new preset). Tap loads (asks about unsaved edits outside Gig); Save asks Save or Save as new; Save as new shows the tags it will get (the playing preset's) with Change. Search; a sort button that

@@ -67,7 +67,7 @@ private fun Start(vm: PedalViewModel) {
     Spacer(Modifier.height(12.dp))
     Btn("Listen", { vm.toneMatchDo("listen") }, Modifier.fillMaxWidth(), kind = Kind.Primary,
         enabled = b?.enabled == true)
-    if (b?.enabled != true) Text("Turn on Play along first, in Settings, and connect your phone.", style = T.small, modifier = Modifier.padding(top = 6.dp))
+    if (b?.enabled != true) Btn("Set up Play along", { vm.openPage("playalong") }, Modifier.padding(top = 6.dp).fillMaxWidth())
     Text("Not playing along works too; playing along makes the match fit your guitar. The sound stops for about a minute while the pedal builds.",
         style = T.small, modifier = Modifier.padding(top = 10.dp))
 }
@@ -80,7 +80,8 @@ private fun Busy(step: String, progress: Float, elapsed: Double, state: String) 
     Box(Modifier.fillMaxWidth().height(6.dp).clip(R4).background(C.raised)) {
         Box(Modifier.fillMaxWidth(progress.coerceIn(0.02f, 1f)).fillMaxHeight().background(C.accent))
     }
-    Text(if (state == "listening") "Play along now" else "%.0f s".format(elapsed), style = T.small, modifier = Modifier.padding(top = 6.dp))
+    Text(if (state == "listening") "Play along now, %.0f s left".format((8.0 - elapsed).coerceAtLeast(0.0)) else "%.0f s".format(elapsed),
+        style = T.small, modifier = Modifier.padding(top = 6.dp))
     if (state == "separating" || state == "building")
         Text("The sound is off while the pedal works; it comes back on by itself.", style = T.body2, modifier = Modifier.padding(top = 12.dp))
 }
@@ -104,6 +105,7 @@ private fun Results(vm: PedalViewModel) {
             Btn("Match the EQ", { vm.toneMatchDo("tune", part = t.part) }, Modifier.weight(1f))
             Btn("Save as new", { vm.toneMatchDo("save") }, Modifier.weight(1f))
         }
+        Btn("See it on the board", { vm.go(com.koubry.pistomporange.Screen.Board) }, Modifier.padding(top = 6.dp).fillMaxWidth())
         if (t.tuned) {
             LevelSlider("EQ amount", t.amount.toFloat(), 0f..100f, "${t.amount}%") { vm.toneMatchDo("amount", value = it.toInt()) }
             val hints = buildList {

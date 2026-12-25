@@ -35,17 +35,20 @@ cabs and effects. Choose a guitar, and its preset is saved, named after the song
    - **Seeds:**
      - when the song's artist (from the phone, over AVRCP) is in `rigs.json` (222 players across the genres), that
        player's amp and drive families, mapped to the pedal's plugins;
-     - the tone map's nearest points.
+     - the tone map's nearest points;
+     - for a clean part, no amp at all (an acoustic or a DI'd clean comes closer as the guitar straight, shaped by
+       the compressor and the match EQ).
    - **Refining on your own take,** each candidate rendered offline (`pso-lv2render`) through the pedal's real
      plugins and scored (`pso-tonematch score`):
      - gain;
      - a pedal in front, and a Muff or fuzz into a nearly clean amp;
-     - the cab IR;
-     - the tone knobs, one at a time;
+     - the cab IR, the amp's own cab, or none (a bright clean can be brighter than any IR);
+     - the tone knobs, one at a time, out to the ends first;
      - a compressor;
      - effects (rooms, a big plate, slow chorus or phaser, delays at the measured time and at 380, 480 and 600 ms),
        each kept only when the render comes closer, or when the player's rig has it and it sounds as close;
-     - a final match EQ (Eq10), kept only if it helps;
+     - a final match EQ (Eq10), kept only if it helps, then refined in up to three passes (the bands overlap, so one
+       pass falls short of a big tilt);
      - the level set to -20 dBFS like the factory presets.
    - Knobs are found by their names in the plugins' TTL (gain, drive, bass, mid, treble, presence, tone, level), so
      any mono amp or drive plugin takes part.

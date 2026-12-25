@@ -335,7 +335,8 @@ class Builder:
             c.append(PG.B("comp", "comp", thr=-24, rat=4, att=10, rel=200, mak=6, kn=3))
         if s.get("drive"):
             c.append(self.drive_block(s["drive"], s["dgain"]))
-        c.append(self.amp_block(s["amp"], s["gain"], s.get("tone"), cab_on=s.get("cab") == "own"))
+        if s["amp"]:                       # no amp: the guitar straight (an acoustic part, a very clean DI sound)
+            c.append(self.amp_block(s["amp"], s["gain"], s.get("tone"), cab_on=s.get("cab") == "own"))
         if s.get("cab") and s["cab"] != "own":
             c.append(self.cab_block(s["cab"]))
         return c
@@ -376,12 +377,16 @@ class Builder:
                 own = a in cat.cab_amps
                 for g in (0.2, 0.5, 0.85):
                     states.append({"amp": a, "gain": g, "cab": "own" if own else default_ir})
+        # and no amp at all, for a clean part brighter and plainer than any amp (an acoustic, a DI'd clean): the match
+        # EQ and the compressor shape it later
+        if self.want["drive"] < 0.45:
+            states.append({"amp": None, "gain": 0.0, "cab": None})
         scored = self.score([self.chain(s) for s in states])
         ranked = sorted(zip(scored, states), key=lambda x: x[0][0])
         best = [s for _, s in ranked[:3]]
         # refine the gain of the best three
         self.progress(0.3, "Setting the gain")
-        refine = [dict(s, gain=max(0.0, min(1.0, s["gain"] + d))) for s in best for d in (-0.15, -0.07, 0.07, 0.15)]
+        refine = [dict(s, gain=max(0.0, min(1.0, s["gain"] + d))) for s in best if s["amp"] for d in (-0.15, -0.07, 0.07, 0.15)]
         r2 = self.score([self.chain(s) for s in refine])
         pool = ranked[:3] + list(zip(r2, refine))
         pool.sort(key=lambda x: x[0][0])
@@ -398,7 +403,8 @@ class Builder:
                     d_best, tone_best, s_best = d, t, s
         # 3. the cab
         self.progress(0.6, "Choosing the cab")
-        cabs = list(cat.irs) + (["own"] if s_best["amp"] in cat.cab_amps else [])
+        # no cab too: a bright clean guitar (a Tele on a country song, an 80s clean) can be brighter than any cab IR here
+        cabs = list(cat.irs) + (["own"] if s_best["amp"] in cat.cab_amps else []) + [None]
         tries = [dict(s_best, cab=c) for c in cabs if c != s_best.get("cab")]
         for (d, _, t, _), s in zip(self.score([self.chain(s) for s in tries]), tries):
             if d < d_best:
@@ -406,9 +412,10 @@ class Builder:
         # 4. the tone knobs, one at a time, twice round
         self.progress(0.72, "Setting the tone")
         roles = [r for r in ("bass", "mid", "treble", "presence", "tone")
-                 if not s_best["amp"].startswith("nam:") and r in knob_roles(s_best["amp"])]
+                 if s_best["amp"] and not s_best["amp"].startswith("nam:") and r in knob_roles(s_best["amp"])]
         tone = {r: 0.5 for r in roles}
-        for rnd, steps in enumerate(((0.2, 0.8), (0.35, 0.65))):
+        # first round out to the ends (a bright clean wants treble and presence all the way up), then closer in
+        for rnd, steps in enumerate(((0.0, 0.25, 0.75, 1.0), (0.35, 0.65))):
             for r in roles:
                 tries = [dict(s_best, tone=dict(tone, **{r: v})) for v in steps]
                 for (d, _, t, _), s in zip(self.score([self.chain(s) for s in tries]), tries):
@@ -544,6 +551,8 @@ def describe(result):
             names.append("NAM " + (os.path.splitext(os.path.basename(f[1]))[0] if f else "amp"))
         else:
             names.append(PG.DB.get(uri, {}).get("name", blk["name"]))
+    if not any(b["name"] == "amp" for b in result["chain"]):
+        names.insert(0, "no amp")
     return ", ".join(names)
 
 
