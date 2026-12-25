@@ -132,7 +132,8 @@ along for eight seconds. The pedal finds the guitars in the song and builds a pr
 pedals, cabs and effects, fitted to your guitar. When a song has several guitars, you choose which one. It knows
 222 famous players' rigs (Gilmour, Hendrix, SRV, The Edge, Hetfield...) and starts from theirs when it recognises
 the song. Use one, and it is saved as a new preset named after the song. You can fine-tune it by playing the part
-again, or look up captures of the real amp on TONE3000. The sound stops for about a minute while it builds. See
+again. Signed in to TONE3000, it finds captures of the player's real amps by itself: get one and build again
+from the same recording, with the capture as the amp. The sound stops for about a minute while it builds. See
 docs/TONEMATCH.md.
 
 ## Band (drums and bass that follow you)

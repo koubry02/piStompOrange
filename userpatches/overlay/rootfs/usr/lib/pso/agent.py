@@ -1840,6 +1840,8 @@ def tonematch_route(path, p):
         return TONEMATCH.save(p.get("name", ""))
     if a == "reset":
         return TONEMATCH.reset()
+    if a == "again":
+        return TONEMATCH.rebuild()
     raise ValueError("unknown tone match request")
 
 

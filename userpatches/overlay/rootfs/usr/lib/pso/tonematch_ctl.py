@@ -76,10 +76,12 @@ class ToneMatch:
     def _busy(self):
         return self.job is not None and self.job.is_alive()
 
-    def _start(self, fn, *args):
+    def _start(self, fn, *args, first=None):
         if self._busy():
             raise RuntimeError("tone match is busy; wait for it to finish")
         self.error = ""
+        if first:                                 # the new state at once, so the answer to the request already shows it
+            self._say(*first)
         self.job = threading.Thread(target=self._guard, args=(fn,) + args, daemon=True)
         self.job.start()
 
@@ -109,7 +111,7 @@ class ToneMatch:
         # 7.8 s by default: exactly one window of the separator (a little more costs a whole second window)
         seconds = max(6.0, min(15.6, float(seconds)))
         os.makedirs(self.dir, exist_ok=True)
-        self._start(self._listen, seconds, separate)
+        self._start(self._listen, seconds, separate, first=("listening", "Listening to the song (play along)", 0.02))
         return self.read()
 
     def _listen(self, seconds, separate):
@@ -125,12 +127,33 @@ class ToneMatch:
         code, line, _ = self.run([self.bin, "rec", "along", "%.1f" % seconds, song, dry], timeout=seconds + 20)
         rec = self._json(line, "Recording the song")
         played = float(rec.get("dry_peak", 0)) > 0.01
+        self._last = {"track": track, "played": played, "separate": separate}
+        self._process(song, dry, track, played, separate, reuse=False)
+
+    def rebuild(self):
+        """Build again from the last recording (a capture was added since, say): no listening, no separating."""
+        if not getattr(self, "_last", None) or not os.path.exists(os.path.join(self.dir, "song.wav")):
+            raise ValueError("Listen to a song first")
+        self._start(self._rebuild, first=("building", "Building again", 0.45))
+        return self.read()
+
+    def _rebuild(self):
+        self.result, self.tune, self.part, self.tried = None, None, 0, ""
+        self._t0 = time.time()
+        L = self._last
+        self._process(os.path.join(self.dir, "song.wav"), os.path.join(self.dir, "dry.wav"), L["track"], L["played"],
+                      L["separate"], reuse=True)
+
+    def _process(self, song, dry, track, played, separate, reuse):
         rig = TB.find_rig(track.get("artist", ""))
         # the whole board for the rest: the audio engine stops (the looper and the band come back with it)
         self.audio_off()
         try:
             stem = None
-            if separate and self.separation():
+            kept = os.path.join(self.dir, "stems", "guitars.wav")
+            if reuse and separate and os.path.exists(kept):
+                stem = kept                          # the guitars picked out last time
+            elif separate and self.separation():
                 self._say("separating", "Picking the guitar out of the mix", 0.1)
                 stem_dir = os.path.join(self.dir, "stems")
                 shutil.rmtree(stem_dir, ignore_errors=True)
@@ -345,4 +368,5 @@ class ToneMatch:
         return {"state": self.state, "step": self.step, "progress": round(self.progress, 2), "error": self.error,
                 "separation": self.separation(), "map": os.path.exists(self.tonemap),
                 "elapsed": round(time.time() - self._t0, 1) if self._busy() else 0,
-                "result": res, "part": self.part, "tried": self.tried, "tune": tune}
+                "result": res, "part": self.part, "tried": self.tried, "tune": tune,
+                "again": bool(getattr(self, "_last", None)) and os.path.exists(os.path.join(self.dir, "song.wav"))}

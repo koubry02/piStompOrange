@@ -118,11 +118,28 @@ private fun Results(vm: PedalViewModel) {
         }
     }
     if (t.tone3000.isNotEmpty()) {
+        LaunchedEffect(t.tone3000) { vm.lookUpRig(t.tone3000) }
         SectionHeader("Captures of the real rig")
-        Text("Look for ${t.player.ifBlank { "the player" }}'s amp on TONE3000; a capture you add is tried the next time you listen.",
-            style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            t.tone3000.forEach { w -> Choice(w, false) { vm.searchTone3000(w) } }
+        if (vm.rigTones.isNotEmpty()) {
+            // found on TONE3000 by themselves: one tap puts a capture on the pedal, then the build can use it
+            Text("${t.player.ifBlank { "The player" }}'s gear on TONE3000. Get one and build again: it's tried as the amp.",
+                style = T.body2, modifier = Modifier.padding(bottom = 4.dp))
+            vm.rigTones.forEach { r ->
+                val got = r.id in vm.rigGot
+                ListRow(r.title, detail = listOf(com.koubry.pistomporange.gearLabel(r.gear), r.creator).filter { it.isNotBlank() }.joinToString(", "),
+                    value = if (got) "On the pedal" else null,
+                    trailing = if (got) null else { { SmallButton("Get it") { vm.getRigTone(r) } } })
+                Hairline()
+            }
+            if (vm.rigGot.isNotEmpty() && t.again)
+                Btn("Build again with it", { vm.toneMatchDo("again") }, Modifier.padding(top = 10.dp).fillMaxWidth(), kind = Kind.Primary)
+        } else {
+            Text(if (vm.rigLooking) "Looking on TONE3000…" else
+                "Look for ${t.player.ifBlank { "the player" }}'s amp on TONE3000; a capture you add is tried the next time you listen.",
+                style = T.body2, modifier = Modifier.padding(bottom = 8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                t.tone3000.forEach { w -> Choice(w, false) { vm.searchTone3000(w) } }
+            }
         }
     }
     Spacer(Modifier.height(16.dp))

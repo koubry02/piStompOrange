@@ -23,9 +23,9 @@
 - [ ] Tone match: a brighter cab IR (open-back 1x12 or a Fender 2x12) for songs brighter than our cabs: on MUSDB's
       80s Rock the match EQ asks for +10 dB at 4 to 8 kHz that the 2x12 and 4x12 IRs don't pass, so the build stays
       behind the closest factory preset there
-- [ ] Tone match: TONE3000 lookup on its own (the song's artist and rig words, best capture fetched by the phone,
-      used as a NAM candidate in the build)
-- [ ] UI pass, then UX pass, over the whole app: the killer features (Band, Looper, Play along, From a song) up front
+- [x] Tone match: TONE3000 lookup on its own (the player's amps and full rigs listed, Get it fetches the best capture
+      to the pedal, Build again with it reuses the recording and the picked-out guitars)
+- [x] UI pass, then UX pass, over the whole app: the killer features (Band, Looper, Play along, Tone match) up front
       in a Play tab, nothing hidden in Settings; no AI tells (docs/UX-AUDIT.md), DESIGN.md
 - [ ] Dropout trace (what caused each xrun) and independent lanes on different cores
 - [ ] On the board after the next image: the Band (start when I play, chords, chorus when digging in, a solo, the

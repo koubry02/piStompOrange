@@ -624,8 +624,10 @@ Design, measurements and tests are in `docs/TONEMATCH.md`.
   - `GET /api/tonematch`;
   - `POST /api/tonematch {action}` with `listen`, `use` (part, name), `try` (part, preset), `tune`, `amount`,
     `remove_eq`, `save`, `reset`.
-- **App:** Play, Tone match: Listen, progress, the guitars with Use this and close presets, fine-tune, TONE3000
-  searches for the player's rig.
+- **App:** Play, Tone match: Listen (a countdown), progress, the guitars with Use this and close presets, See it on
+  the board, fine-tune; the player's rig looked up on TONE3000 by itself (amps and full rigs), Get it puts the best
+  capture on the pedal, Build again with it (`action: again`: the same recording and picked-out guitars, no
+  listening or separating). With Play along off: Set up Play along (Back returns to Tone match).
 
 ## Jam (drums and bass that follow you)
 

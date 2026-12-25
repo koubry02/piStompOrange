@@ -107,7 +107,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                 .put(part("rhythm (both sides)", "both sides", "clean, bright", 0.6,
                     "GxSupersonic, piStompOrange 2x12 cab, GxChorus-Stereo, Dragonfly Room Reverb", 86, listOf("Clean Sparkle" to 81))))
         return JSONObject().put("state", "ready").put("step", "").put("progress", 1.0).put("error", "").put("separation", true).put("map", true)
-            .put("elapsed", 0).put("result", result).put("part", 0).put("tried", tmTried)
+            .put("elapsed", 0).put("result", result).put("part", 0).put("tried", tmTried).put("again", true)
             .apply { if (tmTuned) put("tune", JSONObject().put("gain", "more").put("echo", "same").put("amount", tmAmount)) }
     }
 

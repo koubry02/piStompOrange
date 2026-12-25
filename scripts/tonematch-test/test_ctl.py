@@ -148,6 +148,19 @@ check("each one built (from the guitars the model found, the player's take, Gilm
 check("the parts are named for the player to choose", r["result"]["parts"][0]["name"].startswith("main") and r["result"]["parts"][1]["name"] == "middle guitar")
 check("the song and the player are known", r["result"]["track"]["title"] == "Comfortably Numb" and r["result"]["rig"]["name"] == "David Gilmour")
 check("presets not on the pedal are left out of the suggestions", [q["name"] for q in r["result"]["parts"][0]["presets"]] == ["Modern Metal"])
+# building again from the same recording (a capture was added): no new recording, no separating, the guitars kept
+for f in ("song.wav", "stems/guitars.wav"):
+    os.makedirs(os.path.dirname(os.path.join(tm.dir, f)), exist_ok=True)
+    open(os.path.join(tm.dir, f), "a").close()
+check("it offers to build again", r.get("again") is True)
+n_rec, n_built = sum(c[0][1:3] == ["rec", "along"] for c in calls), len(built)
+del events[:]
+tm.rebuild()
+r = wait(("ready", "error"))
+check("build again: ready, without listening or separating again", r["state"] == "ready" and n_rec == sum(c[0][1:3] == ["rec", "along"] for c in calls)
+      and "separate" not in events and events[:1] == ["off"] and events[-1] == "on", str(events))
+check("... from the guitars picked out last time, the same player", len(built) == n_built + 2 and built[-1][0].endswith("guitars.wav")
+      and built[-1][3] == "David Gilmour", str(built[-1:]))
 r = tm.use(1)
 check("choosing the second guitar: a new preset, named after the song", r["saved"] == "Pink Floyd - Comfortably Numb 2"
       and os.path.isdir(os.path.join(pb, "Pink_Floyd___Comfortably_Numb_2.pedalboard")), r.get("saved"))

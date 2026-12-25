@@ -318,7 +318,9 @@ data class ToneMatchState(val state: String = "idle", val step: String = "", val
                           val separation: Boolean = false, val elapsed: Double = 0.0, val artist: String = "", val title: String = "",
                           val player: String = "", val playerSound: String = "", val tone3000: List<String> = emptyList(),
                           val played: Boolean = true, val parts: List<TmPart> = emptyList(), val part: Int = 0, val tried: String = "",
-                          val tuneGain: String = "", val tuneEcho: String = "", val amount: Int = 100, val tuned: Boolean = false) {
+                          val tuneGain: String = "", val tuneEcho: String = "", val amount: Int = 100, val tuned: Boolean = false,
+                          /** The last recording is still there: it can build again without listening (a capture was added). */
+                          val again: Boolean = false) {
     val busy get() = state in listOf("listening", "separating", "building", "tuning")
     companion object {
         fun from(o: JSONObject): ToneMatchState {
@@ -341,7 +343,7 @@ data class ToneMatchState(val state: String = "idle", val step: String = "", val
                         (0 until (ps?.length() ?: 0)).map { k -> val q = ps!!.getJSONObject(k); TmPreset(q.optString("name"), q.optInt("match"), q.optString("sounds")) })
                 },
                 o.optInt("part"), o.optString("tried"), tune?.optString("gain") ?: "", tune?.optString("echo") ?: "",
-                tune?.optInt("amount", 100) ?: 100, tune != null)
+                tune?.optInt("amount", 100) ?: 100, tune != null, o.optBoolean("again"))
         }
     }
 }

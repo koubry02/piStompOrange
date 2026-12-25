@@ -407,7 +407,8 @@ class Builder:
         cabs = list(cat.irs) + (["own"] if s_best["amp"] in cat.cab_amps else []) + [None]
         tries = [dict(s_best, cab=c) for c in cabs if c != s_best.get("cab")]
         for (d, _, t, _), s in zip(self.score([self.chain(s) for s in tries]), tries):
-            if d < d_best:
+            # no cab is a big step from a guitar amp's sound: it has to win clearly, not by the separation's noise
+            if d < d_best - (0.3 if s["cab"] is None else 0.0):
                 d_best, tone_best, s_best = d, t, s
         # 4. the tone knobs, one at a time, twice round
         self.progress(0.72, "Setting the tone")

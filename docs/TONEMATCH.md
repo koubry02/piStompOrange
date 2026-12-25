@@ -56,7 +56,11 @@ cabs and effects. Choose a guitar, and its preset is saved, named after the song
    presets the pedal has that come closest (fingerprints).
 7. **Use one** (`/api/tonematch {action: use}`): `presetgen.write_bundle` writes it as a new preset, named after the
    song, never over another one. It is tagged Tone match and the player's name, then loaded.
-8. **Fine-tune** (optional): play the part again for a matching EQ before the Out block, with an amount, gain hints,
+8. **The real rig on TONE3000** (when the player is known and the phone is signed in to TONE3000): the app looks up
+   the player's amps and full rigs by itself and lists a few. "Get it" puts the best capture of one on the pedal (A2,
+   standard size first), and "Build again with it" (`/api/tonematch {action: again}`) builds from the same recording
+   and the guitars already picked out, with the capture tried as the amp: no listening or separating again.
+9. **Fine-tune** (optional): play the part again for a matching EQ before the Out block, with an amount, gain hints,
    and Save as new.
 
 ## The tone

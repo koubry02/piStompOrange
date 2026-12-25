@@ -111,6 +111,8 @@ class ScreensTest(private val device: String) {
         check(vm.back() && vm.screen == Screen.Play) { "back to Play, got ${vm.screen}" }
         vm.openPage("jam"); vm.go(Screen.Settings)
         check(vm.settingsPage == null) { "Settings from the bar opens its list" }
+        vm.go(Screen.Amps)
+        check(vm.back() && vm.screen == Screen.Presets) { "Back from Tones goes to Presets, got ${vm.screen}" }
     }
     @Test fun systemSheet() = shot("sheet-system") { systemOpen = true }
     @Test fun tempoSheet() = shot("sheet-tempo") { tempoOpen = true }
@@ -173,10 +175,19 @@ class ScreensTest(private val device: String) {
         check(vm.trial == null && model() == path) { "Keep should leave the capture in" }
     }
     @Test fun settings() = shot("settings") { go(Screen.Settings) }
-    @Test fun playAlong() = shot("settings-playalong") { openPage("playalong") }
+    @Test fun playAlong() = shot("settings-playalong") { screen = Screen.Play; openPage("playalong") }
     @Test fun looper() { vm.screen = Screen.Play; vm.openPage("looper"); vm.loadLooper(); waitFor("looper") { vm.looper.running }; shot("looper") }
     @Test fun jam() { vm.screen = Screen.Play; vm.openPage("jam"); vm.loadJam(); waitFor("jam") { vm.jam.styles.isNotEmpty() }; shot("jam") }
     @Test fun tonematch() { vm.screen = Screen.Play; vm.openPage("tonematch"); vm.loadToneMatch(); waitFor("tone match") { vm.toneMatch.parts.isNotEmpty() }; shot("tonematch") }
+    /** The player's rig found on TONE3000 by itself: one capture fetched, Build again with it. */
+    @Test fun tonematchRig() {
+        vm.screen = Screen.Play; vm.openPage("tonematch"); vm.loadToneMatch(); waitFor("tone match") { vm.toneMatch.parts.isNotEmpty() }
+        vm.rigTones.addAll(listOf(Tone(11, "Hiwatt DR103 Custom 100", gear = "amp", creator = "tonehunter"),
+            Tone(12, "Hiwatt DR103 into Fane 4x12", gear = "amp-cab", creator = "rigcaptures"),
+            Tone(13, "Big Muff Ram's Head 1973", gear = "amp", creator = "fuzzlab")))
+        vm.rigGot.add(11)
+        shot("tonematch-rig")
+    }
     @Test fun latency() = shot("settings-latency") { openPage("latency") }
     @Test fun phonePage() = shot("settings-phone") { openPage("phone") }
     @Test fun wifi() = shot("settings-wifi") { openPage("wifi") }

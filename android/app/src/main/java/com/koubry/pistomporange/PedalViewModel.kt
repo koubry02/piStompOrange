@@ -195,6 +195,8 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             s == Screen.Board && selected != null -> { select(null); return true }
             s == Screen.Classic -> { screen = Screen.Settings; return true }
             s == Screen.Amps && openTone != null -> { openTone = null; return true }
+            // Tones lives in the Presets tab: Back goes to Presets, then home
+            s == Screen.Amps && connected -> { go(Screen.Presets); return true }
             s == Screen.Presets && presetsFrom != null -> { go(presetsFrom!!); return true }
             s == Screen.Settings && !connected -> { screen = Screen.Pedals; return true }
             connected && s != home -> { screen = home; return true }
@@ -1916,6 +1918,56 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
                 if (r.has("state")) toneMatch = ToneMatchState.from(r)
                 r.optString("saved").takeIf { it.isNotBlank() }?.let { message = "Saved as $it"; then(it); refreshPresets() }
             }.onFailure { message = it.message }
+        }
+    }
+
+    /** Captures of the song's player's own gear, looked up on TONE3000 by themselves when tone match is ready. */
+    val rigTones = mutableStateListOf<Tone>()
+    /** Captures from [rigTones] put on the pedal (tone id), so the next build can use them. */
+    val rigGot = mutableStateListOf<Long>()
+    var rigLooking by mutableStateOf(false)
+        private set
+    private var rigWords = ""
+
+    /** Looks up the player's gear (amps and full rigs, a few of each word), once per set of words. */
+    fun lookUpRig(words: List<String>) {
+        val key = words.joinToString("|")
+        if (key.isBlank() || key == rigWords || !prefs.t3kEnabled || !t3kSignedIn || !loadImages) return
+        rigWords = key
+        viewModelScope.launch {
+            rigLooking = true
+            runCatching {
+                val found = ArrayList<Tone>()
+                for (w in words.take(3)) {
+                    found += t3k.browse(ToneGroup.Amps, "trending", w, 1, "", "nam").first.take(2)
+                    if (w == words.first()) found += t3k.browse(ToneGroup.AmpCab, "trending", w, 1, "", "nam").first.take(2)
+                }
+                rigTones.clear(); rigTones.addAll(found.distinctBy { it.id }.take(5))
+            }.onFailure { rigWords = "" }
+            rigLooking = false
+        }
+    }
+
+    /** One of [rigTones] onto the pedal: its A2 capture (standard size first; A1 if it has no A2). */
+    fun getRigTone(t: Tone) {
+        viewModelScope.launch {
+            if (linkState != Link.Wifi) { message = "Connect to the pedal over Wi-Fi first"; return@launch }
+            runCatching {
+                busy = "Looking at ${t.title}…"
+                val order = listOf("standard", "lite", "feather", "nano")
+                val m = t3k.models(t.id).filter { it.arch in listOf("2", "1") }
+                    .minByOrNull { (if (it.arch == "2") 0 else 10) + order.indexOf(it.size).let { i -> if (i < 0) 5 else i } }
+                    ?: throw Exception("No NAM capture in ${t.title}")
+                busy = "Downloading ${m.name}…"
+                val bytes = t3k.download(m)
+                busy = "Sending to the pedal…"
+                val path = saveOnPedal(t3kFileName(t.title, m, "nam"), bytes)
+                if (path.isBlank()) throw Exception("The pedal didn't keep the file. Try again.")
+                onPedal[m.id] = path
+                if (t.id !in rigGot) rigGot.add(t.id)
+                message = "${t.title} is on the pedal"
+            }.onFailure { message = it.message }
+            busy = null
         }
     }
 
