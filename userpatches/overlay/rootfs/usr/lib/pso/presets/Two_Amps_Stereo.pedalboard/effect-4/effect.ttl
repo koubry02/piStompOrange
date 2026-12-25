@@ -1,0 +1,11 @@
+@prefix lv2: <http://lv2plug.in/ns/lv2core#> .
+@prefix pset: <http://lv2plug.in/ns/ext/presets#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix state: <http://lv2plug.in/ns/ext/state#> .
+
+<>
+	a pset:Preset ;
+	lv2:appliesTo <http://moddevices.com/plugins/mod-devel/cabsim-IR-loader> ;
+	state:state [
+		<http://moddevices.com/plugins/mod-devel/cabsim-IR-loader#ir> <1960%204x12%20C414.wav>
+	] .

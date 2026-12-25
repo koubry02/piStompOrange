@@ -58,9 +58,15 @@ Sources: [MOD forum, plugin recommendations](https://forum.mod.audio/t/plug-ins-
 | IR loader cabsim | Cab IR loader, the one TONE3000 IRs go into |
 | Convolution Loader | Stereo IR loader for long IRs and rooms |
 | x42 - IR Convolver Mono | Low-latency IR loader |
-| British 1960A | Ready-made 4x12 cab, no IR needed |
 | Bass Cabinets | Ready-made bass cabs |
-| Cabinet | Ready-made guitar cabs |
+
+Taken out after rendering every preset through the pedal's own plugins (`scripts/presets/render`), and refused by
+the pedal (`board.BROKEN`):
+- British 1960A and Cabinet (VeJa): copies share state, so from the second copy on, after a preset change too, they
+  put out garbage (+300 to +700 dB): a scream. The IR loader plays a 1960 4x12 instead (five mics, copied from the
+  1960A bundle into `Speaker Cabinets IRs/piStompOrange`) or the built-in 2x12.
+- Calf Mono Compressor: NaN, then silence, when its first sound is already loud (a preset loaded while playing).
+  ZamComp takes its place.
 
 ## Drive
 
@@ -93,8 +99,7 @@ Sources: [MOD forum, plugin recommendations](https://forum.mod.audio/t/plug-ins-
 | Compressor Advanced | Compressor with every control |
 | Noise Gate | Simple gate |
 | Noise Gate Advanced | Gate with a key input |
-| ZamComp | Clean, transparent compressor |
-| Calf Mono Compressor | Classic compressor |
+| ZamComp | Clean, transparent compressor; the one in the factory presets |
 | Molot Lite Mono | Colourful glue compressor |
 | abGate | Light gate |
 | MDA Limiter | Simple limiter |

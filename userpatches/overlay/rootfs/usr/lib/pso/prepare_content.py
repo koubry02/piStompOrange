@@ -121,9 +121,16 @@ def board_title(bundle):
 
 
 FACTORY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "presets")
+# 1960 4x12 IRs from VeJa's British 1960A bundle, for the IR loader (the plugin itself breaks from its second copy
+# on): five mics, from bright and close to warm.
+IRS_1960 = {"1960 4x12 SM57.wav": "Shure_SM57/Marshall1960A-G12Ms-SM57-CapEdge-0in.wav",
+            "1960 4x12 SM57 cap.wav": "Shure_SM57/Marshall1960A-G12Ms-SM57-Cap-1in.wav",
+            "1960 4x12 U87.wav": "Neumann_U87/Marshall1960A-G12Ms-U87-CapEdge-1in.wav",
+            "1960 4x12 C414.wav": "AKG_C414B_ULS/Marshall1960A-G12Ms-C414-CapEdge-3in.wav",
+            "1960 4x12 R121.wav": "Royer_R121/Marshall1960A-G12Ms-R121-Cone-2in.wav"}
 
 
-def install_factory(pedalboards, user_files, data, src=FACTORY):
+def install_factory(pedalboards, user_files, data, src=FACTORY, lv2=None):
     """The factory presets (scripts/presets/make_presets.py) in place of every other preset, the Empty one aside:
     the boards the plugin bundle brings are removed. Each file a preset loads is linked in from user-files (the NAM
     block plays Tone3000/_current.nam, the IR loader the built-in cab IR, made here). Tags go to pso-presets.json."""
@@ -132,7 +139,13 @@ def install_factory(pedalboards, user_files, data, src=FACTORY):
         if b.endswith(".pedalboard") and b != emptyboard.NAME:
             shutil.rmtree(os.path.join(pedalboards, b), ignore_errors=True)
     emptyboard.write_default(pedalboards)
-    cabir.write(os.path.join(user_files, "Speaker Cabinets IRs", "piStompOrange", "piStompOrange 2x12.wav"))
+    irs = os.path.join(user_files, "Speaker Cabinets IRs", "piStompOrange")
+    cabir.write(os.path.join(irs, "piStompOrange 2x12.wav"))
+    for name, rel in IRS_1960.items():
+        try:
+            shutil.copyfile(os.path.join(lv2 or "", "veja-1960-cab.lv2", "IR", rel), os.path.join(irs, name))
+        except OSError as e:
+            print("WARNING: %s: %s" % (name, e))
     for name in meta["order"]:
         dst = os.path.join(pedalboards, name)
         shutil.copytree(os.path.join(src, name), dst)
@@ -173,7 +186,7 @@ def main():
             os.remove(cur)
         os.symlink(os.path.relpath(default, t3k), cur)
         print("Default amp until you pick one on TONE3000: %s" % os.path.basename(default))
-    meta = install_factory(pedalboards, user_files, data)
+    meta = install_factory(pedalboards, user_files, data, lv2=os.path.join(a.home, ".lv2"))
     emptyboard.ensure(pedalboards)   # to start from scratch; listed last, never saved over
 
     boards = [b for b in meta["order"] if os.path.isdir(os.path.join(pedalboards, b))]

@@ -109,7 +109,15 @@ journal in RAM, `vm.swappiness=1`, small dirty-page limits, unneeded timers mask
 - 20 factory presets, written by `scripts/presets/make_presets.py` (from the plugins' own TTL: `plugins.json`)
   into `usr/lib/pso/presets/` and checked by `scripts/presets/test_factory.py` (up to date, every value in range,
   every input wired once, no stereo into mono, effects in playing order, every amp into a cab, only DIE Reverb after
-  NAM since NAM can put out NaN on load, every effect a pick). `prepare_content.py` removes every other board (the
+  NAM since NAM can put out NaN on load, every effect a pick, none of `board.BROKEN`). Every cab is the IR loader:
+  the built-in 2x12 or a 1960 4x12 (five mics, copied at build time from the British 1960A bundle). Levels: each
+  preset's Out level makes it about -20 dBFS RMS, peaks under -1 dBFS (`LEVELS`).
+- `scripts/presets/render` (not in CI: it downloads the 1 GB plugin bundle): renders every preset through the
+  pedal's own arm64 plugins under qemu with a small LV2 host (`host.c`: worker, state restore for NAM and IR files,
+  atom ports) over a synthesized clean part and pi-Stomp's metal DI, then measures level, peak, NaN, tails and
+  balance, and loads every preset in turn in one process as mod-host does on preset changes. It found: the British
+  1960A and VeJa Cabinet put out +300 dB garbage from their second copy on; Calf's Mono Compressor puts out NaN when
+  its first sound is loud; a 26 dB level spread. Those plugins are now refused (`board.BROKEN`, not in the list). `prepare_content.py` removes every other board (the
   plugin bundle's pi-Stomp boards; Empty stays), copies these in, links the files they load from user-files (the
   NAM preset plays `NAM Models/Tone3000/_current.nam`, the IR loader `Speaker Cabinets IRs/piStompOrange/piStompOrange
   2x12.wav`, a cab IR made at build time by `cabir.py`), adds their tags to `pso-presets.json` and puts them in

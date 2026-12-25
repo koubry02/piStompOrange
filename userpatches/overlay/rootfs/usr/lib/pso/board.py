@@ -139,6 +139,19 @@ def load_picks(path=PICKS_FILE):
 
 PICKS = load_picks()
 
+# Plugins that break on the pedal (found by rendering presets through the pedal's own plugins, scripts/presets/render):
+# not offered, and refused when asked for. VeJa's British 1960A and Cabinet share state between copies: from the
+# second copy on (after a preset change too) they put out garbage, +300 dB and more. Calf's Mono Compressor puts out
+# NaN, then silence, when its first sound is already loud (a preset loaded while playing).
+BROKEN = {
+    "http://VeJaPlugins.com/plugins/Release/veja-1960-cab":
+        "The British 1960A screams after a preset change. Use the IR loader with a 1960 4x12 IR.",
+    "http://VeJaPlugins.com/plugins/Release/cabsim":
+        "The Cabinet block screams after a preset change. Use the IR loader with a cab IR.",
+    "http://calf.sourceforge.net/plugins/MonoCompressor":
+        "Calf's compressor goes silent when a preset loads while you play. Use ZamComp.",
+}
+
 
 def http_json(path, data=None, timeout=15):
     req = urllib.request.Request(MODUI + path, data=data)
@@ -566,7 +579,7 @@ class Board:
         # picks take effect with an update.
         return [dict(p, best=(not PICKS) or p.get("uri") in PICKS,
                      category=category_of({"uri": p.get("uri", ""), "name": p.get("name") or "", "category": p.get("tags") or []}))
-                for p in out]
+                for p in out if p.get("uri") not in BROKEN]
 
     def _list_plugins(self):
         """mod-ui takes a long while to build the list on this CPU, so it is fetched once in the
@@ -1058,6 +1071,8 @@ class Board:
         self._settle()
 
     def _add_instance(self, uri, near=None, dy=0.0, dx=None, role=None):
+        if uri in BROKEN:
+            raise RuntimeError(BROKEN[uri])
         inst = self.new_instance(uri, role)
         with self.lock:
             x = self.plugins.get(near, {}).get("x", 0.0) + (dx if dx is not None else 300.0 if dy == 0 else 0.0)

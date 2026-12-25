@@ -1,6 +1,9 @@
 # TODO
 
 ## Now
+- [ ] Audio engine speed pass: NAM builds compared on arm64 (`scripts/bench/nam`, Bench workflow), then the chain
+- [ ] Looper; Jam (drums and bass that follow you); Tone match from a song (find and tune a preset)
+- [ ] Bluetooth audio: phone connects, no sound
 - [ ] On the board after the next image: play each of the 20 factory presets, levels close to each other, no
       clicks on change; NAM Amp and IR plays the amp picked on TONE3000
 - [ ] On the board after the next image: pull the interface out while playing (app says No interface, red LED), put
@@ -111,6 +114,10 @@
 
 ## Done
 
+- [x] Presets rendered through the pedal's own plugins (`scripts/presets/render`): levels matched (they were 26 dB
+      apart); the British 1960A and VeJa Cabinet (+300 dB garbage from their second copy on, so a scream after a
+      preset change) and Calf's Mono Compressor (NaN when a preset loads while you play) replaced by the IR loader
+      and ZamComp, and refused by the pedal
 - [x] Hum and noise Auto, better: notches up to the 20th harmonic (single-coil buzz), the mains followed as it
       drifts (a 0.2 Hz drift left the high harmonics uncut), and a new In after a preset change starts from what the
       last one learnt

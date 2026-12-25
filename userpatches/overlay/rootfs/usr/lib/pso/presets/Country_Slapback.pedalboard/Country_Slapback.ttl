@@ -13,41 +13,45 @@ _:b1
 
 _:b2
     ingen:tail <pso_in_1/out> ;
-    ingen:head <comp/in_l> .
+    ingen:head <comp/lv2_audio_in_1> .
 
 _:b3
-    ingen:tail <comp/out_l> ;
-    ingen:head <amp/in> .
+    ingen:tail <pso_in_1/out> ;
+    ingen:head <comp/lv2_sidechain_in> .
 
 _:b4
-    ingen:tail <amp/out> ;
-    ingen:head <cab/In> .
+    ingen:tail <comp/lv2_audio_out_1> ;
+    ingen:head <amp/in> .
 
 _:b5
-    ingen:tail <cab/Out> ;
-    ingen:head <slap/in> .
+    ingen:tail <amp/out> ;
+    ingen:head <cab/in> .
 
 _:b6
-    ingen:tail <slap/out> ;
-    ingen:head <reverb/in0> .
+    ingen:tail <cab/out> ;
+    ingen:head <slap/in> .
 
 _:b7
     ingen:tail <slap/out> ;
-    ingen:head <reverb/in1> .
+    ingen:head <reverb/in0> .
 
 _:b8
+    ingen:tail <slap/out> ;
+    ingen:head <reverb/in1> .
+
+_:b9
     ingen:tail <reverb/out0> ;
     ingen:head <pso_out_1/in_l> .
 
-_:b9
+_:b10
     ingen:tail <reverb/out1> ;
     ingen:head <pso_out_1/in_r> .
 
-_:b10
+_:b11
     ingen:tail <pso_out_1/out_l> ;
     ingen:head <playback_1> .
 
-_:b11
+_:b12
     ingen:tail <pso_out_1/out_r> ;
     ingen:head <playback_2> .
 
@@ -137,102 +141,86 @@ _:b11
     ingen:canvasY 100.0 ;
     ingen:enabled true ;
     ingen:polyphonic false ;
-    lv2:microVersion 0 ;
-    lv2:minorVersion 0 ;
+    lv2:microVersion 7 ;
+    lv2:minorVersion 2 ;
     mod:builderVersion 0 ;
     mod:releaseNumber 0 ;
-    lv2:port <comp/in_l> ,
-             <comp/out_l> ,
-             <comp/bypass> ,
-             <comp/level_in> ,
-             <comp/threshold> ,
-             <comp/ratio> ,
-             <comp/attack> ,
-             <comp/release> ,
-             <comp/makeup> ,
-             <comp/knee> ,
-             <comp/mix> ,
-             <comp/meter_in> ,
-             <comp/meter_out> ,
-             <comp/clip_in> ,
-             <comp/clip_out> ,
-             <comp/compression> ,
+    lv2:port <comp/lv2_audio_in_1> ,
+             <comp/lv2_sidechain_in> ,
+             <comp/lv2_audio_out_1> ,
+             <comp/att> ,
+             <comp/rel> ,
+             <comp/kn> ,
+             <comp/rat> ,
+             <comp/thr> ,
+             <comp/mak> ,
+             <comp/slew> ,
+             <comp/sidech> ,
+             <comp/gr> ,
+             <comp/outlevel> ,
              <comp/:bypass> ;
-    lv2:prototype <http://calf.sourceforge.net/plugins/MonoCompressor> ;
+    lv2:prototype <urn:zamaudio:ZamComp> ;
     pedal:instanceNumber 2 ;
     pedal:preset <> ;
     a ingen:Block .
 
-<comp/in_l>
+<comp/lv2_audio_in_1>
     a lv2:AudioPort ,
         lv2:InputPort .
 
-<comp/out_l>
+<comp/lv2_sidechain_in>
+    a lv2:AudioPort ,
+        lv2:InputPort .
+
+<comp/lv2_audio_out_1>
     a lv2:AudioPort ,
         lv2:OutputPort .
 
-<comp/bypass>
-    ingen:value 0.000000 ;
-    a lv2:ControlPort ,
-        lv2:InputPort .
-
-<comp/level_in>
-    ingen:value 1.000000 ;
-    a lv2:ControlPort ,
-        lv2:InputPort .
-
-<comp/threshold>
-    ingen:value 0.100000 ;
-    a lv2:ControlPort ,
-        lv2:InputPort .
-
-<comp/ratio>
-    ingen:value 4.000000 ;
-    a lv2:ControlPort ,
-        lv2:InputPort .
-
-<comp/attack>
+<comp/att>
     ingen:value 3.000000 ;
     a lv2:ControlPort ,
         lv2:InputPort .
 
-<comp/release>
+<comp/rel>
     ingen:value 80.000000 ;
     a lv2:ControlPort ,
         lv2:InputPort .
 
-<comp/makeup>
-    ingen:value 1.800000 ;
+<comp/kn>
+    ingen:value 3.000000 ;
     a lv2:ControlPort ,
         lv2:InputPort .
 
-<comp/knee>
-    ingen:value 2.828430 ;
+<comp/rat>
+    ingen:value 4.000000 ;
     a lv2:ControlPort ,
         lv2:InputPort .
 
-<comp/mix>
+<comp/thr>
+    ingen:value -20.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<comp/mak>
+    ingen:value 5.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<comp/slew>
     ingen:value 1.000000 ;
     a lv2:ControlPort ,
         lv2:InputPort .
 
-<comp/meter_in>
+<comp/sidech>
+    ingen:value 0.000000 ;
+    a lv2:ControlPort ,
+        lv2:InputPort .
+
+<comp/gr>
     a lv2:ControlPort ,
         lv2:OutputPort .
 
-<comp/meter_out>
-    a lv2:ControlPort ,
-        lv2:OutputPort .
-
-<comp/clip_in>
-    a lv2:ControlPort ,
-        lv2:OutputPort .
-
-<comp/clip_out>
-    a lv2:ControlPort ,
-        lv2:OutputPort .
-
-<comp/compression>
+<comp/outlevel>
     a lv2:ControlPort ,
         lv2:OutputPort .
 
@@ -306,35 +294,29 @@ _:b11
     ingen:canvasY 100.0 ;
     ingen:enabled true ;
     ingen:polyphonic false ;
-    lv2:microVersion 1 ;
+    lv2:microVersion 0 ;
     lv2:minorVersion 1 ;
     mod:builderVersion 0 ;
     mod:releaseNumber 0 ;
-    lv2:port <cab/In> ,
-             <cab/Out> ,
-             <cab/Attenuation> ,
-             <cab/Model> ,
+    lv2:port <cab/in> ,
+             <cab/out> ,
+             <cab/Gain> ,
              <cab/:bypass> ;
-    lv2:prototype <http://VeJaPlugins.com/plugins/Release/cabsim> ;
+    lv2:prototype <http://moddevices.com/plugins/mod-devel/cabsim-IR-loader> ;
     pedal:instanceNumber 4 ;
     pedal:preset <> ;
     a ingen:Block .
 
-<cab/In>
+<cab/in>
     a lv2:AudioPort ,
         lv2:InputPort .
 
-<cab/Out>
+<cab/out>
     a lv2:AudioPort ,
         lv2:OutputPort .
 
-<cab/Attenuation>
+<cab/Gain>
     ingen:value 0.000000 ;
-    a lv2:ControlPort ,
-        lv2:InputPort .
-
-<cab/Model>
-    ingen:value 8.000000 ;
     a lv2:ControlPort ,
         lv2:InputPort .
 
@@ -521,7 +503,7 @@ _:b11
         lv2:OutputPort .
 
 <pso_out_1/level>
-    ingen:value 0.000000 ;
+    ingen:value 1.500000 ;
     a lv2:ControlPort ,
         lv2:InputPort .
 
@@ -624,7 +606,8 @@ _:b11
         _:b8 ,
         _:b9 ,
         _:b10 ,
-        _:b11 ;
+        _:b11 ,
+        _:b12 ;
     ingen:block <pso_in_1> ,
         <comp> ,
         <amp> ,

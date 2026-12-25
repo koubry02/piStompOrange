@@ -105,10 +105,10 @@
   "Clean_Sparkle.pedalboard": "Compressed clean with a slow stereo chorus and a plate.",
   "Edge_of_Breakup.pedalboard": "A Klon into a Vox: clean when you play soft, it growls when you dig in.",
   "Orange_Crunch.pedalboard": "An Orange Tiny Terror into an Orange 2x12: classic rock crunch.",
-  "Plexi_Crunch.pedalboard": "A Plexi into a 4x12 with a 57 on the cone edge.",
+  "Plexi_Crunch.pedalboard": "A Plexi into a 4x12 with a 57 close up.",
   "Blues_Lead.pedalboard": "A Tube Screamer into a Fender, a tape echo and a little room.",
   "Rock_Rhythm.pedalboard": "Tight, gated rhythm: an SD-1 into a Dark Terror, no reverb.",
-  "Modern_Metal.pedalboard": "Gate, a clean Tube Screamer boost into a cranked Dark Terror, ENGL 4x12, tight lows.",
+  "Modern_Metal.pedalboard": "Gate, a clean Tube Screamer boost into a cranked Dark Terror, a 4x12, tight lows.",
   "Lead_Delay.pedalboard": "Boosted Plexi lead with a stereo delay on the tempo (dotted eighths left, quarters right).",
   "Ambient_Wet_and_Dry.pedalboard": "Two lanes: the dry clean amp on A, a long delay into a big reverb, all wet, on B.",
   "Funk_Wah.pedalboard": "Squeezed clean into an auto-wah that follows your picking.",
@@ -120,13 +120,68 @@
   "Surf_Tremolo.pedalboard": "Bright Fender, tube tremolo and a splashy plate.",
   "Octave_Lead.pedalboard": "An octave down under a Big Muff: huge single notes, with a delay on the tempo.",
   "NAM_Amp_and_IR.pedalboard": "Your amp from TONE3000 or the Starter amps, through a cab IR. Pick another amp or IR in its block.",
-  "Two_Amps_Stereo.pedalboard": "Two lanes: a Vox on the left, an Orange on the right.",
+  "Two_Amps_Stereo.pedalboard": "Two lanes: a Vox on the left, an Orange through a 2x12 IR on the right.",
   "Bass_DI.pedalboard": "For bass: compressor, an SVT and an Ampeg cab."
  },
  "links": {
+  "Clean_Sparkle.pedalboard": {
+   "effect-4/piStompOrange 2x12.wav": "Speaker Cabinets IRs/piStompOrange/piStompOrange 2x12.wav"
+  },
+  "Edge_of_Breakup.pedalboard": {
+   "effect-4/1960 4x12 C414.wav": "Speaker Cabinets IRs/piStompOrange/1960 4x12 C414.wav"
+  },
+  "Orange_Crunch.pedalboard": {
+   "effect-3/piStompOrange 2x12.wav": "Speaker Cabinets IRs/piStompOrange/piStompOrange 2x12.wav"
+  },
+  "Plexi_Crunch.pedalboard": {
+   "effect-3/1960 4x12 SM57.wav": "Speaker Cabinets IRs/piStompOrange/1960 4x12 SM57.wav"
+  },
+  "Blues_Lead.pedalboard": {
+   "effect-4/piStompOrange 2x12.wav": "Speaker Cabinets IRs/piStompOrange/piStompOrange 2x12.wav"
+  },
+  "Rock_Rhythm.pedalboard": {
+   "effect-5/1960 4x12 SM57 cap.wav": "Speaker Cabinets IRs/piStompOrange/1960 4x12 SM57 cap.wav"
+  },
+  "Modern_Metal.pedalboard": {
+   "effect-5/1960 4x12 SM57 cap.wav": "Speaker Cabinets IRs/piStompOrange/1960 4x12 SM57 cap.wav"
+  },
+  "Lead_Delay.pedalboard": {
+   "effect-4/1960 4x12 U87.wav": "Speaker Cabinets IRs/piStompOrange/1960 4x12 U87.wav"
+  },
+  "Ambient_Wet_and_Dry.pedalboard": {
+   "effect-4/piStompOrange 2x12.wav": "Speaker Cabinets IRs/piStompOrange/piStompOrange 2x12.wav"
+  },
+  "Funk_Wah.pedalboard": {
+   "effect-5/1960 4x12 C414.wav": "Speaker Cabinets IRs/piStompOrange/1960 4x12 C414.wav"
+  },
+  "Country_Slapback.pedalboard": {
+   "effect-4/piStompOrange 2x12.wav": "Speaker Cabinets IRs/piStompOrange/piStompOrange 2x12.wav"
+  },
+  "Jazz_Warm.pedalboard": {
+   "effect-3/1960 4x12 R121.wav": "Speaker Cabinets IRs/piStompOrange/1960 4x12 R121.wav"
+  },
+  "Fuzz_Rock.pedalboard": {
+   "effect-4/1960 4x12 SM57.wav": "Speaker Cabinets IRs/piStompOrange/1960 4x12 SM57.wav"
+  },
+  "Doom_Fuzz.pedalboard": {
+   "effect-4/1960 4x12 SM57 cap.wav": "Speaker Cabinets IRs/piStompOrange/1960 4x12 SM57 cap.wav"
+  },
+  "Vibe_Trip.pedalboard": {
+   "effect-4/1960 4x12 C414.wav": "Speaker Cabinets IRs/piStompOrange/1960 4x12 C414.wav"
+  },
+  "Surf_Tremolo.pedalboard": {
+   "effect-3/piStompOrange 2x12.wav": "Speaker Cabinets IRs/piStompOrange/piStompOrange 2x12.wav"
+  },
+  "Octave_Lead.pedalboard": {
+   "effect-5/1960 4x12 SM57.wav": "Speaker Cabinets IRs/piStompOrange/1960 4x12 SM57.wav"
+  },
   "NAM_Amp_and_IR.pedalboard": {
    "effect-3/default.nam": "NAM Models/Tone3000/_current.nam",
    "effect-4/piStompOrange 2x12.wav": "Speaker Cabinets IRs/piStompOrange/piStompOrange 2x12.wav"
+  },
+  "Two_Amps_Stereo.pedalboard": {
+   "effect-4/1960 4x12 C414.wav": "Speaker Cabinets IRs/piStompOrange/1960 4x12 C414.wav",
+   "effect-6/piStompOrange 2x12.wav": "Speaker Cabinets IRs/piStompOrange/piStompOrange 2x12.wav"
   }
  },
  "power_on": "Orange_Crunch.pedalboard"

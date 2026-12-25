@@ -25,7 +25,7 @@ _:b4
 
 _:b5
     ingen:tail <amp_a/out0> ;
-    ingen:head <cab_a/In> .
+    ingen:head <cab_a/in> .
 
 _:b6
     ingen:tail <split/b_l> ;
@@ -33,22 +33,22 @@ _:b6
 
 _:b7
     ingen:tail <amp_b/out> ;
-    ingen:head <cab_b/In> .
+    ingen:head <cab_b/in> .
 
 _:b8
-    ingen:tail <cab_a/Out> ;
+    ingen:tail <cab_a/out> ;
     ingen:head <mixer/a_l> .
 
 _:b9
-    ingen:tail <cab_a/Out> ;
+    ingen:tail <cab_a/out> ;
     ingen:head <mixer/a_r> .
 
 _:b10
-    ingen:tail <cab_b/Out> ;
+    ingen:tail <cab_b/out> ;
     ingen:head <mixer/b_l> .
 
 _:b11
-    ingen:tail <cab_b/Out> ;
+    ingen:tail <cab_b/out> ;
     ingen:head <mixer/b_r> .
 
 _:b12
@@ -321,35 +321,29 @@ _:b17
     ingen:canvasY 100.0 ;
     ingen:enabled true ;
     ingen:polyphonic false ;
-    lv2:microVersion 1 ;
+    lv2:microVersion 0 ;
     lv2:minorVersion 1 ;
     mod:builderVersion 0 ;
     mod:releaseNumber 0 ;
-    lv2:port <cab_a/In> ,
-             <cab_a/Out> ,
-             <cab_a/Attenuation> ,
-             <cab_a/Model> ,
+    lv2:port <cab_a/in> ,
+             <cab_a/out> ,
+             <cab_a/Gain> ,
              <cab_a/:bypass> ;
-    lv2:prototype <http://VeJaPlugins.com/plugins/Release/cabsim> ;
+    lv2:prototype <http://moddevices.com/plugins/mod-devel/cabsim-IR-loader> ;
     pedal:instanceNumber 4 ;
     pedal:preset <> ;
     a ingen:Block .
 
-<cab_a/In>
+<cab_a/in>
     a lv2:AudioPort ,
         lv2:InputPort .
 
-<cab_a/Out>
+<cab_a/out>
     a lv2:AudioPort ,
         lv2:OutputPort .
 
-<cab_a/Attenuation>
+<cab_a/Gain>
     ingen:value 0.000000 ;
-    a lv2:ControlPort ,
-        lv2:InputPort .
-
-<cab_a/Model>
-    ingen:value 12.000000 ;
     a lv2:ControlPort ,
         lv2:InputPort .
 
@@ -417,35 +411,29 @@ _:b17
     ingen:canvasY 320.0 ;
     ingen:enabled true ;
     ingen:polyphonic false ;
-    lv2:microVersion 1 ;
+    lv2:microVersion 0 ;
     lv2:minorVersion 1 ;
     mod:builderVersion 0 ;
     mod:releaseNumber 0 ;
-    lv2:port <cab_b/In> ,
-             <cab_b/Out> ,
-             <cab_b/Attenuation> ,
-             <cab_b/Model> ,
+    lv2:port <cab_b/in> ,
+             <cab_b/out> ,
+             <cab_b/Gain> ,
              <cab_b/:bypass> ;
-    lv2:prototype <http://VeJaPlugins.com/plugins/Release/cabsim> ;
+    lv2:prototype <http://moddevices.com/plugins/mod-devel/cabsim-IR-loader> ;
     pedal:instanceNumber 6 ;
     pedal:preset <> ;
     a ingen:Block .
 
-<cab_b/In>
+<cab_b/in>
     a lv2:AudioPort ,
         lv2:InputPort .
 
-<cab_b/Out>
+<cab_b/out>
     a lv2:AudioPort ,
         lv2:OutputPort .
 
-<cab_b/Attenuation>
+<cab_b/Gain>
     ingen:value 0.000000 ;
-    a lv2:ControlPort ,
-        lv2:InputPort .
-
-<cab_b/Model>
-    ingen:value 4.000000 ;
     a lv2:ControlPort ,
         lv2:InputPort .
 
@@ -533,7 +521,7 @@ _:b17
         lv2:OutputPort .
 
 <mixer/a_level>
-    ingen:value -3.000000 ;
+    ingen:value -7.500000 ;
     a lv2:ControlPort ,
         lv2:InputPort .
 
@@ -548,7 +536,7 @@ _:b17
         lv2:InputPort .
 
 <mixer/b_level>
-    ingen:value -3.000000 ;
+    ingen:value 1.500000 ;
     a lv2:ControlPort ,
         lv2:InputPort .
 
@@ -702,7 +690,7 @@ _:b17
         lv2:OutputPort .
 
 <pso_out_1/level>
-    ingen:value 0.000000 ;
+    ingen:value 4.500000 ;
     a lv2:ControlPort ,
         lv2:InputPort .
 

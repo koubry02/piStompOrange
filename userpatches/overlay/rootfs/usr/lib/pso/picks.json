@@ -92,22 +92,10 @@
    "why": "Low-latency IR loader"
   },
   {
-   "uri": "http://VeJaPlugins.com/plugins/Release/veja-1960-cab",
-   "name": "British 1960A",
-   "category": "cab",
-   "why": "Ready-made 4x12 cab, no IR needed"
-  },
-  {
    "uri": "http://VeJaPlugins.com/plugins/Release/BassCab",
    "name": "Bass Cabinets",
    "category": "cab",
    "why": "Ready-made bass cabs"
-  },
-  {
-   "uri": "http://VeJaPlugins.com/plugins/Release/cabsim",
-   "name": "Cabinet",
-   "category": "cab",
-   "why": "Ready-made guitar cabs"
   },
   {
    "uri": "https://github.com/jatinchowdhury18/KlonCentaur",
@@ -246,12 +234,6 @@
    "name": "ZamComp",
    "category": "dynamics",
    "why": "Clean, transparent compressor"
-  },
-  {
-   "uri": "http://calf.sourceforge.net/plugins/MonoCompressor",
-   "name": "Calf Mono Compressor",
-   "category": "dynamics",
-   "why": "Classic compressor"
   },
   {
    "uri": "http://github.com/bernhardrusch/molot-lite-mono-lv2",

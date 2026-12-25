@@ -1,0 +1,39 @@
+name: Bench
+
+# Speed of the audio engine's heavy parts on arm64, build against build (scripts/bench). Not part of the image.
+on:
+  push:
+    branches: [main]
+    paths: ["scripts/bench/**", ".github/workflows/bench.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  nam:
+    name: NAM builds compared (arm64)
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bench
+        run: |
+          NAM_REF=$(sed -n 's/^ *NAM_REF: *//p' .github/workflows/image.yml)
+          docker run --rm -e NAM_REF -v "$PWD:/w" -w /w debian:trixie bash -euc '
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends git ca-certificates cmake make g++ clang lld python3 python3-numpy curl >/dev/null
+            git init -q /nam && cd /nam
+            git remote add origin https://github.com/mikeoliphant/neural-amp-modeler-lv2
+            git fetch -q --depth 1 origin "$NAM_REF" && git checkout -q FETCH_HEAD
+            git submodule update -q --init --recursive
+            mkdir -p /models
+            cp deps/NeuralAudio/Utils/Models/BossWN-a2.nam deps/NeuralAudio/Utils/Models/BossWN-standard.nam \
+               deps/NeuralAudio/Utils/Models/BossWN-feather.nam deps/NeuralAudio/Utils/Models/BossLSTM-1x16.nam /models/
+            cd /w && bash scripts/bench/nam/run.sh /nam /models /w/bench-out
+            nproc; grep -m1 -i "model name\|CPU part" /proc/cpuinfo || true; lscpu | head -20 || true
+          '
+          cat bench-out/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nam-bench
+          path: bench-out/summary.md

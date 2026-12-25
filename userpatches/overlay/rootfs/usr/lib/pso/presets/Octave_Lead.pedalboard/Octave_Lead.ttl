@@ -25,14 +25,14 @@ _:b4
 
 _:b5
     ingen:tail <amp/out> ;
-    ingen:head <cab/In> .
+    ingen:head <cab/in> .
 
 _:b6
-    ingen:tail <cab/Out> ;
+    ingen:tail <cab/out> ;
     ingen:head <delay/in_l> .
 
 _:b7
-    ingen:tail <cab/Out> ;
+    ingen:tail <cab/out> ;
     ingen:head <delay/in_r> .
 
 _:b8
@@ -309,43 +309,25 @@ _:b11
     lv2:minorVersion 1 ;
     mod:builderVersion 0 ;
     mod:releaseNumber 0 ;
-    lv2:port <cab/In> ,
-             <cab/Out> ,
-             <cab/Attenuation> ,
-             <cab/Microphone> ,
-             <cab/MicPos> ,
-             <cab/Distance> ,
+    lv2:port <cab/in> ,
+             <cab/out> ,
+             <cab/Gain> ,
              <cab/:bypass> ;
-    lv2:prototype <http://VeJaPlugins.com/plugins/Release/veja-1960-cab> ;
+    lv2:prototype <http://moddevices.com/plugins/mod-devel/cabsim-IR-loader> ;
     pedal:instanceNumber 5 ;
     pedal:preset <> ;
     a ingen:Block .
 
-<cab/In>
+<cab/in>
     a lv2:AudioPort ,
         lv2:InputPort .
 
-<cab/Out>
+<cab/out>
     a lv2:AudioPort ,
         lv2:OutputPort .
 
-<cab/Attenuation>
+<cab/Gain>
     ingen:value 0.000000 ;
-    a lv2:ControlPort ,
-        lv2:InputPort .
-
-<cab/Microphone>
-    ingen:value 5.000000 ;
-    a lv2:ControlPort ,
-        lv2:InputPort .
-
-<cab/MicPos>
-    ingen:value 2.000000 ;
-    a lv2:ControlPort ,
-        lv2:InputPort .
-
-<cab/Distance>
-    ingen:value 1.000000 ;
     a lv2:ControlPort ,
         lv2:InputPort .
 
@@ -531,7 +513,7 @@ _:b11
         lv2:OutputPort .
 
 <pso_out_1/level>
-    ingen:value 0.000000 ;
+    ingen:value -10.000000 ;
     a lv2:ControlPort ,
         lv2:InputPort .
 

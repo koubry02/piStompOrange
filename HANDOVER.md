@@ -99,6 +99,8 @@ scripts/preset-test/  agent.py's preset library (tags, setlists, zips with model
 scripts/midi-test/    midi.py: ports, messages, Katana messages, learn, mappings, tap tempo, Bluetooth search
 scripts/led-test/     test_leds.py: board LED patterns (leds.py) against a fake /sys/class/leds
 scripts/hotplug-test/ test_hotplug.sh: interface plugged in and out (pso-audio-restart hotplug), fake /proc/asound
+scripts/presets/render/  renders the presets through the pedal's arm64 plugins under qemu (setup.sh, then render.py)
+scripts/bench/nam/    NAM speed and output, build against build (CI: .github/workflows/bench.yml, on arm64)
 scripts/presets/      make_presets.py writes the 20 factory presets from plugins.json (the plugins' ports, made by lv2db.py
                       from the plugin bundle's TTL); test_factory.py checks them (CI runs it)
 scripts/image-check/  check_image.sh: a built .img.xz read with debugfs (ownership, Wi-Fi and Bluetooth pieces, services); CI runs it before release

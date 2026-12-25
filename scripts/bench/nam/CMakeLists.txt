@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.10)
+project(nambench CXX)
+set(CMAKE_CXX_STANDARD 20)
+# NAM_SRC: a checkout of neural-amp-modeler-lv2 (its deps/NeuralAudio is what the plugin runs)
+add_subdirectory(${NAM_SRC}/deps/NeuralAudio NeuralAudio)
+add_executable(bench bench.cpp)
+target_include_directories(bench PRIVATE ${NAM_SRC}/deps/NeuralAudio)
+target_link_libraries(bench PRIVATE NeuralAudio)

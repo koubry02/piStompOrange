@@ -192,7 +192,7 @@ m1 = add('m1', 'mono'); s1 = add('s1', 'st')
 for a, b in [('/graph/capture_1', m1 + '/in'), (m1 + '/out', s1 + '/in_l'), (m1 + '/out', s1 + '/in_r'),
              (s1 + '/out_l', '/graph/playback_1'), (s1 + '/out_r', '/graph/playback_2')]:
     fake_http('/effect/connect%s,%s' % (a, b))
-bd._add_instance = lambda uri, near=None, dy=0.0, dx=None, role=None: add((role or 'n_' + uri) + '_%d' % len(bd.plugins), uri)
+bd._add_instance = lambda uri, near=None, dy=0.0, dx=None, role=None, ignore=None: add((role or 'n_' + uri) + '_%d' % len(bd.plugins), uri)
 pre = bd.add_before('st', s1); show('stereo block added before s1')
 expect(has(m1 + '/out', pre + '/in_l') and has(m1 + '/out', pre + '/in_r') and has(pre + '/out_l', s1 + '/in_l')
        and has(pre + '/out_r', s1 + '/in_r') and not has(m1 + '/out', s1 + '/in_l'), 'add before: takes what fed s1, feeds s1 both sides')
@@ -360,6 +360,19 @@ expect(bd.set_master(out=99)['out'] == 12.0, 'the master output stops at +12 dB'
 expect(bd.apply_master() == 0, 'set again: nothing sent')
 expect(bd.snapshot()['master'] == {'in': -3.0, 'out': 12.0}, 'the board shows the master levels')
 bd.set_master(0, 0)
+
+print('-- plugins that break on the pedal: not offered, refused')
+CABSIM, V1960, CALF = 'http://VeJaPlugins.com/plugins/Release/cabsim', 'http://VeJaPlugins.com/plugins/Release/veja-1960-cab', 'http://calf.sourceforge.net/plugins/MonoCompressor'
+def refused(fn):
+    try:
+        fn(); return None
+    except RuntimeError as e:
+        return str(e)
+for u in (CABSIM, V1960, CALF):
+    expect(refused(lambda: bd.add_after(u, 'input')) == B.BROKEN[u], 'refused: %s' % u.split('/')[-1])
+expect(refused(lambda: bd.replace('/graph/drive', CABSIM)) == B.BROKEN[CABSIM], 'no swapping to a broken one either')
+bd._list_plugins = lambda: [{'uri': V1960, 'name': '1960'}, {'uri': CABSIM, 'name': 'Cabinet'}, {'uri': CALF, 'name': 'Calf'}, {'uri': 'mono', 'name': 'Fine'}]
+expect([p['uri'] for p in bd.list_plugins()] == ['mono'], 'not in the effect list')
 
 print('-- settings with a few values')
 def kind(props=(), lo=0, hi=1, pts=()):

@@ -22,7 +22,7 @@ OUT = os.path.join(HERE, "../../userpatches/overlay/rootfs/usr/lib/pso/presets")
 DB = json.load(open(os.path.join(HERE, "plugins.json")))
 
 U = {
-    "comp": "http://calf.sourceforge.net/plugins/MonoCompressor",
+    "comp": "urn:zamaudio:ZamComp",
     "gate": "http://hippie.lt/lv2/gate",
     "ts9": "http://guitarix.sourceforge.net/plugins/gxts9#ts9sim",
     "klon": "https://github.com/jatinchowdhury18/KlonCentaur",
@@ -35,8 +35,6 @@ U = {
     "tinyterror": "http://guitarix.sourceforge.net/plugins/XTinyTerror_#_tinyterror_",
     "darkterror": "http://guitarix.sourceforge.net/plugins/XDarkTerror_#_darkterror_",
     "svt": "http://guitarix.sourceforge.net/plugins/gx_ampegsvt_#_ampegsvt_",
-    "cab": "http://VeJaPlugins.com/plugins/Release/cabsim",
-    "cab1960": "http://VeJaPlugins.com/plugins/Release/veja-1960-cab",
     "basscab": "http://VeJaPlugins.com/plugins/Release/BassCab",
     "irloader": "http://moddevices.com/plugins/mod-devel/cabsim-IR-loader",
     "nam": "http://github.com/mikeoliphant/neural-amp-modeler-lv2",
@@ -61,8 +59,20 @@ U = {
 # The files a block loads: the NAM block plays the amp picked in the app (TONE3000 or Starter amps), the IR loader
 # the cab IR the image makes. prepare_content.py links them into the preset.
 NAM_FILE = ("default.nam", "NAM Models/Tone3000/_current.nam", "http://github.com/mikeoliphant/neural-amp-modeler-lv2#model")
-IR_FILE = ("piStompOrange 2x12.wav", "Speaker Cabinets IRs/piStompOrange/piStompOrange 2x12.wav",
-           "http://moddevices.com/plugins/mod-devel/cabsim-IR-loader#ir")
+IR_PARAM = "http://moddevices.com/plugins/mod-devel/cabsim-IR-loader#ir"
+IR_FILE = ("piStompOrange 2x12.wav", "Speaker Cabinets IRs/piStompOrange/piStompOrange 2x12.wav", IR_PARAM)
+# Two IRs of a 1960 4x12 from VeJa's British 1960A bundle, copied in by prepare_content.py (the plugin itself puts
+# out garbage from its second copy on, so the presets play its IRs through the IR loader instead).
+IR_1960_57 = ("1960 4x12 SM57.wav", "Speaker Cabinets IRs/piStompOrange/1960 4x12 SM57.wav", IR_PARAM)
+IR_1960_87 = ("1960 4x12 U87.wav", "Speaker Cabinets IRs/piStompOrange/1960 4x12 U87.wav", IR_PARAM)
+IR_1960_57CAP = ("1960 4x12 SM57 cap.wav", "Speaker Cabinets IRs/piStompOrange/1960 4x12 SM57 cap.wav", IR_PARAM)
+IR_1960_414 = ("1960 4x12 C414.wav", "Speaker Cabinets IRs/piStompOrange/1960 4x12 C414.wav", IR_PARAM)
+IR_1960_121 = ("1960 4x12 R121.wav", "Speaker Cabinets IRs/piStompOrange/1960 4x12 R121.wav", IR_PARAM)
+# VeJa's Cabinet plugin is not used either: from its second copy on it puts out garbage, like the 1960A.
+
+
+def cab(name="cab", ir=IR_FILE):
+    return B(name, "irloader", Gain=0, file=ir)
 
 
 def B(name, kind, **values):
@@ -83,32 +93,32 @@ def plate(name="plate", dry=85, wet=16, decay=1.6, algorithm=1, high_cut=9000):
 # {"split": type, "lanes": [[blocks], [blocks]], "mixer": {values}}.
 PRESETS = [
     ("Clean Sparkle", ["Clean"], "Compressed clean with a slow stereo chorus and a plate.", 100, (1, 0), [
-        B("comp", "comp", threshold=0.1, ratio=3, attack=10, release=150, makeup=1.6),
+        B("comp", "comp", thr=-20, rat=3, att=10, rel=150, mak=4, kn=3),
         B("amp", "supersonic", GAIN=0.12, BASS=0.45, TREBLE=0.6, VOLUME=0.35),
-        B("cab", "cab", Model=8),
+        cab(),
         B("chorus", "chorus", level=0.35, delay=0.02, depth=0.03, freq=0.8),
         plate(),
     ]),
     ("Edge of Breakup", ["Crunch", "Clean"], "A Klon into a Vox: clean when you play soft, it growls when you dig in.", 110, (1, 0), [
         B("klon", "klon", gain=0.35, treble=0.55, level=0.55, mode=0),
         B("amp", "ac30", topboost=1, gain1=0.5, gain2=0.4, treble=0.55, bass=0.45, volume=0.45),
-        B("cab", "cab", Model=12),
+        cab(ir=IR_1960_414),
         room(),
     ]),
     ("Orange Crunch", ["Crunch", "Rock"], "An Orange Tiny Terror into an Orange 2x12: classic rock crunch.", 120, (1, 0), [
         B("amp", "tinyterror", GAIN1=0.55, TONE=0.55, VOLUME=0.5),
-        B("cab", "cab", Model=4),
+        cab(),
         B("reverb", "die", blend=0.15, roomsz=0.55, enable=1),
     ]),
-    ("Plexi Crunch", ["Crunch", "Rock"], "A Plexi into a 4x12 with a 57 on the cone edge.", 120, (1, 0), [
+    ("Plexi Crunch", ["Crunch", "Rock"], "A Plexi into a 4x12 with a 57 close up.", 120, (1, 0), [
         B("amp", "plexi", BASS=0.45, MID=0.65, TREBLE=0.55, PRESENSE=0.3, VOLUME=0.55, MASTER=0.45),
-        B("cab", "cab1960", Microphone=5, MicPos=2, Distance=1),
+        cab(ir=IR_1960_57),
         room(dry=90, late=10, size=10, decay=0.7),
     ]),
     ("Blues Lead", ["Lead", "Blues"], "A Tube Screamer into a Fender, a tape echo and a little room.", 96, (1, 0), [
         B("ts", "ts9", fslider0_=-8, fslider1_=550, fslider2_=0.45),
         B("amp", "supersonic", GAIN=0.45, BASS=0.5, TREBLE=0.5, VOLUME=0.3),
-        B("cab", "cab", Model=8),
+        cab(),
         B("delay", "ddelay", BPM=96, NOTES=8, FEEDBACK=20, LEVEL=20, MODE=2, HIGHPASS=150, HOWPASS=4000),
         B("reverb", "die", blend=0.18, roomsz=0.6, enable=1),
     ]),
@@ -116,28 +126,28 @@ PRESETS = [
         B("gate", "gate", threshold=-55, attack=1, hold=50, decay=150, gaterange=-70),
         B("sd1", "sd1", DRIVE=0.4, LEVEL=-6, TONE=600),
         B("amp", "darkterror", GAIN=0.45, SHAPE=0.55, VOLUME=0.5),
-        B("cab", "cab", Model=1),
+        cab(ir=IR_1960_57CAP),
     ]),
-    ("Modern Metal", ["High gain", "Metal"], "Gate, a clean Tube Screamer boost into a cranked Dark Terror, ENGL 4x12, tight lows.", 140, (1, 1), [
+    ("Modern Metal", ["High gain", "Metal"], "Gate, a clean Tube Screamer boost into a cranked Dark Terror, a 4x12, tight lows.", 140, (1, 1), [
         B("gate", "gate", threshold=-50, attack=0.5, hold=30, decay=80, gaterange=-80),
         B("boost", "ts9", fslider0_=-2, fslider1_=700, fslider2_=0.0),
         B("amp", "darkterror", GAIN=0.75, SHAPE=0.35, VOLUME=0.45),
-        B("cab", "cab", Model=7),
+        cab(ir=IR_1960_57CAP),
         B("eq", "eq10", band63hz=-4, band125hz=1, band500hz=-3, band2khz=2, band8khz=-3),
         room(dry=92, late=8, size=10, decay=0.6),
     ]),
     ("Lead Delay", ["Lead", "Rock"], "Boosted Plexi lead with a stereo delay on the tempo (dotted eighths left, quarters right).", 120, (1, 0), [
         B("ts", "ts9", fslider0_=-8, fslider1_=500, fslider2_=0.3),
         B("amp", "plexi", BASS=0.4, MID=0.75, TREBLE=0.55, PRESENSE=0.35, VOLUME=0.7, MASTER=0.45),
-        B("cab", "cab1960", Microphone=3, MicPos=2, Distance=2),
+        cab(ir=IR_1960_87),
         B("delay", "bollie", tempo_mode=0, mix=25, feedback=35, crossf=30, low_on=1, low_f=150, high_on=1, high_f=4500,
           div_l=3, div_r=0),
         plate(dry=85, wet=15, decay=2.0),
     ]),
     ("Ambient Wet and Dry", ["Ambient", "Lanes"], "Two lanes: the dry clean amp on A, a long delay into a big reverb, all wet, on B.", 80, (1, 0), [
-        B("comp", "comp", threshold=0.15, ratio=2.5, attack=20, release=250, makeup=1.4),
+        B("comp", "comp", thr=-16, rat=2.5, att=20, rel=250, mak=3, kn=3),
         B("amp", "supersonic", GAIN=0.15, BASS=0.5, TREBLE=0.55, VOLUME=0.35),
-        B("cab", "cab", Model=8),
+        cab(),
         {"split": 0, "lanes": [[], [
             B("delay", "bollie", tempo_mode=0, mix=100, feedback=55, crossf=40, low_on=1, low_f=250, high_on=1,
               high_f=3500, div_l=3, div_r=0),
@@ -146,47 +156,47 @@ PRESETS = [
         ]], "mixer": {"a_level": 0, "b_level": -6}},
     ]),
     ("Funk Wah", ["Clean", "Funk"], "Squeezed clean into an auto-wah that follows your picking.", 100, (1, 0), [
-        B("comp", "comp", threshold=0.08, ratio=4, attack=5, release=100, makeup=2),
+        B("comp", "comp", thr=-22, rat=4, att=5, rel=100, mak=6, kn=3),
         B("wah", "autowah"),
         B("amp", "supersonic", GAIN=0.1, BASS=0.4, TREBLE=0.65, VOLUME=0.35),
-        B("cab", "cab", Model=12),
+        cab(ir=IR_1960_414),
         room(dry=92, late=8, size=10, decay=0.5),
     ]),
     ("Country Slapback", ["Clean", "Country"], "Snappy compressed Fender with one short tape slap.", 120, (1, 0), [
-        B("comp", "comp", threshold=0.1, ratio=4, attack=3, release=80, makeup=1.8),
+        B("comp", "comp", thr=-20, rat=4, att=3, rel=80, mak=5, kn=3),
         B("amp", "supersonic", GAIN=0.2, BASS=0.4, TREBLE=0.7, VOLUME=0.35),
-        B("cab", "cab", Model=8),
+        cab(),
         B("slap", "ddelay", BPM=120, NOTES=11, FEEDBACK=1, LEVEL=35, MODE=2, HIGHPASS=200, HOWPASS=5000),
         B("reverb", "die", blend=0.12, roomsz=0.5, enable=1),
     ]),
     ("Jazz Warm", ["Clean", "Jazz"], "Dark, round clean with a soft room.", 90, (1, 0), [
         B("amp", "supersonic", GAIN=0.12, BASS=0.6, TREBLE=0.3, VOLUME=0.35),
-        B("cab", "cab", Model=12),
+        cab(ir=IR_1960_121),
         B("eq", "eq10", band250hz=1, band4khz=-3, band8khz=-6, band16khz=-8),
         room(dry=85, late=15, size=16, decay=1.2),
     ]),
     ("Fuzz Rock", ["Fuzz", "Rock"], "A Fuzz Face into a clean-ish Plexi: roll the guitar's volume back to clean it up.", 120, (1, 1), [
         B("fuzz", "fuzzface", FUZZ=0.7, LEVEL=0.45),
         B("amp", "plexi", BASS=0.45, MID=0.6, TREBLE=0.55, PRESENSE=0.25, VOLUME=0.35, MASTER=0.5),
-        B("cab", "cab1960", Microphone=5, MicPos=2, Distance=1),
+        cab(ir=IR_1960_57),
         room(dry=90, late=10, size=12, decay=0.8),
     ]),
     ("Doom Fuzz", ["Fuzz", "High gain"], "Big Muff into a Tiny Terror and a 4x12: low, thick and slow.", 70, (1, 1), [
         B("muff", "muff", Sustain=0.8, Tone=0.4, Level=0.5),
         B("amp", "tinyterror", GAIN1=0.6, TONE=0.4, VOLUME=0.5),
-        B("cab", "cab", Model=6),
+        cab(ir=IR_1960_57CAP),
         B("reverb", "die", blend=0.2, roomsz=0.75, enable=1),
     ]),
     ("Vibe Trip", ["Modulation", "Crunch"], "A Uni-Vibe throb into a Vox, with a wide reverb.", 90, (1, 0), [
         B("vibe", "vibe", WIDTH=80, TEMPO=40, DEPTH=80, WETDRY=64, FB=30, TYPE=0, STEREO=0),
         B("amp", "ac30", topboost=0, gain1=0.6, gain2=0.4, treble=0.5, bass=0.5, volume=0.45),
-        B("cab", "cab", Model=12),
+        cab(ir=IR_1960_414),
         B("reverb", "mverb", mix=20, decay=50, size=60, predelay=10, damping=50, density=60, bandwidth=60,
           earlymix=50, gain=100),
     ]),
     ("Surf Tremolo", ["Clean", "Modulation"], "Bright Fender, tube tremolo and a splashy plate.", 120, (1, 0), [
         B("amp", "supersonic", GAIN=0.15, BASS=0.45, TREBLE=0.65, VOLUME=0.35),
-        B("cab", "cab", Model=8),
+        cab(),
         B("tremolo", "tremolo", sinewave=0, depth=0.6, speed=6, gain=0),
         plate(dry=75, wet=35, decay=2.5, algorithm=2, high_cut=6000),
     ]),
@@ -194,34 +204,59 @@ PRESETS = [
         B("octave", "oc2", DIRECT=0.6, OCTAVE1=0.6, OCTAVE2=0.0),
         B("muff", "muff", Sustain=0.65, Tone=0.55, Level=0.5),
         B("amp", "plexi", BASS=0.45, MID=0.6, TREBLE=0.5, PRESENSE=0.25, VOLUME=0.35, MASTER=0.5),
-        B("cab", "cab1960", Microphone=5, MicPos=2, Distance=1),
+        cab(ir=IR_1960_57),
         B("delay", "bollie", tempo_mode=0, mix=20, feedback=30, crossf=20, low_on=1, low_f=150, high_on=1, high_f=4000,
           div_l=2, div_r=2),
     ]),
     ("NAM Amp and IR", ["NAM", "Crunch"], "Your amp from TONE3000 or the Starter amps, through a cab IR. Pick another amp or IR in its block.", 120, (1, 1), [
         B("boost", "ts9", fslider0_=-6, fslider1_=600, fslider2_=0.15),
-        B("NAM_amp", "nam", input_level=0, output_level=-6, quality_scale=0.25, file=NAM_FILE),
+        B("NAM_amp", "nam", input_level=0, output_level=0, quality_scale=0.25, file=NAM_FILE),
         B("ir", "irloader", Gain=-6, file=IR_FILE),
         B("reverb", "die", blend=0.18, roomsz=0.6, enable=1),
     ]),
-    ("Two Amps Stereo", ["Lanes", "Crunch"], "Two lanes: a Vox on the left, an Orange on the right.", 120, (1, 0), [
+    ("Two Amps Stereo", ["Lanes", "Crunch"], "Two lanes: a Vox on the left, an Orange through a 2x12 IR on the right.", 120, (1, 0), [
         {"split": 0, "lanes": [[
             B("amp_a", "ac30", topboost=1, gain1=0.55, gain2=0.4, treble=0.55, bass=0.45, volume=0.45),
-            B("cab_a", "cab", Model=12),
+            cab("cab_a", IR_1960_414),
         ], [
             B("amp_b", "tinyterror", GAIN1=0.5, TONE=0.5, VOLUME=0.5),
-            B("cab_b", "cab", Model=4),
-        ]], "mixer": {"a_level": -3, "a_pan": -70, "b_level": -3, "b_pan": 70}},
+            cab("cab_b"),
+        ]], "mixer": {"a_level": -7.5, "a_pan": -70, "b_level": 1.5, "b_pan": 70}},
         B("reverb", "die", blend=0.12, roomsz=0.55, enable=1),
     ]),
     ("Bass DI", ["Bass"], "For bass: compressor, an SVT and an Ampeg cab.", 100, (1, 0), [
-        B("comp", "comp", threshold=0.15, ratio=4, attack=15, release=200, makeup=1.6),
+        B("comp", "comp", thr=-16, rat=4, att=15, rel=200, mak=4, kn=3),
         B("amp", "svt", BASS=0.55, MIDDLE=0.5, TREBLE=0.45, VOLUME=0.3, LOWSWITCH=1, MIDSWITCH=1, HIGHSWITCH=0, CABSWITCH=0),
         B("cab", "basscab", Model=0),
     ]),
 ]
 
 POWER_ON = "Orange Crunch"
+
+# Each preset's Out level (dB), so they all play about as loud as each other: about -20 dBFS RMS with peaks under
+# -1 dBFS, measured by rendering every preset through the pedal's own plugins (scripts/presets/render).
+LEVELS = {
+    "Clean Sparkle": 4.5,
+    "Edge of Breakup": -4.5,
+    "Orange Crunch": 7.5,
+    "Plexi Crunch": -3.5,
+    "Blues Lead": 0.5,
+    "Rock Rhythm": -2.0,
+    "Modern Metal": -1.5,
+    "Lead Delay": -10.5,
+    "Ambient Wet and Dry": 2.5,
+    "Funk Wah": -6.0,
+    "Country Slapback": 1.5,
+    "Jazz Warm": -3.0,
+    "Fuzz Rock": -3.0,
+    "Doom Fuzz": -1.0,
+    "Vibe Trip": -2.0,
+    "Surf Tremolo": -0.5,
+    "Octave Lead": -10.0,
+    "NAM Amp and IR": 6.5,
+    "Two Amps Stereo": 4.5,
+    "Bass DI": 9.0,
+}
 
 
 def ports(uri, kind, io):
@@ -300,7 +335,7 @@ def build(title, chain, inn):
             cur = mouts
         else:
             cur = place(item, cur, 100.0)
-    _, oouts, _ = b.add("pso_out_1", U["out"], {}, x, 100.0)
+    _, oouts, _ = b.add("pso_out_1", U["out"], {"level": LEVELS.get(title, 0.0)}, x, 100.0)
     b.wire(cur, ["pso_out_1/in_l", "pso_out_1/in_r"])
     b.arcs.append(("pso_out_1/out_l", "playback_1"))
     b.arcs.append(("pso_out_1/out_r", "playback_2"))

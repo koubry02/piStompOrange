@@ -8,6 +8,7 @@ import os
 import re
 import sys
 import tempfile
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -55,15 +56,19 @@ for k, u in M.U.items():
     if k not in ("in", "out", "split", "mixer"):
         check("%s is one of the picked effects" % k, u in PICKS, u)
 
+sys.modules.setdefault("websocket", types.ModuleType("websocket"))
+sys.path.insert(0, os.path.join(HERE, "../../userpatches/overlay/rootfs/usr/lib/pso"))
+from board import BROKEN  # noqa: E402
+
 # 3. Each preset, as written.
 KIND = {v: k for k, v in M.U.items()}
 RANK = {"gate": 0, "comp": 0, "in": -1, "autowah": 1, "oc2": 1, "vibe": 2, "ts9": 2, "klon": 2, "sd1": 2,
         "fuzzface": 2, "muff": 2, "supersonic": 3, "ac30": 3, "plexi": 3, "tinyterror": 3, "darkterror": 3,
-        "svt": 3, "nam": 3, "cab": 4, "cab1960": 4, "basscab": 4, "irloader": 4, "eq10": 5, "chorus": 6,
+        "svt": 3, "nam": 3, "basscab": 4, "irloader": 4, "eq10": 5, "chorus": 6,
         "tremolo": 6, "bollie": 7, "ddelay": 7, "plate": 8, "room": 8, "die": 8, "mverb": 8, "split": None,
         "mixer": None, "out": 9}
 AMPS = {"supersonic", "ac30", "plexi", "tinyterror", "darkterror", "svt", "nam"}
-CABS = {"cab", "cab1960", "basscab", "irloader"}
+CABS = {"basscab", "irloader"}
 for name in meta["order"]:
     d = os.path.join(M.OUT, name)
     base = name[:-len(".pedalboard")]
@@ -114,6 +119,8 @@ for name in meta["order"]:
             todo += succ.get(n, [])
     check("%s: In 1 reaches Out 1 and Out 2" % title, {"playback_1", "playback_2"} <= seen)
     check("%s: every block is on the way" % title, set(blocks) <= seen, set(blocks) - seen)
+    check("%s: none of the plugins that break on the pedal (board.BROKEN)" % title,
+          not set(blocks.values()) & set(BROKEN), set(blocks.values()) & set(BROKEN))
     check("%s: In and Out on the jacks" % title, kinds.get("pso_in_1") == "in" and kinds.get("pso_out_1") == "out")
     check("%s: hum removal on Auto" % title, values.get(("pso_in_1", "hum")) == 1.0)
     # order along every path: dynamics, then drive, amp, cab, EQ, modulation, delay, reverb
