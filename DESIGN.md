@@ -48,14 +48,16 @@ Barlow Semi Condensed (bundled, OFL): narrow enough for long amp names, tabular 
 
 ## Components
 
-- **Preset header**: number in the accent, name in hero; italic while it has unsaved edits. Under it: BPM (orange while the click runs), Tuner, Undo (Redo beside it once something was undone), a health word (latency, or a warning), Save (orange when there is something to save).
+- **Preset header**: number in the accent, then the scene letter (21B, as hardware shows it), name in hero; italic while it has unsaved edits. Under it: BPM (orange while the click runs), Tuner, Undo (Redo beside it once something was undone), a health word (latency, or a warning), Save (orange when there is something to save).
 - **Scenes**: letter in the accent plus name; the active scene is filled.
 - **Chain**: lanes, one row each: In label, blocks as framed icons with names joined by a cable, "+" right after the last block, Out label at the right edge. Split lanes stack below their Split and join at the Mixer; an empty lane is In, "+", Out. A text-less "+" under everything starts a new lane. Fits the screen by default (70 to 100 %). One finger pans both ways and glides; pinch zooms around the fingers; double-tap the empty board for 100 % or back to fit; "Fit" goes back. Thin scroll bars (3 dp, text3) show when the board is bigger than the screen. A selected or new block scrolls into view. The whole cell, name included, is a block's touch target. Hold and drag to move; an orange line shows where the block lands.
 - **Block editor**: slides up from the bottom (in from the right on a landscape phone). Header tinted with the block colour, with its category, name, ⋮, power button, close. Parameters as cells: name, value, knob in the block colour. While a knob is dragged the header shows its name and value large (the finger covers the cell). On/off cells carry a small switch whose thumb side shows the state. A long editor gets a grab-able scroll bar on its right, because the cells take vertical drags. File parameters (NAM model, IR) as a wide cell with Change.
 - **Amp-head face**: NAM blocks are drawn as a small amp head (outline cabinet, a control strip with four knobs, a grille) in the amp colour, so the amp stands out in the chain.
 - **Value panel**: a knob held (or its value tapped) opens full screen: name and block in the header, the value at 56 sp, the range, a slider across the screen, Less and More, Type a value, Reset to the default.
 - **Choice buttons**: filters, sizes and setlists in a row, the same square-cornered (4 dp) buttons as the Tones groups: raised grey, filled accent when picked. Only for picking, never as decoration or status.
-- **Gig switches**: big tiles; on = filled with the block colour and dark text.
+- **Gig switches**: big tiles; on = filled with the block colour and dark text. After the Quad Cortex's Gig View: an
+  effect's tile has its icon in a small black frame in its colour, struck through while it is off; a scene's tile
+  has its letter large in the top corner.
 - **Back to the last preset**: for 8 s after a preset change, a raised button "Back to <name>" under the preset name
   (Board and Gig), one tap to undo a wrong press.
 - **Navigation**: Board, Gig, Play, Presets, Settings in the bottom bar (a rail on tablets). Play holds the things you
@@ -67,7 +69,11 @@ Barlow Semi Condensed (bundled, OFL): narrow enough for long amp names, tabular 
 
 ## Motion and feedback
 
-Panels slide (150–250 ms, standard easing). Screens fade into each other (140 ms); the quick tour's pages slide a
+Every switch, tile and button sinks a little under the finger (to 95 %) and springs back when it lets go: a spring
+(damping 0.5), as Material 3 Expressive asks for physical feedback, never a timed curve. The band's and looper's pads
+ease between colours (180 ms). The tuner's needle is spring-damped like a meter's; the strobe's bands drift with the
+cents and stand still in tune. Predictive Back on every page: while the thumb swipes back, the page shrinks to 90 %
+and follows it with rounded corners, so you see where you'd land. Panels slide (150–250 ms, standard easing). Screens fade into each other (140 ms); the quick tour's pages slide a
 little in the direction you go. No bounce, no stagger. Haptics on knob default and
 ends, resets, long-press, scene/stomp/preset switches and tap tempo. Tap tempo counts the touch, not the
 release. Scrolling a block into view takes 220 ms.

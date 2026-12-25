@@ -172,6 +172,23 @@ settings could be used but never removed: the save box lists the ones kept for t
 removes one. The new pieces checked as flows: Back to <preset> toggles between the two presets; a tone being tried
 saves as a real preset; tuner mute comes undone by itself if the app goes away (the tuner stops after 10 s unpolled).
 
+### Third UI pass: what the big ones do, and the platforms (December 2026)
+
+Read: the Quad Cortex product documentation (Neural DSP, PDF), the Helix Stadium web manual (Line 6), Material 3
+Expressive (Google) and Liquid Glass (Apple). Taken from them:
+
+- Quad Cortex Gig View: switch tiles with the effect's icon in a frame, a large letter, the icon struck through when
+  off. Our Gig tiles now do the same (stomps with their icon, scenes with their letter).
+- Quad Cortex header "3A Beast lead": the scene letter after the preset number (Board header, 21B).
+- Quad Cortex block menus with an icon per item (Change device, Reset, Remove): ours too.
+- Helix Focus View's meters and per-block defaults: saved block settings came in the QoL pass; an XY morph between
+  saved settings is a candidate for later.
+- Material 3 Expressive: spring physics and physical feedback (every control sinks and springs back), predictive Back
+  (pages shrink and follow the thumb).
+- Apple: content first, controls that react to the finger.
+- Tuner: a strobe beside the needle, as players set intonation with.
+- Play tiles show what runs, live: the band's beat, the loop going round, the build's progress.
+
 ### Play (was: the band, the looper and Tone match under Gig's last scroll or inside Settings)
 
 The things you play with rather than set up get their own tab, between Gig and Presets: Spark sells its amp on Smart
