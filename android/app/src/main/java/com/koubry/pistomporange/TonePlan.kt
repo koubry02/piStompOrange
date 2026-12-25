@@ -144,13 +144,13 @@ fun planTone(kind: ToneKind, blocks: List<Block>, plugins: List<PluginEntry>): T
             if (amp != null && cabsOn.isEmpty()) return TonePlan(kind, listOf(load(amp)))
             val ways = mutableListOf<ToneWay>()
             if (amp != null) {
-                ways += load(amp, cabsOn, label = "Play it in ${amp.name}$cabNote", detail = cabWhy.trim())
+                ways += load(amp, cabsOn, label = "Play it in ${amp.name}$cabNote", detail = "")
                 if (cabsOn.isNotEmpty()) ways += load(amp, label = "Play it in ${amp.name}, keep ${names(cabsOn)} on",
                     detail = "Two cabs")
                 ways += ToneWay("Add a NAM amp+cab block", "After ${amp.name}; ${goOff(listOf(amp.id) + cabsOn)}",
                     add = ToneAdd(nam, role, after = amp.id), off = listOf(amp.id) + cabsOn)
             } else if (sim != null) {
-                ways += ToneWay("Swap ${sim.name} for a NAM amp+cab$cabNote", cabWhy.trim(),
+                ways += ToneWay("Swap ${sim.name} for a NAM amp+cab$cabNote", "",
                     add = ToneAdd(nam, role), replace = sim.id, off = cabsOn)
                 ways += ToneWay("Add a NAM amp+cab, turn ${names(listOf(sim.id) + cabsOn)} off", "",
                     add = ToneAdd(nam, role, before = sim.id), off = listOf(sim.id) + cabsOn)
