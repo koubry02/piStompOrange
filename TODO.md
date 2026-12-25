@@ -15,6 +15,15 @@
       - the AVRCP title and artist from a phone.
       Then the tone map with more reference guitars, and the measured MUSDB results in docs/TONEMATCH.md.
 - [ ] Jam: a neural drummer (Groove MIDI Dataset, plays a bar ahead) and real drummers' grooves as styles
+- [ ] Tone match: test the published CI map against no map and the local one (8 MUSDB songs and the presets: distance
+      to the real guitar, renders, seconds, the nearest point alone); a map check in the tests; a compact map format
+      (numbered chains or binary, 1 to 4 MB)
+- [ ] Tone match: TONE3000 lookup on its own (the song's artist and rig words, best capture fetched by the phone,
+      used as a NAM candidate in the build)
+- [ ] UI pass, then UX pass, over the whole app: the killer features (Band, Looper, Play along, From a song) up front
+      in a Play tab, nothing hidden in Settings; no AI tells (docs/UX-AUDIT.md), DESIGN.md
+- [ ] Jam: MIDI drum files and Guitar Pro files as styles
+- [ ] Dropout trace (what caused each xrun) and independent lanes on different cores
 - [ ] On the board after the next image: the Band (start when I play, chords, chorus when digging in, a solo, the
       ending; a footswitch mapped to it; CPU next to a NAM preset); a JACK restart with loops and the band playing
 - [ ] On the board after the next image: the looper (Gig view and the Looper page, a footswitch mapped to it): record,
