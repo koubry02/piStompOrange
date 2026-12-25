@@ -122,13 +122,13 @@
 - [ ] Updates, still open:
       - On the board: update from the app, from home Wi-Fi, "Go back", the automatic return when the agent doesn't
         answer, a power cut during an update, a signed update (and one refused when the signature is wrong)
-      - Full updates (kernel, packages, plugins, content): A/B root partitions, trial boot, automatic return.
+      - Deferred: full updates (kernel, packages, plugins, content): A/B root partitions, trial boot, automatic return.
         Plan: two root partitions (A and B, about 3 GB each) and a data partition, U-Boot picks the slot from
         `armbianEnv.txt` with a boot counter (`bootcount`, `altbootcmd`), the update writes the other slot from a
         compressed root image in the release, the agent marks the slot good after a minute of working audio, a
         failed boot falls back by itself. Needs a new partition layout (one last reflash) and a board to test on:
         a mistake here leaves a pedal with no screen unable to start
-- [ ] Read-only root with a separate data partition (safe power pulls). Goes with the A/B layout above: root
+- [ ] Deferred: read-only root with a separate data partition (safe power pulls). Goes with the A/B layout above: root
       mounted read-only, `/home/pistomp/data`, `/var/lib/{pso,bluetooth}`, `/etc/pso` and the NetworkManager
       connections on the data partition. Until then: root writes out every 5 s (was 600 s), is checked at start,
       and the agent syncs after every save
