@@ -88,6 +88,29 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             "verse", "chorus" -> jamPart = c
         }
     }
+    // tone match: a finished listen to a Pink Floyd song, two guitars found and built
+    private var tmTried = ""
+    private var tmAmount = 100
+    private var tmTuned = false
+    private fun toneMatchJson(): JSONObject {
+        fun part(name: String, where: String, sounds: String, share: Double, built: String, match: Int, presets: List<Pair<String, Int>>) =
+            JSONObject().put("name", name).put("where", where).put("sounds", sounds).put("share", share)
+                .put("built", JSONObject().put("sounds", built).put("match", match).put("distance", 3.1).put("level", -2.0).put("seconds", 24))
+                .put("presets", JSONArray().apply { presets.forEach { (n, m) -> put(JSONObject().put("name", n).put("match", m).put("sounds", "")) } })
+        val result = JSONObject().put("stem", true).put("played", true)
+            .put("track", JSONObject().put("artist", "Pink Floyd").put("title", "Comfortably Numb"))
+            .put("rig", JSONObject().put("name", "David Gilmour").put("gain", "clean amp, fuzz or Muff for leads")
+                .put("tone3000", JSONArray(listOf("Hiwatt DR103", "Big Muff Ram's Head", "Fender Twin"))))
+            .put("parts", JSONArray()
+                .put(part("main: middle guitar", "middle", "fuzz or very high gain, echo about 450 ms, lots of room or sustain", 0.8,
+                    "Open Big Muff, GxPlexi, 1960 4x12 SM57 cab, Bollie Delay, Dragonfly Plate Reverb", 91, listOf("Lead Delay" to 74, "Doom Fuzz" to 66)))
+                .put(part("rhythm (both sides)", "both sides", "clean, bright", 0.6,
+                    "GxSupersonic, piStompOrange 2x12 cab, GxChorus-Stereo, Dragonfly Room Reverb", 86, listOf("Clean Sparkle" to 81))))
+        return JSONObject().put("state", "ready").put("step", "").put("progress", 1.0).put("error", "").put("separation", true).put("map", true)
+            .put("elapsed", 0).put("result", result).put("part", 0).put("tried", tmTried)
+            .apply { if (tmTuned) put("tune", JSONObject().put("gain", "more").put("echo", "same").put("amount", tmAmount)) }
+    }
+
     private fun looperDo(cmd: String, k: Int) {
         val d = loopTracks[k.coerceIn(0, 2)]
         val now = clock()
@@ -321,6 +344,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             "/api/metronome" -> JSONObject(metro.toString()).put("bpm", bpm).toString()
             "/api/looper" -> looperJson().toString()
             "/api/jam" -> jamJson().toString()
+            "/api/tonematch" -> toneMatchJson().toString()
             "/api/block" -> block(q["id"] ?: "").toString()
             "/api/plugins" -> JSONArray().apply {
                 PLUGINS.forEach { (n, b, c) -> put(JSONObject().put("uri", "demo:" + n).put("name", n).put("brand", b).put("category", c).put("best", true)) }
@@ -508,6 +532,19 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             "/api/metronome" -> {
                 listOf("on", "volume", "beats", "accent", "sound").forEach { k -> if (o.has(k)) metro.put(k, o.get(k)) }
                 return JSONObject(metro.toString()).put("bpm", bpm)
+            }
+            "/api/tonematch" -> {
+                when (o.optString("action")) {
+                    "use" -> { tmTried = if (o.optInt("part") == 0) "Pink Floyd - Comfortably Numb main" else "Pink Floyd - Comfortably Numb 2"
+                        return toneMatchJson().put("saved", tmTried) }
+                    "try" -> tmTried = o.optString("preset")
+                    "tune" -> tmTuned = true
+                    "amount" -> tmAmount = o.optInt("value", 100)
+                    "remove_eq" -> tmTuned = false
+                    "save" -> return toneMatchJson().put("saved", "$tmTried match")
+                    "reset" -> { tmTried = ""; tmTuned = false }
+                }
+                return toneMatchJson()
             }
             "/api/jam" -> {
                 if (o.has("action")) jamDo(o.getString("action"))

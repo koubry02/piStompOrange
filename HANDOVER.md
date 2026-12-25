@@ -63,6 +63,10 @@ userpatches/overlay/rootfs/     files copied into the image
   usr/lib/pso/looper_ctl.py     the agent's side of the looper (start, commands, tempo, saved loops)
   usr/lib/pso/jam/              pso-jam: analysis.h (listening), follow.h (following), jam.h (drums, bass, sequencer),
                                 jam_load.h, styles.txt, kits.txt, fetch_kits.sh + install_kits.py (the kits); docs/JAM.md
+  usr/lib/pso/tonematch/        pso-tonematch (tonematch.h), lv2render.c (pso-lv2render), demucs patch, rigs.json,
+                                tonemap.txt, fingerprints.txt; docs/TONEMATCH.md
+  usr/lib/pso/tonebuild.py      the tone builder; presetgen.py the preset writer (shared with make_presets.py)
+  usr/lib/pso/tonematch_ctl.py  tone match, the agent's side
   usr/lib/pso/jam_ctl.py        the agent's side of Jam (start, commands, one tempo with the board)
   usr/lib/pso/linein.h          stdin lines for the JACK programs (no stdio buffering behind poll)
   usr/local/sbin/pso-bt-alsa    the ALSA device Bluetooth audio plays into (volume control on a card that is there)
@@ -109,6 +113,8 @@ scripts/hotplug-test/ test_hotplug.sh: interface plugged in and out (pso-audio-r
 scripts/presets/render/  renders the presets through the pedal's arm64 plugins under qemu (setup.sh, then render.py);
                       torture.py puts every picked effect through a loud start, a dirty heap and a second copy
 scripts/looper-test/  the looper: core (test_looper.py), agent side (test_ctl.py), real JACK (test_jack.py)
+scripts/tonematch-test/ tone match: reading (test_tonematch.py), agent side (test_ctl.py), builder under qemu
+                      (test_build.py), real songs against their stems (test_songs.py); the data it ships (make_*)
 scripts/jam-test/     Jam: core and styles (test_jam.py <kits>), agent side (test_ctl.py), real JACK (test_jack.py <kits>)
 scripts/bench/nam/    NAM speed and output, build against build (CI: .github/workflows/bench.yml, on arm64)
 scripts/presets/      make_presets.py writes the 20 factory presets from plugins.json (the plugins' ports, made by lv2db.py

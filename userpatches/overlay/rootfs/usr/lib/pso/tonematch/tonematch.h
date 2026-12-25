@@ -25,6 +25,7 @@
 #define TM_BANDS 21                 /* third octaves, 80 Hz .. 8 kHz centres */
 #define TM_MEDT 17                  /* frames in the time median (about 0.36 s at 48 kHz) */
 #define TM_MEDF 17                  /* bins in the frequency median */
+#define TM_AC 16                    /* the echo profile: attack self-similarity at 16 lags, 100-900 ms */
 
 enum { TM_ALL, TM_MIDDLE, TM_SIDES, TM_LEFT, TM_RIGHT };
 
@@ -38,6 +39,8 @@ typedef struct {
     float room;                     /* decay after notes, dB per second (smaller is a bigger room) */
     float move, move_hz;            /* an LFO's line in the level or balance (prominence; over 12.5 is an LFO) and its rate */
     float playing;                  /* share of frames where the guitar plays */
+    float ac[TM_AC];                /* the echo profile (attacks against themselves later), when has_ac */
+    int has_ac;
     int frames;
 } TMTone;
 
@@ -127,6 +130,7 @@ static int tm_tone(const float *l, const float *r, long n, float fs, int where, 
     float *fe = calloc((size_t)nf, sizeof(float));                    /* frame energy (dB) */
     float *fr = calloc((size_t)nf, sizeof(float));                    /* the same before the harmonic filter */
     float *br_raw = calloc((size_t)nf, sizeof(float));                /* its high-mid against low-mid balance */
+    float *flux = calloc((size_t)nf, sizeof(float));                  /* note attacks: rises in the raw 1-6 kHz spectrum */
     float *band = calloc((size_t)nf * TM_BANDS, sizeof(float));       /* band energy (power) */
     double fl_sum = 0, br_sum = 0; int fl_n = 0;
     float peak = -200;
@@ -149,6 +153,15 @@ static int tm_tone(const float *l, const float *r, long n, float fs, int where, 
             if (hz >= 400 && hz < 1000) lo += v; else if (hz >= 1500 && hz < 4000) hi += v;
         }
         fr[f] = 10.f * log10f((float)er + 1e-20f);
+        if (f > 0) {
+            /* the harmonic filter takes attacks away (they are what an echo repeats): read them in the raw spectrum */
+            float *pr = S + (f - 1) * nb; double fx = 0;
+            for (int k = (int)(1000 / binhz); k < (int)(6000 / binhz) && k <= k_hi; k++) {
+                float d = logf(sr[k] + 1e-6f) - logf(pr[k] + 1e-6f);
+                if (d > 0) fx += d;
+            }
+            flux[f] = (float)fx;
+        }
         br_raw[f] = 10.f * log10f((float)((hi + 1e-20) / (lo + 1e-20)));
     }
     /* the guitar plays where a frame is within 30 dB of the loudest ones (the 95th percentile, not one spike) */
@@ -172,7 +185,7 @@ static int tm_tone(const float *l, const float *r, long n, float fs, int where, 
         for (int b = 0; b < TM_BANDS; b++) { if (TM_CENTRES[b] >= 2000) hi += band[f * TM_BANDS + b]; else if (TM_CENTRES[b] >= 200) lo += band[f * TM_BANDS + b]; }
         br_sum += 10.0 * log10((hi + 1e-20) / (lo + 1e-20));
     }
-    if (on < 10) { free(S); free(H); free(X); free(Y); free(win); free(fe); free(band); free(fr); free(br_raw); return -1; }
+    if (on < 10) { free(S); free(H); free(X); free(Y); free(win); free(fe); free(band); free(fr); free(br_raw); free(flux); return -1; }
     double mean = 0;
     for (int b = 0; b < TM_BANDS; b++) { out->ltas[b] = 10.f * log10f((float)(lt[b] / on) + 1e-20f); mean += out->ltas[b]; }
     mean /= TM_BANDS;
@@ -187,7 +200,7 @@ static int tm_tone(const float *l, const float *r, long n, float fs, int where, 
      *    echo a sharp spike), and shows again at twice its time (the second repeat). */
     {
         float *on = calloc((size_t)nf, sizeof(float));
-        for (long f = 1; f < nf; f++) { float d = fe[f] - fe[f - 1]; on[f] = d > 0 && fe[f] > gate ? d : 0.f; }
+        for (long f = 1; f < nf; f++) on[f] = fe[f] > gate ? flux[f] : 0.f;
         double m = 0; for (long f = 0; f < nf; f++) m += on[f]; m /= nf;
         int l0 = (int)(0.12 * fs / TM_HOP), l1 = (int)(0.9 * fs / TM_HOP);
         int L = l1 * 2 + 4;
@@ -208,6 +221,15 @@ static int tm_tone(const float *l, const float *r, long n, float fs, int where, 
         }
         out->echo = best < 0 ? 0 : best > 1 ? 1 : best;
         out->echo_ms = bl * TM_HOP * 1000.f / fs;
+        /* the echo profile: R averaged in 16 slices of 100-900 ms. Alone it can't tell a delay from a riff that
+         * repeats; against a render of the same riff (the player played along) the difference is the delay */
+        for (int i = 0; i < TM_AC; i++) {
+            float a0 = (0.1f + 0.8f * i / TM_AC) * fs / TM_HOP, a1 = (0.1f + 0.8f * (i + 1) / TM_AC) * fs / TM_HOP;
+            double acc = 0; int c = 0;
+            for (int lag = (int)a0; lag < (int)a1 + 1 && lag <= L; lag++) { acc += R[lag]; c++; }
+            out->ac[i] = c ? (float)(acc / c) : 0.f;
+        }
+        out->has_ac = 1;
         /* how much the sound fills the gaps between notes (delay, reverb, sustain): the level 0.3 s after each
          * peak, against the peak */
         double fill = 0; int fc = 0;
@@ -283,7 +305,7 @@ static int tm_tone(const float *l, const float *r, long n, float fs, int where, 
         out->move_hz = best_hz;
         free(bal);
     }
-    free(S); free(H); free(X); free(Y); free(win); free(fe); free(band); free(fr); free(br_raw);
+    free(S); free(H); free(X); free(Y); free(win); free(fe); free(band); free(fr); free(br_raw); free(flux);
     return 0;
 }
 
@@ -302,7 +324,12 @@ static float tm_distance(const TMTone *a, const TMTone *b) {
     float fill = fabsf(a->fill - b->fill) * 0.25f;            /* 4 dB of gap filled counts as 1 dB */
     float ma = a->move > 12.5f ? 1.f : 0.f, mb = b->move > 12.5f ? 1.f : 0.f;   /* there or not: its size depends on the playing */
     float move = fabsf(ma - mb) * 3.f;
-    return spec + drive + echo + fill + move;
+    float prof = 0;
+    if (a->has_ac && b->has_ac) {                              /* how the attacks repeat: an echo, a delay's repeats */
+        double e = 0; for (int i = 0; i < TM_AC; i++) e += (a->ac[i] - b->ac[i]) * (a->ac[i] - b->ac[i]);
+        prof = 12.f * sqrtf((float)(e / TM_AC));
+    }
+    return spec + drive + echo + fill + move + prof;
 }
 
 /* The match EQ: what to add to `mine` to sound like `want`, in the ten Eq10 bands (31 Hz .. 16 kHz), dB, smoothed

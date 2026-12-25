@@ -38,6 +38,15 @@
  *       The k points of the tone map closest to the target (each line of the map: a chain as JSON, " | ", its tone),
  *       closest first: {"d": distance, "chain": ...} per line.
  *
+ *   pso-tonematch cut <dry.wav> <from> <to> <seconds> <out.f32>
+ *       The player's dry guitar for the builder: the loudest <seconds> between from and to (mono float32 at 48 kHz),
+ *       and its level: {"rms": dBFS, "from": s}.
+ *
+ *   pso-tonematch residual <mix.wav> <stems folder> <out.wav>
+ *       The guitars, from the neural model's stems: the mix less the drums, bass, vocals and piano stems (what the
+ *       model calls guitar and other together). Better than its guitar stem alone, which hands the low end of
+ *       drop-tuned guitars to the bass and gates between notes (tested on MUSDB18 songs against their own stems).
+ *
  *   pso-tonematch fix <target.txt> <render.f32> [amount]
  *       The match EQ (Eq10 bands) that brings a render to the target.
  */
@@ -200,13 +209,15 @@ static int rec(int song, double seconds, const char *out, int dry, const char *d
 }
 
 /* ------------------------------------------------------------------ fingerprints */
+static void tail_extras(const char *s, TMTone *t);
 typedef struct { char name[64]; TMTone t; } Print;
 
 static void print_tone(FILE *o, const TMTone *t) {
     fprintf(o, "%.4f %.2f %.3f %.0f %.1f %.3f %.2f %.2f", t->flatness, t->bright, t->echo, t->echo_ms, t->room, t->move,
             t->fill, t->level);
     for (int b = 0; b < TM_BANDS; b++) fprintf(o, " %.2f", t->ltas[b]);
-    fprintf(o, " %.2f", t->move_hz);                     /* last, so older lines (without it) still read */
+    fprintf(o, " %.2f", t->move_hz);                     /* after the bands, so older lines (without these) still read */
+    if (t->has_ac) for (int i = 0; i < TM_AC; i++) fprintf(o, " %.3f", t->ac[i]);
 }
 
 static int read_prints(const char *path, Print *p, int maxp) {
@@ -228,6 +239,7 @@ static int read_prints(const char *path, Print *p, int maxp) {
         t->flatness = v[0]; t->bright = v[1]; t->echo = v[2]; t->echo_ms = v[3]; t->room = v[4]; t->move = v[5];
         t->fill = v[6]; t->level = v[7];
         for (int b = 0; b < TM_BANDS; b++) t->ltas[b] = v[8 + b];
+        tail_extras(s, t);
         n++;
     }
     fclose(f);
@@ -270,8 +282,8 @@ static int analyze(const char *song, const char *prints, const char *stem) {
     for (int i = 0; i < k; i++) {
         TMPart *p = &parts[i];
         char words[256]; describe(&p->tone, words, sizeof words);
-        printf("%s{\"where\":\"%s\",\"where_id\":%d,\"from\":%.1f,\"to\":%.1f,\"share\":%.2f,\"sounds\":\"%s\",\"tone\":", i ? "," : "",
-               where_name(p->where), p->where, p->from, p->to, p->share, words);
+        printf("%s{\"where\":\"%s\",\"where_id\":%d,\"from\":%.1f,\"to\":%.1f,\"share\":%.2f,\"level\":%.1f,\"sounds\":\"%s\",\"tone\":",
+               i ? "," : "", where_name(p->where), p->where, p->from, p->to, p->share, p->tone.level, words);
         json_tone(&p->tone);
         /* presets, closest first */
         int order[128]; float d[128];
@@ -337,6 +349,14 @@ static float *read_f32(const char *path, long *frames) {
     return b;
 }
 
+/* After the bands: move_hz, then the echo profile, when the line has them. */
+static void tail_extras(const char *s, TMTone *t) {
+    char *end; float v[1 + TM_AC]; int k = 0;
+    while (k < 1 + TM_AC) { v[k] = strtof(s, &end); if (end == s) break; s = end; k++; }
+    if (k >= 1) t->move_hz = v[0];
+    if (k == 1 + TM_AC) { for (int i = 0; i < TM_AC; i++) t->ac[i] = v[1 + i]; t->has_ac = 1; }
+}
+
 static int parse_tone(const char *s, TMTone *t) {
     float v[8 + TM_BANDS]; int k = 0; char *end;
     while (k < 8 + TM_BANDS) { v[k] = strtof(s, &end); if (end == s) break; s = end; k++; }
@@ -345,6 +365,7 @@ static int parse_tone(const char *s, TMTone *t) {
     t->flatness = v[0]; t->bright = v[1]; t->echo = v[2]; t->echo_ms = v[3]; t->room = v[4]; t->move = v[5];
     t->fill = v[6]; t->level = v[7];
     for (int b = 0; b < TM_BANDS; b++) t->ltas[b] = v[8 + b];
+    tail_extras(s, t);
     return 0;
 }
 
@@ -428,6 +449,37 @@ static int score(const char *target, double seconds, int nf, char **files) {
     return 0;
 }
 
+static int residual(const char *mixp, const char *dir, const char *out) {
+    float *ml, *mr; int mfs;
+    long nm = wav_read(mixp, &ml, &mr, &mfs);
+    if (nm <= 0) { printf("{\"error\":\"can't read the mix\"}\n"); return 1; }
+    static const char *names[] = { "target_0_drums.wav", "target_1_bass.wav", "target_3_vocals.wav", "target_5_piano.wav" };
+    float *ol = NULL, *orr = NULL; long n = 0; int fs = 0;
+    for (int k = 0; k < 4; k++) {
+        char p[2048]; snprintf(p, sizeof p, "%s/%s", dir, names[k]);
+        float *l, *r; int sfs;
+        long ns = wav_read(p, &l, &r, &sfs);
+        if (ns <= 0) { printf("{\"error\":\"no %s\"}\n", names[k]); return 1; }
+        if (!ol) {
+            /* the mix at the stems' rate (the model works at 44.1 kHz) */
+            fs = sfs; n = ns;
+            ol = malloc(sizeof(float) * n); orr = malloc(sizeof(float) * n);
+            double ratio = mfs / (double)fs;
+            for (long i = 0; i < n; i++) {
+                double t = i * ratio; long j = (long)t; double f = t - j;
+                if (j + 1 < nm) { ol[i] = (float)(ml[j] * (1 - f) + ml[j + 1] * f); orr[i] = (float)(mr[j] * (1 - f) + mr[j + 1] * f); }
+                else ol[i] = orr[i] = 0;
+            }
+        }
+        long m = ns < n ? ns : n;
+        for (long i = 0; i < m; i++) { ol[i] -= l[i]; orr[i] -= r[i]; }
+        free(l); free(r);
+    }
+    if (wav_write(out, ol, orr, n, fs)) { printf("{\"error\":\"can't write\"}\n"); return 1; }
+    printf("{\"ok\":1}\n");
+    return 0;
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IOLBF, 0);
     if (argc >= 6 && !strcmp(argv[1], "rec") && !strcmp(argv[2], "along")) return rec(1, atof(argv[3]), argv[4], 0, argv[5]);
@@ -452,6 +504,47 @@ int main(int argc, char **argv) {
     if (argc >= 5 && !strcmp(argv[1], "score")) return score(argv[2], atof(argv[3]), argc - 4, argv + 4);
     if (argc >= 4 && !strcmp(argv[1], "tones")) return tones(atof(argv[2]), argc - 3, argv + 3);
     if (argc >= 5 && !strcmp(argv[1], "nearest")) return nearest(argv[2], argv[3], atoi(argv[4]));
+    if (argc >= 4 && !strcmp(argv[1], "drytone")) {    /* a mono float32 take's tone, as a target line */
+        long n; float *b = read_f32(argv[2], &n);
+        if (!b) { printf("{\"error\":\"can't read\"}\n"); return 1; }
+        n *= 2;                                         /* read_f32 counted stereo frames */
+        TMTone t;
+        if (tm_tone(b, b, n, 48000.f, TM_ALL, &t)) { printf("{\"error\":\"no guitar\"}\n"); return 1; }
+        FILE *o = fopen(argv[3], "w");
+        if (!o) return 1;
+        fprintf(o, "dry | "); print_tone(o, &t); fprintf(o, "\n"); fclose(o);
+        printf("{\"ok\":1}\n");
+        return 0;
+    }
+    if (argc >= 7 && !strcmp(argv[1], "cut")) {
+        float *l, *r; int fs;
+        long n = wav_read(argv[2], &l, &r, &fs);
+        if (n <= 0) { printf("{\"error\":\"can't read the guitar\"}\n"); return 1; }
+        long a = (long)(atof(argv[3]) * fs), b = (long)(atof(argv[4]) * fs), len = (long)(atof(argv[5]) * fs);
+        if (a < 0) a = 0;
+        if (b > n || b <= a) b = n;
+        if (b - a < len) { a = b - len; if (a < 0) a = 0; }
+        /* the loudest window, in steps of a tenth of a second */
+        long best = a; double be = -1, step = fs / 10;
+        for (long o = a; o + len <= b; o += (long)step) {
+            double e = 0; for (long i = o; i < o + len; i += 4) e += (double)l[i] * l[i];
+            if (e > be) { be = e; best = o; }
+        }
+        if (best + len > n) len = n - best;
+        FILE *o = fopen(argv[6], "wb");
+        if (!o) return 1;
+        /* to 48 kHz (the render host's rate), linear */
+        double ratio = fs / 48000.0; long m = (long)(len / ratio); double e = 0;
+        for (long i = 0; i < m; i++) {
+            double x = best + i * ratio; long k = (long)x; double f = x - k;
+            float v = (float)(l[k] * (1 - f) + (k + 1 < n ? l[k + 1] : l[k]) * f);
+            fwrite(&v, 4, 1, o); e += v * v;
+        }
+        fclose(o);
+        printf("{\"ok\":1,\"rms\":%.1f,\"from\":%.2f}\n", 10 * log10(e / (m ? m : 1) + 1e-20), best / (double)fs);
+        return 0;
+    }
+    if (argc >= 5 && !strcmp(argv[1], "residual")) return residual(argv[2], argv[3], argv[4]);
     if (argc >= 4 && !strcmp(argv[1], "fix")) {
         TMTone want, got; long n;
         float *b = read_f32(argv[3], &n);

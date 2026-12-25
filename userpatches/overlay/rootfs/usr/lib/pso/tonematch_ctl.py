@@ -1,53 +1,71 @@
-"""Tone match, the agent's side. The player plays a song on their phone over Bluetooth; the pedal records a short
-part (pso-tonematch rec song), picks the guitar out (the neural model, pso-demucs, when it is on the pedal: at low
-priority on two cores, while nobody plays; else by where it sits in the mix), finds the guitars in it (a song can
-have several), and for each says what it sounds like and which presets come closest. The player tries one, plays
-the same part, and the pedal sets a match EQ (an Eq10 block named Tone match EQ, right before the Out block) to
-bring their sound to the song's, with an amount to dial it back; it also says if the song has more or less gain or
-an echo the preset lacks.
+"""Tone match, the agent's side: a preset built to sound like the guitar in a song.
 
-States: idle, listening, separating, analyzing, ready, tuning, tuned, error. One job at a time, on its own thread;
-the app polls GET /api/tonematch.
+1. Listen: the player plays the song on their phone over Bluetooth and plays along for a few seconds; the pedal
+   records both together (pso-tonematch rec along). Not playing along works too (a reference guitar stands in).
+2. Build, with the audio engine off (the whole board for it): the guitar is picked out of the mix (pso-demucs, the
+   neural model, when it is there; else by where it sits), the guitars in the song are found (a song can have
+   several: by place and section), and for each (the main one first, up to three) a chain is built from the pedal's
+   own effects (tonebuild.py: the famous player's rig when the song's artist is known, the tone map's nearest points,
+   then renders of the player's own take). Audio comes back on.
+3. Choose: each guitar, with what it sounds like and the chain built for it. Using one writes it as a new preset
+   (named after the song) and loads it. A match EQ can be fine-tuned by playing the part again (tune), with an
+   amount; the presets the pedal has that come closest are offered too.
+
+States: idle, listening, separating, building, ready, tuning, tuned, error. One job at a time, on its own thread.
 """
 import json
 import os
+import re
+import shutil
 import subprocess
 import threading
 import time
+
+import tonebuild as TB
 
 DIR = "/var/lib/pso/tonematch"
 BIN = "/usr/local/bin/pso-tonematch"
 DEMUCS = "/usr/local/bin/pso-demucs"
 MODEL = "/usr/share/pso/models/ggml-model-htdemucs-6s-f16.bin"
-PRINTS = "/usr/lib/pso/tonematch/fingerprints.txt"
+HERE = os.path.dirname(os.path.abspath(__file__))
+PRINTS = os.path.join(HERE, "tonematch", "fingerprints.txt")
+TONEMAP = os.path.join(HERE, "tonematch", "tonemap.txt")
+REFERENCE = "/home/pistomp/data/user-files/Audio Recordings/Metal Guitar DI.wav"
 EQ_URI = "http://moddevices.com/plugins/caps/Eq10"
-EQ_BANDS = ("band31hz", "band63hz", "band125hz", "band250hz", "band500hz", "band1khz", "band2khz", "band4khz",
-            "band8khz", "band16khz")
+EQ_BANDS = TB.EQ_SYMS
 EQ_ROLE = "Tone_match_EQ"
+MAX_PARTS = 3
 
 
 class ToneMatch:
     def __init__(self, board=lambda: None, presets=lambda: [], load=lambda i: False, log=print, run=None,
-                 save=lambda title: None, tag=lambda title, tags: None,
-                 dir=DIR, binary=BIN, demucs=DEMUCS, model=MODEL, prints=PRINTS):
+                 save=lambda title: None, tag=lambda title, tags: None, audio_off=lambda: None, audio_on=lambda: None,
+                 now_playing=lambda: {}, write_dir="/home/pistomp/data/.pedalboards", refresh=lambda: None,
+                 dir=DIR, binary=BIN, demucs=DEMUCS, model=MODEL, prints=PRINTS, tonemap=TONEMAP, reference=REFERENCE,
+                 builder=None):
         self.board, self.presets, self.load, self.log = board, presets, load, log
         self.save_fn, self.tag_fn = save, tag
-        self.tried = ""              # the preset tried last (its name), for the new preset's name and tags
+        self.audio_off, self.audio_on, self.now_playing = audio_off, audio_on, now_playing
+        self.write_dir, self.refresh = write_dir, refresh
         self.run = run or self._run
-        self.dir, self.bin, self.demucs, self.model, self.prints = dir, binary, demucs, model, prints
+        self.dir, self.bin, self.demucs, self.model = dir, binary, demucs, model
+        self.prints, self.tonemap, self.reference = prints, tonemap, reference
+        self.builder = builder or self._build_part
         self.lock = threading.Lock()
-        self.state, self.error, self.progress, self.step = "idle", "", 0.0, ""
-        self.result = None           # {"stem": bool, "parts": [...]}
+        self.state, self.error, self.step, self.progress = "idle", "", "", 0.0
+        self.result = None           # {"stem", "track", "rig", "parts": [{..., "built": {...}}], "played": bool}
         self.part = 0
-        self.tune = None             # {"eq": [...] at 100%, "gain", "echo", "inst"}
+        self.tried = ""
+        self.tune = None
         self.amount = 1.0
         self.job = None
+        self._t0 = time.time()
 
     # ------------------------------------------------------------ plumbing
     @staticmethod
     def _run(args, timeout, nice=False):
         if nice:
-            args = ["nice", "-n", "19", "taskset", "-c", "2-3"] + args
+            args = ["nice", "-n", "10"] + args
         p = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
         out = (p.stdout or "").strip().splitlines()
         return p.returncode, (out[-1] if out else ""), (p.stderr or "")[-400:]
@@ -81,54 +99,154 @@ class ToneMatch:
             raise RuntimeError(j["error"])
         return j
 
-    # ------------------------------------------------------------ listen to the song
-    def listen(self, seconds=12.0, separate=True):
-        seconds = max(6.0, min(30.0, float(seconds)))
+    def _say(self, state, step, frac=None):
+        self.state, self.step = state, step
+        if frac is not None:
+            self.progress = frac
+
+    # ------------------------------------------------------------ 1 + 2: listen and build
+    def listen(self, seconds=10.0, separate=True):
+        seconds = max(6.0, min(20.0, float(seconds)))
         os.makedirs(self.dir, exist_ok=True)
         self._start(self._listen, seconds, separate)
         return self.read()
 
     def _listen(self, seconds, separate):
-        song = os.path.join(self.dir, "song.wav")
-        stem_dir = os.path.join(self.dir, "stems")
-        self.result, self.tune, self.part = None, None, 0
-        self.state, self.step, self.progress = "listening", "Listening to the song", 0.0
+        song, dry = os.path.join(self.dir, "song.wav"), os.path.join(self.dir, "dry.wav")
+        self.result, self.tune, self.part, self.tried = None, None, 0, ""
         self._t0 = time.time()
-        code, line, _ = self.run([self.bin, "rec", "song", "%.1f" % seconds, song], timeout=seconds + 20)
-        self._json(line, "Recording the song")
-        stem = None
-        if separate and self.separation():
-            self.state, self.step = "separating", "Picking the guitar out of the mix"
-            if os.path.isdir(stem_dir):
-                for f in os.listdir(stem_dir):
-                    os.remove(os.path.join(stem_dir, f))
-            os.makedirs(stem_dir, exist_ok=True)
-            code, line, err = self.run([self.demucs, self.model, song, stem_dir], timeout=900, nice=True)
-            cand = [os.path.join(stem_dir, f) for f in os.listdir(stem_dir) if "guitar" in f.lower()]
-            if code == 0 and cand:
-                stem = cand[0]
-            else:
-                self.log("tonematch: separation failed, using the mix: %s" % err)
-        self.state, self.step = "analyzing", "Finding the guitars"
-        args = [self.bin, "analyze", song, self.prints] + ([stem] if stem else [])
-        code, line, _ = self.run(args, timeout=120, nice=True)
-        res = self._json(line, "Finding the guitars")
-        known = {p.get("title") for p in self.presets()}
-        for part in res.get("parts", []):
-            part["presets"] = [q for q in part.get("presets", []) if not known or q["name"] in known] or part.get("presets", [])
-        self.result = res
-        self.state, self.step, self.progress = "ready", "", 1.0
+        track = {}
+        try:
+            track = self.now_playing() or {}
+        except Exception:  # noqa: BLE001
+            pass
+        self._say("listening", "Listening to the song (play along)", 0.02)
+        code, line, _ = self.run([self.bin, "rec", "along", "%.1f" % seconds, song, dry], timeout=seconds + 20)
+        rec = self._json(line, "Recording the song")
+        played = float(rec.get("dry_peak", 0)) > 0.01
+        rig = TB.find_rig(track.get("artist", ""))
+        # the whole board for the rest: the audio engine stops (the looper and the band come back with it)
+        self.audio_off()
+        try:
+            stem = None
+            if separate and self.separation():
+                self._say("separating", "Picking the guitar out of the mix", 0.1)
+                stem_dir = os.path.join(self.dir, "stems")
+                shutil.rmtree(stem_dir, ignore_errors=True)
+                os.makedirs(stem_dir, exist_ok=True)
+                code, line, err = self.run([self.demucs, self.model, song, stem_dir], timeout=900)
+                resid = os.path.join(stem_dir, "guitars.wav")
+                ok = code == 0 and self._json(self.run([self.bin, "residual", song, stem_dir, resid], timeout=120)[1], "Picking the guitar out")
+                if ok and os.path.exists(resid):
+                    stem = resid                     # the mix less drums, bass, vocals and piano: every guitar, lows kept
+                else:
+                    self.log("tonematch: separation failed, using the mix: %s" % err)
+            self._say("building", "Finding the guitars", 0.45)
+            code, line, _ = self.run([self.bin, "analyze", song, self.prints] + ([stem] if stem else []), timeout=180)
+            res = self._json(line, "Finding the guitars")
+            parts = self._rank(res.get("parts", []))[:MAX_PARTS]
+            known = {p.get("title") for p in self.presets()}
+            for p in parts:
+                p["presets"] = [q for q in p.get("presets", []) if not known or q["name"] in known] or p.get("presets", [])
+            for k, p in enumerate(parts):
+                self._say("building", "Building the tone for %s" % self._part_name(p, k, len(parts)),
+                          0.5 + 0.45 * k / max(1, len(parts)))
+                try:
+                    p["built"] = self.builder(song if not stem else stem, p, dry if played else None, rig)
+                except Exception as e:  # noqa: BLE001
+                    p["built"] = None
+                    self.log("tonematch: building %d: %s" % (k, e))
+                p["name"] = self._part_name(p, k, len(parts))
+            self.result = {"stem": stem is not None, "track": track, "rig": rig and {k: rig[k] for k in ("name", "gain", "tone3000")},
+                           "parts": parts, "played": played}
+        finally:
+            self._say("building", "Starting the audio again", 0.97)
+            self.audio_on()
+        if not any(p.get("built") for p in self.result["parts"]):
+            raise RuntimeError("couldn't build a tone for this song; try a part where the guitar is clearer")
+        self._say("ready", "", 1.0)
 
-    # ------------------------------------------------------------ try a preset
+    @staticmethod
+    def _rank(parts):
+        """The main guitar first: the one that plays most of the time and loudest; a lead in the middle counts more."""
+        def score(p):
+            return p.get("share", 0) * 10 ** (p.get("level", 0) / 40.0) * (1.25 if p.get("where") == "middle" else 1.0)
+        return sorted(parts, key=score, reverse=True)
+
+    @staticmethod
+    def _part_name(p, k, n):
+        if n == 1:
+            return "the guitar"
+        where = {"both sides": "rhythm (both sides)", "left": "left guitar", "right": "right guitar", "middle": "middle guitar"}
+        name = where.get(p.get("where"), "guitar %d" % (k + 1))
+        if k == 0:
+            name = "main: " + name
+        return name
+
+    def _build_part(self, source, part, dry_wav, rig):
+        """One guitar part's chain: its target, the player's take over the same seconds (or the reference guitar)."""
+        tgt = os.path.join(self.dir, "target.txt")
+        code, line, _ = self.run([self.bin, "target", source, str(part.get("where_id", 0)), "%.2f" % part.get("from", 0),
+                                  "%.2f" % part.get("to", 0), tgt], timeout=120)
+        self._json(line, "Reading the part")
+        dry_f32 = os.path.join(self.dir, "dry.f32")
+        src = dry_wav if dry_wav else self.reference
+        a, b = (part.get("from", 0), part.get("to", 0)) if dry_wav else (2.0, 14.0)
+        code, line, _ = self.run([self.bin, "cut", src, "%.2f" % a, "%.2f" % b, "%.1f" % TB.SECONDS, dry_f32], timeout=60)
+        self._json(line, "Reading your guitar")
+        b = TB.Builder(tgt, dry_f32, tonemap=self.tonemap if os.path.exists(self.tonemap) else None, rig=rig, log=self.log,
+                       progress=lambda f, s: None)
+        try:
+            res = b.build()
+        finally:
+            b.close()
+        return {"chain": res["chain"], "level": res["level"], "distance": res["distance"], "sounds": TB.describe(res),
+                "match": max(0, round(100 * (1 - res["distance"] / 20.0))), "seconds": res["seconds"]}
+
+    # ------------------------------------------------------------ 3: choose
+    def use(self, part, name=""):
+        """Writes the chosen guitar's built chain as a new preset, named after the song, and loads it."""
+        if not self.result:
+            raise ValueError("listen to a song first")
+        k = max(0, min(int(part), len(self.result["parts"]) - 1))
+        p = self.result["parts"][k]
+        if not p.get("built"):
+            raise ValueError("no tone was built for that guitar")
+        tr = self.result.get("track") or {}
+        base = " ".join(str(name or "").split())[:40]
+        if not base:
+            song = " - ".join(x for x in (tr.get("artist"), tr.get("title")) if x)[:34] or "Tone match"
+            base = song if len(self.result["parts"]) == 1 else "%s %s" % (song, ["main", "2", "3"][min(k, 2)])
+        base = base.strip()
+        titles = {x.get("title", "").lower() for x in self.presets()}
+        bundles = set(os.listdir(self.write_dir)) if os.path.isdir(self.write_dir) else set()
+        title, n = base, 2
+        while title.lower() in titles or TB.PG.bundle_name(title) in bundles:
+            title, n = "%s %d" % (base, n), n + 1
+        TB.write_preset(p["built"], self.write_dir, title)
+        self.refresh()
+        bundle = TB.PG.bundle_name(title)
+        idx = next((x["i"] for x in self.presets() if os.path.basename(str(x.get("bundle", "")).rstrip("/")) == bundle
+                    or x.get("title") == title), None)
+        tags = ["Tone match"] + ([self.result["rig"]["name"]] if self.result.get("rig") else [])
+        try:
+            self.tag_fn(title, tags)
+        except Exception as e:  # noqa: BLE001
+            self.log("tonematch: tags: %s" % e)
+        if idx is not None:
+            self.load(idx)
+        self.part, self.tried, self.tune = k, title, None
+        return {**self.read(), "saved": title, "loaded": idx is not None}
+
     def try_preset(self, part, name):
+        """One of the pedal's own presets that comes close (the fingerprint suggestions)."""
         if not self.result:
             raise ValueError("listen to a song first")
         self.part = max(0, min(int(part), len(self.result["parts"]) - 1))
         idx = next((p["i"] for p in self.presets() if p.get("title") == name), None)
         if idx is None:
             raise ValueError("that preset isn't on the pedal")
-        self.tune = None
-        self.tried = name
+        self.tune, self.tried = None, name
         ok = self.load(idx)
         return {**self.read(), "loaded": bool(ok)}
 
@@ -143,26 +261,24 @@ class ToneMatch:
 
     def _tune(self, seconds):
         me = os.path.join(self.dir, "me.wav")
-        self.state, self.step = "tuning", "Play the same part"
+        self._say("tuning", "Play the same part")
         code, line, _ = self.run([self.bin, "rec", "me", "%.1f" % seconds, me], timeout=seconds + 20)
         self._json(line, "Recording you")
         p = self.result["parts"][self.part]
-        self.state, self.step = "tuning", "Matching"
+        self._say("tuning", "Matching")
         code, line, _ = self.run([self.bin, "eq", os.path.join(self.dir, "song.wav"), str(p.get("where_id", 0)),
                                   "%.2f" % p.get("from", 0), "%.2f" % p.get("to", 0), me, "1.0"], timeout=120, nice=True)
         res = self._json(line, "Matching")
         self.tune = {"eq": res["eq"], "gain": res.get("gain", "same"), "echo": res.get("echo", "same"),
                      "distance": res.get("distance", 0)}
         self._apply()
-        self.state, self.step = "tuned", ""
+        self._say("tuned", "")
 
     def _eq_inst(self, b):
         with b.lock:
             return next((i for i in b.plugins if i.split("/")[-1].startswith(EQ_ROLE)), None)
 
     def _apply(self):
-        """The EQ block: put in before the Out block (or at the end), then its ten bands set to the match scaled by
-        the amount."""
         b = self.board()
         if b is None or not self.tune:
             return
@@ -192,16 +308,14 @@ class ToneMatch:
         return self.read()
 
     def save(self, name=""):
-        """The tone made here as a new preset: the preset tried, with the match EQ (and whatever the player changed),
-        under a name of its own (the song's, if given), tagged Tone match. The preset tried stays as it was."""
+        """The preset playing now (a built one, or one tried, with the fine-tuning) saved as a new preset."""
         if not self.result:
             raise ValueError("listen to a song first")
         base = " ".join(str(name or "").split())[:40] or ("%s match" % self.tried if self.tried else "Tone match")
         titles = {p.get("title", "").lower() for p in self.presets()}
         title, n = base, 2
         while title.lower() in titles:
-            title = "%s %d" % (base, n)
-            n += 1
+            title, n = "%s %d" % (base, n), n + 1
         self.save_fn(title)
         src = next((p for p in self.presets() if p.get("title") == self.tried), {})
         tags = ["Tone match"] + [t for t in src.get("tags", []) if t != "Tone match"]
@@ -209,7 +323,6 @@ class ToneMatch:
             self.tag_fn(title, tags[:6])
         except Exception as e:  # noqa: BLE001
             self.log("tonematch: tags: %s" % e)
-        self.saved = title
         return {**self.read(), "saved": title}
 
     def reset(self):
@@ -223,6 +336,12 @@ class ToneMatch:
         if self.tune:
             tune = {**{k: v for k, v in self.tune.items() if k != "inst"},
                     "eq_now": [round(v * self.amount, 1) for v in self.tune["eq"]], "amount": round(self.amount * 100)}
-        return {"state": self.state, "step": self.step, "error": self.error, "separation": self.separation(),
-                "elapsed": round(time.time() - getattr(self, "_t0", time.time()), 1) if self._busy() else 0,
-                "result": self.result, "part": self.part, "tune": tune}
+        res = None
+        if self.result:
+            res = dict(self.result, parts=[{k: v for k, v in p.items() if k != "built"} | (
+                {"built": {k: p["built"][k] for k in ("sounds", "distance", "match", "level", "seconds")}} if p.get("built") else {"built": None})
+                for p in self.result["parts"]])
+        return {"state": self.state, "step": self.step, "progress": round(self.progress, 2), "error": self.error,
+                "separation": self.separation(), "map": os.path.exists(self.tonemap),
+                "elapsed": round(time.time() - self._t0, 1) if self._busy() else 0,
+                "result": res, "part": self.part, "tried": self.tried, "tune": tune}

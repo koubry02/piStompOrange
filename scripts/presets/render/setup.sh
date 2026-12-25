@@ -36,5 +36,5 @@ if [[ ! -f "nm/Tim R JCM2000 Crunch.nam" ]]; then
 	git -C nm checkout -q HEAD -- "Tim R JCM2000 Crunch.nam"
 fi
 mkdir -p tools
-aarch64-linux-gnu-gcc -O2 -Wall -Wno-array-bounds -Wno-stringop-overflow -o tools/host "$here/host.c" -ldl -Wl,--no-as-needed -lm   # libm for every plugin, as mod-host has it
+aarch64-linux-gnu-gcc -O2 -Wall -Wno-array-bounds -Wno-stringop-overflow -o tools/host "$here/../../../userpatches/overlay/rootfs/usr/lib/pso/tonematch/lv2render.c" -ldl -Wl,--no-as-needed -lm   # libm for every plugin, as mod-host has it
 echo "ready: python3 $here/render.py $w <out dir>"

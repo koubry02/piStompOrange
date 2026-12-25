@@ -1,0 +1,120 @@
+# Tone match: a preset built to sound like the guitar in a song
+
+Play a song on the phone over Bluetooth. Press Listen at a part where the guitar plays and play along for ten
+seconds. The pedal then works out each guitar in the song and builds a preset for it from its own amps, pedals,
+cabs and effects. Choose a guitar, and its preset is saved, named after the song, and loaded.
+
+## The steps on the pedal
+
+1. **Listen** (`pso-tonematch rec along`): the song from the Bluetooth player and the dry guitar from In 1 are
+   recorded together, sample for sample. If nobody played along, a reference guitar (pi-Stomp's DI recording)
+   stands in.
+2. **Audio off.** The audio engine stops (`systemctl stop mod-ui mod-host jack`), so the build gets the whole board.
+   The looper and the band rejoin JACK by themselves afterwards.
+3. **Separation** (`pso-demucs`, HT-Demucs 6 stems via demucs.cpp, when it is on the pedal):
+   - The guitars are the mix less the model's drums, bass, vocals and piano (`pso-tonematch residual`). Not its
+     guitar stem alone, which gives drop-tuned low end to the bass and gates between notes.
+   - Measured on MUSDB18 songs against their own stems, average distance to the real guitars:
+
+     | Source | Distance |
+     |---|---|
+     | Residual | 6.9 |
+     | Guitar stem | 10.1 |
+     | Mix by place, no model | 9.9 |
+
+   - Without the model, the guitar is found in the mix by place.
+   - demucs.cpp runs with our patch (`tonematch/demucs-cpp-blocks.patch`): im2col and GEMM in blocks. Peak memory
+     goes from 1.9 GB to 0.87 GB for a 7.8 s window, with the same output.
+4. **The guitars** (`pso-tonematch analyze`, `tonematch.h`):
+   - A song can hold several guitars. Each place is tried (both sides, left, right, middle), then sections in 6 s
+     windows.
+   - Parts that sound alike are one guitar.
+   - They are ranked by how much of the song each plays, how loud it is, and whether it is in the middle (a lead).
+     The main one comes first.
+5. **Build each guitar** (`tonebuild.py`, up to three):
+   - **Seeds:**
+     - when the song's artist (from the phone, over AVRCP) is in `rigs.json` (222 players across the genres), that
+       player's amp and drive families, mapped to the pedal's plugins;
+     - the tone map's nearest points.
+   - **Refining on your own take,** each candidate rendered offline (`pso-lv2render`) through the pedal's real
+     plugins and scored (`pso-tonematch score`):
+     - gain;
+     - a pedal in front, and a Muff or fuzz into a nearly clean amp;
+     - the cab IR;
+     - the tone knobs, one at a time;
+     - a compressor;
+     - effects (rooms, a big plate, slow chorus or phaser, delays at the measured time and at 380, 480 and 600 ms),
+       each kept only when the render comes closer, or when the player's rig has it and it sounds as close;
+     - a final match EQ (Eq10), kept only if it helps;
+     - the level set to -20 dBFS like the factory presets.
+   - Knobs are found by their names in the plugins' TTL (gain, drive, bass, mid, treble, presence, tone, level), so
+     any mono amp or drive plugin takes part.
+6. **Audio on.** The app lists each guitar with what it sounds like, the chain built, how close it is, and the
+   presets the pedal has that come closest (fingerprints).
+7. **Use one** (`/api/tonematch {action: use}`): `presetgen.write_bundle` writes it as a new preset, named after the
+   song, never over another one. It is tagged Tone match and the player's name, then loaded.
+8. **Fine-tune** (optional): play the part again for a matching EQ before the Out block, with an amount, gain hints,
+   and Save as new.
+
+## The tone
+
+`tonematch.h` reads a guitar recording as:
+- **Spectrum:** third octaves, 80 Hz to 8 kHz, level taken out, on the harmonic part (harmonic-percussive median
+  filtering).
+- **Drive:** spectral flatness, 500 Hz to 5 kHz.
+- **Brightness.**
+- **Echo** (attacks in the raw 1 to 6 kHz flux), and an echo profile (attack self-similarity at 16 lags from 100 to
+  900 ms) compared between song and render.
+- **Gap fill:** how far the level dips 0.3 s after a note.
+- **Fast LFO:** a sharp line in the level's spectrum, 2 to 12 Hz. Tremolo is heard; a slow phaser can't be read
+  from a few seconds.
+
+`tm_distance` weighs these into one number: 0 is the same, under about 3 is close.
+
+## The tone map
+
+`tonematch/tonemap.txt` holds the pedal's amps, drives and cabs at thousands of settings, each with its tone. For
+each amp and cab pair:
+- a Latin hypercube over all its knobs at once;
+- each drive in front of each amp, also into an amp nearly clean;
+- for each reference guitar.
+
+It is built natively in CI, in the `tonemap` job of image.yml (arm64, Debian trixie, the pedal's plugin set; cached
+on everything that shapes it), and put in the image and the update. Locally:
+
+```
+python3 scripts/tonematch-test/make_tonemap.py <render work dir> <dry guitars, by commas> <user-files with IRs>
+```
+
+The lookup (`pso-tonematch nearest`) is a linear scan in C: milliseconds.
+
+## Famous players
+
+`scripts/tonematch-test/make_rigs.py` writes `tonematch/rigs.json`:
+- each player, with the artist and band names that find them, amp and drive families, effects, the sound in words,
+  and TONE3000 search words;
+- `families`, which maps each kind of amp or pedal to the pedal's plugins.
+
+The app offers the TONE3000 searches for the player's rig, and a capture added there is tried the next time.
+
+## Tests (scripts/tonematch-test)
+
+- `test_tonematch.py <renders> <kits>`: the reading, on the factory preset renders.
+  - drive, echo, tremolo;
+  - songs mixed from a render with the band and a voice: the right preset in the top three;
+  - the match EQ recovers a known EQ.
+- `test_ctl.py`: the agent's side with stand-ins.
+  - audio off and on;
+  - separation or the mix;
+  - several guitars to choose from;
+  - presets named after the song;
+  - errors said plainly;
+  - fine-tune.
+- `test_build.py <render work dir> <renders> <user-files>`: the builder under qemu with the pedal's arm64 plugins.
+  - a factory preset as the song: Plexi Crunch rebuilt as GxPlexi with the 1960 SM57 cab;
+  - a Gilmour-style lead: rebuilt as Big Muff, GxSupersonic and the 2x12.
+- `test_songs.py <musdb7> <demucs.cpp.main> <model> ...`: real songs (MUSDB18 7 s excerpts, CC BY 4.0) against their
+  own stems.
+  - how well the guitars are read;
+  - built presets against the closest factory preset.
+- `make_fingerprints.sh`, `make_tonemap.py`, `make_rigs.py`, `ci_tonemap.sh`: the data the pedal ships.

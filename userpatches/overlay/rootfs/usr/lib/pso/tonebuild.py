@@ -140,9 +140,40 @@ except Exception:  # noqa: BLE001
     PG_BROKEN = {}
 
 
+RIGS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tonematch", "rigs.json")
+
+
+def load_rigs(path=RIGS):
+    try:
+        return json.load(open(path))
+    except (OSError, ValueError):
+        return {"rigs": [], "families": {}}
+
+
+def find_rig(artist, rigs=None):
+    """The famous player behind a song, from its artist (as the phone sends it): the first rig naming that artist."""
+    a = " " + re.sub(r"[^a-z0-9&/' ]", " ", (artist or "").lower()) + " "
+    a = re.sub(r"\s+", " ", a)
+    for r in (rigs or load_rigs())["rigs"]:
+        for name in r["artists"]:
+            if " %s " % name in a or a.strip() == name:
+                return r
+    return None
+
+
+def family_plugins(uris, words):
+    """The plugins (of uris) whose name holds one of the words, in the words' order."""
+    out = []
+    for w in words:
+        for u in uris:
+            if w in PG.DB.get(u, {}).get("name", "").lower() and u not in out:
+                out.append(u)
+    return out
+
+
 class Builder:
     def __init__(self, target, dry, catalog=None, host=HOST, tm=TM, workers=None, log=lambda m: None, progress=None,
-                 tonemap=None):
+                 tonemap=None, rig=None):
         self.target, self.dry = target, dry
         self.cat = catalog or Catalog()
         self.host, self.tm, self.log = host, tm, log
@@ -151,6 +182,10 @@ class Builder:
         self.tmp = tempfile.mkdtemp(prefix="tonebuild-")
         self.renders = 0
         self.tonemap = tonemap
+        self.rig = rig
+        fams = load_rigs().get("families", {}) if rig else {}
+        self.rig_amps = family_plugins(self.cat.amps, [w for f in (rig or {}).get("amps", []) for w in fams.get(f, [])])[:3]
+        self.rig_drives = family_plugins(self.cat.drives, [w for f in (rig or {}).get("drives", []) for w in fams.get(f, [])])[:3]
         self.want = self._target_tone()
 
     def _target_tone(self):
@@ -220,7 +255,8 @@ class Builder:
         """The tone map's points nearest the target (their chain states), when there is a map."""
         if not self.tonemap or not os.path.exists(self.tonemap):
             return []
-        r = subprocess.run([self.tm, "nearest", self.target, self.tonemap, str(k)], capture_output=True, text=True, timeout=60)
+        ref = self.reference()
+        r = subprocess.run([self.tm, "nearest", self.target, self.tonemap, str(k * 4)], capture_output=True, text=True, timeout=60)
         out = []
         for l in r.stdout.splitlines():
             try:
@@ -228,13 +264,33 @@ class Builder:
             except ValueError:
                 continue
             st = j.get("chain")
+            if isinstance(st, dict) and ref is not None and st.get("ref", ref) != ref:
+                continue
             if isinstance(st, dict) and (st.get("amp") in self.cat.amps or str(st.get("amp", "")).startswith("nam:")):
                 if st.get("drive") and st["drive"] not in self.cat.drives:
                     continue
                 if st.get("cab") not in (None, "own") and st["cab"] not in self.cat.irs:
                     st["cab"] = next((i for i in self.cat.irs if "2x12" in i), self.cat.irs[0] if self.cat.irs else None)
                 out.append((j["d"], st))
-        return out
+        return out[:k]
+
+    def reference(self):
+        """Which of the tone map's reference guitars sounds most like the player's (their dry take's tone)."""
+        refs = [l[1:].strip() for l in open(self.tonemap) if l.startswith("#ref ")]
+        if len(refs) < 2:
+            return None
+        rf = os.path.join(self.tmp, "refs.txt")
+        with open(rf, "w") as f:
+            for l in refs:
+                head, tone = l.split(" | ", 1)
+                f.write(json.dumps({"ref": int(head.split()[1])}) + " | " + tone + "\n")
+        dt = os.path.join(self.tmp, "dry.txt")
+        subprocess.run([self.tm, "drytone", self.dry, dt], capture_output=True, timeout=60)
+        r = subprocess.run([self.tm, "nearest", dt, rf, "1"], capture_output=True, text=True, timeout=60)
+        try:
+            return json.loads(r.stdout.splitlines()[0])["chain"]["ref"]
+        except (ValueError, IndexError, KeyError, TypeError):
+            return None
 
     # -------------------------------------------------------------- the blocks
     def amp_block(self, amp, gain, tone=None, cab_on=False):
@@ -290,24 +346,30 @@ class Builder:
         amps = list(cat.amps) + ["nam:" + f for f in cat.nams]
         if not amps:
             raise RuntimeError("no amps to build with")
-        # 1. amp and gain: from the tone map's nearest points when there is one (a few renders on the player's own
-        #    guitar check them), else every amp at three gains
+        # 1. amp and gain: the famous player's own amp and pedals first (when the song's artist is known), then the
+        #    tone map's nearest points (a few renders on the player's own guitar check them), else every amp at three gains
         self.progress(0.05, "Trying the amps")
         seeds = self.nearest(16)
         states = []
+        for a in self.rig_amps:
+            for g in (0.3, 0.55, 0.8):
+                states.append({"amp": a, "gain": g, "cab": "own" if a in cat.cab_amps else default_ir})
+            for dv in self.rig_drives:
+                for ag in (0.12, 0.4):
+                    states.append({"amp": a, "gain": ag, "cab": "own" if a in cat.cab_amps else default_ir, "drive": dv, "dgain": 0.6})
         if seeds:
-            seen = set()
+            seen = {(s["amp"], s.get("drive")) for s in states}
             for d, st in seeds:
                 key = (st["amp"], st.get("drive"))
                 if key in seen and len(states) >= 4:
                     continue
                 seen.add(key)
                 states.append(st)
-                if len(states) >= 8:
+                if len(states) >= 8 + len(self.rig_amps) * (3 + 2 * len(self.rig_drives)):
                     break
             # NAM captures aren't in the map (they are the player's own): tried as they are
             states += [{"amp": "nam:" + f, "gain": g, "cab": default_ir} for f in cat.nams for g in (0.35, 0.65)]
-        else:
+        elif not states:
             for a in amps:
                 own = a in cat.cab_amps
                 for g in (0.2, 0.5, 0.85):
@@ -365,26 +427,47 @@ class Builder:
         rooms = [PG.room(late=12, decay=0.8), PG.room(late=22, decay=1.4)]
         big = PG.plate(dry=80, wet=26, decay=3.2)                       # a big plate or hall: Gilmour's space
         options += [[r] for r in rooms] + [[big]]
-        if w["fill"] > -5.5:
+        rig_fx = set((self.rig or {}).get("fx", []))
+        if w["fill"] > -5.5 or rig_fx & {"chorus", "univibe", "rotary", "phaser", "flanger"}:
             # slow modulation can't be read from a few seconds: tried, kept if it helps (Breathe, the vibe)
             chorus = PG.B("chorus", "chorus", level=0.5, delay=0.02, depth=0.3, freq=0.7) if "chorus" in PG.U else None
             phaser = PG.B("phaser", "phaser", dry_wet=40, speed=0.5) if "phaser" in PG.U else None
             for m in (chorus, phaser):
                 if m:
                     options += [[m, rooms[1]], [m, big]]
+        # a delay: at the echo heard, and, when the song's gaps are fuller than the render's (an echo a fuzz's sustain
+        # hides from the reading), at the usual times too
+        mk = lambda ms, mix, fb: PG.B("delay", "bollie", tempo_mode=1, tempo_user=max(6, min(1000, round(60000.0 / ms, 1))), mix=mix,
+                                      feedback=fb, crossf=20, low_on=1, low_f=200, high_on=1, high_f=4000, div_l=0, div_r=0)
+        times = []
         if w["echo"] > 0.45 and 120 <= w["echo_ms"] <= 900:
-            bpm = round(60000.0 / w["echo_ms"], 1)
-            mk = lambda mix, fb: PG.B("delay", "bollie", tempo_mode=1, tempo_user=max(6, min(1000, bpm)), mix=mix, feedback=fb,
-                                      crossf=20, low_on=1, low_f=200, high_on=1, high_f=4000, div_l=0, div_r=0)
-            for mix, fb in ((25, 30), (40, 55)):                      # a slap or a long, repeating delay
-                options += [[mk(mix, fb)], [mk(mix, fb), rooms[1]], [mk(mix, fb), big]]
+            times.append(w["echo_ms"])
+        fuller = tone_best is not None and w["fill"] - (tone_best.get("fill") or -99) > 0.8
+        if fuller or rig_fx & {"delay", "dotted", "slapback"}:
+            times += [t for t in (380, 480, 600) if all(abs(t - x) > 40 for x in times)]
+        if "slapback" in rig_fx:
+            times.append(110)
+        for ms in times:
+            for mix, fb in ((25, 30), (40, 50)):                      # a slap or a long, repeating delay
+                options += [[mk(ms, mix, fb)], [mk(ms, mix, fb), big]]
         if w["move"] > 12.5:
             trem = PG.B("tremolo", "tremolo", sinewave=1, depth=0.5, speed=max(1.0, min(12.0, w.get("move_hz") or 5.0)), gain=0)
             options += [[trem], [trem, rooms[0]]]
+        if "plate" in rig_fx or "delay" in rig_fx or "dotted" in rig_fx:
+            options.append([big])
         best_fx, fx = d_best, []
-        for (d, _, t, _), opt in zip(self.score([chain + o for o in options]), options):
+        scored_fx = list(zip(self.score([chain + o for o in options]), options))
+        for (d, _, t, _), opt in scored_fx:
             if d < best_fx - 0.05:
                 best_fx, fx = d, opt
+        # a delay the player is known for (Gilmour, The Edge): kept when it sounds as close as the best. A few seconds
+        # of a sustained lead can't show an echo for certain (the riff's own repeats look the same), the rig can.
+        if rig_fx & {"delay", "dotted"} and not any(b["name"] == "delay" for b in fx):
+            with_delay = [(d, o) for (d, _, _, _), o in scored_fx if any(b["name"] == "delay" for b in o)]
+            if with_delay:
+                d, o = min(with_delay, key=lambda x: x[0])
+                if d <= best_fx + 0.15:
+                    best_fx, fx = d, o
         if fx:
             d_best = best_fx
         # 6. the match EQ, kept only if it helps; then the level

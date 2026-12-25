@@ -1787,15 +1787,47 @@ def _tonematch_tag(title, tags):
         refresh_presets()
 
 
+def now_playing():
+    """What the phone plays over Bluetooth (AVRCP: BlueZ's MediaPlayer1), for tone match: {artist, title}."""
+    tree = sh(["busctl", "--list", "tree", "org.bluez"], timeout=5) or ""
+    for path in re.findall(r"(/org/bluez/hci\d+/dev_[0-9A-F_]+/player\d+)", tree):
+        out = sh(["busctl", "--json=short", "get-property", "org.bluez", path, "org.bluez.MediaPlayer1", "Track"], timeout=5)
+        try:
+            data = json.loads(out)["data"]
+        except (ValueError, KeyError, TypeError):
+            continue
+        get = lambda k: (data.get(k) or {}).get("data", "") if isinstance(data.get(k), dict) else ""
+        if get("Title") or get("Artist"):
+            return {"artist": get("Artist"), "title": get("Title"), "album": get("Album")}
+    return {}
+
+
+def _audio_off():
+    """Tone match takes the whole board while it builds: the audio engine stops (mod-ui, mod-host, jack)."""
+    sh(["systemctl", "stop", "mod-ui.service", "mod-host.service", "jack.service"], timeout=60)
+
+
+def _audio_on():
+    sh(["systemctl", "start", "jack.service", "mod-host.service", "mod-ui.service", "pso-btsink.service"], timeout=90)
+    for _ in range(120):                    # back when mod-ui answers again
+        if BOARD and BOARD.connected:
+            break
+        time.sleep(0.5)
+    refresh_presets()
+
+
 TONEMATCH = tonematch_ctl.ToneMatch(board=lambda: BOARD, presets=lambda: list(STATE["presets"]),
                                     load=lambda i: load_preset(int(i)), log=lambda m: log(m),
-                                    save=_tonematch_save, tag=_tonematch_tag)
+                                    save=_tonematch_save, tag=_tonematch_tag, audio_off=_audio_off, audio_on=_audio_on,
+                                    now_playing=now_playing, write_dir=PEDALBOARDS, refresh=refresh_presets)
 
 
 def tonematch_route(path, p):
     a = p.get("action", "")
     if a == "listen":
         return TONEMATCH.listen(p.get("seconds", 12), str(p.get("separate", True)).lower() not in ("0", "false"))
+    if a == "use":
+        return TONEMATCH.use(p.get("part", 0), p.get("name", ""))
     if a == "try":
         return TONEMATCH.try_preset(p.get("part", 0), p.get("preset", ""))
     if a == "tune":

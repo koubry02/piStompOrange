@@ -73,5 +73,39 @@ for name, start, expect in (("Plexi Crunch", 12.0, "crunch"), ("Modern Metal", 1
     check("%s: the built chain comes close (distance under 6)" % name, res["distance"] < 6.0, "%.1f" % res["distance"])
     check("%s: better than the best first guess" % name, res["distance"] <= res["first"])
     drv = res["tone"]["drive"] if res.get("tone") else None
+# a Gilmour-style lead as the "song": a Big Muff into a clean Fender-ish amp, a 2x12, a 450 ms delay, a big plate.
+# The builder is told it is Pink Floyd (the rig) and must come close, with a fuzz or Muff into a clean amp.
+if not only or only == "Floyd":
+    PG = T.PG
+    ir = next(i for i in cat.irs if "2x12" in i)
+    floyd = [PG.P("drive", PG.U["muff"], Sustain=0.7, Tone=0.55, Level=0.6),
+             PG.P("amp", PG.U["supersonic"], GAIN=0.12, BASS=0.5, TREBLE=0.55, VOLUME=0.4),
+             PG.P("cab", PG.U["irloader"], Gain=0, file=(os.path.basename(ir), ir, PG.IR_PARAM)),
+             PG.B("delay", "bollie", tempo_mode=1, tempo_user=133.3, mix=35, feedback=45, crossf=20, low_on=1, low_f=200,
+                  high_on=1, high_f=4000, div_l=0, div_r=0),
+             PG.plate(dry=80, wet=26, decay=3.2)]
+    a, b = int(12.0 * FS), int((12.0 + T.SECONDS) * FS)
+    dry_all[a:b].astype(np.float32).tofile(os.path.join(tmp, "dry.f32"))
+    bld = T.Builder(os.path.join(tmp, "t0.txt"), os.path.join(tmp, "dry.f32"), catalog=cat, host=host, tm=tm, workers=os.cpu_count(),
+                    log=print, tonemap=os.environ.get("MAP"), rig=T.find_rig("Pink Floyd")) if False else None
+    open(os.path.join(tmp, "t0.txt"), "w").write("t | " + " ".join(["0"] * 30) + "\n")
+    tb = T.Builder(os.path.join(tmp, "t0.txt"), os.path.join(tmp, "dry.f32"), catalog=cat, host=host, tm=tm, workers=1, log=print)
+    out = tb._render([floyd])[0][0]
+    y = np.fromfile(out, np.float32).reshape(-1, 2)
+    tb.close()
+    wav(os.path.join(tmp, "song.wav"), y)
+    subprocess.run([tm, "target", os.path.join(tmp, "song.wav"), "0", "0", "0", os.path.join(tmp, "target.txt")], capture_output=True)
+    t0 = time.time()
+    bld = T.Builder(os.path.join(tmp, "target.txt"), os.path.join(tmp, "dry.f32"), catalog=cat, host=host, tm=tm,
+                    workers=os.cpu_count(), log=print, tonemap=os.environ.get("MAP"), rig=T.find_rig("Pink Floyd"))
+    res = bld.build()
+    bld.close()
+    st = res["state"]
+    print("     %-14s -> %s | amp gain %.2f, drive %s | distance %.1f (first %.1f) | %.0f s" % (
+        "Floyd lead", T.describe(res), st["gain"], st.get("drive") and T.PG.DB[st["drive"]]["name"], res["distance"], res["first"], time.time() - t0))
+    check("Floyd lead: comes close (distance under 6)", res["distance"] < 6.0, "%.1f" % res["distance"])
+    check("Floyd lead: a fuzz or Muff in front", bool(st.get("drive")) and any(w in T.PG.DB[st["drive"]]["name"].lower() for w in ("muff", "fuzz", "hip2b")))
+    check("Floyd lead: the echo kept", any(blk["name"] == "delay" for blk in res["chain"]))
+
 print("ALL GOOD" if not fails else "%d FAILED" % fails)
 sys.exit(1 if fails else 0)

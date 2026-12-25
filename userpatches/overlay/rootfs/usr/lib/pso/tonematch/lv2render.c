@@ -1,5 +1,6 @@
-/* Offline LV2 host: runs a pedalboard plan (from render.py) over a mono float32 input, writes stereo float32.
- * Usage: host plan.txt in.f32 out.f32 */
+/* pso-lv2render, the offline LV2 host: runs a pedalboard plan (presetgen.plan; render.py for the preset renders,
+ * tonebuild.py on the pedal for tone match) over a mono float32 input, writes stereo float32.
+ * Usage: pso-lv2render in.f32 out.f32 plan [plan ...] */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <stdio.h>

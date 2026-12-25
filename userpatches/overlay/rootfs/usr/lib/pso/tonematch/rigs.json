@@ -1,0 +1,5014 @@
+{
+"_about": "Famous players' rigs, for tone match: the song's artist (from the phone, over Bluetooth) finds the player; the rig seeds the tone builder (amp and drive families, matched to the pedal's plugins by name) and the TONE3000 search (words for captures of that amp or pedal). Families: amps marshall, fender, vox, hiwatt, mesa, orange, soldano, jc120, peavey, laney, supro, ampeg; drives fuzz, muff, ts, klon, ds1, rat, boost, octave, metal. fx: wah, phaser, univibe, chorus, flanger, delay, dotted, slapback, plate, room, spring, tremolo, rotary, compressor, whammy. Sources: artists' rig rundowns and interviews, gear press (Premier Guitar, Guitar World, MusicRadar).",
+"rigs": [
+{
+"name": "David Gilmour",
+"artists": [
+"pink floyd",
+"david gilmour"
+],
+"amps": [
+"hiwatt",
+"fender"
+],
+"drives": [
+"muff",
+"fuzz",
+"boost"
+],
+"fx": [
+"delay",
+"plate",
+"compressor",
+"univibe",
+"rotary",
+"chorus"
+],
+"gain": "clean amp, fuzz or Muff for leads",
+"tone3000": [
+"Hiwatt DR103",
+"Big Muff Ram's Head",
+"Fender Twin"
+]
+},
+{
+"name": "Jimi Hendrix",
+"artists": [
+"jimi hendrix",
+"the jimi hendrix experience",
+"band of gypsys"
+],
+"amps": [
+"marshall"
+],
+"drives": [
+"fuzz",
+"octave"
+],
+"fx": [
+"wah",
+"univibe",
+"room"
+],
+"gain": "cranked Marshall, Fuzz Face",
+"tone3000": [
+"Marshall Super Lead 1959",
+"Fuzz Face"
+]
+},
+{
+"name": "Stevie Ray Vaughan",
+"artists": [
+"stevie ray vaughan",
+"stevie ray vaughan and double trouble",
+"double trouble"
+],
+"amps": [
+"fender"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"spring",
+"univibe",
+"wah"
+],
+"gain": "loud Fender on the edge, Tube Screamer",
+"tone3000": [
+"Fender Vibroverb",
+"Fender Super Reverb",
+"Tube Screamer TS808"
+]
+},
+{
+"name": "Eric Clapton",
+"artists": [
+"eric clapton",
+"cream",
+"derek and the dominos",
+"blind faith"
+],
+"amps": [
+"marshall",
+"fender"
+],
+"drives": [
+"boost",
+"fuzz"
+],
+"fx": [
+"wah",
+"room",
+"rotary"
+],
+"gain": "Bluesbreaker crunch, later clean Fender",
+"tone3000": [
+"Marshall Bluesbreaker JTM45",
+"Fender Twin"
+]
+},
+{
+"name": "Jimmy Page",
+"artists": [
+"led zeppelin",
+"jimmy page",
+"the yardbirds"
+],
+"amps": [
+"marshall",
+"supro"
+],
+"drives": [
+"fuzz",
+"boost"
+],
+"fx": [
+"delay",
+"wah",
+"room"
+],
+"gain": "Supro and Marshall crunch, Tone Bender",
+"tone3000": [
+"Supro Coronado",
+"Marshall Super Lead 1959",
+"Tone Bender"
+]
+},
+{
+"name": "Slash",
+"artists": [
+"guns n' roses",
+"guns n roses",
+"slash",
+"velvet revolver",
+"slash's snakepit"
+],
+"amps": [
+"marshall"
+],
+"drives": [
+"ts",
+"boost"
+],
+"fx": [
+"wah",
+"delay",
+"room"
+],
+"gain": "hot-rodded Marshall, mid-heavy",
+"tone3000": [
+"Marshall JCM800",
+"Marshall Silver Jubilee",
+"Marshall AFD100"
+]
+},
+{
+"name": "Eddie Van Halen",
+"artists": [
+"van halen",
+"eddie van halen"
+],
+"amps": [
+"marshall",
+"evh"
+],
+"drives": [
+"boost"
+],
+"fx": [
+"phaser",
+"flanger",
+"delay",
+"plate"
+],
+"gain": "the brown sound, a slow phaser",
+"tone3000": [
+"Marshall Super Lead Plexi",
+"EVH 5150 III",
+"Peavey 5150"
+]
+},
+{
+"name": "The Edge",
+"artists": [
+"u2",
+"the edge"
+],
+"amps": [
+"vox"
+],
+"drives": [
+"boost",
+"ts"
+],
+"fx": [
+"dotted",
+"delay",
+"chorus",
+"plate"
+],
+"gain": "chimey AC30, dotted-eighth delays",
+"tone3000": [
+"Vox AC30",
+"Vox AC30 Top Boost"
+]
+},
+{
+"name": "John Mayer",
+"artists": [
+"john mayer",
+"john mayer trio",
+"dead & company"
+],
+"amps": [
+"fender",
+"dumble"
+],
+"drives": [
+"ts",
+"klon"
+],
+"fx": [
+"spring",
+"delay",
+"room"
+],
+"gain": "clean Fender or Dumble, light overdrive",
+"tone3000": [
+"Dumble Overdrive Special",
+"Two Rock",
+"Fender Super Reverb"
+]
+},
+{
+"name": "Mark Knopfler",
+"artists": [
+"dire straits",
+"mark knopfler"
+],
+"amps": [
+"fender",
+"marshall"
+],
+"drives": [],
+"fx": [
+"compressor",
+"chorus",
+"room",
+"delay"
+],
+"gain": "clean, compressed, in-between pickups",
+"tone3000": [
+"Fender Vibrolux",
+"Soldano SLO",
+"Marshall JTM45"
+]
+},
+{
+"name": "Angus Young",
+"artists": [
+"ac/dc",
+"acdc",
+"ac dc"
+],
+"amps": [
+"marshall"
+],
+"drives": [
+"boost"
+],
+"fx": [
+"room"
+],
+"gain": "loud Marshall, little gain",
+"tone3000": [
+"Marshall Super Lead 1959",
+"Marshall JTM45"
+]
+},
+{
+"name": "Malcolm Young",
+"artists": [
+"ac/dc",
+"acdc"
+],
+"amps": [
+"marshall"
+],
+"drives": [],
+"fx": [
+"room"
+],
+"gain": "clean-ish Marshall rhythm, loud",
+"tone3000": [
+"Marshall Super Bass",
+"Marshall 1959"
+]
+},
+{
+"name": "Brian May",
+"artists": [
+"queen",
+"brian may"
+],
+"amps": [
+"vox"
+],
+"drives": [
+"boost"
+],
+"fx": [
+"delay",
+"plate"
+],
+"gain": "AC30s pushed by a treble booster",
+"tone3000": [
+"Vox AC30",
+"Rangemaster treble booster"
+]
+},
+{
+"name": "Jack White",
+"artists": [
+"the white stripes",
+"jack white",
+"the raconteurs",
+"the dead weather"
+],
+"amps": [
+"fender",
+"silvertone"
+],
+"drives": [
+"fuzz",
+"octave",
+"muff"
+],
+"fx": [
+"whammy",
+"room"
+],
+"gain": "fuzz into a small amp, octave up",
+"tone3000": [
+"Silvertone 1485",
+"Big Muff",
+"Fender Twin"
+]
+},
+{
+"name": "Tom Morello",
+"artists": [
+"rage against the machine",
+"audioslave",
+"tom morello",
+"prophets of rage"
+],
+"amps": [
+"marshall"
+],
+"drives": [
+"boost"
+],
+"fx": [
+"whammy",
+"wah",
+"delay"
+],
+"gain": "Marshall JCM800 crunch, Whammy",
+"tone3000": [
+"Marshall JCM800 2205"
+]
+},
+{
+"name": "James Hetfield",
+"artists": [
+"metallica"
+],
+"amps": [
+"mesa",
+"marshall"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"room"
+],
+"gain": "high-gain Mesa, scooped mids",
+"tone3000": [
+"Mesa Mark IIC+",
+"Mesa Triple Rectifier"
+]
+},
+{
+"name": "Kirk Hammett",
+"artists": [
+"metallica",
+"exodus"
+],
+"amps": [
+"mesa",
+"marshall"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"wah",
+"delay",
+"room"
+],
+"gain": "high-gain Mesa, wah on leads",
+"tone3000": [
+"Mesa Mark IIC+",
+"Mesa Mark IV"
+]
+},
+{
+"name": "John Frusciante",
+"artists": [
+"red hot chili peppers",
+"john frusciante"
+],
+"amps": [
+"marshall"
+],
+"drives": [
+"ds1",
+"muff"
+],
+"fx": [
+"chorus",
+"flanger",
+"delay",
+"room"
+],
+"gain": "Marshall Major clean to crunch",
+"tone3000": [
+"Marshall Major",
+"Marshall Silver Jubilee",
+"Boss DS-1"
+]
+},
+{
+"name": "Jeff Beck",
+"artists": [
+"jeff beck",
+"the jeff beck group"
+],
+"amps": [
+"marshall",
+"fender"
+],
+"drives": [
+"boost"
+],
+"fx": [
+"delay",
+"room"
+],
+"gain": "Marshall crunch from the volume knob",
+"tone3000": [
+"Marshall JCM2000",
+"Fender Bassman"
+]
+},
+{
+"name": "Carlos Santana",
+"artists": [
+"santana",
+"carlos santana"
+],
+"amps": [
+"mesa",
+"dumble"
+],
+"drives": [],
+"fx": [
+"delay",
+"room",
+"wah"
+],
+"gain": "singing Mesa Boogie lead, long sustain",
+"tone3000": [
+"Mesa Boogie Mark I",
+"Dumble Overdrive Special"
+]
+},
+{
+"name": "B.B. King",
+"artists": [
+"b.b. king",
+"bb king"
+],
+"amps": [
+"fender",
+"jc120"
+],
+"drives": [],
+"fx": [
+"room",
+"spring"
+],
+"gain": "clean, warm, a touch of hair",
+"tone3000": [
+"Fender Twin Reverb",
+"Lab Series L5"
+]
+},
+{
+"name": "Keith Richards",
+"artists": [
+"the rolling stones",
+"rolling stones",
+"keith richards"
+],
+"amps": [
+"fender"
+],
+"drives": [
+"fuzz"
+],
+"fx": [
+"room"
+],
+"gain": "small Fender crunch, open-G Telecaster",
+"tone3000": [
+"Fender Twin",
+"Fender Bassman",
+"Maestro Fuzz-Tone"
+]
+},
+{
+"name": "Kurt Cobain",
+"artists": [
+"nirvana",
+"kurt cobain"
+],
+"amps": [
+"fender",
+"mesa"
+],
+"drives": [
+"ds1",
+"muff"
+],
+"fx": [
+"chorus",
+"room"
+],
+"gain": "DS-1 into a clean amp, chorus on verses",
+"tone3000": [
+"Mesa Studio Preamp",
+"Fender Twin",
+"Boss DS-1"
+]
+},
+{
+"name": "Billy Gibbons",
+"artists": [
+"zz top",
+"billy gibbons"
+],
+"amps": [
+"marshall",
+"fender"
+],
+"drives": [
+"boost"
+],
+"fx": [
+"room"
+],
+"gain": "fat humbucker crunch",
+"tone3000": [
+"Marshall Super Lead",
+"Fender Bassman"
+]
+},
+{
+"name": "Tony Iommi",
+"artists": [
+"black sabbath",
+"tony iommi",
+"heaven & hell"
+],
+"amps": [
+"laney",
+"marshall"
+],
+"drives": [
+"boost"
+],
+"fx": [
+"room"
+],
+"gain": "Laney with a treble booster, dark and heavy",
+"tone3000": [
+"Laney Supergroup",
+"Rangemaster treble booster"
+]
+},
+{
+"name": "Dimebag Darrell",
+"artists": [
+"pantera",
+"damageplan"
+],
+"amps": [
+"randall",
+"mesa"
+],
+"drives": [
+"metal"
+],
+"fx": [
+"wah",
+"room"
+],
+"gain": "solid-state high gain, scooped, tight",
+"tone3000": [
+"Randall RG100",
+"Randall Century 200"
+]
+},
+{
+"name": "Joe Bonamassa",
+"artists": [
+"joe bonamassa",
+"black country communion"
+],
+"amps": [
+"marshall",
+"fender",
+"dumble"
+],
+"drives": [
+"ts",
+"klon"
+],
+"fx": [
+"delay",
+"room"
+],
+"gain": "vintage Marshall and Dumble leads",
+"tone3000": [
+"Marshall JTM45",
+"Dumble",
+"Klon Centaur"
+]
+},
+{
+"name": "Pete Townshend",
+"artists": [
+"the who",
+"pete townshend"
+],
+"amps": [
+"hiwatt",
+"fender"
+],
+"drives": [
+"fuzz"
+],
+"fx": [
+"room"
+],
+"gain": "loud Hiwatt, power chords",
+"tone3000": [
+"Hiwatt DR103",
+"Fender Bandmaster"
+]
+},
+{
+"name": "Duane Allman",
+"artists": [
+"the allman brothers band",
+"duane allman",
+"derek and the dominos"
+],
+"amps": [
+"marshall",
+"fender"
+],
+"drives": [],
+"fx": [
+"room"
+],
+"gain": "Marshall slide tone",
+"tone3000": [
+"Marshall 50 watt",
+"Fender Tweed Deluxe"
+]
+},
+{
+"name": "Albert King",
+"artists": [
+"albert king"
+],
+"amps": [
+"fender",
+"acoustic"
+],
+"drives": [],
+"fx": [
+"room"
+],
+"gain": "clean and loud, big bends",
+"tone3000": [
+"Fender Twin",
+"Acoustic 270"
+]
+},
+{
+"name": "Freddie King",
+"artists": [
+"freddie king"
+],
+"amps": [
+"fender",
+"gibson"
+],
+"drives": [],
+"fx": [
+"room"
+],
+"gain": "loud clean Fender",
+"tone3000": [
+"Fender Quad Reverb"
+]
+},
+{
+"name": "Albert Collins",
+"artists": [
+"albert collins"
+],
+"amps": [
+"fender"
+],
+"drives": [],
+"fx": [
+"room"
+],
+"gain": "icy Telecaster into a Quad Reverb",
+"tone3000": [
+"Fender Quad Reverb"
+]
+},
+{
+"name": "Buddy Guy",
+"artists": [
+"buddy guy"
+],
+"amps": [
+"fender"
+],
+"drives": [
+"fuzz"
+],
+"fx": [
+"room",
+"wah"
+],
+"gain": "cranked Bassman",
+"tone3000": [
+"Fender Bassman 59"
+]
+},
+{
+"name": "Muddy Waters",
+"artists": [
+"muddy waters"
+],
+"amps": [
+"fender"
+],
+"drives": [],
+"fx": [
+"room"
+],
+"gain": "small Fender, slide",
+"tone3000": [
+"Fender Super",
+"Fender Deluxe"
+]
+},
+{
+"name": "Gary Moore",
+"artists": [
+"gary moore",
+"thin lizzy"
+],
+"amps": [
+"marshall"
+],
+"drives": [
+"ts",
+"boost"
+],
+"fx": [
+"delay",
+"plate"
+],
+"gain": "Marshall with a Guv'nor, singing leads",
+"tone3000": [
+"Marshall JTM45",
+"Marshall Guv'nor"
+]
+},
+{
+"name": "Peter Green",
+"artists": [
+"fleetwood mac",
+"peter green"
+],
+"amps": [
+"fender",
+"orange"
+],
+"drives": [],
+"fx": [
+"room"
+],
+"gain": "warm, out-of-phase neck pickup",
+"tone3000": [
+"Fender Bassman",
+"Orange"
+]
+},
+{
+"name": "Rory Gallagher",
+"artists": [
+"rory gallagher",
+"taste"
+],
+"amps": [
+"vox"
+],
+"drives": [
+"boost"
+],
+"fx": [
+"room"
+],
+"gain": "AC30 with a treble booster",
+"tone3000": [
+"Vox AC30",
+"Rangemaster"
+]
+},
+{
+"name": "Derek Trucks",
+"artists": [
+"tedeschi trucks band",
+"derek trucks",
+"the allman brothers band"
+],
+"amps": [
+"fender",
+"marshall"
+],
+"drives": [],
+"fx": [
+"room"
+],
+"gain": "Super Reverb slide, no pedals",
+"tone3000": [
+"Fender Super Reverb",
+"Marshall Super Lead"
+]
+},
+{
+"name": "Warren Haynes",
+"artists": [
+"gov't mule",
+"warren haynes",
+"the allman brothers band"
+],
+"amps": [
+"soldano",
+"marshall"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay",
+"room"
+],
+"gain": "Soldano lead",
+"tone3000": [
+"Soldano SLO",
+"Marshall"
+]
+},
+{
+"name": "Gary Clark Jr.",
+"artists": [
+"gary clark jr.",
+"gary clark jr"
+],
+"amps": [
+"fender"
+],
+"drives": [
+"fuzz"
+],
+"fx": [
+"room",
+"wah"
+],
+"gain": "fuzz into a Fender",
+"tone3000": [
+"Fender Vibro-King",
+"Fuzz Face"
+]
+},
+{
+"name": "Kenny Wayne Shepherd",
+"artists": [
+"kenny wayne shepherd"
+],
+"amps": [
+"fender",
+"dumble"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"univibe",
+"room"
+],
+"gain": "Texas Fender tone",
+"tone3000": [
+"Fender Twin",
+"Dumble"
+]
+},
+{
+"name": "Robert Cray",
+"artists": [
+"robert cray",
+"the robert cray band"
+],
+"amps": [
+"fender"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"room",
+"tremolo"
+],
+"gain": "clean Strat into a Fender",
+"tone3000": [
+"Fender Vibroverb"
+]
+},
+{
+"name": "Jonny Lang",
+"artists": [
+"jonny lang"
+],
+"amps": [
+"fender",
+"marshall"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"room"
+],
+"gain": "bluesy Strat crunch",
+"tone3000": [
+"Fender Twin",
+"Marshall"
+]
+},
+{
+"name": "Eric Johnson",
+"artists": [
+"eric johnson"
+],
+"amps": [
+"fender",
+"marshall"
+],
+"drives": [
+"fuzz",
+"ts"
+],
+"fx": [
+"delay",
+"plate",
+"chorus"
+],
+"gain": "violin lead: fuzz into Marshall, clean Twin",
+"tone3000": [
+"Marshall Super Lead",
+"Fender Twin",
+"Fuzz Face"
+]
+},
+{
+"name": "Jimmie Vaughan",
+"artists": [
+"the fabulous thunderbirds",
+"jimmie vaughan"
+],
+"amps": [
+"fender"
+],
+"drives": [],
+"fx": [
+"spring"
+],
+"gain": "clean Fender, Strat",
+"tone3000": [
+"Fender Vibroverb"
+]
+},
+{
+"name": "Albert Lee",
+"artists": [
+"albert lee"
+],
+"amps": [
+"fender"
+],
+"drives": [],
+"fx": [
+"spring",
+"delay"
+],
+"gain": "country chicken-pickin'",
+"tone3000": [
+"Fender Twin Reverb"
+]
+},
+{
+"name": "Brad Paisley",
+"artists": [
+"brad paisley"
+],
+"amps": [
+"vox",
+"dumble",
+"fender"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay",
+"spring"
+],
+"gain": "Vox and Dumble clean country",
+"tone3000": [
+"Vox AC30",
+"Dr Z",
+"Fender Deluxe"
+]
+},
+{
+"name": "Vince Gill",
+"artists": [
+"vince gill"
+],
+"amps": [
+"fender",
+"dumble"
+],
+"drives": [],
+"fx": [
+"spring",
+"delay"
+],
+"gain": "Telecaster through a clean Fender",
+"tone3000": [
+"Fender Deluxe",
+"Dumble"
+]
+},
+{
+"name": "Brent Mason",
+"artists": [
+"brent mason"
+],
+"amps": [
+"fender"
+],
+"drives": [],
+"fx": [
+"compressor",
+"delay",
+"spring"
+],
+"gain": "session country Tele",
+"tone3000": [
+"Fender Twin"
+]
+},
+{
+"name": "Keith Urban",
+"artists": [
+"keith urban"
+],
+"amps": [
+"vox",
+"fender"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay",
+"chorus",
+"plate"
+],
+"gain": "Vox crunch country rock",
+"tone3000": [
+"Vox AC30",
+"Matchless"
+]
+},
+{
+"name": "Glen Campbell",
+"artists": [
+"glen campbell"
+],
+"amps": [
+"fender"
+],
+"drives": [],
+"fx": [
+"spring",
+"delay"
+],
+"gain": "clean Fender",
+"tone3000": [
+"Fender Twin"
+]
+},
+{
+"name": "Chet Atkins",
+"artists": [
+"chet atkins"
+],
+"amps": [
+"fender",
+"gibson"
+],
+"drives": [],
+"fx": [
+"room",
+"tremolo"
+],
+"gain": "clean, warm fingerstyle",
+"tone3000": [
+"Standel",
+"Fender Deluxe"
+]
+},
+{
+"name": "James Burton",
+"artists": [
+"james burton",
+"elvis presley"
+],
+"amps": [
+"fender"
+],
+"drives": [],
+"fx": [
+"spring"
+],
+"gain": "twangy Telecaster",
+"tone3000": [
+"Fender Twin"
+]
+},
+{
+"name": "Danny Gatton",
+"artists": [
+"danny gatton"
+],
+"amps": [
+"fender"
+],
+"drives": [],
+"fx": [
+"spring",
+"delay"
+],
+"gain": "Telecaster, tight and twangy",
+"tone3000": [
+"Fender Vibrasonic"
+]
+},
+{
+"name": "Johnny Marr",
+"artists": [
+"the smiths",
+"johnny marr",
+"modest mouse",
+"electronic"
+],
+"amps": [
+"fender",
+"vox"
+],
+"drives": [
+"boost"
+],
+"fx": [
+"chorus",
+"tremolo",
+"delay",
+"plate"
+],
+"gain": "jangly clean, chorus and tremolo",
+"tone3000": [
+"Fender Twin",
+"Vox AC30",
+"Roland JC-120"
+]
+},
+{
+"name": "Peter Buck",
+"artists": [
+"r.e.m.",
+"rem"
+],
+"amps": [
+"vox"
+],
+"drives": [
+"boost"
+],
+"fx": [
+"room",
+"chorus"
+],
+"gain": "jangly Rickenbacker into a Vox",
+"tone3000": [
+"Vox AC30"
+]
+},
+{
+"name": "Roger McGuinn",
+"artists": [
+"the byrds",
+"roger mcguinn"
+],
+"amps": [
+"fender"
+],
+"drives": [],
+"fx": [
+"compressor",
+"room"
+],
+"gain": "12-string jangle, compressed",
+"tone3000": [
+"Fender Twin"
+]
+},
+{
+"name": "George Harrison",
+"artists": [
+"the beatles",
+"george harrison"
+],
+"amps": [
+"vox",
+"fender"
+],
+"drives": [
+"fuzz"
+],
+"fx": [
+"rotary",
+"room"
+],
+"gain": "Vox and Fender, Leslie",
+"tone3000": [
+"Vox AC30",
+"Fender Twin"
+]
+},
+{
+"name": "John Lennon",
+"artists": [
+"the beatles",
+"john lennon"
+],
+"amps": [
+"vox",
+"fender"
+],
+"drives": [
+"fuzz"
+],
+"fx": [
+"room"
+],
+"gain": "crunchy Vox",
+"tone3000": [
+"Vox AC30"
+]
+},
+{
+"name": "Paul McCartney",
+"artists": [
+"the beatles",
+"paul mccartney",
+"wings"
+],
+"amps": [
+"vox"
+],
+"drives": [
+"fuzz"
+],
+"fx": [
+"room"
+],
+"gain": "Vox lead and rhythm",
+"tone3000": [
+"Vox AC30"
+]
+},
+{
+"name": "Jonny Greenwood",
+"artists": [
+"radiohead",
+"jonny greenwood"
+],
+"amps": [
+"fender",
+"vox"
+],
+"drives": [
+"rat",
+"ds1"
+],
+"fx": [
+"delay",
+"tremolo",
+"plate"
+],
+"gain": "Fender clean to Rat",
+"tone3000": [
+"Fender Deluxe",
+"Vox AC30",
+"ProCo Rat"
+]
+},
+{
+"name": "Ed O'Brien",
+"artists": [
+"radiohead",
+"ed o'brien"
+],
+"amps": [
+"vox",
+"fender"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay",
+"plate",
+"chorus"
+],
+"gain": "ambient delays and reverbs",
+"tone3000": [
+"Vox AC30"
+]
+},
+{
+"name": "Thom Yorke",
+"artists": [
+"radiohead",
+"thom yorke"
+],
+"amps": [
+"fender",
+"vox"
+],
+"drives": [
+"rat"
+],
+"fx": [
+"delay",
+"plate"
+],
+"gain": "Fender with a Rat",
+"tone3000": [
+"Fender Deluxe"
+]
+},
+{
+"name": "Noel Gallagher",
+"artists": [
+"oasis",
+"noel gallagher",
+"noel gallagher's high flying birds"
+],
+"amps": [
+"marshall",
+"vox"
+],
+"drives": [
+"ts",
+"boost"
+],
+"fx": [
+"delay",
+"room"
+],
+"gain": "Marshall crunch, layered",
+"tone3000": [
+"Marshall JCM800",
+"Vox AC30"
+]
+},
+{
+"name": "Graham Coxon",
+"artists": [
+"blur",
+"graham coxon"
+],
+"amps": [
+"marshall",
+"vox"
+],
+"drives": [
+"ds1",
+"rat",
+"fuzz"
+],
+"fx": [
+"delay",
+"room"
+],
+"gain": "Telecaster, Rat and Marshall",
+"tone3000": [
+"Marshall JCM800",
+"Vox AC30"
+]
+},
+{
+"name": "Alex Turner",
+"artists": [
+"arctic monkeys",
+"alex turner",
+"the last shadow puppets"
+],
+"amps": [
+"vox",
+"orange"
+],
+"drives": [
+"fuzz"
+],
+"fx": [
+"room",
+"tremolo"
+],
+"gain": "Vox crunch, fuzz",
+"tone3000": [
+"Vox AC30",
+"Orange Rockerverb"
+]
+},
+{
+"name": "Jack Antonoff",
+"artists": [
+"bleachers",
+"fun."
+],
+"amps": [
+"fender"
+],
+"drives": [
+"fuzz"
+],
+"fx": [
+"delay",
+"chorus"
+],
+"gain": "pop guitar, fuzz",
+"tone3000": [
+"Fender Deluxe"
+]
+},
+{
+"name": "Dan Auerbach",
+"artists": [
+"the black keys",
+"dan auerbach"
+],
+"amps": [
+"fender",
+"marshall"
+],
+"drives": [
+"fuzz",
+"muff"
+],
+"fx": [
+"room",
+"tremolo"
+],
+"gain": "fuzzy garage blues",
+"tone3000": [
+"Fender Super",
+"Marshall JTM45",
+"Big Muff"
+]
+},
+{
+"name": "Josh Homme",
+"artists": [
+"queens of the stone age",
+"kyuss",
+"eagles of death metal",
+"them crooked vultures"
+],
+"amps": [
+"ampeg",
+"orange"
+],
+"drives": [
+"fuzz",
+"octave"
+],
+"fx": [
+"room"
+],
+"gain": "thick, mid-heavy fuzz",
+"tone3000": [
+"Ampeg VT-22",
+"Orange",
+"Fuzz"
+]
+},
+{
+"name": "Matt Bellamy",
+"artists": [
+"muse",
+"matt bellamy"
+],
+"amps": [
+"marshall",
+"diezel"
+],
+"drives": [
+"fuzz",
+"octave"
+],
+"fx": [
+"whammy",
+"delay",
+"phaser"
+],
+"gain": "fuzz and octaves, big",
+"tone3000": [
+"Marshall JCM800",
+"Diezel VH4",
+"Fuzz Factory"
+]
+},
+{
+"name": "Dave Grohl",
+"artists": [
+"foo fighters",
+"nirvana"
+],
+"amps": [
+"mesa",
+"vox"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"room"
+],
+"gain": "Mesa crunch, Vox",
+"tone3000": [
+"Mesa Dual Rectifier",
+"Vox AC30"
+]
+},
+{
+"name": "Billie Joe Armstrong",
+"artists": [
+"green day",
+"billie joe armstrong"
+],
+"amps": [
+"marshall"
+],
+"drives": [
+"boost"
+],
+"fx": [
+"room"
+],
+"gain": "hot-rodded Marshall punk",
+"tone3000": [
+"Marshall Plexi Super Lead",
+"Marshall JCM800"
+]
+},
+{
+"name": "Tom DeLonge",
+"artists": [
+"blink-182",
+"angels & airwaves",
+"tom delonge"
+],
+"amps": [
+"marshall",
+"mesa"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay",
+"chorus"
+],
+"gain": "Marshall and Mesa pop punk",
+"tone3000": [
+"Marshall JCM800",
+"Mesa Triple Rectifier"
+]
+},
+{
+"name": "Johnny Ramone",
+"artists": [
+"ramones",
+"johnny ramone"
+],
+"amps": [
+"marshall"
+],
+"drives": [],
+"fx": [
+"room"
+],
+"gain": "downstroke barre chords, Marshall",
+"tone3000": [
+"Marshall Super Lead"
+]
+},
+{
+"name": "Steve Jones",
+"artists": [
+"sex pistols",
+"steve jones"
+],
+"amps": [
+"fender"
+],
+"drives": [],
+"fx": [
+"room"
+],
+"gain": "Fender Twin cranked punk",
+"tone3000": [
+"Fender Twin"
+]
+},
+{
+"name": "Mick Jones",
+"artists": [
+"the clash",
+"big audio dynamite",
+"mick jones"
+],
+"amps": [
+"mesa",
+"marshall"
+],
+"drives": [],
+"fx": [
+"room",
+"delay"
+],
+"gain": "Mesa Boogie punk",
+"tone3000": [
+"Mesa Boogie",
+"Marshall"
+]
+},
+{
+"name": "Joe Strummer",
+"artists": [
+"the clash",
+"joe strummer"
+],
+"amps": [
+"fender",
+"vox"
+],
+"drives": [],
+"fx": [
+"room"
+],
+"gain": "Telecaster, Vox",
+"tone3000": [
+"Vox AC30",
+"Fender Twin"
+]
+},
+{
+"name": "Kevin Shields",
+"artists": [
+"my bloody valentine",
+"kevin shields"
+],
+"amps": [
+"vox",
+"marshall"
+],
+"drives": [
+"fuzz",
+"muff"
+],
+"fx": [
+"tremolo",
+"plate",
+"delay"
+],
+"gain": "glide, walls of fuzz",
+"tone3000": [
+"Vox AC30",
+"Big Muff"
+]
+},
+{
+"name": "J Mascis",
+"artists": [
+"dinosaur jr.",
+"dinosaur jr",
+"j mascis"
+],
+"amps": [
+"marshall",
+"fender"
+],
+"drives": [
+"muff"
+],
+"fx": [
+"room"
+],
+"gain": "Big Muff into Marshall stacks",
+"tone3000": [
+"Marshall Super Lead",
+"Big Muff"
+]
+},
+{
+"name": "Thurston Moore",
+"artists": [
+"sonic youth",
+"thurston moore"
+],
+"amps": [
+"fender",
+"mesa"
+],
+"drives": [
+"fuzz",
+"ds1"
+],
+"fx": [
+"room",
+"delay"
+],
+"gain": "noisy, alternate tunings",
+"tone3000": [
+"Fender Twin",
+"Mesa"
+]
+},
+{
+"name": "Billy Corgan",
+"artists": [
+"the smashing pumpkins",
+"billy corgan"
+],
+"amps": [
+"marshall",
+"mesa"
+],
+"drives": [
+"muff"
+],
+"fx": [
+"delay",
+"room",
+"chorus"
+],
+"gain": "wall of Big Muff",
+"tone3000": [
+"Marshall JCM800",
+"Mesa",
+"Big Muff"
+]
+},
+{
+"name": "Jerry Cantrell",
+"artists": [
+"alice in chains",
+"jerry cantrell"
+],
+"amps": [
+"bogner",
+"marshall"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"wah",
+"room"
+],
+"gain": "Bogner crunch, sludgy",
+"tone3000": [
+"Bogner Fish",
+"Marshall JCM800"
+]
+},
+{
+"name": "Kim Thayil",
+"artists": [
+"soundgarden",
+"kim thayil"
+],
+"amps": [
+"mesa",
+"marshall"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"room"
+],
+"gain": "heavy, alternate tunings",
+"tone3000": [
+"Mesa",
+"Marshall"
+]
+},
+{
+"name": "Mike McCready",
+"artists": [
+"pearl jam",
+"mike mccready"
+],
+"amps": [
+"fender",
+"marshall"
+],
+"drives": [
+"ts",
+"fuzz"
+],
+"fx": [
+"univibe",
+"wah",
+"room"
+],
+"gain": "SRV-style leads in grunge",
+"tone3000": [
+"Fender Bassman",
+"Marshall"
+]
+},
+{
+"name": "Stone Gossard",
+"artists": [
+"pearl jam",
+"stone gossard"
+],
+"amps": [
+"marshall",
+"fender"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"room"
+],
+"gain": "crunchy rhythm",
+"tone3000": [
+"Marshall",
+"Fender"
+]
+},
+{
+"name": "Chris Cornell",
+"artists": [
+"soundgarden",
+"audioslave",
+"chris cornell"
+],
+"amps": [
+"mesa",
+"marshall"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"room"
+],
+"gain": "heavy, open tunings",
+"tone3000": [
+"Mesa"
+]
+},
+{
+"name": "Adam Jones",
+"artists": [
+"tool",
+"adam jones"
+],
+"amps": [
+"marshall",
+"diezel"
+],
+"drives": [
+"muff",
+"fuzz"
+],
+"fx": [
+"delay",
+"flanger"
+],
+"gain": "Marshall Silver Jubilee, Muff",
+"tone3000": [
+"Marshall Silver Jubilee",
+"Diezel VH4"
+]
+},
+{
+"name": "Mike Einziger",
+"artists": [
+"incubus",
+"mike einziger"
+],
+"amps": [
+"vox",
+"mesa"
+],
+"drives": [
+"fuzz"
+],
+"fx": [
+"delay",
+"phaser",
+"whammy"
+],
+"gain": "textured alt rock",
+"tone3000": [
+"Vox AC30",
+"Mesa"
+]
+},
+{
+"name": "Nick Valensi",
+"artists": [
+"the strokes",
+"nick valensi"
+],
+"amps": [
+"fender"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"room"
+],
+"gain": "Hot Rod DeVille crunch",
+"tone3000": [
+"Fender Hot Rod DeVille"
+]
+},
+{
+"name": "Albert Hammond Jr.",
+"artists": [
+"the strokes",
+"albert hammond jr."
+],
+"amps": [
+"fender"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"room"
+],
+"gain": "bright Strat crunch",
+"tone3000": [
+"Fender Hot Rod DeVille"
+]
+},
+{
+"name": "St. Vincent",
+"artists": [
+"st. vincent",
+"annie clark"
+],
+"amps": [
+"orange",
+"fender"
+],
+"drives": [
+"fuzz",
+"octave"
+],
+"fx": [
+"delay",
+"whammy"
+],
+"gain": "fuzzy, synth-like",
+"tone3000": [
+"Orange",
+"Fuzz Factory"
+]
+},
+{
+"name": "Mac DeMarco",
+"artists": [
+"mac demarco"
+],
+"amps": [
+"fender"
+],
+"drives": [],
+"fx": [
+"chorus",
+"room"
+],
+"gain": "wobbly clean, chorus",
+"tone3000": [
+"Fender Twin"
+]
+},
+{
+"name": "Kurt Vile",
+"artists": [
+"kurt vile",
+"the war on drugs"
+],
+"amps": [
+"fender"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay",
+"plate"
+],
+"gain": "hazy clean",
+"tone3000": [
+"Fender Deluxe"
+]
+},
+{
+"name": "Adam Granduciel",
+"artists": [
+"the war on drugs",
+"adam granduciel"
+],
+"amps": [
+"fender",
+"vox"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay",
+"plate",
+"chorus"
+],
+"gain": "shimmering, layered delays",
+"tone3000": [
+"Fender Deluxe",
+"Vox"
+]
+},
+{
+"name": "Tame Impala",
+"artists": [
+"tame impala",
+"kevin parker"
+],
+"amps": [
+"fender",
+"vox"
+],
+"drives": [
+"fuzz"
+],
+"fx": [
+"phaser",
+"delay",
+"chorus"
+],
+"gain": "phased psych fuzz",
+"tone3000": [
+"Vox AC30",
+"Fender"
+]
+},
+{
+"name": "Nile Rodgers",
+"artists": [
+"chic",
+"nile rodgers"
+],
+"amps": [
+"fender",
+"jc120"
+],
+"drives": [],
+"fx": [
+"compressor",
+"room"
+],
+"gain": "clean funk chops",
+"tone3000": [
+"Fender Twin",
+"Roland JC-120"
+]
+},
+{
+"name": "Prince",
+"artists": [
+"prince",
+"prince and the revolution"
+],
+"amps": [
+"mesa",
+"fender"
+],
+"drives": [
+"ts",
+"ds1"
+],
+"fx": [
+"chorus",
+"delay",
+"wah"
+],
+"gain": "Boogie lead, funky clean",
+"tone3000": [
+"Mesa Boogie Mark I",
+"Boss DS-1"
+]
+},
+{
+"name": "Cory Wong",
+"artists": [
+"vulfpeck",
+"cory wong"
+],
+"amps": [
+"fender",
+"jc120"
+],
+"drives": [],
+"fx": [
+"compressor",
+"room"
+],
+"gain": "clean, compressed funk",
+"tone3000": [
+"Fender Deluxe",
+"Roland JC-120"
+]
+},
+{
+"name": "Jimmy Nolen",
+"artists": [
+"james brown"
+],
+"amps": [
+"fender"
+],
+"drives": [],
+"fx": [
+"room"
+],
+"gain": "chicken-scratch clean",
+"tone3000": [
+"Fender Twin"
+]
+},
+{
+"name": "Eddie Hazel",
+"artists": [
+"funkadelic",
+"parliament"
+],
+"amps": [
+"marshall"
+],
+"drives": [
+"fuzz"
+],
+"fx": [
+"wah",
+"room"
+],
+"gain": "fuzzed, wah, Maggot Brain",
+"tone3000": [
+"Marshall",
+"Fuzz Face"
+]
+},
+{
+"name": "Steve Cropper",
+"artists": [
+"booker t. & the m.g.'s",
+"booker t & the mgs",
+"the blues brothers"
+],
+"amps": [
+"fender"
+],
+"drives": [],
+"fx": [
+"room"
+],
+"gain": "clean Telecaster soul",
+"tone3000": [
+"Fender Harvard"
+]
+},
+{
+"name": "Curtis Mayfield",
+"artists": [
+"curtis mayfield",
+"the impressions"
+],
+"amps": [
+"fender"
+],
+"drives": [],
+"fx": [
+"room",
+"tremolo"
+],
+"gain": "clean soul",
+"tone3000": [
+"Fender Twin"
+]
+},
+{
+"name": "Ernie Isley",
+"artists": [
+"the isley brothers",
+"ernie isley"
+],
+"amps": [
+"marshall",
+"fender"
+],
+"drives": [
+"fuzz"
+],
+"fx": [
+"univibe",
+"wah"
+],
+"gain": "fuzzy, Hendrix-like",
+"tone3000": [
+"Marshall",
+"Fuzz Face"
+]
+},
+{
+"name": "Wes Montgomery",
+"artists": [
+"wes montgomery"
+],
+"amps": [
+"fender",
+"polytone"
+],
+"drives": [],
+"fx": [
+"room"
+],
+"gain": "warm, thumb, dark",
+"tone3000": [
+"Fender Standard",
+"Polytone"
+]
+},
+{
+"name": "Joe Pass",
+"artists": [
+"joe pass"
+],
+"amps": [
+"polytone"
+],
+"drives": [],
+"fx": [
+"room"
+],
+"gain": "warm clean jazz",
+"tone3000": [
+"Polytone Mini-Brute"
+]
+},
+{
+"name": "George Benson",
+"artists": [
+"george benson"
+],
+"amps": [
+"fender",
+"polytone"
+],
+"drives": [],
+"fx": [
+"room"
+],
+"gain": "smooth jazz clean",
+"tone3000": [
+"Fender Twin",
+"Polytone"
+]
+},
+{
+"name": "Pat Metheny",
+"artists": [
+"pat metheny",
+"pat metheny group"
+],
+"amps": [
+"jc120",
+"acoustic"
+],
+"drives": [],
+"fx": [
+"chorus",
+"delay",
+"plate"
+],
+"gain": "lush chorus and delays",
+"tone3000": [
+"Acoustic 134",
+"Roland JC-120"
+]
+},
+{
+"name": "John Scofield",
+"artists": [
+"john scofield"
+],
+"amps": [
+"vox",
+"mesa"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"chorus",
+"delay"
+],
+"gain": "jazzy grit",
+"tone3000": [
+"Vox AC30",
+"Mesa"
+]
+},
+{
+"name": "Bill Frisell",
+"artists": [
+"bill frisell"
+],
+"amps": [
+"fender",
+"vox"
+],
+"drives": [
+"fuzz"
+],
+"fx": [
+"delay",
+"tremolo",
+"plate"
+],
+"gain": "ambient Americana",
+"tone3000": [
+"Fender Deluxe",
+"Vox"
+]
+},
+{
+"name": "Kurt Rosenwinkel",
+"artists": [
+"kurt rosenwinkel"
+],
+"amps": [
+"fender",
+"jc120"
+],
+"drives": [],
+"fx": [
+"delay",
+"plate"
+],
+"gain": "clean jazz with delay",
+"tone3000": [
+"Fender Twin"
+]
+},
+{
+"name": "Allan Holdsworth",
+"artists": [
+"allan holdsworth"
+],
+"amps": [
+"marshall",
+"mesa"
+],
+"drives": [
+"boost"
+],
+"fx": [
+"delay",
+"chorus",
+"plate"
+],
+"gain": "liquid legato lead",
+"tone3000": [
+"Marshall",
+"Mesa"
+]
+},
+{
+"name": "John McLaughlin",
+"artists": [
+"mahavishnu orchestra",
+"john mclaughlin"
+],
+"amps": [
+"marshall",
+"mesa"
+],
+"drives": [
+"boost"
+],
+"fx": [
+"delay"
+],
+"gain": "fiery fusion",
+"tone3000": [
+"Marshall",
+"Mesa"
+]
+},
+{
+"name": "Al Di Meola",
+"artists": [
+"al di meola",
+"return to forever"
+],
+"amps": [
+"marshall",
+"mesa"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay",
+"plate"
+],
+"gain": "fusion lead",
+"tone3000": [
+"Marshall",
+"Mesa"
+]
+},
+{
+"name": "Larry Carlton",
+"artists": [
+"larry carlton",
+"steely dan"
+],
+"amps": [
+"dumble",
+"fender"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay",
+"room"
+],
+"gain": "ES-335 into a Dumble",
+"tone3000": [
+"Dumble Overdrive Special"
+]
+},
+{
+"name": "Lee Ritenour",
+"artists": [
+"lee ritenour"
+],
+"amps": [
+"fender",
+"mesa"
+],
+"drives": [],
+"fx": [
+"chorus",
+"delay"
+],
+"gain": "smooth jazz clean",
+"tone3000": [
+"Fender Twin"
+]
+},
+{
+"name": "Robben Ford",
+"artists": [
+"robben ford"
+],
+"amps": [
+"dumble",
+"fender"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay",
+"room"
+],
+"gain": "Dumble lead",
+"tone3000": [
+"Dumble Overdrive Special",
+"Fender Super"
+]
+},
+{
+"name": "Scott Henderson",
+"artists": [
+"scott henderson",
+"tribal tech"
+],
+"amps": [
+"marshall",
+"fender"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay",
+"room"
+],
+"gain": "bluesy fusion",
+"tone3000": [
+"Marshall Plexi"
+]
+},
+{
+"name": "Guthrie Govan",
+"artists": [
+"guthrie govan",
+"the aristocrats"
+],
+"amps": [
+"friedman",
+"marshall"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay",
+"plate"
+],
+"gain": "liquid modern lead",
+"tone3000": [
+"Friedman BE-100",
+"Marshall"
+]
+},
+{
+"name": "Tosin Abasi",
+"artists": [
+"animals as leaders",
+"tosin abasi"
+],
+"amps": [
+"engl",
+"mesa"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"room",
+"delay"
+],
+"gain": "tight modern high gain",
+"tone3000": [
+"ENGL",
+"Mesa"
+]
+},
+{
+"name": "Steve Vai",
+"artists": [
+"steve vai",
+"whitesnake",
+"david lee roth"
+],
+"amps": [
+"carvin",
+"marshall"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay",
+"wah",
+"plate"
+],
+"gain": "singing high gain",
+"tone3000": [
+"Carvin Legacy",
+"Marshall"
+]
+},
+{
+"name": "Joe Satriani",
+"artists": [
+"joe satriani",
+"chickenfoot"
+],
+"amps": [
+"marshall",
+"peavey"
+],
+"drives": [
+"ts",
+"fuzz"
+],
+"fx": [
+"wah",
+"delay",
+"chorus"
+],
+"gain": "Marshall lead",
+"tone3000": [
+"Marshall JVM",
+"Peavey JSX"
+]
+},
+{
+"name": "Yngwie Malmsteen",
+"artists": [
+"yngwie malmsteen",
+"rising force"
+],
+"amps": [
+"marshall"
+],
+"drives": [
+"ts",
+"boost"
+],
+"fx": [
+"delay",
+"room"
+],
+"gain": "cranked Marshall, neoclassical",
+"tone3000": [
+"Marshall 1959",
+"DOD 250"
+]
+},
+{
+"name": "Randy Rhoads",
+"artists": [
+"ozzy osbourne",
+"quiet riot",
+"randy rhoads"
+],
+"amps": [
+"marshall"
+],
+"drives": [
+"boost",
+"ts"
+],
+"fx": [
+"delay",
+"chorus",
+"room"
+],
+"gain": "Marshall with an MXR boost",
+"tone3000": [
+"Marshall Super Lead",
+"MXR Distortion+"
+]
+},
+{
+"name": "Zakk Wylde",
+"artists": [
+"black label society",
+"ozzy osbourne",
+"zakk wylde"
+],
+"amps": [
+"marshall"
+],
+"drives": [
+"metal",
+"ts"
+],
+"fx": [
+"wah",
+"chorus",
+"room"
+],
+"gain": "Marshall JCM800 high gain",
+"tone3000": [
+"Marshall JCM800 2203"
+]
+},
+{
+"name": "Dave Mustaine",
+"artists": [
+"megadeth",
+"dave mustaine"
+],
+"amps": [
+"marshall"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"room"
+],
+"gain": "Marshall JVM thrash",
+"tone3000": [
+"Marshall JVM",
+"Marshall JCM800"
+]
+},
+{
+"name": "Marty Friedman",
+"artists": [
+"megadeth",
+"marty friedman"
+],
+"amps": [
+"engl",
+"marshall"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay"
+],
+"gain": "tight thrash lead",
+"tone3000": [
+"ENGL",
+"Marshall"
+]
+},
+{
+"name": "Kerry King",
+"artists": [
+"slayer"
+],
+"amps": [
+"marshall"
+],
+"drives": [
+"metal"
+],
+"fx": [
+"room"
+],
+"gain": "Marshall high gain thrash",
+"tone3000": [
+"Marshall JCM800"
+]
+},
+{
+"name": "Jeff Hanneman",
+"artists": [
+"slayer"
+],
+"amps": [
+"marshall"
+],
+"drives": [
+"metal"
+],
+"fx": [
+"room"
+],
+"gain": "Marshall thrash",
+"tone3000": [
+"Marshall JCM800"
+]
+},
+{
+"name": "Scott Ian",
+"artists": [
+"anthrax"
+],
+"amps": [
+"randall",
+"marshall"
+],
+"drives": [
+"metal"
+],
+"fx": [
+"room"
+],
+"gain": "tight thrash rhythm",
+"tone3000": [
+"Randall",
+"Marshall"
+]
+},
+{
+"name": "Alex Skolnick",
+"artists": [
+"testament"
+],
+"amps": [
+"randall",
+"mesa"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay"
+],
+"gain": "thrash lead",
+"tone3000": [
+"Randall",
+"Mesa"
+]
+},
+{
+"name": "Mark Tremonti",
+"artists": [
+"alter bridge",
+"creed",
+"tremonti"
+],
+"amps": [
+"mesa",
+"prs"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"wah",
+"delay"
+],
+"gain": "modern rock high gain",
+"tone3000": [
+"Mesa Dual Rectifier",
+"PRS"
+]
+},
+{
+"name": "Myles Kennedy",
+"artists": [
+"alter bridge",
+"myles kennedy"
+],
+"amps": [
+"mesa",
+"prs"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay"
+],
+"gain": "modern rock",
+"tone3000": [
+"Mesa"
+]
+},
+{
+"name": "Adam Dutkiewicz",
+"artists": [
+"killswitch engage"
+],
+"amps": [
+"engl",
+"mesa"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"room"
+],
+"gain": "metalcore tight",
+"tone3000": [
+"ENGL Invader",
+"Mesa"
+]
+},
+{
+"name": "Misha Mansoor",
+"artists": [
+"periphery",
+"misha mansoor"
+],
+"amps": [
+"friedman",
+"engl"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay"
+],
+"gain": "djent tight",
+"tone3000": [
+"Friedman",
+"Fortin"
+]
+},
+{
+"name": "Synyster Gates",
+"artists": [
+"avenged sevenfold",
+"synyster gates"
+],
+"amps": [
+"bogner",
+"mesa"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay",
+"room"
+],
+"gain": "modern metal lead",
+"tone3000": [
+"Bogner Uberschall",
+"Mesa"
+]
+},
+{
+"name": "Mick Thomson",
+"artists": [
+"slipknot",
+"mick thomson"
+],
+"amps": [
+"engl",
+"mesa"
+],
+"drives": [
+"metal"
+],
+"fx": [
+"room"
+],
+"gain": "brutal tight high gain",
+"tone3000": [
+"Rivera",
+"Mesa"
+]
+},
+{
+"name": "Jim Root",
+"artists": [
+"slipknot",
+"stone sour",
+"jim root"
+],
+"amps": [
+"orange",
+"mesa"
+],
+"drives": [
+"metal"
+],
+"fx": [
+"room"
+],
+"gain": "Orange high gain",
+"tone3000": [
+"Orange Rockerverb",
+"Mesa"
+]
+},
+{
+"name": "Wes Borland",
+"artists": [
+"limp bizkit",
+"wes borland"
+],
+"amps": [
+"mesa",
+"diezel"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay",
+"whammy"
+],
+"gain": "nu metal",
+"tone3000": [
+"Mesa Dual Rectifier",
+"Diezel"
+]
+},
+{
+"name": "Brian Head Welch",
+"artists": [
+"korn",
+"brian welch"
+],
+"amps": [
+"mesa",
+"diezel"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay",
+"flanger"
+],
+"gain": "nu metal 7-string",
+"tone3000": [
+"Mesa Triple Rectifier"
+]
+},
+{
+"name": "Munky",
+"artists": [
+"korn",
+"james shaffer"
+],
+"amps": [
+"mesa",
+"diezel"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay",
+"flanger"
+],
+"gain": "nu metal",
+"tone3000": [
+"Mesa"
+]
+},
+{
+"name": "Stephen Carpenter",
+"artists": [
+"deftones",
+"stephen carpenter"
+],
+"amps": [
+"mesa",
+"fryette"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"room"
+],
+"gain": "dark, down-tuned",
+"tone3000": [
+"Mesa",
+"Fryette"
+]
+},
+{
+"name": "Mikael Åkerfeldt",
+"artists": [
+"opeth",
+"mikael akerfeldt"
+],
+"amps": [
+"marshall",
+"laney"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"chorus",
+"delay",
+"room"
+],
+"gain": "prog death, clean and heavy",
+"tone3000": [
+"Marshall",
+"Laney"
+]
+},
+{
+"name": "John Petrucci",
+"artists": [
+"dream theater",
+"john petrucci",
+"liquid tension experiment"
+],
+"amps": [
+"mesa"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay",
+"chorus",
+"plate"
+],
+"gain": "Mesa Mark lead",
+"tone3000": [
+"Mesa Mark V",
+"Mesa JP-2C"
+]
+},
+{
+"name": "Alex Lifeson",
+"artists": [
+"rush",
+"alex lifeson"
+],
+"amps": [
+"marshall",
+"hiwatt"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"chorus",
+"delay",
+"plate"
+],
+"gain": "chorused prog rock",
+"tone3000": [
+"Marshall",
+"Hiwatt"
+]
+},
+{
+"name": "Steve Howe",
+"artists": [
+"yes",
+"asia",
+"steve howe"
+],
+"amps": [
+"fender",
+"vox"
+],
+"drives": [],
+"fx": [
+"delay",
+"room"
+],
+"gain": "clean prog",
+"tone3000": [
+"Fender Twin"
+]
+},
+{
+"name": "Robert Fripp",
+"artists": [
+"king crimson",
+"robert fripp"
+],
+"amps": [
+"marshall",
+"hiwatt"
+],
+"drives": [
+"fuzz"
+],
+"fx": [
+"delay"
+],
+"gain": "Fripp's sustained fuzz",
+"tone3000": [
+"Hiwatt",
+"Burns Buzzaround"
+]
+},
+{
+"name": "Steve Hackett",
+"artists": [
+"genesis",
+"steve hackett"
+],
+"amps": [
+"marshall",
+"hiwatt"
+],
+"drives": [
+"fuzz"
+],
+"fx": [
+"delay",
+"chorus",
+"plate"
+],
+"gain": "singing Genesis leads",
+"tone3000": [
+"Marshall",
+"Hiwatt"
+]
+},
+{
+"name": "Andy Summers",
+"artists": [
+"the police",
+"andy summers"
+],
+"amps": [
+"marshall",
+"fender"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"chorus",
+"delay",
+"flanger"
+],
+"gain": "chorus and delay in reggae rock",
+"tone3000": [
+"Marshall",
+"Fender"
+]
+},
+{
+"name": "Steve Lukather",
+"artists": [
+"toto",
+"steve lukather"
+],
+"amps": [
+"mesa",
+"bogner"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"chorus",
+"delay",
+"plate"
+],
+"gain": "polished session lead",
+"tone3000": [
+"Bogner",
+"Mesa",
+"Soldano"
+]
+},
+{
+"name": "Neal Schon",
+"artists": [
+"journey",
+"neal schon"
+],
+"amps": [
+"marshall",
+"fender"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay",
+"chorus"
+],
+"gain": "melodic arena rock",
+"tone3000": [
+"Marshall",
+"Fender"
+]
+},
+{
+"name": "Richie Sambora",
+"artists": [
+"bon jovi",
+"richie sambora"
+],
+"amps": [
+"marshall"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay",
+"chorus",
+"wah"
+],
+"gain": "80s arena rock",
+"tone3000": [
+"Marshall JCM800"
+]
+},
+{
+"name": "George Lynch",
+"artists": [
+"dokken",
+"lynch mob",
+"george lynch"
+],
+"amps": [
+"marshall",
+"soldano"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay",
+"flanger"
+],
+"gain": "80s shred",
+"tone3000": [
+"Marshall",
+"Soldano"
+]
+},
+{
+"name": "Nuno Bettencourt",
+"artists": [
+"extreme",
+"nuno bettencourt"
+],
+"amps": [
+"randall"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay",
+"flanger"
+],
+"gain": "tight funky hard rock",
+"tone3000": [
+"Randall"
+]
+},
+{
+"name": "Ritchie Blackmore",
+"artists": [
+"deep purple",
+"rainbow",
+"ritchie blackmore"
+],
+"amps": [
+"marshall"
+],
+"drives": [
+"boost"
+],
+"fx": [
+"delay"
+],
+"gain": "cranked Marshall, tape echo",
+"tone3000": [
+"Marshall Major"
+]
+},
+{
+"name": "Mick Mars",
+"artists": [
+"motley crue",
+"mötley crüe"
+],
+"amps": [
+"marshall"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay"
+],
+"gain": "sleazy hard rock",
+"tone3000": [
+"Marshall"
+]
+},
+{
+"name": "Rudolf Schenker",
+"artists": [
+"scorpions"
+],
+"amps": [
+"marshall"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay"
+],
+"gain": "hard rock rhythm",
+"tone3000": [
+"Marshall"
+]
+},
+{
+"name": "Michael Schenker",
+"artists": [
+"ufo",
+"michael schenker group",
+"scorpions"
+],
+"amps": [
+"marshall"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"wah",
+"delay"
+],
+"gain": "half-cocked wah lead",
+"tone3000": [
+"Marshall JMP"
+]
+},
+{
+"name": "Mick Ronson",
+"artists": [
+"david bowie",
+"mick ronson"
+],
+"amps": [
+"marshall"
+],
+"drives": [
+"fuzz"
+],
+"fx": [
+"wah",
+"room"
+],
+"gain": "Les Paul and Marshall glam",
+"tone3000": [
+"Marshall Major",
+"Tone Bender"
+]
+},
+{
+"name": "Joe Perry",
+"artists": [
+"aerosmith",
+"joe perry"
+],
+"amps": [
+"marshall",
+"fender"
+],
+"drives": [
+"fuzz"
+],
+"fx": [
+"wah",
+"delay"
+],
+"gain": "bluesy hard rock",
+"tone3000": [
+"Marshall",
+"Fender"
+]
+},
+{
+"name": "Brad Whitford",
+"artists": [
+"aerosmith"
+],
+"amps": [
+"marshall"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"room"
+],
+"gain": "hard rock rhythm",
+"tone3000": [
+"Marshall"
+]
+},
+{
+"name": "Ace Frehley",
+"artists": [
+"kiss",
+"ace frehley"
+],
+"amps": [
+"marshall"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay",
+"room"
+],
+"gain": "Les Paul into Marshall",
+"tone3000": [
+"Marshall Super Lead"
+]
+},
+{
+"name": "Paul Stanley",
+"artists": [
+"kiss",
+"paul stanley"
+],
+"amps": [
+"marshall"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"room"
+],
+"gain": "rhythm crunch",
+"tone3000": [
+"Marshall"
+]
+},
+{
+"name": "Rick Nielsen",
+"artists": [
+"cheap trick",
+"rick nielsen"
+],
+"amps": [
+"marshall",
+"fender"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"room"
+],
+"gain": "power pop crunch",
+"tone3000": [
+"Marshall"
+]
+},
+{
+"name": "Tom Scholz",
+"artists": [
+"boston",
+"tom scholz"
+],
+"amps": [
+"marshall"
+],
+"drives": [
+"boost"
+],
+"fx": [
+"chorus",
+"delay"
+],
+"gain": "Rockman sound, layered",
+"tone3000": [
+"Rockman",
+"Marshall"
+]
+},
+{
+"name": "Joe Walsh",
+"artists": [
+"eagles",
+"james gang",
+"joe walsh"
+],
+"amps": [
+"fender",
+"marshall"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"wah",
+"room"
+],
+"gain": "talk box rock",
+"tone3000": [
+"Fender",
+"Marshall"
+]
+},
+{
+"name": "Don Felder",
+"artists": [
+"eagles",
+"don felder"
+],
+"amps": [
+"fender",
+"marshall"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay",
+"room"
+],
+"gain": "Hotel California leads",
+"tone3000": [
+"Fender Tweed",
+"Marshall"
+]
+},
+{
+"name": "Stephen Stills",
+"artists": [
+"crosby, stills, nash & young",
+"buffalo springfield",
+"stephen stills"
+],
+"amps": [
+"fender"
+],
+"drives": [],
+"fx": [
+"room"
+],
+"gain": "clean country rock",
+"tone3000": [
+"Fender Twin"
+]
+},
+{
+"name": "Neil Young",
+"artists": [
+"neil young",
+"crazy horse",
+"crosby, stills, nash & young"
+],
+"amps": [
+"fender"
+],
+"drives": [
+"fuzz"
+],
+"fx": [
+"room",
+"tremolo"
+],
+"gain": "Old Black into a Tweed Deluxe, cranked",
+"tone3000": [
+"Fender Tweed Deluxe"
+]
+},
+{
+"name": "Tom Petty",
+"artists": [
+"tom petty and the heartbreakers",
+"tom petty"
+],
+"amps": [
+"vox",
+"fender"
+],
+"drives": [],
+"fx": [
+"room"
+],
+"gain": "jangly Rickenbacker",
+"tone3000": [
+"Vox AC30",
+"Fender"
+]
+},
+{
+"name": "Mike Campbell",
+"artists": [
+"tom petty and the heartbreakers",
+"mike campbell"
+],
+"amps": [
+"vox",
+"fender"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"room"
+],
+"gain": "melodic jangle",
+"tone3000": [
+"Vox AC30",
+"Fender"
+]
+},
+{
+"name": "Bruce Springsteen",
+"artists": [
+"bruce springsteen",
+"e street band"
+],
+"amps": [
+"fender",
+"marshall"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"room"
+],
+"gain": "heartland rock",
+"tone3000": [
+"Fender",
+"Marshall"
+]
+},
+{
+"name": "Lindsey Buckingham",
+"artists": [
+"fleetwood mac",
+"lindsey buckingham"
+],
+"amps": [
+"fender",
+"hiwatt"
+],
+"drives": [],
+"fx": [
+"delay",
+"room"
+],
+"gain": "fingerpicked clean",
+"tone3000": [
+"Hiwatt",
+"Fender"
+]
+},
+{
+"name": "Bonnie Raitt",
+"artists": [
+"bonnie raitt"
+],
+"amps": [
+"fender"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"room",
+"compressor"
+],
+"gain": "slide, clean Fender",
+"tone3000": [
+"Fender Bandmaster"
+]
+},
+{
+"name": "Sheryl Crow",
+"artists": [
+"sheryl crow"
+],
+"amps": [
+"vox",
+"fender"
+],
+"drives": [],
+"fx": [
+"room"
+],
+"gain": "clean rock pop",
+"tone3000": [
+"Vox AC30"
+]
+},
+{
+"name": "Lenny Kravitz",
+"artists": [
+"lenny kravitz"
+],
+"amps": [
+"marshall",
+"fender"
+],
+"drives": [
+"fuzz"
+],
+"fx": [
+"wah",
+"room"
+],
+"gain": "retro rock fuzz",
+"tone3000": [
+"Marshall",
+"Fender"
+]
+},
+{
+"name": "Ben Harper",
+"artists": [
+"ben harper"
+],
+"amps": [
+"fender"
+],
+"drives": [
+"fuzz"
+],
+"fx": [
+"room",
+"wah"
+],
+"gain": "lap-steel grit",
+"tone3000": [
+"Fender"
+]
+},
+{
+"name": "Jason Isbell",
+"artists": [
+"jason isbell",
+"drive-by truckers"
+],
+"amps": [
+"fender",
+"vox"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"room"
+],
+"gain": "Americana crunch",
+"tone3000": [
+"Fender Deluxe",
+"Vox"
+]
+},
+{
+"name": "Chris Stapleton",
+"artists": [
+"chris stapleton"
+],
+"amps": [
+"fender",
+"dumble"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"room"
+],
+"gain": "warm country rock",
+"tone3000": [
+"Fender",
+"Dumble"
+]
+},
+{
+"name": "Marcus King",
+"artists": [
+"the marcus king band",
+"marcus king"
+],
+"amps": [
+"fender",
+"marshall"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"room"
+],
+"gain": "Southern soul blues",
+"tone3000": [
+"Fender",
+"Marshall"
+]
+},
+{
+"name": "Billy Strings",
+"artists": [
+"billy strings"
+],
+"amps": [
+"acoustic"
+],
+"drives": [],
+"fx": [
+"room"
+],
+"gain": "bluegrass, acoustic",
+"tone3000": []
+},
+{
+"name": "Tommy Emmanuel",
+"artists": [
+"tommy emmanuel"
+],
+"amps": [
+"acoustic"
+],
+"drives": [],
+"fx": [
+"room",
+"compressor"
+],
+"gain": "fingerstyle acoustic",
+"tone3000": []
+},
+{
+"name": "Bob Marley",
+"artists": [
+"bob marley",
+"the wailers",
+"bob marley & the wailers"
+],
+"amps": [
+"fender"
+],
+"drives": [],
+"fx": [
+"spring"
+],
+"gain": "reggae skank, clean",
+"tone3000": [
+"Fender Twin"
+]
+},
+{
+"name": "Ernest Ranglin",
+"artists": [
+"ernest ranglin"
+],
+"amps": [
+"fender"
+],
+"drives": [],
+"fx": [
+"spring"
+],
+"gain": "ska jazz clean",
+"tone3000": [
+"Fender"
+]
+},
+{
+"name": "Tom Verlaine",
+"artists": [
+"television",
+"tom verlaine"
+],
+"amps": [
+"fender"
+],
+"drives": [],
+"fx": [
+"room"
+],
+"gain": "clean, wiry",
+"tone3000": [
+"Fender"
+]
+},
+{
+"name": "Robert Smith",
+"artists": [
+"the cure",
+"robert smith"
+],
+"amps": [
+"fender",
+"jc120"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"chorus",
+"flanger",
+"delay",
+"plate"
+],
+"gain": "chorus and flanger, goth",
+"tone3000": [
+"Roland JC-120",
+"Fender"
+]
+},
+{
+"name": "Daniel Ash",
+"artists": [
+"bauhaus",
+"love and rockets"
+],
+"amps": [
+"fender",
+"jc120"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"flanger",
+"delay",
+"plate"
+],
+"gain": "post-punk effects",
+"tone3000": [
+"Roland JC-120"
+]
+},
+{
+"name": "Bernard Sumner",
+"artists": [
+"joy division",
+"new order",
+"bernard sumner"
+],
+"amps": [
+"vox",
+"jc120"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"chorus",
+"delay"
+],
+"gain": "post-punk chorus",
+"tone3000": [
+"Vox",
+"Roland JC-120"
+]
+},
+{
+"name": "Steve Albini",
+"artists": [
+"big black",
+"shellac"
+],
+"amps": [
+"fender",
+"sound city"
+],
+"drives": [],
+"fx": [
+"room"
+],
+"gain": "metallic and harsh",
+"tone3000": [
+"Sound City"
+]
+},
+{
+"name": "Omar Rodríguez-López",
+"artists": [
+"the mars volta",
+"at the drive-in"
+],
+"amps": [
+"marshall",
+"fender"
+],
+"drives": [
+"fuzz"
+],
+"fx": [
+"delay",
+"wah",
+"whammy"
+],
+"gain": "chaotic prog",
+"tone3000": [
+"Marshall",
+"Fender"
+]
+},
+{
+"name": "Mike Stern",
+"artists": [
+"mike stern",
+"miles davis"
+],
+"amps": [
+"fender",
+"jc120"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"chorus",
+"delay"
+],
+"gain": "jazz-rock chorus",
+"tone3000": [
+"Roland JC-120",
+"Fender"
+]
+},
+{
+"name": "Steve Morse",
+"artists": [
+"deep purple",
+"dixie dregs",
+"steve morse band"
+],
+"amps": [
+"engl",
+"marshall"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay",
+"chorus"
+],
+"gain": "fusion rock",
+"tone3000": [
+"ENGL"
+]
+},
+{
+"name": "Paul Gilbert",
+"artists": [
+"mr. big",
+"racer x",
+"paul gilbert"
+],
+"amps": [
+"marshall",
+"laney"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay"
+],
+"gain": "shred rock",
+"tone3000": [
+"Marshall",
+"Laney"
+]
+},
+{
+"name": "Ty Tabor",
+"artists": [
+"king's x",
+"ty tabor"
+],
+"amps": [
+"bogner",
+"fender"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"chorus",
+"delay"
+],
+"gain": "chorused progressive",
+"tone3000": [
+"Bogner"
+]
+},
+{
+"name": "Brian Setzer",
+"artists": [
+"stray cats",
+"brian setzer orchestra",
+"brian setzer"
+],
+"amps": [
+"fender"
+],
+"drives": [],
+"fx": [
+"slapback",
+"room"
+],
+"gain": "rockabilly slapback",
+"tone3000": [
+"Fender Bassman"
+]
+},
+{
+"name": "Scotty Moore",
+"artists": [
+"elvis presley",
+"scotty moore"
+],
+"amps": [
+"fender"
+],
+"drives": [],
+"fx": [
+"slapback"
+],
+"gain": "rockabilly slapback",
+"tone3000": [
+"Ray Butts EchoSonic"
+]
+},
+{
+"name": "Chuck Berry",
+"artists": [
+"chuck berry"
+],
+"amps": [
+"fender"
+],
+"drives": [],
+"fx": [
+"room"
+],
+"gain": "loud Fender, Gibson hollowbody",
+"tone3000": [
+"Fender Dual Showman"
+]
+},
+{
+"name": "Dick Dale",
+"artists": [
+"dick dale",
+"dick dale and his del-tones"
+],
+"amps": [
+"fender"
+],
+"drives": [],
+"fx": [
+"spring"
+],
+"gain": "surf: spring reverb, Showman",
+"tone3000": [
+"Fender Showman"
+]
+},
+{
+"name": "Hank Marvin",
+"artists": [
+"the shadows",
+"hank marvin"
+],
+"amps": [
+"vox"
+],
+"drives": [],
+"fx": [
+"delay",
+"spring"
+],
+"gain": "echo-drenched instrumental",
+"tone3000": [
+"Vox AC30"
+]
+},
+{
+"name": "Link Wray",
+"artists": [
+"link wray"
+],
+"amps": [
+"fender"
+],
+"drives": [
+"fuzz"
+],
+"fx": [
+"room"
+],
+"gain": "raw, distorted",
+"tone3000": [
+"Fender"
+]
+},
+{
+"name": "Ry Cooder",
+"artists": [
+"ry cooder"
+],
+"amps": [
+"fender"
+],
+"drives": [],
+"fx": [
+"room",
+"spring"
+],
+"gain": "slide, warm",
+"tone3000": [
+"Fender"
+]
+},
+{
+"name": "Lowell George",
+"artists": [
+"little feat",
+"lowell george"
+],
+"amps": [
+"fender"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"compressor",
+"room"
+],
+"gain": "compressed slide",
+"tone3000": [
+"Fender"
+]
+},
+{
+"name": "Sonny Landreth",
+"artists": [
+"sonny landreth"
+],
+"amps": [
+"fender"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"room",
+"delay"
+],
+"gain": "slide, Dumble-ish",
+"tone3000": [
+"Fender",
+"Dumble"
+]
+},
+{
+"name": "Jerry Garcia",
+"artists": [
+"grateful dead",
+"jerry garcia band",
+"jerry garcia"
+],
+"amps": [
+"fender",
+"mcintosh"
+],
+"drives": [],
+"fx": [
+"room",
+"delay"
+],
+"gain": "clean, round",
+"tone3000": [
+"Fender Twin",
+"McIntosh"
+]
+},
+{
+"name": "Bob Weir",
+"artists": [
+"grateful dead",
+"dead & company",
+"bob weir"
+],
+"amps": [
+"fender"
+],
+"drives": [],
+"fx": [
+"room"
+],
+"gain": "clean rhythm",
+"tone3000": [
+"Fender Twin"
+]
+},
+{
+"name": "Trey Anastasio",
+"artists": [
+"phish",
+"trey anastasio"
+],
+"amps": [
+"fender"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay",
+"room"
+],
+"gain": "TS into a Fender Deluxe",
+"tone3000": [
+"Fender Deluxe",
+"Tube Screamer"
+]
+},
+{
+"name": "Peter Frampton",
+"artists": [
+"peter frampton",
+"humble pie"
+],
+"amps": [
+"marshall",
+"fender"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"wah",
+"room"
+],
+"gain": "talk box, singing Les Paul",
+"tone3000": [
+"Marshall",
+"Fender"
+]
+},
+{
+"name": "Paul Kossoff",
+"artists": [
+"free",
+"paul kossoff"
+],
+"amps": [
+"marshall"
+],
+"drives": [],
+"fx": [
+"room"
+],
+"gain": "vibrato-laden Les Paul and Marshall",
+"tone3000": [
+"Marshall Super Lead"
+]
+},
+{
+"name": "Mick Taylor",
+"artists": [
+"the rolling stones",
+"john mayall & the bluesbreakers"
+],
+"amps": [
+"marshall",
+"fender"
+],
+"drives": [],
+"fx": [
+"room"
+],
+"gain": "lyrical blues rock",
+"tone3000": [
+"Marshall",
+"Fender"
+]
+},
+{
+"name": "Ronnie Wood",
+"artists": [
+"the rolling stones",
+"faces",
+"ronnie wood"
+],
+"amps": [
+"fender",
+"marshall"
+],
+"drives": [],
+"fx": [
+"room"
+],
+"gain": "loose rock rhythm",
+"tone3000": [
+"Fender",
+"Marshall"
+]
+},
+{
+"name": "Stevie Salas",
+"artists": [
+"stevie salas"
+],
+"amps": [
+"marshall"
+],
+"drives": [
+"fuzz"
+],
+"fx": [
+"wah"
+],
+"gain": "funky rock",
+"tone3000": [
+"Marshall"
+]
+},
+{
+"name": "Vernon Reid",
+"artists": [
+"living colour",
+"vernon reid"
+],
+"amps": [
+"marshall",
+"mesa"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"whammy",
+"delay"
+],
+"gain": "avant funk metal",
+"tone3000": [
+"Marshall",
+"Mesa"
+]
+},
+{
+"name": "Nancy Wilson",
+"artists": [
+"heart",
+"nancy wilson"
+],
+"amps": [
+"fender",
+"marshall"
+],
+"drives": [],
+"fx": [
+"room"
+],
+"gain": "acoustic and crunch",
+"tone3000": [
+"Fender",
+"Marshall"
+]
+},
+{
+"name": "Lita Ford",
+"artists": [
+"the runaways",
+"lita ford"
+],
+"amps": [
+"marshall"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay"
+],
+"gain": "80s metal",
+"tone3000": [
+"Marshall"
+]
+},
+{
+"name": "Orianthi",
+"artists": [
+"orianthi"
+],
+"amps": [
+"mesa",
+"marshall"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay"
+],
+"gain": "rock blues shred",
+"tone3000": [
+"Mesa",
+"Marshall"
+]
+},
+{
+"name": "Nita Strauss",
+"artists": [
+"alice cooper",
+"nita strauss"
+],
+"amps": [
+"marshall",
+"mesa"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay"
+],
+"gain": "modern hard rock",
+"tone3000": [
+"Marshall",
+"Mesa"
+]
+},
+{
+"name": "Yvette Young",
+"artists": [
+"covet",
+"yvette young"
+],
+"amps": [
+"fender",
+"jc120"
+],
+"drives": [],
+"fx": [
+"delay",
+"chorus",
+"plate"
+],
+"gain": "clean tapping math rock",
+"tone3000": [
+"Fender",
+"Roland JC-120"
+]
+},
+{
+"name": "Polyphia",
+"artists": [
+"polyphia",
+"tim henson",
+"scott lepage"
+],
+"amps": [
+"kemper",
+"fender"
+],
+"drives": [],
+"fx": [
+"delay",
+"chorus"
+],
+"gain": "clean modern prog",
+"tone3000": [
+"Fender",
+"Kemper"
+]
+},
+{
+"name": "Mateus Asato",
+"artists": [
+"mateus asato"
+],
+"amps": [
+"fender",
+"suhr"
+],
+"drives": [],
+"fx": [
+"delay",
+"chorus"
+],
+"gain": "clean neo-soul",
+"tone3000": [
+"Fender"
+]
+},
+{
+"name": "Tom Misch",
+"artists": [
+"tom misch"
+],
+"amps": [
+"fender"
+],
+"drives": [],
+"fx": [
+"chorus",
+"room"
+],
+"gain": "clean neo-soul",
+"tone3000": [
+"Fender Hot Rod Deluxe"
+]
+},
+{
+"name": "Ichika Nito",
+"artists": [
+"ichika nito"
+],
+"amps": [
+"fender",
+"jc120"
+],
+"drives": [],
+"fx": [
+"delay",
+"chorus"
+],
+"gain": "clean, airy",
+"tone3000": [
+"Fender"
+]
+},
+{
+"name": "Plini",
+"artists": [
+"plini"
+],
+"amps": [
+"fender",
+"friedman"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay",
+"chorus",
+"plate"
+],
+"gain": "airy prog",
+"tone3000": [
+"Fender",
+"Friedman"
+]
+},
+{
+"name": "Nick Johnston",
+"artists": [
+"nick johnston"
+],
+"amps": [
+"fender",
+"marshall"
+],
+"drives": [
+"ts"
+],
+"fx": [
+"delay"
+],
+"gain": "melodic instrumental",
+"tone3000": [
+"Fender",
+"Marshall"
+]
+}
+],
+"families": {
+"_about": "Which of the pedal's plugins stand in for each family (words in the plugin's name).",
+"marshall": [
+"plexi",
+"dark terror",
+"tiny terror"
+],
+"hiwatt": [
+"plexi",
+"supersonic"
+],
+"fender": [
+"supersonic",
+"fatfrog",
+"bluesbreaker"
+],
+"vox": [
+"ac30"
+],
+"mesa": [
+"amplifier-x",
+"dark terror"
+],
+"orange": [
+"tiny terror",
+"dark terror"
+],
+"dumble": [
+"supersonic",
+"amplifier-x"
+],
+"supro": [
+"supersonic",
+"tiny terror"
+],
+"silvertone": [
+"supersonic",
+"tiny terror"
+],
+"laney": [
+"plexi",
+"dark terror"
+],
+"peavey": [
+"dark terror",
+"amplifier-x"
+],
+"randall": [
+"dark terror",
+"amplifier-x"
+],
+"jc120": [
+"supersonic"
+],
+"soldano": [
+"dark terror",
+"plexi"
+],
+"fuzz": [
+"fuzzface",
+"fuzz face",
+"hip2b"
+],
+"muff": [
+"muff"
+],
+"ts": [
+"tubescreamer",
+"tube screamer",
+"ts-m1n3",
+"sd1",
+"ojd"
+],
+"klon": [
+"centaur"
+],
+"ds1": [
+"ds1"
+],
+"rat": [
+"collision"
+],
+"boost": [
+"bluesbreaker",
+"centaur",
+"hip2b"
+],
+"octave": [
+"fuzzface"
+],
+"metal": [
+"metaltone",
+"sd2"
+],
+"evh": [
+"dark terror",
+"plexi",
+"amplifier-x"
+],
+"engl": [
+"dark terror",
+"amplifier-x"
+],
+"diezel": [
+"dark terror",
+"amplifier-x"
+],
+"bogner": [
+"amplifier-x",
+"plexi"
+],
+"friedman": [
+"plexi",
+"dark terror"
+],
+"matchless": [
+"ac30",
+"supersonic"
+],
+"magnatone": [
+"supersonic"
+],
+"polytone": [
+"supersonic"
+],
+"acoustic": [
+"supersonic"
+],
+"gibson": [
+"supersonic",
+"tiny terror"
+],
+"ampeg": [
+"tiny terror",
+"supersonic"
+],
+"carvin": [
+"amplifier-x",
+"dark terror"
+],
+"prs": [
+"amplifier-x",
+"plexi"
+],
+"fryette": [
+"dark terror",
+"amplifier-x"
+],
+"kemper": [
+"supersonic",
+"amplifier-x"
+],
+"suhr": [
+"supersonic",
+"amplifier-x"
+],
+"mcintosh": [
+"supersonic"
+],
+"sound city": [
+"plexi",
+"tiny terror"
+],
+"two rock": [
+"supersonic"
+],
+"dr z": [
+"ac30"
+]
+}
+}

@@ -409,6 +409,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
                 if (n % 6 == 3) { loadBtAudio(poll = true); loadMetronome() }
                 if (screen == Screen.Gig || settingsPage == "looper") loadLooper()
                 if (screen == Screen.Gig || settingsPage == "jam") loadJam()
+                if (settingsPage == "tonematch") loadToneMatch()
                 n++
                 delay(1000)
             }
@@ -1886,6 +1887,32 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The clock the live loop and beat displays run on (a fixed one in screenshot tests). */
     var uiClock: () -> Long = System::currentTimeMillis
+
+    // ---------------------------------------------------------------- tone match
+    var toneMatch by mutableStateOf(ToneMatchState())
+
+    fun loadToneMatch() {
+        viewModelScope.launch { runCatching { toneMatch = ToneMatchState.from(JSONObject(link.getJson("/api/tonematch"))) } }
+    }
+
+    /** listen, use (part, name), try (part, preset), tune (part), amount (value), remove_eq, save (name), reset. */
+    fun toneMatchDo(action: String, part: Int? = null, preset: String? = null, value: Int? = null, name: String? = null, then: (String) -> Unit = {}) {
+        viewModelScope.launch {
+            runCatching {
+                val b = JSONObject().put("action", action)
+                part?.let { b.put("part", it) }; preset?.let { b.put("preset", it) }; value?.let { b.put("value", it) }; name?.let { b.put("name", it) }
+                val r = link.post("/api/tonematch", b.toString().toByteArray(), "application/json", 30000)
+                if (r.has("state")) toneMatch = ToneMatchState.from(r)
+                r.optString("saved").takeIf { it.isNotBlank() }?.let { message = "Saved as $it"; then(it); refreshPresets() }
+            }.onFailure { message = it.message }
+        }
+    }
+
+    /** The famous player's amp, looked up on TONE3000 (the Tones screen, searched). */
+    fun searchTone3000(words: String) {
+        toneGroup = ToneGroup.Amps; toneSearch = words; screen = Screen.Amps; settingsPage = null
+        loadTones(words)
+    }
 
     // ---------------------------------------------------------------- jam
     var jam by mutableStateOf(JamState())

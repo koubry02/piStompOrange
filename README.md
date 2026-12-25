@@ -124,6 +124,16 @@ speed, fade out, overdubs that let the older layers fade, a level per track, and
 track or share to your phone. Loops keep playing when you change presets. A foot controller can run it too
 (Controllers, mapping "Looper"): press to record, overdub and play; hold for undo, hold longer to clear.
 
+## Tone match
+
+Settings, Tone match. Play a song on your phone over Bluetooth, press Listen at a part with the guitar, and play
+along for ten seconds. The pedal finds the guitars in the song and builds a preset for each from its own amps,
+pedals, cabs and effects, fitted to your guitar. When a song has several guitars, you choose which one. It knows
+222 famous players' rigs (Gilmour, Hendrix, SRV, The Edge, Hetfield...) and starts from theirs when it recognises
+the song. Use one, and it is saved as a new preset named after the song. You can fine-tune it by playing the part
+again, or look up captures of the real amp on TONE3000. The sound stops for about a minute while it builds. See
+docs/TONEMATCH.md.
+
 ## Band (drums and bass that follow you)
 
 Gig view has a Band strip under the looper. The big switch starts the band; press it again and it ends the song at

@@ -491,6 +491,7 @@ fun SettingsScreen(vm: PedalViewModel) {
                 "playalong" -> PlayAlongPage(vm, back)
                 "looper" -> LooperPage(vm, back)
                 "jam" -> JamPage(vm, back)
+                "tonematch" -> ToneMatchPage(vm, back)
                 "tone3000" -> Tone3000Page(vm, back)
                 "phone" -> PhonePage(vm, back)
                 "boot" -> BootPage(vm, back)
@@ -551,6 +552,9 @@ private fun SettingsMain(vm: PedalViewModel, onPedal: Boolean, connected: Boolea
                 ListRow("Play along", detail = "Music from your phone or tablet through the pedal",
                     value = when { b == null -> null; !b.enabled -> "Off"; b.device.isNotBlank() -> b.device; else -> "On" },
                     chevron = true, onClick = { vm.settingsPage = "playalong" })
+                Hairline()
+                ListRow("Tone match", detail = "Builds a preset that sounds like the guitar in a song on your phone",
+                    chevron = true, onClick = { vm.settingsPage = "tonematch"; vm.loadToneMatch() })
                 Hairline()
                 ListRow("Tempo and metronome", value = "%.0f BPM%s".format(vm.bpm, if (vm.metronome.on) ", click on" else ""),
                     chevron = true, onClick = { vm.tempoOpen = true })

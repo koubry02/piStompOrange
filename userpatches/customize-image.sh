@@ -128,6 +128,37 @@ gcc -O2 -o /usr/local/bin/pso-click /usr/lib/pso/pso-click.c -ljack -lm
 gcc -O2 -o /usr/local/bin/pso-looper /usr/lib/pso/looper/pso-looper.c -ljack -lm -lpthread
 # Jam: drums and bass that follow the player (also its own JACK client).
 gcc -O2 -o /usr/local/bin/pso-jam /usr/lib/pso/jam/pso-jam.c -ljack -lm
+# Tone match: reading a guitar's tone, recording, the offline LV2 host the tone builder renders with.
+gcc -O2 -o /usr/local/bin/pso-tonematch /usr/lib/pso/tonematch/pso-tonematch.c -ljack -lm
+gcc -O2 -Wno-array-bounds -Wno-stringop-overflow -o /usr/local/bin/pso-lv2render /usr/lib/pso/tonematch/lv2render.c -ldl \
+	-Wl,--no-as-needed -lm
+# The guitar separator (HT-Demucs 6 stems, MIT): demucs.cpp at a fixed commit with our patch (half the memory), for the
+# Cortex-A53 with OpenBLAS; its weights (52 MB). Tone match works without them (from the mix), so a failure here only
+# says so.
+DEMUCS_REF=4edae497a114de1ccb17ac9b4a2b8fc0144714d7
+DEMUCS_MODEL_SHA=09704f4ceae204e56e77d5eefd6ac71d7275be81fd507e6913371d59abcee856
+if "${APT[@]}" install g++ cmake libopenblas-dev >/dev/null; then
+	dsrc=$(mktemp -d)
+	if git clone -q --recurse-submodules --shallow-submodules https://github.com/sevagh/demucs.cpp "$dsrc" &&
+		git -C "$dsrc" checkout -q "$DEMUCS_REF" && git -C "$dsrc" submodule update -q --init --recursive &&
+		git -C "$dsrc" apply /usr/lib/pso/tonematch/demucs-cpp-blocks.patch; then
+		sed -i 's/-march=native/-mcpu=cortex-a53/' "$dsrc/CMakeLists.txt"
+		cmake -S "$dsrc" -B "$dsrc/build" -DCMAKE_BUILD_TYPE=Release -DUSE_OPENBLAS=ON >/dev/null &&
+			cmake --build "$dsrc/build" --target demucs.cpp.main -j"$(nproc)" >/dev/null &&
+			install -m 755 "$dsrc/build/demucs.cpp.main" /usr/local/bin/pso-demucs || echo "pso-demucs: build failed" >&2
+	fi
+	rm -rf "$dsrc"
+	apt-get -y purge g++ cmake libopenblas-dev >/dev/null 2>&1 || true
+	"${APT[@]}" install libopenblas0 libgomp1 >/dev/null 2>&1 || true
+fi
+mkdir -p /usr/share/pso/models
+model=/usr/share/pso/models/ggml-model-htdemucs-6s-f16.bin
+for try in 1 2 3 4; do
+	curl -fsSL -o "$model" "https://huggingface.co/datasets/Retrobear/demucs.cpp/resolve/main/ggml-model-htdemucs-6s-f16.bin" &&
+		[[ $(sha256sum "$model" | cut -d' ' -f1) == "$DEMUCS_MODEL_SHA" ]] && break
+	rm -f "$model"; sleep $((try * 30))
+done
+[[ -f $model ]] || echo "the guitar separator's weights didn't download: tone match works from the mix" >&2
 # Split and Mixer blocks for parallel lanes (our own LV2 bundle, next to the other plugins).
 install -d "$HOME_DIR/.lv2/pso-routing.lv2"
 gcc -O2 -fPIC -shared -o "$HOME_DIR/.lv2/pso-routing.lv2/pso-routing.so" /usr/lib/pso/routing/pso-routing.c -lm

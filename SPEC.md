@@ -596,6 +596,37 @@ without restarting the bar. Sounds: click (sine burst), beep, stick (noise); the
 is higher and louder. Settings other than on/off persist in `/var/lib/pso/metronome.json`.
 Timing checked offline: onsets every 24000 samples at 120 BPM / 48 kHz.
 
+## Tone match (a preset built from a song)
+
+Design, measurements and tests are in `docs/TONEMATCH.md`.
+- **Programs and files:**
+  - `pso-tonematch` (`tonematch/pso-tonematch.c`, `tonematch.h`): recording, reading tones, guitar parts,
+    fingerprints, the tone map lookup, the match EQ, the separation residual;
+  - `pso-lv2render` (`tonematch/lv2render.c`, also the preset render host);
+  - `pso-demucs` (demucs.cpp at a fixed commit with our patch; its 52 MB weights, sha256 pinned);
+  - `tonebuild.py`, the builder;
+  - `presetgen.py`, the preset writer shared with make_presets.py;
+  - `tonematch_ctl.py`, the agent's side;
+  - `tonematch/rigs.json`, 222 players;
+  - `tonematch/tonemap.txt`, built in CI;
+  - `tonematch/fingerprints.txt`, the factory presets.
+- **Flow:**
+  1. Record song and dry guitar together.
+  2. Audio engine off.
+  3. Separation, as the residual.
+  4. The guitars, the main one first.
+  5. A chain built per guitar: rig and map seeds, then renders of the player's take.
+  6. Audio on.
+  7. The player picks a guitar, and it is written as a new preset named after the song, then loaded.
+  8. Optional fine-tune EQ.
+- **The song's artist:** from BlueZ's MediaPlayer1 (AVRCP), read with busctl.
+- **API:**
+  - `GET /api/tonematch`;
+  - `POST /api/tonematch {action}` with `listen`, `use` (part, name), `try` (part, preset), `tune`, `amount`,
+    `remove_eq`, `save`, `reset`.
+- **App:** Settings, Tone match: Listen, progress, the guitars with Use this and close presets, fine-tune, TONE3000
+  searches for the player's rig.
+
 ## Jam (drums and bass that follow you)
 
 `pso-jam` (C, `usr/lib/pso/jam/`) is a JACK client of its own, like the looper. It listens to the dry guitar
