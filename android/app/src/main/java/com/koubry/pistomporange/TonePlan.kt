@@ -97,19 +97,19 @@ fun planTone(kind: ToneKind, blocks: List<Block>, plugins: List<PluginEntry>): T
         val fixed = fx.filter { it.category == "cab" && !it.takesIr() }
         val fixedOn = fixed.filter { !it.bypassed }.map { it.id }
         if (cab != null) return TonePlan(kind, listOf(load(cab, fixedOn,
-            detail = if (fixedOn.isEmpty()) "" else "${goOff(fixedOn)}: one cab at a time.")), note)
+            detail = if (fixedOn.isEmpty()) "" else "${goOff(fixedOn)}")), note)
         val uri = cabPlugin(plugins, blocks) ?: return null
         if (fixed.isNotEmpty()) {
             val f = fixed.firstOrNull { !it.bypassed } ?: fixed.first()
             return TonePlan(kind, listOf(
-                ToneWay("Swap ${f.name} for an IR loader", "${f.name} has its own speakers and takes no IR file. The IR loader takes its place.",
+                ToneWay("Swap ${f.name} for an IR loader", "${f.name} takes no IR file",
                     add = ToneAdd(uri, null), replace = f.id, off = fixedOn - f.id),
-                ToneWay("Add an IR loader, turn ${names(fixedOn.ifEmpty { listOf(f.id) })} off", "${f.name} stays where it is, switched off.",
+                ToneWay("Add an IR loader, turn ${names(fixedOn.ifEmpty { listOf(f.id) })} off", "",
                     add = ToneAdd(uri, null, before = f.id), off = fixedOn),
             ), note)
         }
         val (add, where) = place(uri, null, AFTER_AMP, fx.filter { roleOf(it) == "amp" || it.category == "amp" })
-        return TonePlan(kind, listOf(ToneWay("Add an IR loader $where", "This preset has no cab block yet.", add = add)), note)
+        return TonePlan(kind, listOf(ToneWay("Add an IR loader $where", "No cab block yet", add = add)), note)
     }
 
     val nam = namPlugin(plugins)?.uri ?: return null
@@ -122,23 +122,23 @@ fun planTone(kind: ToneKind, blocks: List<Block>, plugins: List<PluginEntry>): T
             if (own != null) return TonePlan(kind, listOf(load(own)), noCab)
             val sim = fx.firstOrNull { it.category == "amp" }
             if (sim != null) TonePlan(kind, listOf(
-                ToneWay("Swap ${sim.name} for a NAM amp", "The NAM amp takes its place in the chain.", add = ToneAdd(nam, role), replace = sim.id),
-                ToneWay("Add a NAM amp, turn ${sim.name} off", "${sim.name} stays where it is, switched off.",
+                ToneWay("Swap ${sim.name} for a NAM amp", "", add = ToneAdd(nam, role), replace = sim.id),
+                ToneWay("Add a NAM amp, turn ${sim.name} off", "",
                     add = ToneAdd(nam, role, before = sim.id), off = listOf(sim.id)),
             ), noCab) else {
                 val (add, where) = place(nam, role, setOf("cab") + AFTER_AMP)
-                TonePlan(kind, listOf(ToneWay("Add a NAM amp $where", "This preset has no amp block yet.", add = add)), noCab)
+                TonePlan(kind, listOf(ToneWay("Add a NAM amp $where", "No amp block yet", add = add)), noCab)
             }
         }
         ToneKind.Rig -> {
             val amp = fx.firstOrNull { roleOf(it) == "amp" }
             val sim = fx.firstOrNull { it.category == "amp" }
             val cabNote = if (cabsOn.isEmpty()) "" else ", turn ${names(cabsOn)} off"
-            val cabWhy = if (cabsOn.isEmpty()) "" else " The capture has its cab in it, so ${goOff(cabsOn)}."
+            val cabWhy = if (cabsOn.isEmpty()) "" else " Its cab is in the capture: ${goOff(cabsOn)}."
             if (own != null) {
                 // Its own block: whatever amp and cab came back on go off again.
                 val off = cabsOn + listOfNotNull(amp, sim).filter { !it.bypassed }.map { it.id }
-                return TonePlan(kind, listOf(load(own, off, detail = if (off.isEmpty()) "" else "${goOff(off)}: the capture has its amp and cab in it.")))
+                return TonePlan(kind, listOf(load(own, off, detail = if (off.isEmpty()) "" else "${goOff(off)}: amp and cab are in the capture")))
             }
             // The NAM amp with no cab on: it just plays there, like an amp capture.
             if (amp != null && cabsOn.isEmpty()) return TonePlan(kind, listOf(load(amp)))
@@ -146,17 +146,17 @@ fun planTone(kind: ToneKind, blocks: List<Block>, plugins: List<PluginEntry>): T
             if (amp != null) {
                 ways += load(amp, cabsOn, label = "Play it in ${amp.name}$cabNote", detail = cabWhy.trim())
                 if (cabsOn.isNotEmpty()) ways += load(amp, label = "Play it in ${amp.name}, keep ${names(cabsOn)} on",
-                    detail = "Two cabs: the one in the capture and yours.")
-                ways += ToneWay("Add a NAM amp+cab block", "Right after ${amp.name}; ${goOff(listOf(amp.id) + cabsOn)}. Your amp stays for other captures.",
+                    detail = "Two cabs")
+                ways += ToneWay("Add a NAM amp+cab block", "After ${amp.name}; ${goOff(listOf(amp.id) + cabsOn)}",
                     add = ToneAdd(nam, role, after = amp.id), off = listOf(amp.id) + cabsOn)
             } else if (sim != null) {
-                ways += ToneWay("Swap ${sim.name} for a NAM amp+cab$cabNote", "The NAM block takes its place in the chain.$cabWhy",
+                ways += ToneWay("Swap ${sim.name} for a NAM amp+cab$cabNote", cabWhy.trim(),
                     add = ToneAdd(nam, role), replace = sim.id, off = cabsOn)
-                ways += ToneWay("Add a NAM amp+cab, turn ${names(listOf(sim.id) + cabsOn)} off", "${sim.name} stays where it is, switched off.",
+                ways += ToneWay("Add a NAM amp+cab, turn ${names(listOf(sim.id) + cabsOn)} off", "",
                     add = ToneAdd(nam, role, before = sim.id), off = listOf(sim.id) + cabsOn)
             } else {
                 val (add, where) = place(nam, role, setOf("cab") + AFTER_AMP)
-                ways += ToneWay("Add a NAM amp+cab $where$cabNote", "This preset has no amp block yet.$cabWhy", add = add, off = cabsOn)
+                ways += ToneWay("Add a NAM amp+cab $where$cabNote", "No amp block yet.$cabWhy", add = add, off = cabsOn)
             }
             TonePlan(kind, ways)
         }
@@ -164,16 +164,16 @@ fun planTone(kind: ToneKind, blocks: List<Block>, plugins: List<PluginEntry>): T
             if (own != null) return TonePlan(kind, listOf(load(own)))
             val amps = setOf("nam", "amp", "cab") + AFTER_AMP
             val (add, where) = place(nam, role, amps)
-            val ways = mutableListOf(ToneWay("Add a NAM pedal $where", "Your other pedals stay as they are.", add = add))
+            val ways = mutableListOf(ToneWay("Add a NAM pedal $where", "", add = add))
             fx.firstOrNull { it.category == "drive" }?.let { d ->
-                ways += ToneWay("Swap ${d.name} for a NAM pedal", "The NAM pedal takes its place in the chain.", add = ToneAdd(nam, role), replace = d.id)
+                ways += ToneWay("Swap ${d.name} for a NAM pedal", "", add = ToneAdd(nam, role), replace = d.id)
             }
             TonePlan(kind, ways)
         }
         ToneKind.Outboard -> {
             if (own != null) return TonePlan(kind, listOf(load(own)))
             val (add, where) = place(nam, role, AFTER_AMP, fx.filter { roleOf(it) in setOf("amp", "amp-cab") || it.category in setOf("amp", "cab") })
-            TonePlan(kind, listOf(ToneWay("Add a NAM outboard block $where", "Outboard gear (preamps, compressors, EQs) goes after the amp.", add = add)))
+            TonePlan(kind, listOf(ToneWay("Add a NAM outboard block $where", "After the amp", add = add)))
         }
         ToneKind.Cab -> error("handled above")
     }

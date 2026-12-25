@@ -260,7 +260,6 @@ private fun EmptyRow(vm: PedalViewModel, p: Preset, modifier: Modifier, height: 
         Text("+", style = T.value.copy(fontSize = 20.sp, color = if (on) C.accent else C.text3), modifier = Modifier.width(44.dp))
         Column(Modifier.weight(1f)) {
             Text("Empty", style = T.heading.copy(fontSize = 20.sp, color = if (on) C.accent else C.text))
-            Text("Start from scratch", style = T.small, maxLines = 1)
         }
     }
 }
