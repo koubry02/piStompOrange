@@ -60,7 +60,12 @@ cabs and effects. Choose a guitar, and its preset is saved, named after the song
    the player's amps and full rigs by itself and lists a few. "Get it" puts the best capture of one on the pedal (A2,
    standard size first), and "Build again with it" (`/api/tonematch {action: again}`) builds from the same recording
    and the guitars already picked out, with the capture tried as the amp: no listening or separating again.
-9. **Fine-tune** (optional): play the part again for a matching EQ before the Out block, with an amount, gain hints,
+9. **Try it, the last listens:** Try it plays a built tone at once without saving it (a preset outside the list,
+   "<song> (trying)", in `/var/lib/pso/tonematch/trial`; saving that one makes a real preset); Use this saves it. The
+   last 10 listens are kept in `/var/lib/pso/tonematch/listens/<date-time>` (the recordings, the guitars picked out
+   and the result): the newest is on show after a restart or a trip to another screen, any of them opens again under
+   Earlier listens (`action: open`) and builds again from its own recording. Listening again keeps the one before.
+10. **Fine-tune** (optional): play the part again for a matching EQ before the Out block, with an amount, gain hints,
    and Save as new.
 
 ## The tone

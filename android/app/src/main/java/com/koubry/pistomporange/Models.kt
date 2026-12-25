@@ -312,6 +312,11 @@ data class TmBuilt(val sounds: String, val match: Int, val distance: Double)
 data class TmPreset(val name: String, val match: Int, val sounds: String)
 
 /** One guitar in the song: where it sits, what it sounds like, the chain built for it, presets that come close. */
+/** One of the last listens kept on the pedal. */
+data class TmListen(val id: String, val at: Long, val artist: String, val title: String, val guitars: Int, val current: Boolean) {
+    val name get() = listOf(artist, title).filter { it.isNotBlank() }.joinToString(" - ").ifBlank { "A song" }
+}
+
 data class TmPart(val name: String, val where: String, val sounds: String, val share: Float, val built: TmBuilt?, val presets: List<TmPreset>)
 
 /** Tone match on the pedal: its state, the step it is on, the song and player, the guitars found. */
@@ -321,7 +326,9 @@ data class ToneMatchState(val state: String = "idle", val step: String = "", val
                           val played: Boolean = true, val parts: List<TmPart> = emptyList(), val part: Int = 0, val tried: String = "",
                           val tuneGain: String = "", val tuneEcho: String = "", val amount: Int = 100, val tuned: Boolean = false,
                           /** The last recording is still there: it can build again without listening (a capture was added). */
-                          val again: Boolean = false) {
+                          val again: Boolean = false,
+                          /** The guitar whose built tone is playing without being saved (Try it), or null. */
+                          val trying: Int? = null, val history: List<TmListen> = emptyList()) {
     val busy get() = state in listOf("listening", "separating", "building", "tuning")
     companion object {
         fun from(o: JSONObject): ToneMatchState {
@@ -344,7 +351,11 @@ data class ToneMatchState(val state: String = "idle", val step: String = "", val
                         (0 until (ps?.length() ?: 0)).map { k -> val q = ps!!.getJSONObject(k); TmPreset(q.optString("name"), q.optInt("match"), q.optString("sounds")) })
                 },
                 o.optInt("part"), o.optString("tried"), tune?.optString("gain") ?: "", tune?.optString("echo") ?: "",
-                tune?.optInt("amount", 100) ?: 100, tune != null, o.optBoolean("again"))
+                tune?.optInt("amount", 100) ?: 100, tune != null, o.optBoolean("again"),
+                if (o.isNull("trying") || !o.has("trying")) null else o.optInt("trying"),
+                o.optJSONArray("history")?.let { a -> (0 until a.length()).map { i -> val h = a.getJSONObject(i)
+                    TmListen(h.optString("id"), h.optLong("at"), h.optString("artist"), h.optString("title"), h.optInt("guitars"), h.optBoolean("current")) } }
+                    ?: emptyList())
         }
     }
 }

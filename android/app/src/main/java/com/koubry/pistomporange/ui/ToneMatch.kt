@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
@@ -48,6 +49,7 @@ fun ToneMatchPage(vm: PedalViewModel, onBack: () -> Unit) {
                 t.parts.isEmpty() -> Start(vm)
                 else -> Results(vm)
             }
+            if (!t.busy) Earlier(vm)
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -143,7 +145,8 @@ private fun Results(vm: PedalViewModel) {
         }
     }
     Spacer(Modifier.height(16.dp))
-    Btn("Listen to another part", { vm.toneMatchDo("reset"); vm.toneMatchDo("listen") }, Modifier.fillMaxWidth())
+    // this listen stays kept (under Earlier listens): listening again loses nothing
+    Btn("Listen to another part", { vm.toneMatchDo("listen") }, Modifier.fillMaxWidth())
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -155,7 +158,11 @@ private fun PartCard(vm: PedalViewModel, k: Int, p: TmPart, playing: Boolean) {
         p.built?.let { b ->
             Text("Built: ${b.sounds}", style = T.body, modifier = Modifier.padding(top = 8.dp))
             Text("${b.match}% match", style = T.small)
-            Btn("Use this", { vm.toneMatchDo("use", part = k) }, Modifier.padding(top = 8.dp).fillMaxWidth(), kind = Kind.Primary)
+            // hear it first: it plays without being saved; Use this keeps it as a preset
+            val trying = vm.toneMatch.trying == k
+            Btn(if (trying) "Playing now, not saved" else "Try it", { vm.toneMatchDo("try_built", part = k) },
+                Modifier.padding(top = 8.dp).fillMaxWidth(), enabled = !trying)
+            Btn("Use this", { vm.toneMatchDo("use", part = k) }, Modifier.padding(top = 6.dp).fillMaxWidth(), kind = Kind.Primary)
         } ?: Text("Couldn't build this one.", style = T.small, modifier = Modifier.padding(top = 6.dp))
         if (p.presets.isNotEmpty()) {
             Text("Or a preset you have:", style = T.small, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
@@ -163,5 +170,19 @@ private fun PartCard(vm: PedalViewModel, k: Int, p: TmPart, playing: Boolean) {
                 p.presets.take(3).forEach { q -> Choice("${q.name} ${q.match}%", false) { vm.toneMatchDo("try", part = k, preset = q.name) } }
             }
         }
+    }
+}
+
+/** The last listens kept on the pedal: tap one to see its guitars and built tones again, without listening again. */
+@Composable
+private fun Earlier(vm: PedalViewModel) {
+    val others = vm.toneMatch.history.filter { !it.current || vm.toneMatch.parts.isEmpty() }
+    if (others.isEmpty()) return
+    SectionHeader("Earlier listens")
+    val fmt = remember { java.text.SimpleDateFormat("EEE d MMM, HH:mm", java.util.Locale.getDefault()) }
+    others.forEach { h ->
+        ListRow(h.name, detail = fmt.format(java.util.Date(h.at * 1000)) + ", " + if (h.guitars == 1) "1 guitar" else "${h.guitars} guitars",
+            chevron = true, onClick = { vm.toneMatchDo("open", id = h.id) })
+        Hairline()
     }
 }

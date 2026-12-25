@@ -11,6 +11,10 @@
    (named after the song) and loads it. A match EQ can be fine-tuned by playing the part again (tune), with an
    amount; the presets the pedal has that come closest are offered too.
 
+The last 10 listens are kept (DIR/listens/<id>: the recordings, the guitars picked out and the result), so a
+restart, a trip to another screen or a new listen loses nothing: any of them opens again (open) and builds again.
+A built tone can be tried without saving (try_built: a preset outside the list, "(trying)"); Use this saves it.
+
 States: idle, listening, separating, building, ready, tuning, tuned, error. One job at a time, on its own thread.
 """
 import json
@@ -35,6 +39,8 @@ EQ_URI = "http://moddevices.com/plugins/caps/Eq10"
 EQ_BANDS = TB.EQ_SYMS
 EQ_ROLE = "Tone_match_EQ"
 MAX_PARTS = 3
+KEEP = 10                       # listens kept
+TRIAL_TITLE = " (trying)"
 
 
 class ToneMatch:
@@ -42,7 +48,7 @@ class ToneMatch:
                  save=lambda title: None, tag=lambda title, tags: None, audio_off=lambda: None, audio_on=lambda: None,
                  now_playing=lambda: {}, write_dir="/home/pistomp/data/.pedalboards", refresh=lambda: None,
                  dir=DIR, binary=BIN, demucs=DEMUCS, model=MODEL, prints=PRINTS, tonemap=TONEMAP, reference=REFERENCE,
-                 builder=None):
+                 builder=None, load_bundle=lambda path: False):
         self.board, self.presets, self.load, self.log = board, presets, load, log
         self.save_fn, self.tag_fn = save, tag
         self.audio_off, self.audio_on, self.now_playing = audio_off, audio_on, now_playing
@@ -51,6 +57,7 @@ class ToneMatch:
         self.dir, self.bin, self.demucs, self.model = dir, binary, demucs, model
         self.prints, self.tonemap, self.reference = prints, tonemap, reference
         self.builder = builder or self._build_part
+        self.load_bundle = load_bundle
         self.lock = threading.Lock()
         self.state, self.error, self.step, self.progress = "idle", "", "", 0.0
         self.result = None           # {"stem", "track", "rig", "parts": [{..., "built": {...}}], "played": bool}
@@ -60,6 +67,10 @@ class ToneMatch:
         self.amount = 1.0
         self.job = None
         self._t0 = time.time()
+        self._last = None
+        self.trying = None              # the guitar whose built tone is being tried (not saved)
+        self.cur = os.path.join(self.dir, "listens", "none")   # the listen on show: its own folder
+        self._open_newest()
 
     # ------------------------------------------------------------ plumbing
     @staticmethod
@@ -110,12 +121,27 @@ class ToneMatch:
     def listen(self, seconds=7.8, separate=True):
         # 7.8 s by default: exactly one window of the separator (a little more costs a whole second window)
         seconds = max(6.0, min(15.6, float(seconds)))
-        os.makedirs(self.dir, exist_ok=True)
+        if self._busy():
+            raise RuntimeError("tone match is busy; wait for it to finish")
+        lid = time.strftime("%Y%m%d-%H%M%S")
+        n = 2
+        while os.path.exists(os.path.join(self.dir, "listens", lid)):
+            lid, n = "%s-%d" % (time.strftime("%Y%m%d-%H%M%S"), n), n + 1
+        self.cur = os.path.join(self.dir, "listens", lid)
+        os.makedirs(self.cur, exist_ok=True)
         self._start(self._listen, seconds, separate, first=("listening", "Listening to the song (play along)", 0.02))
         return self.read()
 
     def _listen(self, seconds, separate):
-        song, dry = os.path.join(self.dir, "song.wav"), os.path.join(self.dir, "dry.wav")
+        try:
+            self._listen_in(seconds, separate)
+        except Exception:
+            if not os.path.exists(os.path.join(self.cur, "listen.json")):
+                shutil.rmtree(self.cur, ignore_errors=True)        # nothing came of it: not kept
+            raise
+
+    def _listen_in(self, seconds, separate):
+        song, dry = os.path.join(self.cur, "song.wav"), os.path.join(self.cur, "dry.wav")
         self.result, self.tune, self.part, self.tried = None, None, 0, ""
         self._t0 = time.time()
         track = {}
@@ -132,7 +158,7 @@ class ToneMatch:
 
     def rebuild(self):
         """Build again from the last recording (a capture was added since, say): no listening, no separating."""
-        if not getattr(self, "_last", None) or not os.path.exists(os.path.join(self.dir, "song.wav")):
+        if not self._last or not os.path.exists(os.path.join(self.cur, "song.wav")):
             raise ValueError("Listen to a song first")
         self._start(self._rebuild, first=("building", "Building again", 0.45))
         return self.read()
@@ -141,7 +167,7 @@ class ToneMatch:
         self.result, self.tune, self.part, self.tried = None, None, 0, ""
         self._t0 = time.time()
         L = self._last
-        self._process(os.path.join(self.dir, "song.wav"), os.path.join(self.dir, "dry.wav"), L["track"], L["played"],
+        self._process(os.path.join(self.cur, "song.wav"), os.path.join(self.cur, "dry.wav"), L["track"], L["played"],
                       L["separate"], reuse=True)
 
     def _process(self, song, dry, track, played, separate, reuse):
@@ -150,12 +176,12 @@ class ToneMatch:
         self.audio_off()
         try:
             stem = None
-            kept = os.path.join(self.dir, "stems", "guitars.wav")
+            kept = os.path.join(self.cur, "stems", "guitars.wav")
             if reuse and separate and os.path.exists(kept):
                 stem = kept                          # the guitars picked out last time
             elif separate and self.separation():
                 self._say("separating", "Picking the guitar out of the mix", 0.1)
-                stem_dir = os.path.join(self.dir, "stems")
+                stem_dir = os.path.join(self.cur, "stems")
                 shutil.rmtree(stem_dir, ignore_errors=True)
                 os.makedirs(stem_dir, exist_ok=True)
                 code, line, err = self.run([self.demucs, self.model, song, stem_dir], timeout=900)
@@ -188,7 +214,70 @@ class ToneMatch:
             self.audio_on()
         if not any(p.get("built") for p in self.result["parts"]):
             raise RuntimeError("couldn't build a tone for this song; try a part where the guitar is clearer")
+        self._keep()
         self._say("ready", "", 1.0)
+
+    # ------------------------------------------------------------ the last listens
+    def _keep(self):
+        """This listen's result next to its recordings; only the newest KEEP listens stay."""
+        try:
+            with open(os.path.join(self.cur, "listen.json.part"), "w") as f:
+                json.dump({"at": time.time(), "last": self._last, "result": self.result}, f)
+            os.replace(os.path.join(self.cur, "listen.json.part"), os.path.join(self.cur, "listen.json"))
+        except (OSError, TypeError, ValueError) as e:
+            self.log("tonematch: keeping the listen: %s" % e)
+        keep = set(self._listens()[:KEEP]) | {os.path.basename(self.cur)}
+        d = os.path.join(self.dir, "listens")
+        for old in os.listdir(d):
+            if old not in keep:                      # older ones, and any left half done by a power cut
+                shutil.rmtree(os.path.join(d, old), ignore_errors=True)
+
+    def _listens(self):
+        """The kept listens' ids, newest first."""
+        d = os.path.join(self.dir, "listens")
+        try:
+            ids = [x for x in os.listdir(d) if os.path.exists(os.path.join(d, x, "listen.json"))]
+        except OSError:
+            return []
+        return sorted(ids, reverse=True)
+
+    def _open(self, lid):
+        with open(os.path.join(self.dir, "listens", lid, "listen.json")) as f:
+            j = json.load(f)
+        self.cur, self.result, self._last = os.path.join(self.dir, "listens", lid), j["result"], j.get("last")
+        self.part, self.tried, self.tune, self.error = 0, "", None, ""
+        self._say("ready", "", 1.0)
+
+    def _open_newest(self):
+        for lid in self._listens()[:1]:
+            try:
+                self._open(lid)
+            except (OSError, ValueError, KeyError) as e:
+                self.log("tonematch: the last listen: %s" % e)
+
+    def open(self, lid):
+        """One of the kept listens back on show, as it was: its guitars, its built tones, Build again."""
+        if self._busy():
+            raise RuntimeError("tone match is busy; wait for it to finish")
+        lid = os.path.basename(str(lid))
+        if lid not in self._listens():
+            raise ValueError("that listen isn't kept any more")
+        self._open(lid)
+        return self.read()
+
+    def history(self):
+        out = []
+        for lid in self._listens()[:KEEP]:
+            try:
+                with open(os.path.join(self.dir, "listens", lid, "listen.json")) as f:
+                    j = json.load(f)
+            except (OSError, ValueError):
+                continue
+            r = j.get("result") or {}
+            tr = r.get("track") or {}
+            out.append({"id": lid, "at": round(j.get("at", 0)), "artist": tr.get("artist", ""), "title": tr.get("title", ""),
+                        "guitars": len(r.get("parts") or []), "current": lid == os.path.basename(self.cur)})
+        return out
 
     @staticmethod
     def _rank(parts):
@@ -209,11 +298,11 @@ class ToneMatch:
 
     def _build_part(self, source, part, dry_wav, rig):
         """One guitar part's chain: its target, the player's take over the same seconds (or the reference guitar)."""
-        tgt = os.path.join(self.dir, "target.txt")
+        tgt = os.path.join(self.cur, "target.txt")
         code, line, _ = self.run([self.bin, "target", source, str(part.get("where_id", 0)), "%.2f" % part.get("from", 0),
                                   "%.2f" % part.get("to", 0), tgt], timeout=120)
         self._json(line, "Reading the part")
-        dry_f32 = os.path.join(self.dir, "dry.f32")
+        dry_f32 = os.path.join(self.cur, "dry.f32")
         src = dry_wav if dry_wav else self.reference
         a, b = (part.get("from", 0), part.get("to", 0)) if dry_wav else (2.0, 14.0)
         code, line, _ = self.run([self.bin, "cut", src, "%.2f" % a, "%.2f" % b, "%.1f" % TB.SECONDS, dry_f32], timeout=60)
@@ -260,7 +349,33 @@ class ToneMatch:
         if idx is not None:
             self.load(idx)
         self.part, self.tried, self.tune = k, title, None
+        self.trying = None
         return {**self.read(), "saved": title, "loaded": idx is not None}
+
+    def try_built(self, part):
+        """The built tone playing now, without saving it: a preset outside the list, called "<song> (trying)".
+        Use this saves it for real; saving the one being tried makes a new preset (agent.py)."""
+        if not self.result:
+            raise ValueError("listen to a song first")
+        k = max(0, min(int(part), len(self.result["parts"]) - 1))
+        p = self.result["parts"][k]
+        if not p.get("built"):
+            raise ValueError("no tone was built for that guitar")
+        tr = self.result.get("track") or {}
+        song = " - ".join(x for x in (tr.get("artist"), tr.get("title")) if x)[:34] or "Tone match"
+        title = (song if len(self.result["parts"]) == 1 else "%s %s" % (song, ["main", "2", "3"][min(k, 2)])) + TRIAL_TITLE
+        trial = self.trial_dir()
+        shutil.rmtree(trial, ignore_errors=True)
+        os.makedirs(trial, exist_ok=True)
+        TB.write_preset(p["built"], trial, title)
+        bundle = os.path.join(trial, TB.PG.bundle_name(title))
+        ok = self.load_bundle(bundle)
+        self.part, self.tried, self.tune = k, title, None
+        self.trying = k
+        return {**self.read(), "loaded": bool(ok)}
+
+    def trial_dir(self):
+        return os.path.join(self.dir, "trial")
 
     def try_preset(self, part, name):
         """One of the pedal's own presets that comes close (the fingerprint suggestions)."""
@@ -270,7 +385,7 @@ class ToneMatch:
         idx = next((p["i"] for p in self.presets() if p.get("title") == name), None)
         if idx is None:
             raise ValueError("that preset isn't on the pedal")
-        self.tune, self.tried = None, name
+        self.tune, self.tried, self.trying = None, name, None
         ok = self.load(idx)
         return {**self.read(), "loaded": bool(ok)}
 
@@ -284,13 +399,13 @@ class ToneMatch:
         return self.read()
 
     def _tune(self, seconds):
-        me = os.path.join(self.dir, "me.wav")
+        me = os.path.join(self.cur, "me.wav")
         self._say("tuning", "Play the same part")
         code, line, _ = self.run([self.bin, "rec", "me", "%.1f" % seconds, me], timeout=seconds + 20)
         self._json(line, "Recording you")
         p = self.result["parts"][self.part]
         self._say("tuning", "Matching")
-        code, line, _ = self.run([self.bin, "eq", os.path.join(self.dir, "song.wav"), str(p.get("where_id", 0)),
+        code, line, _ = self.run([self.bin, "eq", os.path.join(self.cur, "song.wav"), str(p.get("where_id", 0)),
                                   "%.2f" % p.get("from", 0), "%.2f" % p.get("to", 0), me, "1.0"], timeout=120, nice=True)
         res = self._json(line, "Matching")
         self.tune = {"eq": res["eq"], "gain": res.get("gain", "same"), "echo": res.get("echo", "same"),
@@ -352,7 +467,9 @@ class ToneMatch:
     def reset(self):
         if self._busy():
             raise RuntimeError("tone match is busy; wait for it to finish")
+        # back to Listen; the listen on show stays kept (open brings it back)
         self.state, self.error, self.result, self.tune, self.part, self.step = "idle", "", None, None, 0, ""
+        self.trying = None
         return self.read()
 
     def read(self):
@@ -369,4 +486,5 @@ class ToneMatch:
                 "separation": self.separation(), "map": os.path.exists(self.tonemap),
                 "elapsed": round(time.time() - self._t0, 1) if self._busy() else 0,
                 "result": res, "part": self.part, "tried": self.tried, "tune": tune,
-                "again": bool(getattr(self, "_last", None)) and os.path.exists(os.path.join(self.dir, "song.wav"))}
+                "again": bool(self._last) and os.path.exists(os.path.join(self.cur, "song.wav")),
+                "trying": getattr(self, "trying", None), "history": self.history(), "listen": os.path.basename(self.cur)}

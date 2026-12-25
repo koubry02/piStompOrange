@@ -404,7 +404,8 @@ class Builder:
         # 3. the cab
         self.progress(0.6, "Choosing the cab")
         # no cab too: a bright clean guitar (a Tele on a country song, an 80s clean) can be brighter than any cab IR here
-        cabs = list(cat.irs) + (["own"] if s_best["amp"] in cat.cab_amps else []) + [None]
+        # (only for a clean part: a driven amp straight into the PA is fizz, never a guitar sound anyone records)
+        cabs = list(cat.irs) + (["own"] if s_best["amp"] in cat.cab_amps else []) + ([None] if self.want["drive"] < 0.45 else [])
         tries = [dict(s_best, cab=c) for c in cabs if c != s_best.get("cab")]
         for (d, _, t, _), s in zip(self.score([self.chain(s) for s in tries]), tries):
             # no cab is a big step from a guitar amp's sound: it has to win clearly, not by the separation's noise

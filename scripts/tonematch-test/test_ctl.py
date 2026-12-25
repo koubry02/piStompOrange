@@ -111,6 +111,7 @@ def save(title):
 
 
 track = {"artist": "Pink Floyd", "title": "Comfortably Numb"}
+trials = []
 demucs = os.path.join(root, "pso-demucs"); open(demucs, "w").close()
 model = os.path.join(root, "model.bin"); open(model, "w").close()
 tm = tonematch_ctl.ToneMatch(board=lambda: board, presets=lambda: presets, load=lambda i: loaded.append(i) or True, log=lambda m: None,
@@ -118,7 +119,7 @@ tm = tonematch_ctl.ToneMatch(board=lambda: board, presets=lambda: presets, load=
                              audio_off=lambda: events.append("off"), audio_on=lambda: events.append("on"),
                              now_playing=lambda: track, write_dir=pb, refresh=refresh, dir=os.path.join(root, "tm"),
                              binary="/x/pso-tonematch", demucs=demucs, model=model, prints="/x/p.txt", tonemap="/x/map.txt",
-                             reference="/x/ref.wav", builder=builder)
+                             reference="/x/ref.wav", builder=builder, load_bundle=lambda p: trials.append(p) or True)
 fails = 0
 
 
@@ -150,8 +151,8 @@ check("the song and the player are known", r["result"]["track"]["title"] == "Com
 check("presets not on the pedal are left out of the suggestions", [q["name"] for q in r["result"]["parts"][0]["presets"]] == ["Modern Metal"])
 # building again from the same recording (a capture was added): no new recording, no separating, the guitars kept
 for f in ("song.wav", "stems/guitars.wav"):
-    os.makedirs(os.path.dirname(os.path.join(tm.dir, f)), exist_ok=True)
-    open(os.path.join(tm.dir, f), "a").close()
+    os.makedirs(os.path.dirname(os.path.join(tm.cur, f)), exist_ok=True)
+    open(os.path.join(tm.cur, f), "a").close()
 check("it offers to build again", r.get("again") is True)
 n_rec, n_built = sum(c[0][1:3] == ["rec", "along"] for c in calls), len(built)
 del events[:]
@@ -221,5 +222,55 @@ tm.remove_eq()
 check("the EQ comes out", "/graph/Tone_match_EQ" not in board.plugins)
 tm.reset()
 check("reset: back to idle", tm.read()["state"] == "idle" and tm.read()["result"] is None)
+check("... the listens stay kept", len(tm.read()["history"]) >= 2)
+
+# the last listens: kept across a restart, ten of them, any opens again as it was
+mode.update(played=True, parts=2)
+tm.listen(10)
+r = wait(("ready", "error"))
+h = r["history"]
+check("a listen is kept, the newest first and on show", r["state"] == "ready" and h and h[0]["current"] and h[0]["title"] == "Comfortably Numb"
+      and h[0]["guitars"] == 2, str(h[:1]))
+tm2 = tonematch_ctl.ToneMatch(presets=lambda: presets, log=lambda m: None, run=run, dir=os.path.join(root, "tm"),
+                              binary="/x/pso-tonematch", demucs=demucs, model=model, prints="/x/p.txt", tonemap="/x/map.txt",
+                              reference="/x/ref.wav", builder=builder)
+r2 = tm2.read()
+check("after a restart: the last listen on show, as it was (nothing to listen to again)", r2["state"] == "ready"
+      and [p["where"] for p in r2["result"]["parts"]] == [p["where"] for p in r["result"]["parts"]] and r2["listen"] == r["listen"])
+first = h[-1]["id"]
+for _ in range(11):
+    tm.listen(10)
+    wait(("ready", "error"))
+    time.sleep(0.01)
+h = tm.read()["history"]
+check("only the last ten are kept", len(h) == 10 and first not in [x["id"] for x in h] and
+      len(os.listdir(os.path.join(root, "tm", "listens"))) == 10, "%d kept, %d folders" % (len(h), len(os.listdir(os.path.join(root, "tm", "listens")))))
+older = h[4]["id"]
+mode.update(parts=1)
+r = tm.open(older)
+check("an older one opens again: its guitars, Build again offered on its own recording", r["state"] == "ready" and r["listen"] == older
+      and len(r["result"]["parts"]) == 2 and [x["current"] for x in r["history"]].index(True) == 4)
+try:
+    tm.open("19990101-000000")
+    check("one that isn't kept: said plainly", False)
+except ValueError:
+    check("one that isn't kept: said plainly", True)
+# trying a built tone without saving it
+n_saved = len(saved)
+r = tm.try_built(1)
+check("Try it: the built tone plays, as a preset outside the list", r["loaded"] and trials and trials[-1].startswith(tm.trial_dir())
+      and os.path.isdir(trials[-1]) and r["tried"].endswith("(trying)") and r["trying"] == 1, str(trials[-1:]))
+check("... nothing saved, nothing added to the presets", len(saved) == n_saved and not any("trying" in d for d in os.listdir(pb)))
+r = tm.try_built(0)
+check("... trying another replaces it (one trial folder)", len(os.listdir(tm.trial_dir())) == 1 and r["trying"] == 0)
+r = tm.use(0)
+check("... Use this saves it for real and the trial is over", r["saved"].startswith("Pink Floyd - Comfortably Numb") and r["trying"] is None)
+# a listen that came to nothing isn't kept
+n = len(os.listdir(os.path.join(root, "tm", "listens")))
+mode["parts"] = 0
+tm.listen(10)
+r = wait(("ready", "error"))
+check("a listen that built nothing: not kept, the others still there", r["state"] == "error"
+      and len(os.listdir(os.path.join(root, "tm", "listens"))) == n, str(r["error"]))
 print("ALL GOOD" if not fails else "%d FAILED" % fails)
 sys.exit(1 if fails else 0)

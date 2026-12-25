@@ -131,7 +131,7 @@ Play, Tone match. Play a song on your phone over Bluetooth, press Listen at a pa
 along for eight seconds. The pedal finds the guitars in the song and builds a preset for each from its own amps,
 pedals, cabs and effects, fitted to your guitar. When a song has several guitars, you choose which one. It knows
 222 famous players' rigs (Gilmour, Hendrix, SRV, The Edge, Hetfield...) and starts from theirs when it recognises
-the song. Use one, and it is saved as a new preset named after the song. You can fine-tune it by playing the part
+the song. Try it plays a built tone before you keep it; Use this saves it as a new preset named after the song. The last ten listens stay on the pedal, so leaving the page or listening again loses nothing. You can fine-tune it by playing the part
 again. Signed in to TONE3000, it finds captures of the player's real amps by itself: get one and build again
 from the same recording, with the capture as the amp. The sound stops for about a minute while it builds. See
 docs/TONEMATCH.md.

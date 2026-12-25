@@ -90,6 +90,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
     }
     // tone match: a finished listen to a Pink Floyd song, two guitars found and built
     private var tmTried = ""
+    private var tmTrying: Int? = null
     private var tmAmount = 100
     private var tmTuned = false
     private fun toneMatchJson(): JSONObject {
@@ -108,6 +109,11 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                     "GxSupersonic, piStompOrange 2x12 cab, GxChorus-Stereo, Dragonfly Room Reverb", 86, listOf("Clean Sparkle" to 81))))
         return JSONObject().put("state", "ready").put("step", "").put("progress", 1.0).put("error", "").put("separation", true).put("map", true)
             .put("elapsed", 0).put("result", result).put("part", 0).put("tried", tmTried).put("again", true)
+            .put("trying", tmTrying ?: JSONObject.NULL)
+            .put("history", JSONArray().put(JSONObject().put("id", "20261224-211500").put("at", 1798146900).put("artist", "Pink Floyd")
+                .put("title", "Comfortably Numb").put("guitars", 2).put("current", true))
+                .put(JSONObject().put("id", "20261224-203000").put("at", 1798144200).put("artist", "Dire Straits")
+                    .put("title", "Sultans of Swing").put("guitars", 1).put("current", false)))
             .apply { if (tmTuned) put("tune", JSONObject().put("gain", "more").put("echo", "same").put("amount", tmAmount)) }
     }
 
@@ -535,7 +541,8 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             }
             "/api/tonematch" -> {
                 when (o.optString("action")) {
-                    "use" -> { tmTried = if (o.optInt("part") == 0) "Pink Floyd - Comfortably Numb main" else "Pink Floyd - Comfortably Numb 2"
+                    "try_built" -> { tmTrying = o.optInt("part"); tmTried = "Pink Floyd - Comfortably Numb (trying)" }
+                    "use" -> { tmTrying = null; tmTried = if (o.optInt("part") == 0) "Pink Floyd - Comfortably Numb main" else "Pink Floyd - Comfortably Numb 2"
                         return toneMatchJson().put("saved", tmTried) }
                     "try" -> tmTried = o.optString("preset")
                     "tune" -> tmTuned = true

@@ -1819,7 +1819,8 @@ def _audio_on():
 TONEMATCH = tonematch_ctl.ToneMatch(board=lambda: BOARD, presets=lambda: list(STATE["presets"]),
                                     load=lambda i: load_preset(int(i)), log=lambda m: log(m),
                                     save=_tonematch_save, tag=_tonematch_tag, audio_off=_audio_off, audio_on=_audio_on,
-                                    now_playing=now_playing, write_dir=PEDALBOARDS, refresh=refresh_presets)
+                                    now_playing=now_playing, write_dir=PEDALBOARDS, refresh=refresh_presets,
+                                    load_bundle=lambda path: bool((load_bundle(path) or {}).get("ok")))
 
 
 def tonematch_route(path, p):
@@ -1842,6 +1843,10 @@ def tonematch_route(path, p):
         return TONEMATCH.reset()
     if a == "again":
         return TONEMATCH.rebuild()
+    if a == "try_built":
+        return TONEMATCH.try_built(p.get("part", 0))
+    if a == "open":
+        return TONEMATCH.open(p.get("id", ""))
     raise ValueError("unknown tone match request")
 
 
@@ -1944,6 +1949,10 @@ def board_action(path, body, q):
             as_new = True
             if title.strip().lower() == emptyboard.TITLE.lower():
                 title = "New preset"
+        if str(STATE["board_path"]).startswith(TONEMATCH.trial_dir()):
+            # a tone match being tried lives outside the presets: saving it makes a real one
+            as_new = True
+            title = title.replace(tonematch_ctl.TRIAL_TITLE, "").strip() or "Tone match"
         res = modui_post("/pedalboard/save", {"title": title, "asNew": "1" if as_new else "0"})
         os.sync()   # on disk before someone pulls the plug
         threading.Thread(target=refresh_presets, daemon=True).start()

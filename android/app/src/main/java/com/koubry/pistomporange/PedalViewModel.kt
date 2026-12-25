@@ -1909,11 +1909,13 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** listen, use (part, name), try (part, preset), tune (part), amount (value), remove_eq, save (name), reset. */
-    fun toneMatchDo(action: String, part: Int? = null, preset: String? = null, value: Int? = null, name: String? = null, then: (String) -> Unit = {}) {
+    fun toneMatchDo(action: String, part: Int? = null, preset: String? = null, value: Int? = null, name: String? = null,
+                    id: String? = null, then: (String) -> Unit = {}) {
         viewModelScope.launch {
             runCatching {
                 val b = JSONObject().put("action", action)
                 part?.let { b.put("part", it) }; preset?.let { b.put("preset", it) }; value?.let { b.put("value", it) }; name?.let { b.put("name", it) }
+                id?.let { b.put("id", it) }
                 val r = link.post("/api/tonematch", b.toString().toByteArray(), "application/json", 30000)
                 if (r.has("state")) toneMatch = ToneMatchState.from(r)
                 r.optString("saved").takeIf { it.isNotBlank() }?.let { message = "Saved as $it"; then(it); refreshPresets() }
