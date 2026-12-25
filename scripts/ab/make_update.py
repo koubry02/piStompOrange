@@ -3,7 +3,9 @@
 
     NAME.idx   what the image is made of: a hash of every 4 KiB block (first 8 bytes of SHA-256) and where each
                256 KiB chunk sits in the pack; zlib-compressed
-    NAME.pack  the chunks, each xz-compressed on its own (an all-zero chunk isn't stored, a repeated one once)
+    NAME.pack.000, .001, ...
+               the pack: the chunks, each xz-compressed on its own (an all-zero chunk isn't stored, a repeated one
+               once), cut into parts of 1 GiB (GitHub takes files under 2 GB). The pedal reads the parts as one file.
     NAME.json  the manifest (format, version, image size and SHA-256, the files' sizes and SHA-256, the updater)
 
 The pedal (pso-sysupdate) builds the new system in its other slot from blocks it already has (the running slot
@@ -11,7 +13,7 @@ holds most of them, wherever they sit) and downloads only the chunks with someth
 Every block is checked against its hash and the whole slot against the image's SHA-256 before it is started.
 
     make_update.py IMAGE OUTDIR --name pso-system-rt --run N --variant rt --version v0.2.N --updater FILE
-                   [--bootscr FILE]
+                   [--part-size BYTES]
 The manifest is signed afterwards (CI: openssl pkeyutl, NAME.json.sig), like the quick updates.
 """
 import argparse
@@ -28,7 +30,45 @@ BLOCK = 4096
 CHUNK_BLOCKS = 64
 CHUNK = BLOCK * CHUNK_BLOCKS
 MAGIC = b"PSOIDX1\0"
-FORMAT = 1
+FORMAT = 2                  # 2: the pack in parts (format 1 had one NAME.pack)
+PART_SIZE = 1 << 30
+
+
+class Parts:
+    """Writes one long stream into NAME.pack.000, .001, ... of PART_SIZE bytes each (the last one shorter)."""
+
+    def __init__(self, outdir, name, part_size):
+        self.outdir, self.name, self.part_size = outdir, name, part_size
+        self.parts, self.f, self.total = [], None, 0
+        self.whole = hashlib.sha256()
+
+    def _open(self):
+        path = os.path.join(self.outdir, "%s.pack.%03d" % (self.name, len(self.parts)))
+        self.f = open(path, "wb")
+        self.parts.append({"name": os.path.basename(path), "size": 0, "h": hashlib.sha256()})
+
+    def write(self, blob):
+        self.whole.update(blob)
+        self.total += len(blob)
+        while blob:
+            if self.f is None or self.parts[-1]["size"] >= self.part_size:
+                if self.f:
+                    self.f.close()
+                self._open()
+            room = self.part_size - self.parts[-1]["size"]
+            piece, blob = blob[:room], blob[room:]
+            self.f.write(piece)
+            self.parts[-1]["size"] += len(piece)
+            self.parts[-1]["h"].update(piece)
+
+    def close(self):
+        if self.f:
+            self.f.close()
+        if not self.parts:                     # an image of zeros only: one empty part, so there is a pack
+            self._open()
+            self.f.close()
+        return {"size": self.total, "sha256": self.whole.hexdigest(), "part_size": self.part_size,
+                "parts": [{"name": p["name"], "size": p["size"], "sha256": p["h"].hexdigest()} for p in self.parts]}
 
 
 def block_hash(b):
@@ -39,7 +79,7 @@ def _compress(data):
     return lzma.compress(data, preset=6)
 
 
-def build(image, outdir, name, workers=None):
+def build(image, outdir, name, workers=None, part_size=PART_SIZE):
     size = os.path.getsize(image)
     if size % BLOCK:
         sys.exit("the image size is not a multiple of 4 KiB")
@@ -48,11 +88,11 @@ def build(image, outdir, name, workers=None):
     hashes = bytearray()
     table = []                 # (pack offset, length) per chunk; length 0 = all zeros
     seen = {}                  # chunk content hash -> (offset, length)
-    pack_path = os.path.join(outdir, name + ".pack")
     whole = hashlib.sha256()
     zero = bytes(CHUNK)
     offset = 0
-    with open(image, "rb") as src, open(pack_path, "wb") as pack, ProcessPoolExecutor(workers) as pool:
+    pack = Parts(outdir, name, part_size)
+    with open(image, "rb") as src, ProcessPoolExecutor(workers) as pool:
         pending = []
 
         def flush():
@@ -88,6 +128,7 @@ def build(image, outdir, name, workers=None):
                 flush()
                 queued.clear()
         flush()
+    pack_info = pack.close()
     head = MAGIC + struct.pack("<IIQII", BLOCK, CHUNK_BLOCKS, size, nchunks, nblocks)
     body = b"".join(struct.pack("<QI", o, n) for o, n in table) + bytes(hashes)
     idx = zlib.compress(head + body, 9)
@@ -95,7 +136,7 @@ def build(image, outdir, name, workers=None):
     with open(idx_path, "wb") as f:
         f.write(idx)
     return {"image_size": size, "image_sha256": whole.hexdigest(),
-            "index": file_entry(idx_path), "pack": file_entry(pack_path),
+            "index": file_entry(idx_path), "pack": pack_info,
             "chunks": nchunks}
 
 
@@ -134,9 +175,13 @@ def main():
     ap.add_argument("--updater", required=True, help="pso-sysupdate, which the pedal runs to install this")
     ap.add_argument("--min-slot", type=int, default=0, help="smallest slot (bytes) the image fits")
     ap.add_argument("--workers", type=int, default=None)
+    ap.add_argument("--part-size", type=int, default=PART_SIZE, help="bytes a pack part (the tests use small ones)")
     a = ap.parse_args()
     os.makedirs(a.outdir, exist_ok=True)
-    info = build(a.image, a.outdir, a.name, a.workers)
+    for f in os.listdir(a.outdir):             # parts from an earlier, bigger build would be left behind
+        if f.startswith(a.name + ".pack"):
+            os.remove(os.path.join(a.outdir, f))
+    info = build(a.image, a.outdir, a.name, a.workers, a.part_size)
     upd = os.path.join(a.outdir, "pso-sysupdate")
     if os.path.abspath(a.updater) != os.path.abspath(upd):
         with open(a.updater, "rb") as s, open(upd, "wb") as d:
@@ -148,7 +193,8 @@ def main():
                 "index": info["index"], "pack": info["pack"], "updater": file_entry(upd)}
     with open(os.path.join(a.outdir, a.name + ".json"), "w") as f:
         json.dump(manifest, f, indent=1, sort_keys=True)
-    print(json.dumps({"pack_mb": round(info["pack"]["size"] / 1e6, 1), "index_kb": round(info["index"]["size"] / 1e3),
+    print(json.dumps({"pack_mb": round(info["pack"]["size"] / 1e6, 1), "parts": len(info["pack"]["parts"]),
+                      "index_kb": round(info["index"]["size"] / 1e3),
                       "image_mb": round(info["image_size"] / 1e6, 1)}))
 
 

@@ -239,7 +239,7 @@ class Pedal:
         for f in os.listdir(self.rel):
             os.remove(os.path.join(self.rel, f))
         sh(sys.executable, os.path.join(REPO, "scripts/ab/make_update.py"), img, self.rel, "--name", name,
-           "--run", version.split(".")[-1], "--variant", "rt", "--version", version, "--updater", updater)
+           "--run", version.split(".")[-1], "--variant", "rt", "--version", version, "--updater", updater, "--part-size", str(3 << 20))
         if sign:
             self.sign(name + ".json")
         return img
@@ -502,7 +502,7 @@ def t_too_big_and_wrong_variant(p):
     for f in os.listdir(p.rel):
         os.remove(os.path.join(p.rel, f))
     sh(sys.executable, os.path.join(REPO, "scripts/ab/make_update.py"), img, p.rel, "--name", "pso-system-rt",
-       "--run", "9", "--variant", "rt", "--version", "v0.2.9", "--updater", UPDATER)
+       "--run", "9", "--variant", "rt", "--version", "v0.2.9", "--updater", UPDATER, "--part-size", str(3 << 20))
     p.sign("pso-system-rt.json")
     before = p.state()
     r = p.run("install", "--base", p.server.base, slot="A")
@@ -555,6 +555,38 @@ def t_guard_stopped(p):
     proc.terminate()
     proc.wait(10)
     check("the guard stopped (a restart) stops the watchdog first", open(p.tmp + "/watchdog", "rb").read().endswith(b"V"))
+
+
+def t_pack_parts(p):
+    """The pack in parts (GitHub takes files under 2 GB): read as one file, across part boundaries; an older
+    one-file pack (format 1) still installs; parts that don't add up are refused."""
+    p.run("boot-ok", slot="A", PSO_HEALTH_CMD="true")
+    p.release("v0.2.8", 2, extra={"usr/share/content/eight.bin": os.urandom(5 << 20)})
+    m = json.load(open(p.rel + "/pso-system-rt.json"))
+    parts = m["pack"]["parts"]
+    whole = b"".join(open(os.path.join(p.rel, x["name"]), "rb").read() for x in parts)
+    check("the pack comes in parts (%d), the manifest says format 2" % len(parts), len(parts) >= 3 and m["format"] == 2
+          and hashlib.sha256(whole).hexdigest() == m["pack"]["sha256"] and len(whole) == m["pack"]["size"])
+    read = su.pack_reader(su.Source(p.rel), m["pack"])
+    edge = m["pack"]["part_size"]
+    check("a range across a part boundary reads as one", read(edge - 1000, 5000) == whole[edge - 1000:edge + 4000]
+          and read(0, len(whole)) == whole)
+    # the same pack as one file, format 1 (what the first A/B images published)
+    open(p.rel + "/pso-system-rt.pack", "wb").write(whole)
+    for x in parts:
+        os.remove(os.path.join(p.rel, x["name"]))
+    m1 = dict(m, format=1, pack={"name": "pso-system-rt.pack", "size": len(whole), "sha256": m["pack"]["sha256"]})
+    json.dump(m1, open(p.rel + "/pso-system-rt.json", "w"))
+    p.sign("pso-system-rt.json")
+    r = p.run("install", "--base", p.server.base, slot="A", timeout=600)
+    check("an update with a one-file pack (format 1) still installs", r.returncode == 0 and p.same_tree(3, "v0.2.8"),
+          r.stdout + r.stderr)
+    bad = dict(m["pack"], parts=[dict(parts[0], size=parts[0]["size"] - 1)] + parts[1:])
+    try:
+        su.pack_reader(su.Source(p.rel), bad)
+        check("parts that don't add up are refused", False)
+    except su.Fail as e:
+        check("parts that don't add up are refused (%s)" % e, True)
 
 
 def t_health(p):
@@ -615,7 +647,7 @@ def main():
                          ("trial fails, went back", t_trial_fails_and_went_back), ("guard", t_guard), ("go back", t_go_back),
                          ("too big, wrong variant", t_too_big_and_wrong_variant), ("boot state power cut", t_state_power_cut),
                          ("health", t_health), ("root disk", t_root_disk), ("guard stopped", t_guard_stopped),
-                         ("running slot changes during the install", t_live_slot)]:
+                         ("running slot changes during the install", t_live_slot), ("pack in parts", t_pack_parts)]:
             print("-- " + name, flush=True)
             try:
                 fn(p)

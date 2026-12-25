@@ -111,7 +111,10 @@ only carries bytes.
 ## What is published
 
 `image.yml`, per image (rt, stable): the card image (`piStompOrange-v0.X.N-<variant>-orangepizero3.img.xz`),
-`pso-system-<variant>.json` (+ `.json.sig`), `.idx`, `.pack`, and `pso-sysupdate`. The manifest goes up last, so a
+`pso-system-<variant>.json` (+ `.json.sig`), `.idx`, the pack in parts of 1 GiB (`.pack.000`, `.pack.001`, ...:
+GitHub takes files under 2 GB; the pedal reads the parts as one file, a range across a boundary from both; manifest
+format 2, format 1 had one `.pack`), and `pso-sysupdate`. A pedal whose updater knows only format 1 fetches the one the
+manifest names and lets it install, as with any change to the format. The manifest goes up last, so a
 pedal never reads one whose pack isn't there yet. Quick updates as before (`pso-update.tar.gz`, `pso-update.json`),
 now with the compiled boot scripts inside. Nothing is published unless the A/B tests pass.
 

@@ -67,7 +67,7 @@ BOOT_PART, DATA_PART = 1, 4
 
 BLOCK = 4096
 MAGIC = b"PSOIDX1\0"
-FORMAT = 1
+FORMATS = (1, 2)            # 1: one NAME.pack; 2: the pack in parts (NAME.pack.000, ...), GitHub's 2 GB a file
 
 
 def log(msg):
@@ -477,6 +477,34 @@ def fs_bytes(dev):
     return count * (1024 << struct.unpack_from("<I", sb, 24)[0])
 
 
+def pack_reader(src, pack):
+    """read(offset, length) over the pack: one file (format 1), or its parts read as one file (format 2; a range
+    across a part boundary comes from both)."""
+    if "parts" not in pack:
+        return lambda off, n: src.read_range(pack["name"], off, n)
+    parts = pack["parts"]
+    psize = int(pack["part_size"])
+    if psize <= 0 or not parts or sum(int(p["size"]) for p in parts) != int(pack["size"]) or any(
+            int(p["size"]) != psize for p in parts[:-1]):
+        raise Fail("the update's pack doesn't add up")
+
+    def read(off, n):
+        out = []
+        while n > 0:
+            i = off // psize
+            if i >= len(parts):
+                raise Fail("the update's pack is shorter than its index")
+            local = off - i * psize
+            take = min(n, int(parts[i]["size"]) - local)
+            if take <= 0:
+                raise Fail("the update's pack is shorter than its index")
+            out.append(src.read_range(parts[i]["name"], local, take))
+            off += take
+            n -= take
+        return b"".join(out)
+    return read
+
+
 # ------------------------------------------------------------------ install
 class Progress:
     def __init__(self, version):
@@ -504,8 +532,9 @@ def install(src, man, raw_manifest, sig, reboot_after=False):
     tdev, sdev = part(PART[target], d), part(PART[cur], d)
     ver = man.get("version", "")
     prog = Progress(ver)
-    if int(man.get("format", 0)) != FORMAT:
+    if int(man.get("format", 0)) not in FORMATS:
         raise Fail("this update needs a newer updater")
+    pack_read = pack_reader(src, man["pack"])
     if size_of(tdev) < int(man["image_size"]):
         raise Fail("the system is bigger than the slot (%d MB, slot %d MB)" % (man["image_size"] >> 20, size_of(tdev) >> 20))
     st = state_read(d)
@@ -598,7 +627,7 @@ def install(src, man, raw_manifest, sig, reboot_after=False):
                 if stop.is_set():
                     return
                 off = table[grp[0]][0]
-                data = src.read_range(man["pack"]["name"], off, table[grp[-1]][0] + table[grp[-1]][1] - off)
+                data = pack_read(off, table[grp[-1]][0] + table[grp[-1]][1] - off)
                 for c in grp:
                     o, n = table[c]
                     q.put((c, data[o - off:o - off + n]))
@@ -663,7 +692,7 @@ def install(src, man, raw_manifest, sig, reboot_after=False):
                     # The running slot changed under us since it was read (it's in use): this chunk comes
                     # from the download instead.
                     if raw is None:
-                        raw = src.read_range(man["pack"]["name"], table[c][0], table[c][1])
+                        raw = pack_read(table[c][0], table[c][1])
                         dl_done += len(raw)
                         try:
                             unpacked = lzma.decompress(raw)

@@ -135,7 +135,7 @@ class Relay(
 
     companion object {
         const val BASE = "https://github.com/koubry02/pistomporange/releases/download/latest"
-        /** The full update's files, nothing else. */
-        val NAME = Regex("""pso-system-[a-z]+\.(json|json\.sig|idx|pack)|pso-sysupdate""")
+        /** The full update's files (the pack in parts: NAME.pack.000, ...), nothing else. */
+        val NAME = Regex("""pso-system-[a-z]+\.(json|json\.sig|idx|pack|pack\.[0-9]{3})|pso-sysupdate""")
     }
 }

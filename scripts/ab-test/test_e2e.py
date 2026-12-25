@@ -137,7 +137,7 @@ class Pedal:
         for f in os.listdir(rel):
             os.remove(os.path.join(rel, f))
         sh(sys.executable, os.path.join(REPO, "scripts/ab/make_update.py"), rootfs, rel, "--name", "pso-system-rt",
-           "--run", version.split(".")[-1], "--variant", "rt", "--version", version, "--updater", UPDATER)
+           "--run", version.split(".")[-1], "--variant", "rt", "--version", version, "--updater", UPDATER, "--part-size", str(3 << 20))
         m = rel + "/pso-system-rt.json"
         sh("openssl", "pkeyutl", "-sign", "-inkey", self.t + "/key.pem", "-rawin", "-in", m, "-out", m + ".bin")
         open(m + ".sig", "w").write(base64.b64encode(open(m + ".bin", "rb").read()).decode())

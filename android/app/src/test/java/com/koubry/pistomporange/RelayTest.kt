@@ -93,6 +93,13 @@ class RelayTest {
         assertEquals(4096L + 50000L, relay.sent.get())
     }
 
+    @Test fun packPartsToo() {
+        val res = ask("/r/pso-system-stable.pack.001" to "bytes=0-99")
+        assertEquals(206, res[0].first)
+        assertArrayEquals(pack.copyOfRange(0, 100), res[0].second)
+        assertEquals(404, ask("/r/pso-system-rt.pack.1" to null)[0].first)
+    }
+
     @Test fun wholeFile() {
         val res = ask("/r/pso-system-rt.json" to null)
         assertEquals(200, res[0].first)

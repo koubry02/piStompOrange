@@ -551,7 +551,8 @@ docs/UPDATES.md. The card: U-Boot, boot state at 12 and 13 MiB (CRC-checked U-Bo
 partition (FAT, bootable: stage 0 `/boot.scr`, never updated; stage 1 `pso/boot.scr`), slot A, slot B, data
 (`LABEL=pso-data`, bound over `/home/pistomp/data` by `pso-data`). CI turns Armbian's image into the card
 (`scripts/ab/make_card_image.py`: fstab with `/dev/root` and `/data`, compiled boot scripts, `/etc/pso/system-version`,
-the system shrunk) and its system into the update (`scripts/ab/make_update.py`: index of 4 KiB block hashes, pack of
+the system shrunk) and its system into the update (`scripts/ab/make_update.py`: index of 4 KiB block hashes, pack (in parts of 1 GiB:
+`.pack.000`, ...) of
 xz chunks, signed manifest). `pso-layout` makes slot B and the data partition at the first start. `pso-sysupdate`
 installs (only changed chunks downloaded, every block and the whole slot checked, settings carried over, the slot
 and a newer stage 1 on trial), keeps or gives back at each start (`pso-bootcheck`, health: the agent answers and,
