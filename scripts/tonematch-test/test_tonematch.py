@@ -77,9 +77,9 @@ for n in names:
     print("     %-22s %6.3f %6.1f %5.2f %6.0f %6.1f %5.2f %6.1f" % (n, lib.tmx_get(i, 0), lib.tmx_get(i, 1), lib.tmx_get(i, 2),
                                                           lib.tmx_get(i, 3), lib.tmx_get(i, 4), lib.tmx_get(i, 5), lib.tmx_get(i, 8)))
 g = lambda n, w: lib.tmx_get(idx[n], w)
-check("more drive heard on Modern Metal than on Clean Sparkle", g("Modern Metal", 0) > g("Clean Sparkle", 0) * 1.3,
+check("more drive heard on Modern Metal than on Clean Sparkle", g("Modern Metal", 0) > g("Clean Sparkle", 0) + 0.1,
       "%.3f vs %.3f" % (g("Modern Metal", 0), g("Clean Sparkle", 0)))
-check("... and on Fuzz Rock than on Jazz Warm", g("Fuzz Rock", 0) > g("Jazz Warm", 0) * 1.3)
+check("... and on Doom Fuzz than on Jazz Warm", g("Doom Fuzz", 0) > g("Jazz Warm", 0) + 0.1)
 cleans = [g(n, 2) for n in ("Clean Sparkle", "Jazz Warm", "Edge of Breakup")]
 check("the echo heard on Lead Delay, more than on dry presets", g("Lead Delay", 2) > max(cleans) + 0.05,
       "%.2f vs %.2f" % (g("Lead Delay", 2), max(cleans)))

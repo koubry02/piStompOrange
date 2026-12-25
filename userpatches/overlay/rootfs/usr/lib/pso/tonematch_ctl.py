@@ -105,8 +105,9 @@ class ToneMatch:
             self.progress = frac
 
     # ------------------------------------------------------------ 1 + 2: listen and build
-    def listen(self, seconds=10.0, separate=True):
-        seconds = max(6.0, min(20.0, float(seconds)))
+    def listen(self, seconds=7.8, separate=True):
+        # 7.8 s by default: exactly one window of the separator (a little more costs a whole second window)
+        seconds = max(6.0, min(15.6, float(seconds)))
         os.makedirs(self.dir, exist_ok=True)
         self._start(self._listen, seconds, separate)
         return self.read()

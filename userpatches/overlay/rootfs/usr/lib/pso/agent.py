@@ -1825,7 +1825,7 @@ TONEMATCH = tonematch_ctl.ToneMatch(board=lambda: BOARD, presets=lambda: list(ST
 def tonematch_route(path, p):
     a = p.get("action", "")
     if a == "listen":
-        return TONEMATCH.listen(p.get("seconds", 12), str(p.get("separate", True)).lower() not in ("0", "false"))
+        return TONEMATCH.listen(p.get("seconds", 7.8), str(p.get("separate", True)).lower() not in ("0", "false"))
     if a == "use":
         return TONEMATCH.use(p.get("part", 0), p.get("name", ""))
     if a == "try":

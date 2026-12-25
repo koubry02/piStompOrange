@@ -1,6 +1,6 @@
 # Tone match: a preset built to sound like the guitar in a song
 
-Play a song on the phone over Bluetooth. Press Listen at a part where the guitar plays and play along for ten
+Play a song on the phone over Bluetooth. Press Listen at a part where the guitar plays and play along for eight
 seconds. The pedal then works out each guitar in the song and builds a preset for it from its own amps, pedals,
 cabs and effects. Choose a guitar, and its preset is saved, named after the song, and loaded.
 

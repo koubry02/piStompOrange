@@ -127,7 +127,7 @@ track or share to your phone. Loops keep playing when you change presets. A foot
 ## Tone match
 
 Presets (or Tones), From a song. Play a song on your phone over Bluetooth, press Listen at a part with the guitar, and play
-along for ten seconds. The pedal finds the guitars in the song and builds a preset for each from its own amps,
+along for eight seconds. The pedal finds the guitars in the song and builds a preset for each from its own amps,
 pedals, cabs and effects, fitted to your guitar. When a song has several guitars, you choose which one. It knows
 222 famous players' rigs (Gilmour, Hendrix, SRV, The Edge, Hetfield...) and starts from theirs when it recognises
 the song. Use one, and it is saved as a new preset named after the song. You can fine-tune it by playing the part

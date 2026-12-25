@@ -385,7 +385,7 @@ class Builder:
         pool.sort(key=lambda x: x[0][0])
         (d_best, _, tone_best, _), s_best = pool[0]
         # 2. a pedal in front, when the song is more driven than the amp alone gets
-        if tone_best and self.want["drive"] > 0.17 and cat.drives:
+        if tone_best and self.want["drive"] > 0.45 and cat.drives:
             self.progress(0.45, "Trying pedals in front")
             # in front of the amp as it is, and into the amp nearly clean (a fuzz or a Muff into a loud clean amp)
             tries = [dict(s_best, drive=dv, dgain=g) for dv in cat.drives for g in (0.35, 0.75)]

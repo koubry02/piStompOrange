@@ -176,10 +176,18 @@ static int tm_tone(const float *l, const float *r, long n, float fs, int where, 
         if (fe[f] < gate) continue;
         on++;
         for (int b = 0; b < TM_BANDS; b++) lt[b] += band[f * TM_BANDS + b];
-        /* flatness 500 Hz - 5 kHz: geometric over arithmetic mean of the bins */
+        /* flatness 500 Hz - 5 kHz, of the spectrum against its own outline (a running mean over about a third of
+         * an octave): only how far the space between harmonics is filled counts (distortion), not the slope (an
+         * EQ or a cab tilts the outline, it doesn't fill the gaps) */
         int a0 = (int)(500 / binhz), a1 = (int)(5000 / binhz);
         double lg = 0, ar = 0; int c = 0;
-        for (int k = a0; k < a1; k++) { float v = H[f * nb + k] + 1e-9f; lg += logf(v); ar += v; c++; }
+        for (int k = a0; k < a1; k++) {
+            int w = k / 8 + 2;                               /* about a ninth of an octave each side */
+            double loc = 0; int lc = 0;
+            for (int q = k - w; q <= k + w; q++) if (q >= k_lo && q <= k_hi) { loc += H[f * nb + q]; lc++; }
+            float v = (float)((H[f * nb + k] + 1e-9) / (loc / lc + 1e-9));
+            lg += logf(v + 1e-6f); ar += v; c++;
+        }
         if (c && ar > 0) { fl_sum += expf((float)(lg / c)) / (ar / c); fl_n++; }
         double lo = 0, hi = 0;
         for (int b = 0; b < TM_BANDS; b++) { if (TM_CENTRES[b] >= 2000) hi += band[f * TM_BANDS + b]; else if (TM_CENTRES[b] >= 200) lo += band[f * TM_BANDS + b]; }
@@ -200,15 +208,23 @@ static int tm_tone(const float *l, const float *r, long n, float fs, int where, 
      *    echo a sharp spike), and shows again at twice its time (the second repeat). */
     {
         float *on = calloc((size_t)nf, sizeof(float));
-        for (long f = 1; f < nf; f++) on[f] = fe[f] > gate ? flux[f] : 0.f;
-        double m = 0; for (long f = 0; f < nf; f++) m += on[f]; m /= nf;
         int l0 = (int)(0.12 * fs / TM_HOP), l1 = (int)(0.9 * fs / TM_HOP);
         int L = l1 * 2 + 4;
-        float *R = calloc((size_t)L + 1, sizeof(float));
-        double r0 = 0; for (long f = 0; f < nf; f++) r0 += (on[f] - m) * (on[f] - m);
-        for (int lag = 1; lag <= L && lag < nf / 2; lag++) {
-            double rr = 0; for (long f = 0; f + lag < nf; f++) rr += (on[f] - m) * (on[f + lag] - m);
-            R[lag] = r0 > 0 ? (float)(rr / r0) : 0.f;
+        float *R = calloc((size_t)L + 1, sizeof(float)), *Rf = calloc((size_t)L + 1, sizeof(float));
+        /* two attack curves: the rises of the guitar's level (for the echo heard: it reads best there), and the
+         * rises in the raw spectrum (for the echo profile: the attacks a delay repeats, before the harmonic filter) */
+        for (int which = 0; which < 2; which++) {
+            float *RR = which ? Rf : R;
+            for (long f = 1; f < nf; f++) {
+                float d = fe[f] - fe[f - 1];
+                on[f] = which ? (fe[f] > gate ? flux[f] : 0.f) : (d > 0 && fe[f] > gate ? d : 0.f);
+            }
+            double m = 0; for (long f = 0; f < nf; f++) m += on[f]; m /= nf;
+            double r0 = 0; for (long f = 0; f < nf; f++) r0 += (on[f] - m) * (on[f] - m);
+            for (int lag = 1; lag <= L && lag < nf / 2; lag++) {
+                double rr = 0; for (long f = 0; f + lag < nf; f++) rr += (on[f] - m) * (on[f + lag] - m);
+                RR[lag] = r0 > 0 ? (float)(rr / r0) : 0.f;
+            }
         }
         float best = 0; int bl = 0;
         for (int lag = l0; lag <= l1 && 2 * lag + 2 <= L; lag++) {
@@ -226,7 +242,7 @@ static int tm_tone(const float *l, const float *r, long n, float fs, int where, 
         for (int i = 0; i < TM_AC; i++) {
             float a0 = (0.1f + 0.8f * i / TM_AC) * fs / TM_HOP, a1 = (0.1f + 0.8f * (i + 1) / TM_AC) * fs / TM_HOP;
             double acc = 0; int c = 0;
-            for (int lag = (int)a0; lag < (int)a1 + 1 && lag <= L; lag++) { acc += R[lag]; c++; }
+            for (int lag = (int)a0; lag < (int)a1 + 1 && lag <= L; lag++) { acc += Rf[lag]; c++; }
             out->ac[i] = c ? (float)(acc / c) : 0.f;
         }
         out->has_ac = 1;
@@ -241,7 +257,7 @@ static int tm_tone(const float *l, const float *r, long n, float fs, int where, 
             }
         }
         out->fill = fc ? (float)(fill / fc) : 0.f;           /* dB, negative: 0 is no dip at all */
-        free(on); free(R);
+        free(on); free(R); free(Rf);
     }
     /* 5. the room: after the guitar's level drops by 10 dB within a frame or two, how fast it keeps falling */
     {
@@ -319,7 +335,7 @@ static float tm_distance(const TMTone *a, const TMTone *b) {
         d += wt * x * x; w += wt;
     }
     float spec = sqrtf((float)(d / w));                       /* dB rms */
-    float drive = fabsf(a->flatness - b->flatness) * 40.f;    /* 0.1 flatness apart counts as 4 dB */
+    float drive = fabsf(a->flatness - b->flatness) * 55.f;    /* 0.1 flatness apart counts as 5.5 dB (clean 0.35 .. fuzz 0.67) */
     float echo = fabsf(a->echo - b->echo) * 6.f;
     float fill = fabsf(a->fill - b->fill) * 0.25f;            /* 4 dB of gap filled counts as 1 dB */
     float ma = a->move > 12.5f ? 1.f : 0.f, mb = b->move > 12.5f ? 1.f : 0.f;   /* there or not: its size depends on the playing */

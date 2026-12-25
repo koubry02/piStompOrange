@@ -252,8 +252,8 @@ static const char *where_name(int w) {
 
 /* Plain words for a tone: how driven, how bright, the effects heard. */
 static void describe(const TMTone *t, char *out, size_t cap) {
-    const char *gain = t->flatness < 0.15f ? "clean" : t->flatness < 0.24f ? "a little dirt" : t->flatness < 0.36f ? "crunch" :
-                       t->flatness < 0.5f ? "high gain" : "fuzz or very high gain";
+    const char *gain = t->flatness < 0.42f ? "clean" : t->flatness < 0.48f ? "a little dirt" : t->flatness < 0.56f ? "crunch" :
+                       t->flatness < 0.645f ? "high gain" : "fuzz or very high gain";
     const char *tone = t->bright > -9.f ? ", bright" : t->bright < -20.f ? ", dark" : "";
     char fx[96] = "";
     if (t->echo > 0.6f) snprintf(fx, sizeof fx, ", echo about %.0f ms", t->echo_ms);
@@ -320,7 +320,7 @@ static int eq(const char *song, int where, double from, double to, const char *m
     for (int j = 0; j < 10; j++) printf("%s%.1f", j ? "," : "", bands[j]);
     /* drive: flatness apart; a hint, the player turns the knob */
     float dd = want.flatness - mine.flatness;
-    const char *gain = dd > 0.06f ? "more" : dd < -0.06f ? "less" : "same";
+    const char *gain = dd > 0.04f ? "more" : dd < -0.04f ? "less" : "same";
     printf("],\"gain\":\"%s\",\"echo\":%s,\"distance\":%.1f,\"song\":", gain,
            want.echo > 0.6f && mine.echo < 0.45f ? "\"add\"" : (want.echo < 0.4f && mine.echo > 0.65f ? "\"less\"" : "\"same\""),
            tm_distance(&want, &mine));

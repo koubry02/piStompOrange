@@ -56,7 +56,7 @@ fun ToneMatchPage(vm: PedalViewModel, onBack: () -> Unit) {
 @Composable
 private fun Start(vm: PedalViewModel) {
     val b = vm.btAudio
-    Text("Play a song on your phone over Bluetooth. At a part where the guitar plays, press Listen and play along for ten seconds. " +
+    Text("Play a song on your phone over Bluetooth. At a part where the guitar plays, press Listen and play along for eight seconds. " +
         "The pedal finds the guitars in the song and builds a preset for each, from its own amps, pedals and cabs.",
         style = T.body2, modifier = Modifier.padding(vertical = 8.dp))
     ListRow("Playing on the phone", value = when { b == null || !b.enabled -> "Play along is off"; b.device.isNotBlank() -> b.device; else -> "Nothing yet" })
