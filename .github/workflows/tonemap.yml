@@ -2,7 +2,7 @@ name: Tone map
 
 # The tone map for tone match: the pedal's amps, drives and cabs at thousands of settings, rendered natively (arm64,
 # Debian trixie, the pedal's own plugins) and stored as tones. It takes about an hour, so it runs only when something
-# that shapes it changes, and is published to the "tonemap" release; images and updates take it from there (only
+# that shapes it changes (a push to tonebuild.py that leaves the key alone stops at "Already published?"), and is published to the "tonemap" release; images and updates take it from there (only
 # when its key matches their tone code) and never wait for it.
 on:
   push:
@@ -12,6 +12,7 @@ on:
       - "userpatches/overlay/rootfs/usr/lib/pso/tonematch/pso-tonematch.c"
       - "userpatches/overlay/rootfs/usr/lib/pso/tonematch/lv2render.c"
       - "userpatches/overlay/rootfs/usr/lib/pso/tonebuild.py"
+      - "scripts/tonematch-test/tonemap_key.sh"
       - "userpatches/overlay/rootfs/usr/lib/pso/presetgen.py"
       - "userpatches/overlay/rootfs/usr/lib/pso/presetgen/plugins.json"
       - "userpatches/overlay/rootfs/usr/lib/pso/picks.json"
@@ -22,9 +23,10 @@ on:
 permissions:
   contents: write
 
+# a new push waits for the build that is running (it would be thrown away an hour in otherwise)
 concurrency:
   group: tonemap
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   tonemap:
