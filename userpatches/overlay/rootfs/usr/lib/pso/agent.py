@@ -1804,11 +1804,11 @@ def now_playing():
 
 def _audio_off():
     """Tone match takes the whole board while it builds: the audio engine stops (mod-ui, mod-host, jack)."""
-    sh(["systemctl", "stop", "mod-ui.service", "mod-host.service", "jack.service"], timeout=60)
+    sh(["/usr/local/sbin/pso-audio-restart", "stop"], timeout=60)
 
 
 def _audio_on():
-    sh(["systemctl", "start", "jack.service", "mod-host.service", "mod-ui.service", "pso-btsink.service"], timeout=90)
+    sh(["/usr/local/sbin/pso-audio-restart", "start"], timeout=120)   # times each step for the Latency page
     for _ in range(120):                    # back when mod-ui answers again
         if BOARD and BOARD.connected:
             break
@@ -2885,6 +2885,10 @@ def boot_info():
     info = {"steps": [{"name": n, "s": t} for n, t in steps], "slowest": slow,
             "audio_starts": len(unit_starts("jack.service")),
             "before_linux": "U-Boot, about 2 s, not measured", "history": boot_history()}
+    try:                                    # the last audio restart, step by step (pso-audio-restart writes it)
+        info["audio_restart"] = json.load(open("/run/pso/audio-restart.json"))
+    except (OSError, ValueError):
+        pass
     return info
 
 

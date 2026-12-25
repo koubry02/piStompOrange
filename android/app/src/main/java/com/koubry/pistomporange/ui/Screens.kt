@@ -786,6 +786,13 @@ private fun BootPage(vm: PedalViewModel, onBack: () -> Unit) = Page("Startup tim
     if (b.audioStarts > 1) Text("The audio engine has started ${b.audioStarts} times since the pedal was switched on " +
         "(buffer changes, interface plugged in, or it stopped). Times above are its first start.",
         style = T.body2, modifier = Modifier.padding(top = 8.dp))
+    if (b.restart.isNotEmpty()) {
+        SectionHeader("Last audio restart")
+        b.restart.forEachIndexed { i, s ->
+            if (i > 0) Hairline()
+            ListRow(s.name, value = secs(s.s), valueColor = if (s.name == "Total") C.text else C.text2)
+        }
+    }
     if (b.slowest.isNotEmpty()) {
         SectionHeader("Slowest parts")
         b.slowest.forEachIndexed { i, s ->

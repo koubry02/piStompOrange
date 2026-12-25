@@ -194,7 +194,8 @@ data class Levels(val inputs: List<Level> = emptyList(), val outputs: List<Level
 data class BootStep(val name: String, val s: Double?)
 data class BootRun(val at: Long, val version: String, val sound: Double?, val wifi: Double?, val bluetooth: Double?, val finished: Double?)
 data class BootInfo(val steps: List<BootStep> = emptyList(), val slowest: List<BootStep> = emptyList(),
-                    val beforeLinux: String = "", val history: List<BootRun> = emptyList(), val audioStarts: Int = 0) {
+                    val beforeLinux: String = "", val history: List<BootRun> = emptyList(), val audioStarts: Int = 0,
+                    val restart: List<BootStep> = emptyList()) {
     val sound: Double? get() = steps.firstOrNull { it.name.startsWith("Sound") }?.s
 
     companion object {
@@ -206,7 +207,9 @@ data class BootInfo(val steps: List<BootStep> = emptyList(), val slowest: List<B
             return BootInfo(steps(o.optJSONArray("steps")), steps(o.optJSONArray("slowest")), o.optString("before_linux"),
                 (0 until (h?.length() ?: 0)).map { i -> val r = h!!.getJSONObject(i)
                     BootRun(r.optLong("at"), r.optString("version"), num(r, "sound"), num(r, "wifi"), num(r, "bluetooth"), num(r, "finished")) }
-                    .reversed(), o.optInt("audio_starts"))
+                    .reversed(), o.optInt("audio_starts"),
+                o.optJSONObject("audio_restart")?.let { r -> listOf("Stopping" to "stop", "Audio engine" to "jack", "Effects host" to "mod_host",
+                    "Editor" to "mod_ui", "Total" to "total").map { (n, k) -> BootStep(n, num(r, k)) } } ?: emptyList())
         }
     }
 }

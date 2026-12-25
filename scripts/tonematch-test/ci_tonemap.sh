@@ -38,6 +38,10 @@ PY
 git clone -q --depth 1 --recurse-submodules --shallow-submodules https://github.com/TreeFallSound/pi-stomp-user-files "$w/psuf"
 refs="$w/psuf/Audio Recordings/Metal Guitar DI.wav,$w/psuf/Audio Recordings/Metal Guitar Drop-C DI.wav"
 gcc -O2 -Wno-array-bounds -Wno-stringop-overflow -o "$w/host" "$pso/tonematch/lv2render.c" -ldl -Wl,--no-as-needed -lm
-HOST=$w/host LV2_DIRS="$w/home/.lv2:/usr/lib/lv2" PER=${PER:-120} python3 "$repo/scripts/tonematch-test/make_tonemap.py" "$w/home" "$refs" "$uf"
+# our own In, Out, Split and Mixer (every chain starts and ends with them)
+mkdir -p "$w/ours/pso-routing.lv2"
+gcc -O2 -fPIC -shared -o "$w/ours/pso-routing.lv2/pso-routing.so" "$pso/routing/pso-routing.c" -lm
+cp "$pso/routing/manifest.ttl" "$pso/routing/pso-routing.ttl" "$w/ours/pso-routing.lv2/"
+HOST=$w/host LV2_DIRS="$w/home/.lv2:/usr/lib/lv2:$w/ours" PER=${PER:-120} python3 "$repo/scripts/tonematch-test/make_tonemap.py" "$w/home" "$refs" "$uf"
 cp "$pso/tonematch/tonemap.txt" "$out"
 wc -l "$out"

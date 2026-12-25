@@ -15,10 +15,32 @@ CONF=${PSO_CONF:-/etc/pso/pso.conf}
 SYSTEMCTL=${PSO_SYSTEMCTL:-systemctl}
 SETTLE=${PSO_SETTLE:-2}
 
+now() { date +%s.%N; }
+
+# Each step's time, for the Latency page ("stop"/"start" alone: tone match takes the board while it builds).
+timed_start() {
+	local t0=$1 t1 t2 t3
+	$SYSTEMCTL "${3:-start}" jack.service
+	t1=$(now)
+	$SYSTEMCTL start mod-host.service
+	t2=$(now)
+	$SYSTEMCTL start mod-ui.service pso-btsink.service   # returns once mod-ui answers (its ExecStartPost)
+	t3=$(now)
+	mkdir -p "$RUN/pso"
+	awk -v a="$t0" -v b="$t1" -v c="$t2" -v d="$t3" -v at="$(date +%s)" -v s="${2:-0}" 'BEGIN {
+		printf "{\"at\": %d, \"stop\": %.2f, \"jack\": %.2f, \"mod_host\": %.2f, \"mod_ui\": %.2f, \"total\": %.2f}\n",
+			at, s, b - a, c - b, d - c, d - a + s }' > "$RUN/pso/audio-restart.json.tmp" &&
+		mv -f "$RUN/pso/audio-restart.json.tmp" "$RUN/pso/audio-restart.json"
+}
+
+stop_audio() { $SYSTEMCTL stop mod-ui.service mod-host.service jack.service; }
+
 restart() {
+	local t0 ts
+	t0=$(now)
 	$SYSTEMCTL stop mod-ui.service mod-host.service
-	$SYSTEMCTL restart jack.service
-	$SYSTEMCTL start mod-host.service mod-ui.service pso-btsink.service
+	ts=$(awk -v a="$t0" -v b="$(now)" 'BEGIN { printf "%.2f", b - a }')
+	timed_start "$(now)" "$ts" restart
 }
 
 # The interface audio should run on: the one named in pso.conf, or (auto) the first USB card that records.
@@ -73,6 +95,10 @@ hotplug() {
 	done
 }
 
+case ${1:-} in
+	stop) stop_audio; exit 0 ;;
+	start) timed_start "$(now)" 0; exit 0 ;;
+esac
 if [[ ${1:-} == hotplug ]]; then
 	hotplug "${2:-add}" "${3:-}"
 	exit 0
