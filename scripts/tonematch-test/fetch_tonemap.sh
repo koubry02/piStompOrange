@@ -5,10 +5,14 @@ set -u
 dir=${1:?usage: fetch_tonemap.sh <dir>}
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 key=$(bash "$here/tonemap_key.sh")
+# the tone code this software is: pso-tonemap on the pedal takes a newer published map only when it was made for it
+echo "$key" > "$dir/tonemap.code"
+rm -f "$dir/tonemap.key"
 tmp=$(mktemp -d)
 if gh release download tonemap -p 'tonemap.txt.gz' -p 'tonemap.key' -D "$tmp" 2>/dev/null; then
 	if [[ $(cat "$tmp/tonemap.key") == "$key" ]]; then
-		gunzip -c "$tmp/tonemap.txt.gz" > "$dir/tonemap.txt" && echo "tone map: the published one ($(grep -vc '^#' "$dir/tonemap.txt") points)"
+		gunzip -c "$tmp/tonemap.txt.gz" > "$dir/tonemap.txt" && echo "$key" > "$dir/tonemap.key" &&
+			echo "tone map: the published one ($(grep -vc '^#' "$dir/tonemap.txt") points)"
 	else
 		echo "tone map: the published one is from other tone code ($(cat "$tmp/tonemap.key"), this is $key): the repository's stays"
 	fi

@@ -34,6 +34,27 @@ MODEL = "/usr/share/pso/models/ggml-model-htdemucs-6s-f16.bin"
 HERE = os.path.dirname(os.path.abspath(__file__))
 PRINTS = os.path.join(HERE, "tonematch", "fingerprints.txt")
 TONEMAP = os.path.join(HERE, "tonematch", "tonemap.txt")
+TONEMAP_STORES = ("/data/tonemap", "/var/lib/pso/tonemap")   # where pso-tonemap puts a newer map
+
+
+def _read(p):
+    try:
+        with open(p) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def current_tonemap(builtin):
+    """The map to build with: one pso-tonemap fetched for this tone code, else the built-in one."""
+    if builtin != TONEMAP:
+        return builtin                      # tests and tools that name their own map
+    code = _read(os.path.join(os.path.dirname(builtin), "tonemap.code"))
+    for d in TONEMAP_STORES:
+        p = os.path.join(d, "tonemap.txt")
+        if code and _read(os.path.join(d, "tonemap.key")) == code and os.path.exists(p):
+            return p
+    return builtin
 REFERENCE = "/home/pistomp/data/user-files/Audio Recordings/Metal Guitar DI.wav"
 EQ_URI = "http://moddevices.com/plugins/caps/Eq10"
 EQ_BANDS = TB.EQ_SYMS
@@ -314,7 +335,8 @@ class ToneMatch:
         a, b = (part.get("from", 0), part.get("to", 0)) if dry_wav else (2.0, 14.0)
         code, line, _ = self.run([self.bin, "cut", src, "%.2f" % a, "%.2f" % b, "%.1f" % TB.SECONDS, dry_f32], timeout=60)
         self._json(line, "Reading your guitar")
-        b = TB.Builder(tgt, dry_f32, tonemap=self.tonemap if os.path.exists(self.tonemap) else None, rig=rig, log=self.log,
+        tm = current_tonemap(self.tonemap)
+        b = TB.Builder(tgt, dry_f32, tonemap=tm if os.path.exists(tm) else None, rig=rig, log=self.log,
                        progress=lambda f, s: None)
         try:
             res = b.build()
@@ -490,7 +512,7 @@ class ToneMatch:
                 {"built": {k: p["built"][k] for k in ("sounds", "distance", "match", "level", "seconds")}} if p.get("built") else {"built": None})
                 for p in self.result["parts"]])
         return {"state": self.state, "step": self.step, "progress": round(self.progress, 2), "error": self.error,
-                "separation": self.separation(), "map": os.path.exists(self.tonemap),
+                "separation": self.separation(), "map": os.path.exists(current_tonemap(self.tonemap)),
                 "elapsed": round(time.time() - self._t0, 1) if self._busy() else 0,
                 "result": res, "part": self.part, "tried": self.tried, "tune": tune,
                 "again": bool(self._last) and os.path.exists(os.path.join(self.cur, "song.wav")),

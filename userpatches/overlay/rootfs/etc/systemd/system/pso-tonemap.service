@@ -1,0 +1,10 @@
+[Unit]
+Description=Tone match map: fetch a newer one for this software
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Nice=19
+IOSchedulingClass=idle
+ExecStart=/usr/local/sbin/pso-tonemap

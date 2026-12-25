@@ -164,3 +164,9 @@ under qemu. Next: a brighter open-back cab IR.
 With the full map from CI (23,306 points, two reference guitars; the table above used a 562-point map) the same
 songs come out at 13.3 on average, the same 4 of 8 ahead of the factory preset, with 86 renders a song instead of
 104: the nearest points start the search closer, so it finishes sooner.
+## The map on the pedal
+
+Images and software updates take the published map when it was made from their tone code. If it is still being
+made when they are built, they carry the small map from the repository, and `pso-tonemap` on the pedal fetches the
+full one once it is published (a 2.6 MB download, every 6 h until then). An improved map for the same tone code
+reaches pedals the same way, with no image build.

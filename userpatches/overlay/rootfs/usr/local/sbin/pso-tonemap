@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""pso-tonemap: brings Tone match's map up to date without an image or a software update.
+
+The Tone map workflow publishes tonemap.txt.gz and tonemap.key (the tone code it was made from) to the "tonemap"
+release. A map only fits the tone code it was made for, so the pedal takes it only when that key equals its own
+(tonematch/tonemap.code, written when the image or the software update was built). It goes to the data partition
+(kept across full updates and going back), written whole and then renamed; Tone match reads it at its next build.
+Run by pso-tonemap.timer a few minutes after start and every six hours; quiet when there is nothing to do.
+
+  pso-tonemap [--base URL]      exit 0: up to date, updated or nothing usable published; 1: failed
+"""
+import gzip
+import os
+import sys
+import urllib.request
+
+LIB = os.environ.get("PSO_TONEMATCH_LIB", "/usr/lib/pso/tonematch")
+BASE = os.environ.get("PSO_TONEMAP_BASE", "https://github.com/koubry02/piStompOrange/releases/download/tonemap")
+MIN_POINTS = 1000
+
+
+def store():
+    d = os.environ.get("PSO_TONEMAP_DIR")
+    if d:
+        return d
+    return "/data/tonemap" if os.path.ismount("/data") else "/var/lib/pso/tonemap"
+
+
+def read(p):
+    try:
+        with open(p) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def fetch(url, timeout=60):
+    req = urllib.request.Request(url, headers={"User-Agent": "pso-tonemap"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
+def points(text):
+    n = 0
+    for line in text.splitlines():
+        if not line or line.startswith("#"):
+            continue
+        n += 1
+    return n
+
+
+def main():
+    base = BASE
+    if "--base" in sys.argv:
+        base = sys.argv[sys.argv.index("--base") + 1]
+    code = read(os.path.join(LIB, "tonemap.code"))
+    if not code:
+        print("pso-tonemap: this software doesn't know its tone code; nothing to do")
+        return 0
+    if read(os.path.join(LIB, "tonemap.key")) == code:
+        return 0                                   # the built-in map is already the full one for this code
+    d = store()
+    if read(os.path.join(d, "tonemap.key")) == code and os.path.exists(os.path.join(d, "tonemap.txt")):
+        return 0                                   # already fetched
+    try:
+        key = fetch(base + "/tonemap.key", 20).decode().strip()
+    except Exception as e:
+        print("pso-tonemap: can't reach the published map (%s)" % e)
+        return 0
+    if key != code:
+        print("pso-tonemap: the published map is for other tone code (%s, this is %s)" % (key, code))
+        return 0
+    try:
+        text = gzip.decompress(fetch(base + "/tonemap.txt.gz", 300)).decode()
+    except Exception as e:
+        print("pso-tonemap: download failed (%s)" % e)
+        return 1
+    n = points(text)
+    if n < MIN_POINTS:
+        print("pso-tonemap: the published map has only %d points; kept the one in use" % n)
+        return 1
+    os.makedirs(d, exist_ok=True)
+    tmp = os.path.join(d, ".tonemap.txt.new")
+    with open(tmp, "w") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, os.path.join(d, "tonemap.txt"))
+    with open(os.path.join(d, ".tonemap.key.new"), "w") as f:
+        f.write(code + "\n")
+    os.replace(os.path.join(d, ".tonemap.key.new"), os.path.join(d, "tonemap.key"))
+    print("pso-tonemap: tone map updated, %d points" % n)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

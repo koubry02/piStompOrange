@@ -1,0 +1,10 @@
+[Unit]
+Description=Tone match map: check a few minutes after start and every six hours
+
+[Timer]
+OnBootSec=4min
+OnUnitActiveSec=6h
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target
