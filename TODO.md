@@ -130,6 +130,8 @@
         resumable, settings carried over, health check and watchdog on trial starts, automatic return, Go back,
         the updaters update themselves, the phone relays for a pedal without internet. Tested in U-Boot under qemu
         and on loop devices (scripts/ab-test). Needs one last reflash (the card layout).
+      - [ ] Full update pack in parts before it nears GitHub's 2 GB a file (v0.X.70: 1.7 GB pack, 5.6 GB system).
+        The manifest can list parts; older pedals fetch the updater that reads them, so nothing breaks
       - [ ] On the board: first start of the A/B card (slot B and data made, presets moved), a full update over home
         Wi-Fi and through the phone, a power cut while writing, a trial that fails (three starts, back on the old
         system), the hardware watchdog (/dev/watchdog on the H618), Go back, an update while playing (no dropouts)
