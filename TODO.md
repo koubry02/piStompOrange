@@ -1,6 +1,11 @@
 # TODO
 
 ## Now
+- [x] Pickup block (25 Dec): your pickup made to sound like a single coil, P90, humbucker, active or an acoustic;
+      Auto finds your pickup (a network trained on 12,000 simulated guitars, checked on EGFxSet and IDMT
+      recordings); acoustic body from GuitarSet's 360 mic-and-pickup takes (docs/PICKUP.md)
+- [ ] Pickup block on the board: listen on real guitars (Auto's label and the conversions by ear), the A53's CPU,
+      then use it in Tone match (correct for your pickup against the song guitar's)
 - [ ] Audio engine speed pass: NAM builds compared on arm64 (`scripts/bench/nam`, Bench workflow, on CI's Neoverse-N2).
       Every variant's output was identical, and none was faster across the board:
       - multiframe2: +21% for A2 at quality 0.25 (the pedal's default), but -12% at 1.0 and -8% for feather;

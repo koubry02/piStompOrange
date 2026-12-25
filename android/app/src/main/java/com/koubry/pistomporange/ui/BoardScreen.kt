@@ -471,6 +471,14 @@ fun Inspector(vm: PedalViewModel) {
                         Text("Change", style = T.button.copy(color = C.accent))
                     }
                 }
+                if (d.isPickup) {
+                    PickupFound(d)
+                    // what it is and what it becomes come first, the knobs after
+                    enums.forEach { c ->
+                        ChoiceCell(c.name, c.options.map { it.label }, c.options.indexOfFirst { it.value == c.value }, color,
+                            { i -> vm.setParam(d.id, c.symbol, c.options[i].value) }, Modifier.fillMaxWidth())
+                    }
+                }
                 val ordered = if (isMixer) shown.filter { it.options.isEmpty() } else knobs + toggles
                 val cells: List<@Composable (Modifier) -> Unit> = ordered.map { c ->
                     if (c.toggle) @Composable { m: Modifier ->
@@ -487,7 +495,7 @@ fun Inspector(vm: PedalViewModel) {
                         repeat(cols - row.size) { Box(Modifier.weight(1f)) }
                     }
                 }
-                enums.forEach { c ->
+                if (!d.isPickup) enums.forEach { c ->
                     ChoiceCell(c.name, c.options.map { it.label }, c.options.indexOfFirst { it.value == c.value }, color,
                         { i -> vm.setParam(d.id, c.symbol, c.options[i].value) }, Modifier.fillMaxWidth())
                 }
@@ -502,6 +510,22 @@ fun Inspector(vm: PedalViewModel) {
         ValuePanel(c, d.name, color, onChange = { v -> vm.setParam(d.id, c.symbol, v) }, onDismiss = { entering = null })
     }
     picking?.let { f -> FilePickerSheet(vm, f, onPick = { path -> vm.setFile(d.id, f.uri, path) }, onDismiss = { picking = null }) }
+}
+
+/** The Pickup block on Auto: the pickup it heard, or that it is still listening. */
+@Composable
+private fun PickupFound(d: com.koubry.pistomporange.BlockDetail) {
+    if ((d.controls.firstOrNull { it.symbol == "source" }?.value ?: 0f) != 0f) return
+    val type = d.readings["found_type"]?.toInt() ?: 0
+    val hz = d.readings["found_hz"] ?: 0f
+    val sure = (d.readings["sure"] ?: 0f) >= 0.3f && type in 1..5
+    val names = listOf("", "a single coil", "a hot single coil", "a P90", "a humbucker", "a hot humbucker")
+    Column(Modifier.fillMaxWidth().background(C.cell).padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text(if (sure) "Your guitar sounds like " + names[type] else "Listening to your guitar", style = T.heading)
+        Text(if (sure) "Its peak is at %.1f kHz. Heard while you play, and followed if you switch pickups.".format(hz / 1000f)
+             else "Play a few notes and chords. Until then you hear your guitar as it is.",
+            style = T.small.copy(color = C.text2))
+    }
 }
 
 /**

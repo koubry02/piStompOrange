@@ -884,6 +884,7 @@ class Board:
                 raise KeyError(inst)
             values = dict(self.params.get(inst, {}))
             patches = dict(self.patches.get(inst, {}))
+            outs = set(self.outputs.get(inst, ()))
         info = self.info(p["uri"])
         controls = []
         for port in ((info.get("ports") or {}).get("control") or {}).get("input", []):
@@ -910,7 +911,9 @@ class Board:
         return {"id": inst, "uri": p["uri"], "name": role_of(inst)[1] or p.get("label") or info.get("name"),
                 "plugin": info.get("name", ""), "brand": info.get("brand", ""),
                 "category": category_of(info), "bypassed": p["bypassed"],
-                "controls": controls, "files": files}
+                "controls": controls, "files": files,
+                # what the plugin reports back (its output controls: the Pickup block's pickup found, ...)
+                "readings": {k: round(values[k], 3) for k in sorted(outs) if k in values}}
 
     def set_param(self, inst, symbol, value):
         self.send("param_set %s/%s %f" % (inst, symbol, float(value)))

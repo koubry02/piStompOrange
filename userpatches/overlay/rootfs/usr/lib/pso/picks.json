@@ -248,6 +248,12 @@
    "why": "Simple limiter"
   },
   {
+   "uri": "https://github.com/koubry02/piStompOrange#pickup",
+   "name": "Pickup",
+   "category": "eq",
+   "why": "Your pickup made to sound like another one (single coil, P90, humbucker, active) or an acoustic; finds your pickup by itself"
+  },
+  {
    "uri": "http://gareus.org/oss/lv2/fil4#mono",
    "name": "x42-eq - Parametric Equalizer Mono",
    "category": "eq",

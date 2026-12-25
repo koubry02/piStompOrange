@@ -508,6 +508,32 @@ made before sound the same.
 - **App.** Tap an In: under Trim, Hum (Off, Auto, 50 Hz, 60 Hz) and Noise (Off, Auto, Manual, with Level and Depth),
   each with a line saying what it found. Saved with the preset, like the trim.
 
+## Pickup (your pickup made to sound like another)
+
+A block in our own bundle (`pso-routing.lv2`, `#pickup`, mono, `routing/pickup.h`), listed first among the EQs.
+docs/PICKUP.md has the why and the numbers.
+
+- **Your pickup:** Auto (default) or Single coil, Hot single coil, P90, Humbucker, Hot humbucker, Active.
+  **Sounds like:** Single coil, Hot single coil, P90, Humbucker, Hot humbucker, Active, Acoustic. **Position:** As
+  played, Neck, Bridge. **Tone** (the target's tone pot), **Mix**, **Level**.
+- **Conversion:** the pickup's loaded resonance (peak and Q; the types are measured pickups through the circuit
+  model, `scripts/pickup-test/pickups.py`) is undone and the target's put in its place: one second-order filter.
+  The bilinear transform is pre-warped between the two peaks. A ceiling at 1.8 times the target's peak (at least
+  9 kHz) keeps a dark pickup's lifted top from hissing. A shelf for one coil against two, and the position EQ.
+  Level matched over 300 Hz to 1.2 kHz. A change crossfades over 2048 samples.
+- **Acoustic:** undone to flat (11 kHz), then the measured body (`pickup_body.h`: high-pass, ten peaks, a shelf
+  that Tone darkens).
+- **Auto:** thirds of an octave (630 Hz to 10 kHz) in the 40 ms after each attack and over all playing, forgetting
+  over about 10 s; every half second of playing a 26-32-2 network (`pickup_model.h`, `scripts/pickup-test/train.py`)
+  gives the peak and Q; the median of the last eight, followed smoothly. "Sure" grows with the attacks heard and
+  how well the estimates agree; under 0.3 the block passes the guitar dry (faded). A new block starts from what the
+  last one found (a preset change keeps it). Outputs: `found_hz`, `found_type` (1 to 5: what it sounds like; never
+  Active), `sure`.
+- **App.** On Auto the block's page starts with "Your guitar sounds like a humbucker" and its peak, or "Listening to
+  your guitar". The choices come before the knobs; a list longer than four is shown in rows of three.
+  `/api/board/block` returns the plugin's outputs as `readings`.
+- **Checks:** `scripts/pickup-test/test_pickup.py` (CI: `--quick`, on arm64).
+
 ## Levels
 
 `pso-meter` (C, built in the image): JACK client with `in_N` ports fed by `system:capture_N` and `out_N` ports that

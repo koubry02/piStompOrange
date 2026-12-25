@@ -211,6 +211,15 @@ walked as a player would, against Nielsen's ten heuristics (status shown, undo, 
 | Tuner strobe stripes ran past the screen edges | clipped to its box |
 | Two orange "Play it now" while a capture played | only the playing one is orange |
 
+### Pickup block (December 2026)
+
+Tap the Pickup block. On Auto, at the top: "Your guitar sounds like a humbucker", then "Its peak is at 2.9 kHz.
+Heard while you play, and followed if you switch pickups." Before it is sure: "Listening to your guitar", "Play a
+few notes and chords. Until then you hear your guitar as it is." Then the choices, in plain pickup names: Your
+pickup (Auto first), Sounds like, Position (As played, Neck, Bridge); then Tone, Mix and Level. Seven choices in one
+row cut "Hot humbucker" to "Hot hu...": lists longer than four now wrap in rows of three. No jargon (no "resonance",
+no "Q"); the peak in kHz is a real measurement, shown once.
+
 ### Updates: full updates (December 2026)
 
 Settings, Updates: App; Pedal (Software, the quick update); Full updates (System, "Kept to go back to", the newer

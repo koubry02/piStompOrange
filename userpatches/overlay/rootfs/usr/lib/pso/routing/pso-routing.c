@@ -17,6 +17,8 @@
  * does nothing until the audio ports are connected. The app keeps In and Out out of the chain view and shows them on the In/Out
  * sockets instead.
  *
+ * Pickup (pickup.h): makes the guitar's pickup sound like another one, or like an acoustic guitar.
+ *
  * Hum and noise on In work sample by sample, with no added delay:
  *   Hum    narrow notches on the mains frequency and its harmonics up to the 20th (the buzz of a single
  *          coil reaches well past 1 kHz); 3 Hz wide up to the 4th harmonic, wider in step above it. Auto
@@ -37,6 +39,8 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include "pickup.h"
 
 #define SPLIT_URI "https://github.com/koubry02/piStompOrange#split"
 #define MERGE_URI "https://github.com/koubry02/piStompOrange#merge"
@@ -508,8 +512,9 @@ static const LV2_Descriptor split_desc = { SPLIT_URI, split_new, split_connect, 
 static const LV2_Descriptor merge_desc = { MERGE_URI, merge_new, merge_connect, NULL, merge_run, NULL, cleanup, NULL };
 static const LV2_Descriptor in_desc = { IN_URI, in_new, in_connect, NULL, in_run, NULL, in_cleanup, NULL };
 static const LV2_Descriptor out_desc = { OUT_URI, io_new, io_connect, NULL, out_run, NULL, cleanup, NULL };
+static const LV2_Descriptor pickup_desc = { PICKUP_URI, pickup_new, pickup_connect, NULL, pickup_run, NULL, pickup_cleanup, NULL };
 
 LV2_SYMBOL_EXPORT const LV2_Descriptor *lv2_descriptor(uint32_t i) {
-    static const LV2_Descriptor *all[] = { &split_desc, &merge_desc, &in_desc, &out_desc };
-    return i < 4 ? all[i] : NULL;
+    static const LV2_Descriptor *all[] = { &split_desc, &merge_desc, &in_desc, &out_desc, &pickup_desc };
+    return i < 5 ? all[i] : NULL;
 }

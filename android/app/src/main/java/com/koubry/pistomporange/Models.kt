@@ -118,7 +118,11 @@ data class FileParam(val uri: String, val name: String, val types: List<String>,
 data class BlockDetail(
     val id: String, val name: String, val plugin: String, val brand: String, val category: String,
     val bypassed: Boolean, val controls: List<Control>, val files: List<FileParam>,
+    /** what the plugin reports back (the Pickup block: found_hz, found_type, sure) */
+    val readings: Map<String, Float> = emptyMap(), val uri: String = "",
 ) {
+    val isPickup get() = uri.endsWith("#pickup") || (plugin == "Pickup" && brand == "piStompOrange")
+
     companion object {
         fun from(o: JSONObject): BlockDetail {
             val c = o.optJSONArray("controls")
@@ -134,6 +138,8 @@ data class BlockDetail(
                             (0 until (t?.length() ?: 0)).map { t!!.optString(it) }, p.optString("value"))
                     }
                 },
+                o.optJSONObject("readings")?.let { r -> r.keys().asSequence().associateWith { r.optDouble(it, 0.0).toFloat() } } ?: emptyMap(),
+                o.optString("uri"),
             )
         }
     }

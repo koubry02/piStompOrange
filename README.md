@@ -136,6 +136,13 @@ again. Signed in to TONE3000, it finds captures of the player's real amps by its
 from the same recording, with the capture as the amp. The sound stops for about a minute while it builds. See
 docs/TONEMATCH.md.
 
+## Pickup (sound like another guitar)
+
+Add the Pickup block (EQ) first in the chain. It makes your pickup sound like a single coil, a P90, a humbucker, a
+hot humbucker, an active pickup or an acoustic guitar. On Auto it works out your pickup by itself while you play,
+and follows when you switch pickups. Built from 338 measured pickups and 360 recordings of a real acoustic. See
+docs/PICKUP.md.
+
 ## Band (drums and bass that follow you)
 
 Gig view has a Band strip under the looper. The big switch starts the band; press it again and it ends the song at

@@ -180,14 +180,24 @@ fun ChoiceCell(name: String, options: List<String>, selected: Int, color: Color,
     Column(modifier.background(C.cell).padding(12.dp)) {
         Text(name, style = T.label)
         Spacer(Modifier.height(8.dp))
-        Segmented(options, selected, onSelect, fill = color)
+        if (options.size <= 4) Segmented(options, selected, onSelect, fill = color)
+        else Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            // a long list in rows of three, so every name stays readable on a phone
+            options.chunked(3).forEachIndexed { r, row ->
+                Segmented(row + List(3 - row.size) { "" }, (selected - 3 * r).takeIf { it in row.indices } ?: -1,
+                    { i -> if (i < row.size) onSelect(3 * r + i) }, fill = color, blanks = true)
+            }
+        }
     }
 }
 
 @Composable
-fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, fill: Color = C.accent) {
-    Row(modifier.fillMaxWidth().height(44.dp).clip(R4).background(C.bg), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, fill: Color = C.accent,
+              blanks: Boolean = false) {
+    Row(modifier.fillMaxWidth().height(44.dp).clip(R4).background(if (blanks) Color.Transparent else C.bg),
+        horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         options.forEachIndexed { i, o ->
+            if (blanks && o.isEmpty()) { Box(Modifier.weight(1f)); return@forEachIndexed }
             val on = i == selected
             val bg by androidx.compose.animation.animateColorAsState(if (on) fill else C.raised, label = "segment")
             Box(Modifier.weight(1f).height(44.dp).background(bg).clickable { onSelect(i) }.padding(horizontal = 4.dp),
@@ -326,7 +336,9 @@ fun Toggle(on: Boolean, onChange: (Boolean) -> Unit, color: Color = C.accent) {
  */
 @Composable
 fun GrabScrollbar(state: ScrollState, modifier: Modifier = Modifier) {
-    if (state.maxValue <= 0 || state.maxValue == Int.MAX_VALUE) return
+    // Its room is kept even when there is nothing to scroll: the length is only known after the first layout, and
+    // a bar that appears a frame later rewraps the text beside it.
+    if (state.maxValue <= 0 || state.maxValue == Int.MAX_VALUE) { Box(modifier.width(28.dp).fillMaxHeight()); return }
     val scope = rememberCoroutineScope()
     Box(modifier.width(28.dp).fillMaxHeight()
         .pointerInput(state) {

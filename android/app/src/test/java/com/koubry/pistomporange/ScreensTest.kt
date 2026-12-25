@@ -107,6 +107,12 @@ class ScreensTest(private val device: String) {
     @Test fun boardAmp() { select("/graph/nam"); shot("board-amp") }
     @Test fun boardDelay() { select("/graph/delay"); shot("board-delay") }
     @Test fun boardMixer() { select("/graph/mixer"); shot("board-mixer") }
+    @Test fun boardPickup() {
+        vm.addBlock("demo:Pickup", "/graph/drive")
+        waitFor("pickup block") { vm.blocks.any { it.id.startsWith("/graph/pickup") } }
+        select(vm.blocks.first { it.id.startsWith("/graph/pickup") }.id)
+        shot("board-pickup")
+    }
     @Test fun boardZoomed() = shot("board-zoomed") { chainZoom = 1.3f }
     @Test fun mixerFourLanes() {
         vm.addLane("/graph/split"); waitFor("lane C") { vm.blocks.first { it.isSplit }.lanes.size == 3 }

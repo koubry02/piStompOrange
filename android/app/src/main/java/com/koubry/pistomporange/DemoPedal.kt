@@ -541,7 +541,8 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
                 val role = arg("role")?.takeIf { it in ROLES }
                 val id = if (role != null) "/graph/" + role + "_" + version else "/graph/" + name.lowercase().replace(Regex("[^a-z0-9]"), "_") + "_" + version
                 val cat = (PLUGINS + MORE).firstOrNull { it.first == name }?.third ?: "utility"
-                blocks[id] = B(id, uri, ROLES[role]?.second ?: name, name, "Demo", cat, false, listOf(P("level", "Level", -24.0, 12.0, 0.0, 0.0, "dB")),
+                blocks[id] = if (name == "Pickup") B(id, uri, name, name, "piStompOrange", cat, false, PICKUP)
+                else B(id, uri, ROLES[role]?.second ?: name, name, "Demo", cat, false, listOf(P("level", "Level", -24.0, 12.0, 0.0, 0.0, "dB")),
                     when (cat) { "nam" -> "Model" to ""; "cab" -> "IR" to ""; else -> null }, ROLES[role]?.first)
                 val stereo = cat in setOf("delay", "reverb", "modulation")
                 if (p == "/api/board/replace") { val old = arg("id") ?: ""; g.replace(old, id, if (stereo) 2 else 1, if (stereo) 2 else 1); blocks.remove(old) }
@@ -682,6 +683,10 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             .put("files", JSONArray().apply {
                 b.file?.let { (n, v) -> put(JSONObject().put("uri", "demo#file").put("name", n).put("types", JSONArray()).put("value", v)) }
             })
+            .apply {
+                // the Pickup block on Auto has heard a humbucker
+                if (b.plugin == "Pickup") put("readings", JSONObject().put("found_hz", 2950.0).put("found_type", 4).put("sure", 0.8))
+            }
     }
 
     private companion object {
@@ -692,12 +697,20 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             Triple("Tube Amp", "Guitarix", "amp"),
             Triple("TS-9 Screamer", "Guitarix", "drive"), Triple("Big Muff", "Guitarix", "drive"),
             Triple("Compressor", "Calf", "dynamics"), Triple("Noise Gate", "x42", "dynamics"),
-            Triple("Parametric EQ", "Calf", "eq"), Triple("Auto Wah", "Guitarix", "eq"),
+            Triple("Pickup", "piStompOrange", "eq"), Triple("Parametric EQ", "Calf", "eq"), Triple("Auto Wah", "Guitarix", "eq"),
             Triple("Chorus", "Calf", "modulation"), Triple("Phaser", "MDA", "modulation"),
             Triple("Tape Delay", "TAP", "delay"), Triple("Ping Pong Delay", "Calf", "delay"),
             Triple("Dragonfly Hall", "Dragonfly", "reverb"), Triple("Plate Reverb", "MOD", "reverb"),
             Triple("Octaver", "Guitarix", "pitch"), Triple("Gain", "MOD", "utility"),
         )
+        /** The Pickup block's controls (pso-routing.ttl). */
+        val PICKUP get() = listOf(
+            P("source", "Your pickup", 0.0, 6.0, 0.0, 0.0, integer = true, options = listOf("Auto", "Single coil", "Hot single coil",
+                "P90", "Humbucker", "Hot humbucker", "Active").mapIndexed { i, l -> l to i.toDouble() }),
+            P("target", "Sounds like", 0.0, 6.0, 0.0, 0.0, integer = true, options = listOf("Single coil", "Hot single coil", "P90",
+                "Humbucker", "Hot humbucker", "Active", "Acoustic").mapIndexed { i, l -> l to i.toDouble() }),
+            P("position", "Position", 0.0, 2.0, 0.0, 0.0, integer = true, options = listOf("As played" to 0.0, "Neck" to 1.0, "Bridge" to 2.0)),
+            P("tone", "Tone", 0.0, 1.0, 1.0, 1.0), P("mix", "Mix", 0.0, 1.0, 1.0, 1.0), P("level", "Level", -12.0, 12.0, 0.0, 0.0, "dB"))
         /** Installed but not among the picks: listed with "Show all effects". */
         val MORE = listOf(
             Triple("Glame Bandpass Filter", "Steve Harris", "eq"), Triple("Comb Delay Line", "Steve Harris", "delay"),

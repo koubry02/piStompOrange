@@ -110,6 +110,7 @@ the pedal (`board.BROKEN`):
 
 | Effect | Why |
 |---|---|
+| Pickup | Ours: your pickup made to sound like another one (single coil, P90, humbucker, active) or an acoustic; finds your pickup by itself (docs/PICKUP.md) |
 | x42-eq - Parametric Equalizer Mono | Full parametric EQ with cuts; recommended on the MOD forum |
 | C* Eq10 - 10-band equalizer | 10-band graphic EQ, used in the factory presets |
 | ZamEQ2 | Two-band parametric EQ |
