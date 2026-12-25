@@ -2021,6 +2021,53 @@ def board_action(path, body, q):
 
 
 # ------------------------------------------------------------------ HTTP API
+class ToneMap:
+    """Tone match's map: what is in use, and a newer one published for this software (pso-tonemap). The pedal checks
+    and downloads only when the app asks: nothing runs by itself."""
+    TOOL = "/usr/local/sbin/pso-tonemap"
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.busy = False
+        self.note = ""
+        self.last = None
+        self.at = 0.0
+
+    def read(self, fresh=False):
+        with self.lock:
+            if self.last is not None and not fresh and time.time() - self.at < 60:
+                return {**self.last, "busy": self.busy, "note": self.note}
+        try:
+            r = subprocess.run([self.TOOL, "check"], capture_output=True, text=True, timeout=25)
+            st = json.loads(r.stdout.strip().splitlines()[-1])
+        except (OSError, ValueError, IndexError, subprocess.TimeoutExpired) as e:
+            st = {"points": 0, "using": "built-in", "newer": False, "error": "check failed (%s)" % e}
+        with self.lock:
+            self.last, self.at = st, time.time()
+            return {**st, "busy": self.busy, "note": self.note}
+
+    def get(self):
+        with self.lock:
+            if self.busy:
+                return {"ok": True, "busy": True}
+            self.busy, self.note = True, "Downloading"
+
+        def work():
+            try:
+                r = subprocess.run(["nice", "-n", "19", self.TOOL, "get"], capture_output=True, text=True, timeout=600)
+                out = (r.stdout.strip().splitlines() or [""])[-1].replace("pso-tonemap: ", "")
+                note = out[:1].upper() + out[1:] if out else ("Done" if r.returncode == 0 else "Failed")
+            except (OSError, subprocess.TimeoutExpired) as e:
+                note = "Failed (%s)" % e
+            with self.lock:
+                self.busy, self.note, self.last = False, note, None
+        threading.Thread(target=work, daemon=True).start()
+        return {"ok": True, "busy": True}
+
+
+TONEMAP = ToneMap()
+
+
 class Api(BaseHTTPRequestHandler):
     server_version = "pso-agent"
 
@@ -2113,6 +2160,8 @@ class Api(BaseHTTPRequestHandler):
                 return self._send(200, JAM.read())
             if path == "/api/tonematch":
                 return self._send(200, TONEMATCH.read())
+            if path == "/api/tonemap":
+                return self._send(200, TONEMAP.read(fresh="fresh" in self._query()))
             if path == "/api/looper/file":
                 f = LOOPER.file(self._query().get("name"))
                 if not f:
@@ -2222,6 +2271,8 @@ class Api(BaseHTTPRequestHandler):
             if path == "/api/metronome":
                 body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
                 return self._send(200, METRONOME.set({**q, **body}))
+            if path == "/api/tonemap/get":
+                return self._send(200, TONEMAP.get())
             if path == "/api/tonematch":
                 body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
                 try:

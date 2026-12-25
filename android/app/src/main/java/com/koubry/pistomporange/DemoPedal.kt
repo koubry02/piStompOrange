@@ -321,11 +321,15 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             .put("last", JSONObject().put("result", "kept").put("version", "v0.2.demo").put("previous", "v0.2.60").put("at", System.currentTimeMillis() / 1000))
     }
 
+    private var mapGot = false
+
     fun get(path: String): String {
         val p = path.substringBefore('?')
         val q = query(path)
         return when (p) {
             "/api/system" -> systemJson().toString()
+            "/api/tonemap" -> JSONObject().put("using", if (mapGot) "newer" else "built-in").put("points", if (mapGot) 23306 else 560)
+                .put("newer", !mapGot).put("busy", false).put("note", if (mapGot) "Tone map updated, 23306 points" else "").toString()
             "/api/status" -> status().toString()
             "/api/levels" -> levels().toString()
             "/api/dev" -> JSONObject().put("on", devOn).put("ssh", true).toString()
@@ -424,6 +428,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             "/api/system/check" -> return JSONObject().put("version", "v0.2.72").put("newer", true).put("size", 412_000_000L)
             "/api/system/install" -> { sysStep = 1; sysState = "writing" }
             "/api/system/cancel" -> { sysState = "stopped"; sysStep = 0 }
+            "/api/tonemap/get" -> { mapGot = true; return JSONObject().put("ok", true).put("busy", false) }
             "/api/system/go-back" -> { sysState = "ready"; sysNote = "Restart to go back" }
             "/api/system/restart" -> { sysState = "idle"; sysStep = 0 }
             "/api/command" -> {

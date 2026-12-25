@@ -5,11 +5,13 @@ The Tone map workflow publishes tonemap.txt.gz and tonemap.key (the tone code it
 release. A map only fits the tone code it was made for, so the pedal takes it only when that key equals its own
 (tonematch/tonemap.code, written when the image or the software update was built). It goes to the data partition
 (kept across full updates and going back), written whole and then renamed; Tone match reads it at its next build.
-Run by pso-tonemap.timer a few minutes after start and every six hours; quiet when there is nothing to do.
+Only the app starts it (Settings, Updates): nothing on the pedal downloads by itself.
 
-  pso-tonemap [--base URL]      exit 0: up to date, updated or nothing usable published; 1: failed
+  pso-tonemap check [--base URL]   one line of JSON: the map in use, its points, whether a newer one is published
+  pso-tonemap get [--base URL]     fetch it; exit 0: done or nothing to do, 1: failed
 """
 import gzip
+import json
 import os
 import sys
 import urllib.request
@@ -49,10 +51,42 @@ def points(text):
     return n
 
 
+def in_use(code):
+    d = store()
+    if code and read(os.path.join(d, "tonemap.key")) == code and os.path.exists(os.path.join(d, "tonemap.txt")):
+        return "newer", os.path.join(d, "tonemap.txt")
+    return "built-in", os.path.join(LIB, "tonemap.txt")
+
+
+def check(base):
+    code = read(os.path.join(LIB, "tonemap.code"))
+    using, path = in_use(code)
+    try:
+        with open(path) as f:
+            n = points(f.read())
+    except OSError:
+        n = 0
+    full = using == "newer" or (code and read(os.path.join(LIB, "tonemap.key")) == code)
+    out = {"code": code, "using": using, "points": n, "newer": False, "size": 0}
+    if code and not full:
+        try:
+            out["newer"] = fetch(base + "/tonemap.key", 15).decode().strip() == code
+        except Exception as e:
+            out["error"] = "can't reach the published map (%s)" % e
+    print(json.dumps(out))
+    return 0
+
+
 def main():
     base = BASE
     if "--base" in sys.argv:
         base = sys.argv[sys.argv.index("--base") + 1]
+    cmd = next((a for a in sys.argv[1:] if a in ("check", "get")), "")
+    if cmd == "check":
+        return check(base)
+    if cmd != "get":
+        print(__doc__.strip())
+        return 2
     code = read(os.path.join(LIB, "tonemap.code"))
     if not code:
         print("pso-tonemap: this software doesn't know its tone code; nothing to do")

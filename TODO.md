@@ -1,8 +1,8 @@
 # TODO
 
 ## Now
-- [x] Tone map updates by itself on the pedal (pso-tonemap, 25 Dec): no image needed when the map is published later
-      or improved; a signature on the map and a row in Updates still to do
+- [x] Tone map from the app (Settings, Updates, "Get the newer map", 25 Dec): no image needed when the map is
+      published later or improved; nothing downloads unless tapped. A signature on the map still to do
 - [x] Pickup block (25 Dec): your pickup made to sound like a single coil, P90, humbucker, active or an acoustic;
       Auto finds your pickup (a network trained on 12,000 simulated guitars, checked on EGFxSet and IDMT
       recordings); acoustic body from GuitarSet's 360 mic-and-pickup takes (docs/PICKUP.md)

@@ -1025,7 +1025,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             updateError = null
             if (linkState == Link.Wifi && !demo) runCatching { pedalUpdate = PedalUpdate.from(JSONObject(link.getJson("/api/update"))) }
-            if (linkState == Link.Wifi || demo) refreshSystem()
+            if (linkState == Link.Wifi || demo) { refreshSystem(); refreshToneMap(fresh = true) }
             if (demo) {
                 available = Available(appRun = BuildConfig.VERSION_CODE, systems = mapOf("rt" to SystemOffer(72, "v0.2.72", 412_000_000L)))
                 return@launch
@@ -1092,6 +1092,35 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------- full system updates (A/B)
     var system by mutableStateOf<SystemStatus?>(null)
         private set
+
+    /** Tone match's map on the pedal: points in use, and whether a newer one is published for its software. */
+    data class ToneMapState(val points: Int, val newer: Boolean, val busy: Boolean, val note: String, val error: String)
+    var toneMap by mutableStateOf<ToneMapState?>(null)
+
+    fun refreshToneMap(fresh: Boolean = false) {
+        if (!(linkState == Link.Wifi || demo)) return
+        viewModelScope.launch {
+            runCatching {
+                val o = JSONObject(link.getJson("/api/tonemap" + if (fresh) "?fresh=1" else "", 40000))
+                toneMap = ToneMapState(o.optInt("points"), o.optBoolean("newer"), o.optBoolean("busy"), o.optString("note"), o.optString("error"))
+            }
+        }
+    }
+
+    /** Only on a tap: the pedal downloads the newer map (2.6 MB) and Tone match uses it from the next listen. */
+    fun getToneMap() {
+        viewModelScope.launch {
+            runCatching { link.post("/api/tonemap/get", ByteArray(0)) }.onFailure { message = "Couldn't start: ${it.message}"; return@launch }
+            toneMap = toneMap?.copy(busy = true)
+            repeat(300) {
+                kotlinx.coroutines.delay(2000)
+                val o = runCatching { JSONObject(link.getJson("/api/tonemap?fresh=1", 40000)) }.getOrNull() ?: return@repeat
+                val t = ToneMapState(o.optInt("points"), o.optBoolean("newer"), o.optBoolean("busy"), o.optString("note"), o.optString("error"))
+                toneMap = t
+                if (!t.busy) { if (t.note.isNotBlank()) message = t.note; return@launch }
+            }
+        }
+    }
     private val relay by lazy { Relay({ u -> (link.internet()?.openConnection(u) ?: u.openConnection()) as java.net.HttpURLConnection }) }
     private var systemJob: kotlinx.coroutines.Job? = null
 

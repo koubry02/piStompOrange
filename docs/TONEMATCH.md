@@ -167,6 +167,6 @@ songs come out at 13.3 on average, the same 4 of 8 ahead of the factory preset, 
 ## The map on the pedal
 
 Images and software updates take the published map when it was made from their tone code. If it is still being
-made when they are built, they carry the small map from the repository, and `pso-tonemap` on the pedal fetches the
-full one once it is published (a 2.6 MB download, every 6 h until then). An improved map for the same tone code
-reaches pedals the same way, with no image build.
+made when they are built, they carry the small map from the repository; once the full one is published, Settings,
+Updates offers "Get the newer map" (2.6 MB, only on a tap). An improved map for the same tone code reaches pedals the
+same way, with no image build.

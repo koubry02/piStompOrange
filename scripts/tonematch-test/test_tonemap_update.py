@@ -47,14 +47,23 @@ threading.Thread(target=srv.serve_forever, daemon=True).start()
 base = "http://127.0.0.1:%d" % srv.server_address[1]
 
 
-def run(base=base):
+def run(base=base, cmd="get"):
     env = dict(os.environ, PSO_TONEMATCH_LIB=lib, PSO_TONEMAP_DIR=store, PSO_TONEMAP_BASE=base)
-    return subprocess.run([sys.executable, TOOL], env=env, capture_output=True, text=True, timeout=60)
+    return subprocess.run([sys.executable, TOOL, cmd], env=env, capture_output=True, text=True, timeout=60)
+
+
+def status():
+    import json
+    return json.loads(run(cmd="check").stdout)
 
 
 open(os.path.join(lib, "tonemap.txt"), "w").write("# small\n1 0 0 0\n")
 open(os.path.join(lib, "tonemap.code"), "w").write("abc123\n")
+check("nothing downloads without being asked (no command: usage only)",
+      subprocess.run([sys.executable, TOOL], capture_output=True, text=True).returncode == 2)
 publish("other")
+st = status()
+check("check: the built-in map, nothing newer for this code", st["using"] == "built-in" and st["points"] == 1 and not st["newer"], st)
 r = run()
 check("a map for other tone code is left alone", r.returncode == 0 and not os.path.exists(os.path.join(store, "tonemap.txt")), r.stdout)
 publish("abc123", broken=True)
@@ -64,7 +73,12 @@ publish("abc123", text="# tiny\n1 0 0 0\n")
 r = run()
 check("a map that is too small changes nothing", r.returncode == 1 and not os.path.exists(os.path.join(store, "tonemap.txt")), r.stdout)
 publish("abc123")
+st = status()
+check("check: a newer map is published for this code, and checking fetched nothing", st["newer"] and
+      not os.path.exists(os.path.join(store, "tonemap.txt")), st)
 r = run()
+st = status()
+check("check after get: the newer map is in use, nothing more to get", st["using"] == "newer" and st["points"] == 5000 and not st["newer"], st)
 got = open(os.path.join(store, "tonemap.txt")).read() if os.path.exists(os.path.join(store, "tonemap.txt")) else ""
 check("the map for this tone code is fetched", r.returncode == 0 and got == MAP and "5000 points" in r.stdout, r.stdout)
 os.remove(os.path.join(pub, "tonemap.txt.gz"))

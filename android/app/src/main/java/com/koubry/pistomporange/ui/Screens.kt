@@ -850,7 +850,8 @@ private fun UpdatesPage(vm: PedalViewModel, onPedal: Boolean, onBack: () -> Unit
     "App: Android asks once to allow installs from this app. Your settings stay.",
     "Software (quick update): scripts, services and the app link update in place and the sound doesn't stop. If the pedal doesn't answer afterwards, it goes back by itself.",
     "System (full update): kernel, plugins and factory content. Written next to the running system while you play, only what changed is downloaded. One restart to finish; the pedal checks the new system and goes back by itself if it doesn't start properly. Your presets and settings stay.",
-    "A pedal on the old card layout needs the newest card image flashed once for full updates: export your presets first (Presets menu, Export all presets).")) {
+    "A pedal on the old card layout needs the newest card image flashed once for full updates: export your presets first (Presets menu, Export all presets).",
+    "Tone match map: when a bigger map is published for the pedal's software, Get downloads it (2.6 MB) and Tone match uses it from the next listen. Nothing downloads unless you tap.")) {
     LaunchedEffect(onPedal) { vm.checkUpdates() }
     val a = vm.available
     val p = vm.pedalUpdate
@@ -895,6 +896,15 @@ private fun UpdatesPage(vm: PedalViewModel, onPedal: Boolean, onBack: () -> Unit
     if (p?.state == "failed") Note("Last update failed: ${p.detail}", C.warn)
     if (p?.state == "rolled_back") Note("Went back: ${p.detail}", C.warn)
     SystemUpdates(vm)
+    vm.toneMap?.let { t ->
+        SectionHeader("Tone match map")
+        ListRow("Map", value = "%,d points".format(t.points))
+        when {
+            t.busy -> Note("Downloading")
+            t.newer -> Btn("Get the newer map, 2.6 MB", { vm.getToneMap() }, Modifier.fillMaxWidth().padding(top = 8.dp), kind = Kind.Primary)
+            t.error.isNotBlank() -> Note("Can't reach GitHub")
+        }
+    }
     Btn("Check again", { vm.checkUpdates() }, Modifier.fillMaxWidth().padding(top = 20.dp))
 }
 
