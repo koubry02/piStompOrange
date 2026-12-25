@@ -104,8 +104,31 @@ The styles, the bass voices and the code are ours.
   - a JACK restart;
   - listening to the looper.
 
+## The trained drummer
+
+`jam/drummer.h`, weights in `jam/drummer.bin` (370 KB), trained by `scripts/jam-test/train_drummer.py` on the
+**Groove MIDI Dataset** (Jon Gillick, Adam Roberts, Jesse Engel, Douglas Eck, David Bamman; Magenta, Google;
+CC BY 4.0; magenta.tensorflow.org/datasets/groove): 1,150 performances, 13.6 hours, by ten drummers.
+
+- What it learned: how a drummer plays a written bar. In: the bar as the style writes it (nine drum classes on sixteen
+  sixteenths: kick, snare, closed and open hat, three toms, crash, ride), how hard the guitarist plays, the kind of
+  music (`groove` in styles.txt: rock, funk, jazz, latin, hiphop, soul, punk, country, pop, reggae). Out: for each drum
+  and sixteenth, whether a hit is there, its strength, and how far ahead or behind the grid it lands.
+- Training pairs: each of 16,600 real bars (4/4 beats) against a reduced copy of it as a score (each drum's louder
+  hits, some left out), so it learns to put back what a drummer adds. Two hidden layers of 128 (92,000 weights), numpy,
+  30 epochs, about 5 minutes on a laptop.
+- On drummers it never heard (the dataset's test split): hits F1 0.80 (as written 0.77), strength off by 0.14 (as
+  written 0.24), timing off by 0.14 of a sixteenth (on the grid 0.15).
+- In the band, once a bar at the bar line (verse and chorus bars of four sixteenth beats; fills, intros, endings,
+  triplet and 3/4 styles play as written): a written kick or snare always stays, other written hits stay unless the
+  drummer would rarely play them, added hits (ghost notes, an extra hat, a likely extra kick) only on drums the bar
+  already uses, never an extra crash; written ghost notes stay ghosts; each hit gets a drummer's spread (strength about
+  7 %, timing 1.5 ms). About 90,000 multiply-adds a bar, a few microseconds here, well under a millisecond on the A53.
+- The Band page's "Plays like a real drummer" turns it off (the groove as written). Without drummer.bin, as written.
+- Tests (`test_jam.py`): the backbeat stays every bar, the hi-hat leans on the beat and varies bar to bar, hits within
+  a drummer's few ms, each bar a little different with the same groove, no crash mid-bar, funk ghost notes kept, a
+  waltz as written, and the time a bar takes.
+
 ## Next
 
-- A neural drummer: a small model trained on the Groove MIDI Dataset (Magenta, CC BY 4.0) that plays a bar ahead,
-  in the spirit of Magenta's GrooVAE / Drumify, run in C on the pedal.
-- Real drummers' grooves from the Groove MIDI Dataset as styles (with attribution).
+- The bass trained the same way (needs bass lines with chords: Lakh MIDI or Guitar Pro files' bass tracks).

@@ -197,6 +197,9 @@ fun JamPage(vm: PedalViewModel, onBack: () -> Unit) {
                 trailing = { Toggle(j.stopWithMe, { vm.setJam(stopWithMe = it) }) })
             ListRow("Count in", detail = "A bar of sticks before the band starts at your tempo",
                 trailing = { Toggle(j.countIn, { vm.setJam(countIn = it) }) })
+            if (j.hasDrummer) ListRow("Plays like a real drummer",
+                detail = "Learned from ten drummers' playing: ghost notes, accents and a human feel, never the same bar twice. Off: the groove as written",
+                trailing = { Toggle(j.drummer, { vm.setJam(drummer = it) }) })
             Text("A footswitch can start and stop the band, play a fill or change between verse and chorus: Settings, Controllers.",
                 style = T.small, modifier = Modifier.padding(vertical = 12.dp))
             Spacer(Modifier.height(24.dp))

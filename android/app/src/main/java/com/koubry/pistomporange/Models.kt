@@ -285,6 +285,8 @@ data class JamState(val available: Boolean = true, val state: String = "stopped"
                     val drums: Float = 0.65f, val bassLevel: Float = 0.6f,
                     val followTempo: Boolean = false, val followChords: Boolean = true, val followDynamics: Boolean = true,
                     val stopWithMe: Boolean = true, val countIn: Boolean = true,
+                    /** The trained drummer plays the grooves (on by default when the pedal has it). */
+                    val drummer: Boolean = true, val hasDrummer: Boolean = false,
                     val styles: List<JamStyle> = emptyList(), val kits: List<String> = emptyList(), val basses: List<String> = emptyList()) {
     val playing get() = state == "playing" || state == "intro" || state == "ending"
     val styleName get() = styles.getOrNull(style)?.name ?: ""
@@ -299,6 +301,7 @@ data class JamState(val available: Boolean = true, val state: String = "stopped"
                 o.optDouble("drums", 0.65).toFloat(), o.optDouble("bass_level", 0.6).toFloat(),
                 o.optBoolean("follow_tempo"), o.optBoolean("follow_chords", true), o.optBoolean("follow_dynamics", true),
                 o.optBoolean("stop_with_me", true), o.optBoolean("count_in", true),
+                o.optBoolean("drummer", true), o.optBoolean("has_drummer"),
                 (0 until (st?.length() ?: 0)).map { val x = st!!.getJSONObject(it); JamStyle(x.optString("name"), x.optInt("bpm", 100), x.optInt("kit"), x.optInt("bass"), x.optInt("beats", 4)) },
                 strings(o.optJSONArray("kits")), strings(o.optJSONArray("basses")))
         }

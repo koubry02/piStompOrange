@@ -49,7 +49,7 @@ static int jl_styles(const char *path, JamStyle *styles, int max, char kit_names
             n++;
             memset(&styles[n], 0, sizeof styles[n]);
             snprintf(styles[n].name, sizeof styles[n].name, "%s", s + 6);
-            styles[n].per_beat = 4; styles[n].beats = 4; styles[n].bpm = 100; styles[n].bass_len = 0.8f;
+            styles[n].per_beat = 4; styles[n].beats = 4; styles[n].bpm = 100; styles[n].bass_len = 0.8f; styles[n].groove = -1;
             P = NULL;
             continue;
         }
@@ -68,6 +68,7 @@ static int jl_styles(const char *path, JamStyle *styles, int max, char kit_names
             }
             continue;
         }
+        if (!strncmp(s, "groove ", 7)) { S->groove = drummer_group(s + 7); continue; }
         if (!strncmp(s, "bass ", 5) && strstr(s, " kit ")) {
             char voice[32] = {0}, kit[48] = {0}; float hold = 0.8f;
             char *k = strstr(s, " kit "), *h = strstr(s, " hold ");

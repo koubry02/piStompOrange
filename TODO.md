@@ -14,9 +14,8 @@
       - a play-along on a real song (several guitars);
       - the AVRCP title and artist from a phone.
       Then the tone map with more reference guitars, and the measured MUSDB results in docs/TONEMATCH.md.
-- [ ] Jam: neural drums and bass (a small model that plays a bar ahead, runs on the A53), trained on free MIDI
-      (Groove MIDI Dataset, Lakh) and Guitar Pro files' drum and bass tracks: grooves, fills, bass lines that follow
-      the chords. The files are training data for the band, not files the player loads
+- [x] Jam: the trained drummer (Groove MIDI Dataset): ghost notes, accents, feel; docs/JAM.md
+- [ ] Jam: the bass trained the same way (bass lines with chords: Lakh MIDI or Guitar Pro files' bass tracks)
 - [ ] Tone match: test the published CI map against no map and the local one (8 MUSDB songs and the presets: distance
       to the real guitar, renders, seconds, the nearest point alone); a map check in the tests; a compact map format
       (numbered chains or binary, 1 to 4 MB)

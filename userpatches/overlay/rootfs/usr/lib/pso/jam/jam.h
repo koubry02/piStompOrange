@@ -23,6 +23,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include "drummer.h"
 
 /* ---------------------------------------------------------------- drums */
 enum { DR_KICK, DR_SNARE, DR_RIM, DR_STICK, DR_HHC, DR_HHP, DR_HHO, DR_HHS, DR_RIDE, DR_BELL, DR_CRASH, DR_CRASH2,
@@ -36,6 +37,9 @@ static const float DRUM_GAIN[DR_N] = { 1.0f, 0.9f, 0.85f, 0.7f, 0.5f, 0.45f, 0.5
     0.8f, 0.8f, 0.85f, 0.7f, 0.5f, 0.4f };
 /* time feel per drum, in ms (+ late): the kick a hair ahead, the snare a hair behind, as drummers play */
 static const float DRUM_FEEL[DR_N] = { -2, 3, 3, 2, 0, 0, 0, 0, 1, 1, 0, 0, 2, 2, 2, 3, 0, 0 };
+/* each drum's class for the trained drummer (drummer.h), -1 for the ones it doesn't know (they play as written) */
+static const int DRUM_CLASS[DR_N] = { 0, 1, 1, 1, 2, 2, 3, 2, 8, 8, 7, 7, 6, 5, 4, 1, -1, -1 };
+static const int CLASS_DRUM[DRM_C] = { DR_KICK, DR_SNARE, DR_HHC, DR_HHO, DR_TOM3, DR_TOM2, DR_TOM1, DR_CRASH, DR_RIDE };
 
 #define JAM_LAYERS 8
 #define JAM_VOICES 24
@@ -68,6 +72,7 @@ typedef struct {
     int bass_voice;                      /* the bass that suits it */
     float bass_len;                      /* how much of a step a note is held when the next step rests (0..1) */
     int kit;                             /* the kit that suits it (index in the loaded kits) */
+    int groove;                          /* the trained drummer's kind of music for it, -1: as written */
     JamPart intro, a, b, ending;
     JamPart fill[JAM_FILLS]; int nfill;
     int fill_b[JAM_FILLS];               /* a fill for going up (into B) */
@@ -133,6 +138,12 @@ typedef struct {
     volatile double pub_beat; volatile uint64_t pub_sample; volatile float pub_bpm;
     uint64_t sample;
     float rand_t[DR_N];                  /* this step's timing push per drum (samples) */
+    /* the trained drummer: this bar as played (strength 0 = no hit; timing in ms from the grid) */
+    const JamDrummer *drummer;
+    int use_drummer;                     /* the player's choice (on by default when the drummer is there) */
+    void (*hit_log)(int drum, float vel, int delay, long bar, int step);   /* tests only: every hit as it is played */
+    int perf_on;
+    float perf_v[DR_N][DRM_S], perf_ms[DR_N][DRM_S];
 } Jam;
 
 static inline float jam_frand(uint32_t *s) { *s = *s * 1664525u + 1013904223u; return (*s >> 8) / 16777216.f; }
@@ -152,6 +163,7 @@ static inline void jam_init(Jam *J, float fs) {
 
 /* ---------------------------------------------------------------- drum voices */
 static inline void jam_hit(Jam *J, int d, float vel, int delay) {
+    if (J->hit_log) J->hit_log(d, vel, delay, J->bar, (int)(J->last_step_abs < 0 ? 0 : J->last_step_abs % 16));
     JamKit *k = J->kits[J->kit < J->nkits ? J->kit : 0];
     if (!k || vel <= 0) return;
     int n = k->nlayer[d];
@@ -335,6 +347,61 @@ static inline void jam_bar(Jam *J, JamStyle *S) {
     if (J->next_part != J->part || J->ending_bar || (J->bar_in_phrase % 8) == 7) jam_pick_fill(J, S);
 }
 
+/* The trained drummer plays the bar starting at step k0 of part P: what the style writes goes in, the bar as a drummer
+ * plays it comes out (perf_v, perf_ms). A written kick or snare always stays; other written hits stay unless the
+ * drummer would rarely play them; added hits (ghost notes, an extra hat or kick) only on drums the bar already uses. */
+static inline void jam_drummer_bar(Jam *J, JamStyle *S, JamPart *P, int k0, int ps) {
+    float score[DRM_C][DRM_S], p[DRM_C][DRM_S], vel[DRM_C][DRM_S], off[DRM_C][DRM_S], wr[DR_N][DRM_S];
+    int use[DRM_C][DR_N];
+    memset(score, 0, sizeof score); memset(use, 0, sizeof use);
+    for (int d = 0; d < DR_N; d++)
+        for (int s = 0; s < DRM_S; s++) {
+            float v = P->hit[d][(k0 + s) % ps];
+            if (v < 0) v = jam_frand(&J->rnd) < -v ? 0.55f : 0.f;   /* a maybe: decided now, for the whole bar */
+            wr[d][s] = v;
+            int c = DRUM_CLASS[d];
+            /* the network reads a score of the main hits (it learned with the ghost notes taken out): written ghosts
+             * stay out of it and are played as written ghosts below */
+            if (v >= 0.4f && c >= 0) { score[c][s] = 1.f; use[c][d]++; }
+            else if (v > 0 && c >= 0) use[c][d]++;
+        }
+    float inten = J->follow_dynamics ? J->intensity : 0.6f;
+    drummer_play(J->drummer, score, inten < 0.05f ? 0.05f : inten, S->groove, p, vel, off);
+    float step_ms = 60000.f / (J->bpm > 20 ? J->bpm : 100) / S->per_beat;
+    memset(J->perf_v, 0, sizeof J->perf_v); memset(J->perf_ms, 0, sizeof J->perf_ms);
+    for (int d = 0; d < DR_N; d++)                    /* the drums it doesn't know: as written */
+        if (DRUM_CLASS[d] < 0) for (int s = 0; s < DRM_S; s++) J->perf_v[d][s] = wr[d][s];
+    for (int c = 0; c < DRM_C; c++) {
+        int present = 0, drum = CLASS_DRUM[c], most = 0;
+        for (int d = 0; d < DR_N; d++) if (use[c][d] > most) { most = use[c][d]; drum = d; }   /* the bar's own hat, ride.. */
+        for (int s = 0; s < DRM_S; s++) present |= score[c][s] > 0;
+        for (int s = 0; s < DRM_S; s++) {
+            float w = 0; int wd = drum;
+            for (int d = 0; d < DR_N; d++) if (DRUM_CLASS[d] == c && wr[d][s] > w) { w = wr[d][s]; wd = d; }
+            int hit;
+            if (w > 0 && w < 0.4f) {                  /* a written ghost note: still a ghost, now and then left out */
+                if (jam_frand(&J->rnd) < 0.18f) continue;
+                J->perf_v[wd][s] = w * (0.75f + 0.5f * vel[c][s]);
+                J->perf_ms[wd][s] = off[c][s] * step_ms;
+                continue;
+            }
+            if (w > 0) hit = c <= 1 || p[c][s] > 0.15f || jam_frand(&J->rnd) < 0.5f;
+            else if (c == 0) hit = p[c][s] > 0.35f && jam_frand(&J->rnd) < p[c][s] * 0.6f;   /* an extra kick: only a likely one */
+            else hit = present && c != 7 && jam_frand(&J->rnd) < p[c][s] * 0.8f;   /* never an extra crash */
+            if (!hit) continue;
+            float v = w > 0 ? 0.55f * vel[c][s] + 0.45f * w : vel[c][s];             /* the style's accents kept */
+            /* the network gives what a drummer plays on average; no drummer plays a bar twice the same */
+            v *= 1.f + 0.14f * (jam_frand(&J->rnd) + jam_frand(&J->rnd) - 1.f);
+            float ms = off[c][s] * step_ms + 1.5f * (jam_frand(&J->rnd) + jam_frand(&J->rnd) - 1.f);
+            if (ms < -8.f) ms = -8.f;
+            if (ms > 30.f) ms = 30.f;
+            J->perf_v[wd][s] = v > 1 ? 1 : v;
+            J->perf_ms[wd][s] = ms;
+        }
+    }
+    J->perf_on = 1;
+}
+
 static inline void jam_command(Jam *J, int c) {
     switch (c) {
     case JC_START:
@@ -399,8 +466,25 @@ static inline void jam_run(Jam *J, float *ol, float *orr, uint32_t n) {
                 JamPart *P = jam_part_now(J, S, &isfill);
                 int ps = P->steps ? P->steps : steps_bar;
                 int k = (int)(isfill || J->state != JS_PLAYING ? s_in_bar % ps : (step_abs % ps));
+                /* the trained drummer plays the verse and chorus bars of four sixteenth beats (fills, intros and endings,
+                 * triplets and 3/4 as written) */
+                if (s_in_bar == 0)
+                    J->perf_on = 0;
+                if (s_in_bar == 0 && J->drummer && J->use_drummer && !isfill && J->state == JS_PLAYING && S->groove >= 0 &&
+                    S->per_beat == 4 && S->beats == 4)
+                    jam_drummer_bar(J, S, P, k, ps);
+                int played = J->perf_on && !isfill && J->state == JS_PLAYING && s_in_bar < DRM_S;
                 /* after a fill, or at the top of a chorus: a crash on one */
-                for (int d = 0; d < DR_N; d++) {
+                for (int d = 0; d < DR_N && played; d++) {
+                    float v = J->perf_v[d][s_in_bar];
+                    if (v <= 0) continue;
+                    float vel = v;
+                    if (J->part) vel *= 1.04f;
+                    if (vel > 1) vel = 1;
+                    int delay = (int)((8.f + J->perf_ms[d][s_in_bar]) * J->fs / 1000.f);
+                    jam_hit(J, d, vel, delay < 0 ? 0 : delay);
+                }
+                for (int d = 0; d < DR_N && !played; d++) {
                     float v = P->hit[d][k];
                     if (v < 0) v = jam_frand(&J->rnd) < -v ? 0.55f : 0.f;   /* maybe */
                     if (v > 0 && v < 0.4f && jam_frand(&J->rnd) < 0.18f) v = 0;   /* a ghost note left out now and then */

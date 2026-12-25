@@ -362,5 +362,79 @@ if os.path.exists(di_path):
     mix4 = y4 + 1.5 * np.stack([di, di], axis=1)
     mp3("metal DI demo (the band on a real riff)", mix4 / max(1.0, np.abs(mix4).max() / 0.95))
 
+print("-- the trained drummer (Groove MIDI Dataset)")
+DRUMMER = os.path.join(JAM, "drummer.bin")
+KITS, STY = os.path.join(JAM, "kits.txt"), os.path.join(JAM, "styles.txt")
+lib.js_drummer_load.argtypes = [C.c_char_p]
+lib.js_drummer_us.restype = C.c_double
+if not os.path.exists(DRUMMER):
+    check("the trained drummer is there (jam/drummer.bin)", False)
+else:
+    check("the trained drummer loads", lib.js_drummer_load(DRUMMER.encode()) == 0)
+    us = lib.js_drummer_us(2000)
+    check("a bar takes it a fraction of a millisecond (%.0f us here; the A53 about 10 times more)" % us, us < 100)
+    D = (C.c_int(), C.c_float(), C.c_int(), C.c_long(), C.c_int())
+
+    def bars_of(style, on, nbars=24, bpm=None):
+        """The band alone for nbars at the style's tempo, following nothing: every hit (drum, strength, ms, bar, step)."""
+        lib.js_init(FS); lib.js_load(KITS.encode(), DRUMS.encode(), STY.encode())
+        lib.js_drummer_load(DRUMMER.encode()); lib.js_drummer(on)
+        lib.js_style(style); lib.js_kit(lib.js_style_kit(style)); lib.js_bass(lib.js_style_bass(style))
+        b = bpm or lib.js_style_bpm(style)
+        lib.js_bpm(b); lib.js_levels(0.65, 0.6); lib.js_follow(0, 0, 0, 0); lib.js_count_in(0)
+        lib.js_log(1); lib.js_cmd(START)
+        l, r = np.zeros(BLOCK, np.float32), np.zeros(BLOCK, np.float32)
+        P = C.POINTER(C.c_float)
+        for _ in range(int(nbars * 4 * 60.0 / b * FS / BLOCK)):
+            lib.js_run(None, l.ctypes.data_as(P), r.ctypes.data_as(P), BLOCK)
+        hits = []
+        for i in range(lib.js_log_n()):
+            lib.js_log_get(i, *[C.byref(x) for x in D])
+            hits.append((D[0].value, D[1].value, D[2].value * 1000.0 / FS, D[3].value, D[4].value))
+        lib.js_log(0)
+        return hits
+
+    names_l = [lib.js_style_name(i).decode() for i in range(lib.js_load(KITS.encode(), DRUMS.encode(), STY.encode()))]
+    rock, funk = names_l.index("Rock"), names_l.index("Funk")
+    for st, nm in ((rock, "Rock"), (funk, "Funk")):
+        on, off = bars_of(st, 1), bars_of(st, 0)
+        SN, KI, HH = 1, 0, (4, 5, 6, 7)
+        bars_on = sorted({h[3] for h in on})
+        back = [any(h[0] == SN and h[4] in (4, 12) for h in on if h[3] == b) for b in bars_on[1:-1]]
+        check("%s: the backbeat stays (snare on 2 and 4 every bar)" % nm, back and all(back), "%d of %d bars" % (sum(back), len(back)))
+        def spread(hits):
+            """How much the hat's strength on the same sixteenth changes from bar to bar (a drummer never plays it twice
+            the same; the written bar does, give or take a little jitter)."""
+            by = {}
+            for h in hits:
+                if h[0] in HH:
+                    by.setdefault(h[4], []).append(h[1])
+            return float(np.mean([np.std(v) for v in by.values() if len(v) > 4]))
+        def accent(hits):
+            """Hi-hat on the beat against the sixteenths between: drummers lean on the beat."""
+            on_b = [h[1] for h in hits if h[0] in HH and h[4] % 4 == 0]
+            off_b = [h[1] for h in hits if h[0] in HH and h[4] % 2 == 1] or [h[1] for h in hits if h[0] in HH and h[4] % 4 == 2]
+            return np.mean(on_b) / max(1e-6, np.mean(off_b)) if on_b and off_b else 1.0
+        check("%s: the hi-hat leans on the beat, as drummers play it (%.2f louder; as written %.2f), and varies bar to bar (%.3f, %.3f)"
+              % (nm, accent(on), accent(off), spread(on), spread(off)), accent(on) > 1.1 and spread(on) > 0.02)
+        ms = [h[2] for h in on]
+        check("%s: hits land around the grid, a drummer's few ms either way, never far" % nm,
+              np.std(ms) > 2.0 and min(ms) >= 0 and max(ms) <= 40, "spread %.1f ms, %.0f..%.0f" % (np.std(ms), min(ms), max(ms)))
+        pats = [frozenset(h[4] for h in on if h[3] == b and h[0] == KI) for b in bars_on[1:-1]]
+        same = [len(a & b) / max(1, len(a | b)) for a, b in zip(pats, pats[1:])]
+        check("%s: each bar a little different, the groove the same (kick pattern overlap %.2f)" % (nm, np.mean(same)),
+              0.6 < np.mean(same) < 1.0 and len(set(pats)) > 1)
+        extra_crash = [h for h in on if h[0] in (10, 11) and h[4] != 0]
+        check("%s: no crash in the middle of a bar" % nm, not extra_crash, str(extra_crash[:3]))
+        if nm == "Funk":
+            ghosts = [h for h in on if h[0] == SN and h[1] < 0.45]
+            g_off = [h for h in off if h[0] == SN and h[1] < 0.45]
+            check("Funk: ghost notes on the snare, as a funk drummer plays", len(ghosts) >= 0.75 * len(bars_on) and len(ghosts) >= 0.8 * len(g_off),
+                  "%d in %d bars, as written %d" % (len(ghosts), len(bars_on), len(g_off)))
+    w = names_l.index("Waltz") if "Waltz" in names_l else -1
+    if w >= 0:
+        hw = bars_of(w, 1, 8)
+        check("a waltz (3/4) plays as written: the drummer only knows bars of four", all(abs(h[2] - (5 + 0)) < 12 for h in hw))
+
 print("ALL GOOD" if not fails else "%d FAILED" % fails)
 sys.exit(1 if fails else 0)

@@ -30,7 +30,7 @@ class Jam:
         self.lock = threading.Lock()
         self.status, self.catalog = {}, {}
         self.cfg = {"style": 0, "kit": -1, "bass": -1, "drums": 0.65, "bass_level": 0.6, "follow_tempo": False,
-                    "follow_chords": True, "follow_dynamics": True, "stop_with_me": True, "count_in": True}
+                    "follow_chords": True, "follow_dynamics": True, "stop_with_me": True, "count_in": True, "drummer": True}
         try:
             with open(self.PATH) as f:
                 self.cfg.update({k: v for k, v in json.load(f).items() if k in self.cfg})
@@ -86,7 +86,7 @@ class Jam:
             lines.append("bass %d" % int(c["bass"]))
         lines += ["levels %.3f %.3f" % (float(c["drums"]), float(c["bass_level"])),
                   "follow %d %d %d %d" % tuple(1 if c[k] else 0 for k in ("follow_tempo", "follow_chords", "follow_dynamics", "stop_with_me")),
-                  "countin %d" % (1 if c["count_in"] else 0)]
+                  "countin %d" % (1 if c["count_in"] else 0), "drummer %d" % (1 if c["drummer"] else 0)]
         for l in lines:
             self._say(l)
         self.sent_bpm = None
@@ -151,7 +151,7 @@ class Jam:
 
     def set(self, p):
         with self.lock:
-            for k in ("follow_tempo", "follow_chords", "follow_dynamics", "stop_with_me", "count_in"):
+            for k in ("follow_tempo", "follow_chords", "follow_dynamics", "stop_with_me", "count_in", "drummer"):
                 if k in p:
                     self.cfg[k] = str(p[k]).lower() in ("1", "true", "on")
             if "style" in p:
@@ -195,4 +195,5 @@ class Jam:
                 "soloing": bool(st.get("soloing")), "cycle": st.get("cycle", 0), "heard": bool(st.get("heard")),
                 "playing_kit": st.get("kit", -1), "playing_bass": st.get("bass", -1),
                 "styles": self.catalog.get("styles", []), "kits": self.catalog.get("kits", []),
-                "basses": self.catalog.get("basses", []), "available": os.path.isdir(self.drums)}
+                "basses": self.catalog.get("basses", []), "available": os.path.isdir(self.drums),
+                "has_drummer": bool(st.get("has_drummer")) if st else os.path.exists(os.path.join(self.jam_dir, "drummer.bin"))}

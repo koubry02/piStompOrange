@@ -150,7 +150,9 @@ Turn on "Start when I play" and the band waits for you, then comes in on the bea
 
 The pedal's tempo follows the band, so delays and the looper stay in time. A loop playing on its own counts as you
 playing. A footswitch can start and stop the band, play a fill or switch verse and chorus (Controllers, mapping
-"Band"). The drum kits come from Hydrogen (GPL) and drum_sklad (public domain); see docs/JAM.md.
+"Band"). The drummer plays like a real one: a small network trained on ten drummers' playing (the Groove MIDI
+Dataset) adds ghost notes, accents and a human feel, never the same bar twice. The drum kits come from Hydrogen (GPL)
+and drum_sklad (public domain); see docs/JAM.md.
 
 ## Tuner, tempo and metronome
 
@@ -321,5 +323,7 @@ See [SPEC.md](SPEC.md) for how it works, [TODO.md](TODO.md) for what's next and 
 - [Neural Amp Modeler](https://github.com/sdatkinson/neural-amp-modeler) and
   [neural-amp-modeler-lv2](https://github.com/mikeoliphant/neural-amp-modeler-lv2).
 - Bundled light captures from [pelennor2170/NAM_models](https://github.com/pelennor2170/NAM_models) (GPL-3.0).
+- The Band's drummer is trained on the [Groove MIDI Dataset](https://magenta.tensorflow.org/datasets/groove)
+  (Gillick, Roberts, Engel, Eck, Bamman; Magenta; CC BY 4.0). Drum kits: Hydrogen (GPL) and drum_sklad (public domain).
 
 Licenses of the bundled components apply to the images (mod-ui is AGPL-3.0).

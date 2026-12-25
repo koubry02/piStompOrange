@@ -657,6 +657,10 @@ kits and their licences, and the tests are in `docs/JAM.md`.
   - Follow how hard I play: the chorus groove when you dig in, back down when you play softly.
   - Stop when I stop: a fill and an ending.
   - Count in.
+  - Plays like a real drummer (`drummer`, on by default): the trained drummer (`jam/drummer.h`, `drummer.bin`, trained on
+    the Groove MIDI Dataset, CC BY 4.0) plays each verse and chorus bar of four sixteenth beats: ghost notes, accents,
+    timing; written kick and snare always kept, extras only on drums the bar uses, no extra crash; fills, intros,
+    endings, triplets and 3/4 as written. Once a bar, about 90,000 multiply-adds. Status `drummer`, `has_drummer`.
 - One tempo with the board. When following is off, the board's tempo (tap, a preset, the tempo sheet) drives the
   band, and a style brings its tempo. When following is on, the band's tempo becomes the board's, once per change
   of a bpm or more, so delays and the looper follow.

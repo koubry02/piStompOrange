@@ -127,11 +127,12 @@ static void status(void) {
     double b = J.pub_beat < 0 ? 0 : J.pub_beat;
     printf("{\"state\":\"%s\",\"part\":\"%s\",\"bar\":%ld,\"beat\":%d,\"bpm\":%.1f,\"chord\":\"%s\",\"key\":\"%s%s\","
            "\"intensity\":%.2f,\"soloing\":%d,\"cycle\":%d,\"style\":%d,\"kit\":%d,\"bass\":%d,\"follow\":[%d,%d,%d,%d],"
-           "\"countin\":%d,\"levels\":[%.2f,%.2f],\"locked\":%d,\"heard\":%d}\n",
+           "\"countin\":%d,\"levels\":[%.2f,%.2f],\"locked\":%d,\"heard\":%d,\"drummer\":%d,\"has_drummer\":%d}\n",
            state_name(J.state), J.part ? "chorus" : "verse", J.bar, (int)b % beats + 1, J.pub_bpm, ch,
            A.key_root >= 0 ? NOTE_NAMES[A.key_root] : "", A.key_root >= 0 ? (A.key_minor ? " minor" : " major") : "",
            J.intensity, F.soloing, F.cycle, J.style, J.kit, J.bass_voice, J.follow_tempo, J.follow_chords,
-           J.follow_dynamics, J.stop_with_me, J.count_in, J.drums_level, J.bass_level, A.locked, A.rms > 3e-3f);
+           J.follow_dynamics, J.stop_with_me, J.count_in, J.drums_level, J.bass_level, A.locked, A.rms > 3e-3f,
+           J.use_drummer, J.drummer != NULL);
 }
 
 int main(int argc, char **argv) {
@@ -148,6 +149,14 @@ int main(int argc, char **argv) {
     J.nstyles = jl_styles(styles_txt, styles, 64, kit_names, nkits);
     J.styles = styles;
     if (!J.nstyles || !nkits) { fprintf(stderr, "pso-jam: no styles or kits\n"); return 1; }
+    /* the trained drummer, next to styles.txt (drummer.bin); without it the styles play as written */
+    {
+        static JamDrummer drummer;
+        char dp[1024]; const char *sl = strrchr(styles_txt, '/');
+        snprintf(dp, sizeof dp, "%.*sdrummer.bin", sl ? (int)(sl - styles_txt + 1) : 0, styles_txt);
+        if (!getenv("PSO_JAM_NO_DRUMMER") && drummer_load(&drummer, dp) == 0) { J.drummer = &drummer; J.use_drummer = 1; }
+        else fprintf(stderr, "pso-jam: no trained drummer (%s): the styles play as written\n", dp);
+    }
     /* the first style's kit, loaded now; the others when asked for */
     J.style = 0; J.kit = styles[0].kit; J.bass_voice = styles[0].bass_voice; J.bpm = J.bpm_to = styles[0].bpm;
     J.kits[J.kit] = jl_kit(kits_txt, J.kit, root, fs);
@@ -211,6 +220,7 @@ int main(int argc, char **argv) {
             else if (!strcmp(w, "levels") && nw >= 3) { J.drums_level = a1 < 0 ? 0 : a1 > 1.5f ? 1.5f : a1; J.bass_level = a2 < 0 ? 0 : a2 > 1.5f ? 1.5f : a2; }
             else if (!strcmp(w, "follow") && nw >= 5) { J.follow_tempo = a1 != 0; J.follow_chords = a2 != 0; J.follow_dynamics = a3 != 0; J.stop_with_me = a4 != 0; }
             else if (!strcmp(w, "countin") && nw >= 2) J.count_in = a1 != 0;
+            else if (!strcmp(w, "drummer") && nw >= 2) J.use_drummer = a1 != 0;
             else if (!strcmp(w, "catalog")) catalog();
             status();
         }

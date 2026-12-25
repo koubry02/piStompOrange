@@ -59,7 +59,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
     private val jamKitOf = listOf(0, 1, 0, 0, 0, 4, 0, 2, 2, 1, 2, 2, 2, 1, 1, 1, 2, 0, 3, 3, 2, 5)
     private val jamBassOf = listOf(0, 1, 0, 2, 1, 4, 4, 0, 0, 1, 0, 1, 0, 1, 1, 1, 1, 0, 3, 3, 0, 4)
     private val jamCfg = JSONObject().put("style", 3).put("kit", -1).put("bass", -1).put("drums", 0.65).put("bass_level", 0.6)
-        .put("follow_tempo", true).put("follow_chords", true).put("follow_dynamics", true).put("stop_with_me", true).put("count_in", true)
+        .put("follow_tempo", true).put("follow_chords", true).put("follow_dynamics", true).put("stop_with_me", true).put("count_in", true).put("drummer", true).put("has_drummer", true)
     private var jamState = "playing"
     private var jamPart = "verse"
     private var jamSince = 0L
@@ -555,7 +555,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             }
             "/api/jam" -> {
                 if (o.has("action")) jamDo(o.getString("action"))
-                listOf("kit", "bass", "drums", "bass_level", "follow_tempo", "follow_chords", "follow_dynamics", "stop_with_me", "count_in")
+                listOf("kit", "bass", "drums", "bass_level", "follow_tempo", "follow_chords", "follow_dynamics", "stop_with_me", "count_in", "drummer")
                     .forEach { k -> if (o.has(k)) jamCfg.put(k, o.get(k)) }
                 if (o.has("style")) {
                     val st = o.optInt("style").coerceIn(0, jamStyles.size - 1)

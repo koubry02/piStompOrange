@@ -133,3 +133,27 @@ The app offers the TONE3000 searches for the player's rig, and a capture added t
   - how well the guitars are read;
   - built presets against the closest factory preset.
 - `make_fingerprints.sh`, `make_tonemap.py`, `make_rigs.py`, `ci_tonemap.sh`: the data the pedal ships.
+
+### Measured on real songs (December 2026)
+
+`test_songs.py` on the 8 MUSDB18 excerpts with guitar, the guitars picked out by the separator, the builder without
+the tone map, the reference guitar (Metal Guitar DI) standing in for the player. Distances to the song's real guitar
+stem (lower is closer); "factory picked" is the factory preset the pedal itself would offer (closest to the picked-out
+guitars), the fair comparison.
+
+| Song | Guitars picked out vs real | Factory picked | Built | Renders |
+|---|---|---|---|---|
+| Hollow Ground - Left Blind | 12.5 | 18.9 (Doom Fuzz) | **15.4** | 100 |
+| Dark Ride - Burning Bridges | 4.2 | 13.3 (NAM Amp and IR) | **8.1** | 128 |
+| Johnny Lokke - Promises & Lies | 1.8 | 12.7 (Doom Fuzz) | **5.6** | 130 |
+| ANiMAL - Rockshow | 14.7 | 21.2 (NAM Amp and IR) | **13.1** | 100 |
+| Music Delta - 80s Rock | 6.4 | **13.6** (Orange Crunch) | 19.1 | 66 |
+| Music Delta - Grunge | 3.4 | **7.4** (Modern Metal) | 7.9 | 122 |
+| Music Delta - Britpop | 3.5 | **9.8** (Phaser Crunch) | 10.9 | 122 |
+| Music Delta - Country1 | 8.1 | **22.5** (Clean Sparkle) | 25.6 | 62 |
+| Average | 6.8 | 14.9 | **13.2** | 104 |
+
+The built preset wins every band recording, by a lot, and loses the four Music Delta pieces: bright, clean production
+guitars (Country1 may be acoustic) that are brighter than any cab IR on the pedal, so the match EQ asks for +10 dB at
+4 to 8 kHz the chain doesn't pass. Separation takes 50 to 60 s for 7.8 s here (x86, one thread), the build 40 to 140 s
+under qemu. Next: a brighter open-back cab IR, and the same run with the tone map from CI.

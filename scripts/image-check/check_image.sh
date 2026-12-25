@@ -38,7 +38,7 @@ for p in /usr/lib/systemd/system/aw859a-wifi.service /usr/lib/systemd/system/aw8
 	/usr/local/sbin/pso-hotspot /etc/systemd/system/pso-hotspot.service \
 	/lib/firmware/uwe5622/wcnmodem.bin /etc/systemd/system/dbus-org.bluez.service /etc/pso/variant /etc/pso/version \
 	/usr/local/bin/pso-tuner /usr/local/bin/pso-meter /usr/local/bin/pso-click /usr/local/bin/pso-looper /usr/local/bin/pso-jam /usr/local/bin/pso-tonematch /usr/local/bin/pso-lv2render \
-	"/usr/share/pso/drums/GMRockKit/Kick-Hard.wav" "/usr/share/pso/drums/Jazzkit/bass/bass22-01.wav" /usr/sbin/sshd; do
+	"/usr/share/pso/drums/GMRockKit/Kick-Hard.wav" "/usr/share/pso/drums/Jazzkit/bass/bass22-01.wav" /usr/lib/pso/jam/drummer.bin /usr/sbin/sshd; do
 	exists "$p" || bad "missing $p"
 done
 kver=$(dbg "ls -p /lib/modules" | cut -d/ -f6 | grep -v '^\.' | head -1)

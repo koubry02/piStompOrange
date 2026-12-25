@@ -2,6 +2,8 @@
 #   style <name>
 #   bpm <usual tempo>  beats <per bar>  steps <per beat: 4 sixteenths, 3 triplets>  swing <0..0.33>
 #   bass <Fingered|Picked|Slap|Upright|Synth>  kit <kit name>  hold <0..1: a bass note before a rest is held this much>
+#   groove <rock|funk|jazz|latin|hiphop|soul|punk|country|pop|reggae>: the trained drummer plays the A and B bars
+#                   the way drummers of that kind of music do (drummer.h); without it, or in 3/4 or triplets, as written
 #   part A | part B | part intro | part ending | part fill | part fill up (a fill going into B)
 #   <drum> <grid>   one character per step, bars separated by |
 #        X accent  x normal  o soft  g ghost  ? maybe (half the time)  . rest
@@ -11,6 +13,7 @@
 
 style Rock
 bpm 112 beats 4 steps 4 swing 0
+groove rock
 bass Fingered kit Studio Rock hold 0.8
 part A
 kick  X.......X.X.....|X.......X.X..x..
@@ -56,6 +59,7 @@ bass  R-----------....
 
 style Hard Rock
 bpm 128 beats 4 steps 4 swing 0
+groove rock
 bass Picked kit Sixties Rock hold 0.9
 part A
 kick  X.X.....X.X.X...|X.X.....X.X.X..x
@@ -93,6 +97,7 @@ bass  R-------------..
 
 style Pop
 bpm 104 beats 4 steps 4 swing 0
+groove pop
 bass Fingered kit Studio Rock hold 0.6
 part A
 kick  X.....x.X.......|X.....x.X...x...
@@ -132,6 +137,7 @@ bass  R-----------....
 
 style Funk
 bpm 100 beats 4 steps 4 swing 0.04
+groove funk
 bass Slap kit Studio Rock hold 0.4
 part A
 kick  X..x..X...X..x..|X..x..X...x.....
@@ -169,6 +175,7 @@ bass  R...............
 
 style Disco
 bpm 120 beats 4 steps 4 swing 0
+groove pop
 bass Picked kit Studio Rock hold 0.5
 part A
 kick  X...X...X...X...|X...X...X...X...
@@ -209,6 +216,7 @@ bass  R-----------....
 
 style Hip Hop
 bpm 90 beats 4 steps 4 swing 0.12
+groove hiphop
 bass Synth kit 808 hold 0.9
 part A
 kick  X......x..X.....|X......x.xX.....
@@ -241,6 +249,7 @@ bass  R---------......
 
 style R&B
 bpm 76 beats 4 steps 4 swing 0.1
+groove soul
 bass Synth kit Studio Rock hold 0.85
 part A
 kick  X.....x...x..x..|X.....x...x.....
@@ -271,6 +280,7 @@ bass  R-------........
 
 style Motown
 bpm 116 beats 4 steps 4 swing 0
+groove soul
 bass Fingered kit Sixties Basic hold 0.6
 part A
 kick  X.x.X.x.X.x.X.x.|X.x.X.x.X.x.X.x.
@@ -397,6 +407,7 @@ bass  R-----------
 
 style Country
 bpm 118 beats 4 steps 4 swing 0
+groove country
 bass Picked kit Sixties Basic hold 0.4
 part A
 kick  X.......X.......|X.......X.......
@@ -426,6 +437,7 @@ bass  R-----------....
 
 style Reggae
 bpm 76 beats 4 steps 4 swing 0.08
+groove reggae
 bass Fingered kit Sixties Basic hold 0.5
 part A
 kick  ........X.......|........X.......
@@ -457,6 +469,7 @@ bass  R---------......
 
 style Punk
 bpm 172 beats 4 steps 4 swing 0
+groove punk
 bass Picked kit Sixties Rock hold 0.9
 part A
 kick  X...X...X...X...|X...X...X...X...
@@ -486,6 +499,7 @@ bass  R-----------....
 
 style Metal
 bpm 140 beats 4 steps 4 swing 0
+groove rock
 bass Picked kit Sixties Rock hold 0.95
 part A
 kick  X.XXX.XXX.XXX.XX|X.XXX.XXX.XXX.XX
@@ -523,6 +537,7 @@ bass  R-------------..
 
 style Grunge
 bpm 104 beats 4 steps 4 swing 0
+groove rock
 bass Picked kit Sixties Rock hold 0.9
 part A
 kick  X.....X.X.....x.|X.....X.X.......
@@ -553,6 +568,7 @@ bass  R-------------..
 
 style Indie
 bpm 124 beats 4 steps 4 swing 0
+groove rock
 bass Picked kit Sixties Basic hold 0.5
 part A
 kick  X...X...X...X...|X...X...X...X...
@@ -584,6 +600,7 @@ bass  R-----------....
 
 style Ballad
 bpm 72 beats 4 steps 4 swing 0
+groove pop
 bass Fingered kit Studio Rock hold 0.95
 part A
 kick  X.......x.x.....|X.......x.......
@@ -647,6 +664,7 @@ bass  R-----------
 
 style Bossa Nova
 bpm 130 beats 4 steps 4 swing 0
+groove latin
 bass Upright kit Jazz hold 0.7
 part A
 kick  X..xX..xX..xX..x|X..xX..xX..xX..x
@@ -697,6 +715,7 @@ bass  R-------....
 
 style 80s Pop
 bpm 118 beats 4 steps 4 swing 0
+groove pop
 bass Synth kit Drumulator hold 0.5
 part A
 kick  X.......X.X.....|X.......X.X.....

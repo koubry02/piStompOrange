@@ -1,3 +1,5 @@
+#define _GNU_SOURCE
+#include <time.h>
 /* The jam core as a library, for test_jam.py: the band, the listening side and the following, as pso-jam runs them. */
 #include "../../userpatches/overlay/rootfs/usr/lib/pso/jam/jam_load.h"
 #include "../../userpatches/overlay/rootfs/usr/lib/pso/jam/follow.h"
@@ -38,6 +40,25 @@ void js_run(const float *in, float *l, float *r, unsigned n) {
     jam_run(&J, l, r, n);
 }
 int js_state(void) { return J.state; }
+/* the trained drummer */
+static JamDrummer D;
+int js_drummer_load(const char *path) { int r = drummer_load(&D, path); J.drummer = r == 0 ? &D : NULL; J.use_drummer = r == 0; return r; }
+void js_drummer(int on) { J.use_drummer = on; }
+#define LOGN 200000
+static int lg_d[LOGN], lg_delay[LOGN], lg_step[LOGN]; static float lg_v[LOGN]; static long lg_bar[LOGN]; static int lg_n;
+static void logger(int d, float v, int delay, long bar, int step) { if (lg_n < LOGN) { lg_d[lg_n] = d; lg_v[lg_n] = v; lg_delay[lg_n] = delay; lg_bar[lg_n] = bar; lg_step[lg_n] = step; lg_n++; } }
+void js_log(int on) { J.hit_log = on ? logger : NULL; lg_n = 0; }
+int js_log_n(void) { return lg_n; }
+void js_log_get(int i, int *d, float *v, int *delay, long *bar, int *step) { *d = lg_d[i]; *v = lg_v[i]; *delay = lg_delay[i]; *bar = lg_bar[i]; *step = lg_step[i]; }
+double js_drummer_us(int n) {
+    float sc[DRM_C][DRM_S] = {{0}}, p[DRM_C][DRM_S], v[DRM_C][DRM_S], o[DRM_C][DRM_S];
+    for (int s = 0; s < DRM_S; s += 2) sc[2][s] = 1;
+    sc[0][0] = sc[0][8] = sc[1][4] = sc[1][12] = 1;
+    struct timespec a, b; clock_gettime(CLOCK_MONOTONIC, &a);
+    for (int i = 0; i < n; i++) drummer_play(&D, sc, 0.6f, 0, p, v, o);
+    clock_gettime(CLOCK_MONOTONIC, &b);
+    return ((b.tv_sec - a.tv_sec) * 1e9 + (b.tv_nsec - a.tv_nsec)) / 1e3 / n;
+}
 int js_part(void) { return J.part; }
 long js_bar(void) { return J.bar; }
 float js_bpm_now(void) { return J.bpm; }
