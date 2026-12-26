@@ -81,7 +81,11 @@ static inline void jam_follow(Jam *J, Analysis *A, JamFollow *F) {
     if (F->cv_next == 0) cv_init(&F->cv);
     cv_hear(&F->cv, A, F->soloing || A->solo_for > 0.2f);
     if (A->t >= F->cv_next) {
+        /* the band just played the chord the progression expects: taking it costs less than another change */
+        float c0 = F->cv.cost;
+        if (J->expect_steps > 0 && J->expect_root >= 0) F->cv.cost = 1.0f;
         cv_beat(&F->cv, A);
+        F->cv.cost = c0;
         double step = F->bt && F->bt->locked ? F->bt->period / 2 : 0.25;
         F->cv_next = F->cv_next > 0 && F->cv_next + step > A->t ? F->cv_next + step : A->t + step;
     }

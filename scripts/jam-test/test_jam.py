@@ -237,6 +237,20 @@ for n_, r_, x_, b_, s_ in rows:
     if x_ >= 0 and x_ != r_:
         last_in_bar[b_] = (n_, x_)
 leads = sum(1 for n_, x_ in last_in_bar.values() if (n_ - x_) % 12 in (11, 1, 7, 10))
+# on time: once the progression is known, the bar's first note already has the bar's chord (as a player who knows
+# the song), the same root the bass plays later in the bar
+first, later, known = {}, {}, set()
+for n_, r_, x_, b_, s_ in rows:
+    if x_ >= 0:
+        known.add(b_ + 1)
+    if s_ == 0:
+        first[b_] = r_
+    elif s_ >= 8:
+        later.setdefault(b_, []).append(r_)
+bars_ok = [b for b in first if b in known and b in later]
+on_time = sum(1 for b in bars_ok if first[b] == max(set(later[b]), key=later[b].count))
+check("the bass changes chord on the bar line, not after it", bars_ok and on_time >= 0.8 * len(bars_ok),
+      "%d of %d bars" % (on_time, len(bars_ok)))
 check("the bass leads into the next chord on some bars, not most", last_in_bar and 0.2 <= leads / len(last_in_bar) <= 0.85,
       "%d of %d bars before a change" % (leads, len(last_in_bar)))
 end_t = 20 * 4 * beat

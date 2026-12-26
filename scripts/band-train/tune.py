@@ -33,7 +33,7 @@ def evaluate(acts, p):
         st, b0, beats, bpm = decode.run(a, tl, ons, q)
         beats = [b + p["lead"] for b in beats]
         ref = [b for b in it["beats"] if st is not None and b >= st]
-        a1, a2 = score.acc(bpm, it["bpm"])
+        a1, a2 = score.acc(b0, it["bpm"])            # the tempo as the band comes in
         return a1, a2, score.f_measure(beats, ref), st if st is not None else np.nan
     with ThreadPoolExecutor(4) as ex:
         r = np.array(list(ex.map(one, acts)), dtype=float)
@@ -56,8 +56,9 @@ def main():
         acts.append(((act, tl, decode.onsets(F)), it))
     print("%d takes of players %s" % (len(acts), a.players), flush=True)
     best = None
-    grid = dict(w_net=[0.0, 0.5], head=[0.25, 0.5, 1.0], prior=[0.5, 1.0, 2.0], prior_bpm=[0.0, 110.0], prior_oct=[0.5],
-                phase=["net", "ons"])
+    import json
+    grid = json.loads(os.environ["GRID"]) if os.environ.get("GRID") else dict(
+        w_net=[0.0, 0.5], head=[0.25, 0.5, 1.0], prior=[0.5, 1.0, 2.0], prior_bpm=[0.0, 110.0], prior_oct=[0.5], phase=["net", "ons"])
     for vals in itertools.product(*grid.values()):
         p = dict(decode.P); p.update(zip(grid.keys(), vals))
         a1, a2, f, st = evaluate(acts, p)

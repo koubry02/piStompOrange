@@ -157,6 +157,8 @@ typedef struct {
     int hi_bars, lo_bars;
     int cur_root;                        /* the bass's current chord root */
     volatile int next_root;              /* the next bar's chord root, when the progression is known (-1: not known) */
+    int expect_root;                     /* at a bar line, the chord the progression says comes now (-1: none) */
+    long expect_steps;                   /* steps left before what is heard decides again */
     volatile int phrase_len;             /* the player's phrase in bars, once the progression is known (0: not known) */
     volatile long phrase_first;          /* a bar (the band's count, from its beat) where one of those phrases starts */
     int walk;                            /* walking bass: last note */
@@ -717,7 +719,13 @@ static inline void jam_run(Jam *J, float *ol, float *orr, uint32_t n) {
                         jam_hit(J, d, vel, delay);
                     }
                 }
-                if (J->follow_chords && J->chord_root >= 0) J->cur_root = J->chord_root;
+                /* the progression known, the bass plays the next chord on the bar line, as a player who knows the song;
+                 * for a beat that holds, then what is heard decides again (a different chord: the band follows) */
+                if (s_in_bar == 0 && J->follow_chords && J->next_root >= 0 && J->state == JS_PLAYING) {
+                    J->expect_root = J->next_root; J->expect_steps = S->per_beat;   /* a beat */
+                }
+                if (J->expect_steps > 0) { J->cur_root = J->expect_root; J->expect_steps--; }
+                else if (J->follow_chords && J->chord_root >= 0) J->cur_root = J->chord_root;
                 /* the bass player: at the top of each bar, a real player's version of the written bar (bassplayer.h) */
                 int bpok = J->use_drummer && P->has_bass && !isfill && J->state == JS_PLAYING && S->per_beat == 4 &&
                            S->beats == 4 && ps % 16 == 0;
@@ -793,7 +801,7 @@ static inline void jam_run(Jam *J, float *ol, float *orr, uint32_t n) {
                 }
             }
             /* the chord changed under a held note: the bass follows at once (as a player would) */
-            if (J->follow_chords && J->chord_root >= 0 && J->chord_root != J->cur_root && bass_ringing(&J->bass)) {
+            if (J->follow_chords && J->chord_root >= 0 && J->chord_root != J->cur_root && J->expect_steps <= 0 && bass_ringing(&J->bass)) {
                 J->cur_root = J->chord_root;
                 bass_note(J, bass_pick(J, 'R'), 0.75f, 0, 0);
             }

@@ -112,7 +112,7 @@ def run(act, tlog=None, ons=None, p=P, min_listen=2.0, max_listen=10.0):
         seg = act[max(0, c - w): c + w + 1, 0]
         if len(seg) and seg.max() > 0.3:
             err = (np.argmax(seg) + max(0, c - w) - c) / FPS
-            nxt += 0.4 * err
-            period = min(max(period + 0.1 * err, p0 / 1.05), p0 * 1.05)
+            nxt += 0.2 * err                                   # steady, as jam/beat.h (BT_PHASE_GAIN, BT_PERIOD_GAIN,
+            period = min(max(period + 0.02 * err, p0 / 1.03), p0 * 1.03)   # BT_RANGE; its 2 s re-check is not here)
         nxt += period
     return start, est, beats, 60.0 / period
