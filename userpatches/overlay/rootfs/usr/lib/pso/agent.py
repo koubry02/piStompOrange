@@ -2192,6 +2192,15 @@ class Api(BaseHTTPRequestHandler):
                 return self._send(200, boot_info())
             if path == "/api/diag":
                 return self._send(200, diag())
+            if path == "/api/logs":
+                # the log report as a text file, every personal detail taken out (logreport.py); the app shares it
+                body = log_report().encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if path == "/api/update":
                 return self._send(200, update_status())
             if path == "/api/system":
@@ -2473,6 +2482,19 @@ def diag():
         "problems": sh(["journalctl", "-b", "-p", "warning", "--no-pager", "-o", "short-monotonic", "-n", "40"], timeout=10).splitlines(),
         "journal": journal.splitlines(),
     }
+
+
+def log_report():
+    import logreport
+    bt = []
+    for line in sh(["bluetoothctl", "devices"], timeout=5).splitlines():
+        w = line.split(" ", 2)
+        if len(w) == 3 and w[0] == "Device":
+            bt.append(w[2].strip())
+    extra = {"jack": sh(["sh", "-c", "journalctl -b -u jack --no-pager -o cat | grep -i -c xrun"], timeout=10) + " dropout lines",
+             "update": json.dumps(update_status(), default=str)[:4000]}
+    return logreport.build(sh, tune.read_conf(), read_version(), diag(), token=api_token(), hostname=socket.gethostname(),
+                           bt_names=bt, extra=extra)
 
 
 def http_server():

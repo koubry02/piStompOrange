@@ -15,6 +15,10 @@
       onsets + its tempo head + the style's tempo, steady following (tempo right on 78.9 % of 610 unseen takes, was
       54.6 %; IDMT 83 %), a recorded bass, steadier chords, fills at the player's phrase ends,
       listen then come in on the one, Half time / Double time, a rest is not a stop
+- [x] Logs for debugging without the pedal: Settings, Send logs shares a .txt (scrubbed on the pedal: no IPs, MACs,
+      Wi-Fi names or passwords, device names, host name, e-mails, tokens or keys); never sent by itself
+- [x] Band tempo: waiting longer when unsure was measured (players 0 to 2): listening the full 10 s gains only 1.7 points
+      of Acc1 for twice the wait, so it stays off; the misses left are octave and style errors more listening won't fix
 - [ ] UI overhaul of the app: together with the owner (not to be started alone; kept here until then)
 - [ ] On the board after the next image: the pickup on the input (tap the input, Pickup on): the new targets by ear,
       the acoustic without fizz, Auto's "sounds like", CPU with it on

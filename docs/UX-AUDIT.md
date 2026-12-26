@@ -239,6 +239,12 @@ pickup (Auto first), Sounds like, Position (As played, Neck, Bridge); then Tone,
 row cut "Hot humbucker" to "Hot hu...": lists longer than four now wrap in rows of three. No jargon (no "resonance",
 no "Q"); the peak in kHz is a real measurement, shown once.
 
+### Send logs (December 2026)
+
+Settings, under Startup time: "Send logs", "A text file for when something goes wrong. No addresses, names or
+passwords." A tap fetches the report ("Getting them" while it does), then Android's share sheet with
+piStompOrange-logs-<date>.txt. No upload anywhere, no account.
+
 ### Pickup on the input (December 2026)
 
 The Pickup is no longer hidden in the block list: tap a lane's input. Under Trim, Hum and Noise sits "Pickup" with a

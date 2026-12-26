@@ -581,6 +581,10 @@ private fun SettingsMain(vm: PedalViewModel, onPedal: Boolean, connected: Boolea
                 Hairline()
                 ListRow("Startup time",
                     value = vm.boot?.sound?.let { "%.1f s".format(it) }, chevron = true, onClick = { vm.settingsPage = "boot" })
+                Hairline()
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                ListRow("Send logs", detail = "A text file for when something goes wrong. No addresses, names or passwords.",
+                    value = if (vm.logsBusy) "Getting them" else null, onClick = { vm.shareLogs(ctx) })
             }
             Group("Screen")
             ListRow("Full screen",

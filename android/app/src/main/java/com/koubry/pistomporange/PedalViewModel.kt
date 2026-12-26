@@ -2155,6 +2155,25 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             }.onFailure { busy = null; message = "Couldn't add presets: ${it.message}" }
     }
 
+    /** True while the log report is being fetched from the pedal. */
+    var logsBusy by mutableStateOf(false)
+
+    /** The pedal's log report (every address, name and password taken out on the pedal), shared as a .txt file. */
+    fun shareLogs(ctx: android.content.Context) {
+        if (logsBusy) return
+        logsBusy = true
+        viewModelScope.launch {
+            runCatching {
+                val text = link.getBytes("/api/logs", 60000)
+                val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HHmm", java.util.Locale.US).format(java.util.Date())
+                val f = Share.file(ctx, "piStompOrange-logs-$stamp.txt")
+                withContext(Dispatchers.IO) { f.writeBytes(text) }
+                Share.send(ctx, f, "text/plain", "Send logs")
+            }.onFailure { message = if (it is NoKey) "Sign in to the pedal again" else "Couldn't get the logs: ${it.message}" }
+            logsBusy = false
+        }
+    }
+
     fun exportTerminal(ctx: android.content.Context, text: String) {
         if (text.isBlank()) { message = "Nothing to export yet"; return }
         runCatching {

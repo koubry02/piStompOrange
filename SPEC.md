@@ -207,6 +207,7 @@ are written but never read back over the network.
 | POST | `/api/levels/reset` | | clears the highest peak and the clip counts |
 | GET | `/api/boot` | | startup steps, slowest units, earlier boots |
 | GET | `/api/diag` | | failed units, CPU speed per core (capped or not), temperature, JACK dropouts this boot, sound cards, last 40 warnings, last 100 lines of jack, mod-host, mod-ui and pso-* |
+| GET | `/api/logs` | | the log report as a text file (`logreport.py`): versions, board, health, dropouts, failed services, this boot's and the previous boot's lines from the pedal's services, warnings, kernel warnings; IPs, MACs, Bluetooth addresses, Wi-Fi names and passwords, paired device names, the pedal's host name, e-mails, the API token, keys and web query strings are replaced on the pedal before it leaves. The app's Settings, Send logs saves it and opens the share sheet; nothing is ever sent by itself |
 | GET | `/api/dev` | | `{on, ssh}`: whether the app's terminal key is in root's `authorized_keys` |
 | POST | `/api/dev/key` / `/api/dev/off` | `{key}` | adds (replaces) / removes the app's SSH key; only from the hotspot (10.42.0.x reaching 10.42.0.1) |
 | GET | `/api/models` | | NAM files and the current default |

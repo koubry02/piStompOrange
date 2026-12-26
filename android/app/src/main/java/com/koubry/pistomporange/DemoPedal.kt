@@ -414,6 +414,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
 
     /** A small zip, so Export goes all the way to the share sheet in demo mode. */
     fun bytes(path: String): ByteArray {
+        if (path.startsWith("/api/logs")) return "piStompOrange log report\nversion demo\n\n==== health\ndropouts this boot 0\n".toByteArray()
         val out = java.io.ByteArrayOutputStream()
         java.util.zip.ZipOutputStream(out).use { z ->
             z.putNextEntry(java.util.zip.ZipEntry("Demo.pedalboard/manifest.ttl")); z.write("# demo preset\n".toByteArray()); z.closeEntry()

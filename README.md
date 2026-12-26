@@ -136,6 +136,12 @@ again. Signed in to TONE3000, it finds captures of the player's real amps by its
 from the same recording, with the capture as the amp. The sound stops for about a minute while it builds. See
 docs/TONEMATCH.md.
 
+## Logs
+
+Something went wrong? Settings, Send logs: the pedal makes a text file of what it did (this start and the one
+before), with every IP address, Wi-Fi name, password, device name and key taken out on the pedal, and the app opens
+the share sheet so you can send it however you like. Nothing is ever uploaded by itself.
+
 ## Pickup (sound like another guitar)
 
 Tap the input of a lane and switch Pickup on (it is built into the input, after hum and noise). It makes your pickup
