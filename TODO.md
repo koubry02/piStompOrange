@@ -15,6 +15,9 @@
       onsets + its tempo head + the style's tempo, steady following (tempo right on 78.9 % of 610 unseen takes, was
       54.6 %; IDMT 83 %), a recorded bass, steadier chords, fills at the player's phrase ends,
       listen then come in on the one, Half time / Double time, a rest is not a stop
+- [ ] UI overhaul of the app: together with the owner (not to be started alone; kept here until then)
+- [ ] On the board after the next image: the pickup on the input (tap the input, Pickup on): the new targets by ear,
+      the acoustic without fizz, Auto's "sounds like", CPU with it on
 - [ ] The band, next steps (docs/BAND-PLAN.md): tempo further (95 % asked; 78.9 % now): longer listening when unsure,
       more real guitar data (GOAT and MoisesDB once access is granted); the
       chords quicker on fast changes (IDMT 70 % against 78 % before, for half the jumping). Genre detection was tried

@@ -35,6 +35,10 @@ class DemoGraph {
                 .put("clean", true).apply {
                     when (c.optInt("hum")) { 1 -> put("hum_found", 50).put("hum_lines", 5); 2 -> put("hum_found", 50).put("hum_lines", 20); 3 -> put("hum_found", 60).put("hum_lines", 20) }
                     if (c.optInt("noise") > 0) put("noise_floor", -72.0)
+                    // the pickup built into the input: Auto "finds" a humbucker peaking at 3 kHz
+                    put("pickup_ok", true).put("pickup", c.optBoolean("pickup")).put("pu_source", c.optInt("pu_source"))
+                        .put("pu_target", c.optInt("pu_target")).put("pu_position", c.optInt("pu_position"))
+                        .put("pu_tone", c.optDouble("pu_tone", 1.0)).put("pu_found_hz", 2990).put("pu_found_type", 4).put("pu_sure", 0.9)
                 }
         }
         else (outPair[pairOf(jack)] ?: JSONObject()).let {
@@ -50,6 +54,11 @@ class DemoGraph {
             if (o.has("noise")) c.put("noise", o.getInt("noise").coerceIn(0, 2))
             if (o.has("noise_thresh")) c.put("noise_thresh", o.getDouble("noise_thresh").coerceIn(-96.0, -30.0))
             if (o.has("noise_depth")) c.put("noise_depth", o.getDouble("noise_depth").coerceIn(0.0, 40.0))
+            if (o.has("pickup")) c.put("pickup", o.optBoolean("pickup") || o.optDouble("pickup", 0.0) > 0.5)
+            if (o.has("pu_source")) c.put("pu_source", o.optInt("pu_source").coerceIn(0, 6))
+            if (o.has("pu_target")) c.put("pu_target", o.optInt("pu_target").coerceIn(0, 19))
+            if (o.has("pu_position")) c.put("pu_position", o.optInt("pu_position").coerceIn(0, 2))
+            if (o.has("pu_tone")) c.put("pu_tone", o.optDouble("pu_tone", 1.0).coerceIn(0.0, 1.0))
         } else if (jack.startsWith("/graph/playback_")) {
             val v = outPair.getOrPut(pairOf(jack)) { JSONObject() }
             if (o.has("level")) v.put("level", o.getDouble("level").coerceIn(-60.0, 12.0))

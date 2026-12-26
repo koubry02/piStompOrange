@@ -1,6 +1,8 @@
 # Pickup: your guitar's pickup, made to sound like another one
 
-The Pickup block (in our own plugin bundle, `pso-routing.lv2`, `routing/pickup.h`) takes the guitar as it comes in and
+It is built into the input: tap a lane's input, switch Pickup on, pick what it should sound like (the In block on
+that jack runs it, after hum and noise removal). The same engine is also a block (in our own plugin bundle,
+`pso-routing.lv2`, `routing/pickup.h`). It takes the guitar as it comes in and
 makes its pickup sound like another: a single coil, a hot single coil, a P90, a humbucker, a hot humbucker, an active
 pickup, or an acoustic guitar. It goes first in the chain, before drives and amps, as a pickup would.
 

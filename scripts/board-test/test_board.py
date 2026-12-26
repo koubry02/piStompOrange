@@ -75,6 +75,16 @@ bd._on_message(None, 'output_set /graph/pso_in_1 noise_floor -71.234')
 v = bd.snapshot()['ins'][0]
 expect(v['hum'] == 1 and v['noise'] == 2 and v['noise_thresh'] == -96 and v['noise_depth'] == 12 and v['gain'] == 6
        and v['hum_found'] == 50 and v['noise_floor'] == -71.2 and v['clean'], 'hum and noise settings kept in range, what Auto found reported')
+# The pickup built into In 1: ignored until the running In block has it, then on, its target kept in range
+v = bd.set_io('/graph/capture_1', {'pickup': True, 'pu_target': 8})
+expect(v['pickup_ok'] is False and 'pickup' not in v, 'old In block: pickup settings are not sent')
+bd.pickup_ok = True
+v = bd.set_io('/graph/capture_1', {'pickup': True, 'pu_target': 99, 'pu_position': 2})
+bd._on_message(None, 'output_set /graph/pso_in_1 pu_found_hz 2990.4')
+bd._on_message(None, 'output_set /graph/pso_in_1 pu_sure 0.91')
+v = bd.snapshot()['ins'][0]
+expect(v['pickup'] is True and v['pu_target'] == 19 and v['pu_position'] == 2 and v['pu_found_hz'] == 2990 and v['pu_sure'] == 0.91
+       and v['hum'] == 1, 'pickup on the input: on, target kept in range, what Auto found reported, hum untouched')
 sp = bd.split(rev); show('split around reverb')
 mx = bd.mixer_of(sp)
 expect(mx is not None, 'split has a mixer')

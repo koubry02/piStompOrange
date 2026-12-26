@@ -24,6 +24,8 @@ IN_URI = "https://github.com/koubry02/piStompOrange#in"      # one interface inp
 OUT_URI = "https://github.com/koubry02/piStompOrange#out"    # level, balance, mute of an output pair
 IO_URIS = (IN_URI, OUT_URI)
 IN_DEFAULTS = {"gain": 0.0, "hum": 0, "noise": 0, "noise_thresh": -70.0, "noise_depth": 15.0}
+# the pickup built into the input (routing/pickup.h): on, your pickup (0 Auto), sounds like (0..19), position, tone
+IN_PICKUP = {"pickup": 0, "pu_source": 0, "pu_target": 0, "pu_position": 0, "pu_tone": 1.0}
 LANES = 4
 # A NAM block added for one kind of TONE3000 capture carries its role in its instance name (kept in saved
 # presets), so the app knows where an amp, a full rig, a pedal or an outboard capture belongs.
@@ -197,6 +199,7 @@ class Board:
         self.plugin_dirs = []        # plugin folders; the cache is dropped when one changes
         self.clean_ok = False        # the running In block has hum and noise removal (new in an update: next audio start)
         self.levels_ok = False       # the running In/Out have the jack's own level and the master (same)
+        self.pickup_ok = False       # the running In block has the pickup built in (same)
         self.master = {"in": 0.0, "out": 0.0}   # the pedal's master input and output (dB), not part of a preset
         self.tuner_mute = False      # silent while the tuner is open (every Out muted, each one's own mute kept)
         self.mute_before = {}        # Out instance -> its mute before the tuner muted it
@@ -240,6 +243,7 @@ class Board:
         self.info_cache.pop(IN_URI, None)
         ports = (self.info(IN_URI, timeout=30).get("ports") or {}).get("control") or {}
         self.clean_ok = any(p.get("symbol") == "hum" for p in ports.get("input") or [])
+        self.pickup_ok = any(p.get("symbol") == "pickup" for p in ports.get("input") or [])
         self.info_cache.pop(OUT_URI, None)
         out = (self.info(OUT_URI, timeout=30).get("ports") or {}).get("control") or {}
         self.levels_ok = any(p.get("symbol") == "master" for p in out.get("input") or []) and \
@@ -474,6 +478,14 @@ class Board:
             if "noise_floor" in v and v["noise_floor"] > -119:
                 out["noise_floor"] = round(v["noise_floor"], 1)
             out["clean"] = self.clean_ok
+            out["pickup_ok"] = self.pickup_ok
+            if out["pickup_ok"]:
+                for k, d in IN_PICKUP.items():
+                    out[k] = v.get(k, d) if k == "pu_tone" else int(round(v.get(k, d)))
+                out["pickup"] = out["pickup"] > 0
+                out["pu_found_hz"] = round(v.get("pu_found_hz", 0.0))
+                out["pu_found_type"] = int(round(v.get("pu_found_type", 0)))
+                out["pu_sure"] = round(v.get("pu_sure", 0.0), 2)
             return out
         inst, side = self.out_inst(jack)
         v = self.params.get(inst, {})
@@ -486,9 +498,13 @@ class Board:
         if not (jack.startswith("/graph/capture_") or jack.startswith("/graph/playback_")):
             raise KeyError(jack)
         limits = {"gain": (-24.0, 24.0), "level": (-60.0, 12.0), "own": (-60.0, 12.0), "pan": (-100.0, 100.0), "mute": (0.0, 1.0),
-                  "hum": (0.0, 3.0), "noise": (0.0, 2.0), "noise_thresh": (-96.0, -30.0), "noise_depth": (0.0, 40.0)}
+                  "hum": (0.0, 3.0), "noise": (0.0, 2.0), "noise_thresh": (-96.0, -30.0), "noise_depth": (0.0, 40.0),
+                  "pickup": (0.0, 1.0), "pu_source": (0.0, 6.0), "pu_target": (0.0, 19.0), "pu_position": (0.0, 2.0),
+                  "pu_tone": (0.0, 1.0)}
         if jack.startswith("/graph/capture_"):
             allowed = tuple(IN_DEFAULTS) if self.clean_ok else ("gain",)
+            if self.pickup_ok:
+                allowed += tuple(IN_PICKUP)
         else:
             allowed = ("level", "pan", "mute") + (("own",) if self.levels_ok else ())
         todo = {}

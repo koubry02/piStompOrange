@@ -510,7 +510,12 @@ made before sound the same.
 
 ## Pickup (your pickup made to sound like another)
 
-A block in our own bundle (`pso-routing.lv2`, `#pickup`, mono, `routing/pickup.h`), listed first among the EQs.
+Built into the input: the In block on each interface input (`#in`, ports 11 to 18: `pickup` on or off, `pu_source`,
+`pu_target`, `pu_position`, `pu_tone`; out `pu_found_hz`, `pu_found_type`, `pu_sure`) runs it after hum and noise,
+switched on and off from the input menu (tap the lane's input: Pickup, then Sounds like, Your pickup, Position,
+Tone); a 20 ms fade either way, nothing computed while it is off. The agent offers it once the running In block has
+it (`pickup_ok`, after an update from the next audio start). It is saved with the preset, like the trim. The same
+engine is still a block in our bundle (`#pickup`, mono, `routing/pickup.h`) for presets that use it.
 docs/PICKUP.md has the why and the numbers.
 
 - **Your pickup:** Auto (default) or Single coil, Hot single coil, P90, Humbucker, Hot humbucker, Active.

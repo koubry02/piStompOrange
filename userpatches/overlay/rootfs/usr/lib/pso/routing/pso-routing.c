@@ -172,8 +172,11 @@ static void merge_run(LV2_Handle h, uint32_t n) {
 
 /* --------------------------------------------------------------- in */
 /* In: in, out, gain (dB), hum, noise, threshold (dB), depth (dB);
- * out: hum found (Hz), noise floor (dB), harmonics being removed; then the master input (dB). */
-enum { I_IN, I_OUT, I_GAIN, I_HUM, I_NOISE, I_THRESH, I_DEPTH, I_HUM_FOUND, I_FLOOR, I_HUM_LINES, I_MASTER, I_NPORTS };
+ * out: hum found (Hz), noise floor (dB), harmonics being removed; then the master input (dB);
+ * then the pickup (pickup.h, built into the input): on, your pickup, sounds like, position, tone; out: what Auto
+ * found (Hz, type) and how sure it is. */
+enum { I_IN, I_OUT, I_GAIN, I_HUM, I_NOISE, I_THRESH, I_DEPTH, I_HUM_FOUND, I_FLOOR, I_HUM_LINES, I_MASTER,
+       I_PU, I_PU_SOURCE, I_PU_TARGET, I_PU_POSITION, I_PU_TONE, I_PU_FOUND_HZ, I_PU_FOUND_TYPE, I_PU_SURE, I_NPORTS };
 enum { HUM_OFF, HUM_AUTO, HUM_50, HUM_60 };
 enum { NOISE_OFF, NOISE_AUTO, NOISE_MANUAL };
 #define NH 20         /* harmonics listened to and notched: up to 1 kHz (50) or 1.2 kHz (60) */
@@ -233,6 +236,9 @@ struct In {
     float seg_min[2], ring[2][SEGS], floor_[2];
     uint32_t seg_n, seg_len; int learnt;
     float c_split, c_ms, c_lvl, c_open, c_fast, c_slow, c_ef, c_es;
+    /* the pickup, built in: its engine, how much of it is heard (faded on and off), its fixed mix and level */
+    Pickup pk;
+    float pu_wet, pu_mix, pu_level, pu_dry[512], pu_out[512];
 };
 
 /* The listening bins of one mains, on its harmonics as heard now. */
@@ -246,12 +252,17 @@ static LV2_Handle in_new(const LV2_Descriptor *d, double fs, const char *path, c
     (void)d; (void)path; (void)f;
     In *s = calloc(1, sizeof(In));
     s->fs = (float)fs; s->g = 1.f;
-    static const float dv[I_NPORTS] = { [I_THRESH] = -70.f, [I_DEPTH] = 15.f, [I_FLOOR] = -120.f };
+    static const float dv[I_NPORTS] = { [I_THRESH] = -70.f, [I_DEPTH] = 15.f, [I_FLOOR] = -120.f, [I_PU_TONE] = 1.f };
     defaults(s->p, s->def, dv, I_NPORTS);
     s->p[I_IN] = s->p[I_OUT] = NULL;
     s->pw_len = (uint32_t)(fs / 4.0);                    /* one second at a quarter of the rate: 1 Hz bins */
     s->c_det = 1.f - expf(-2.f * (float)M_PI * 1500.f / s->fs);   /* two poles at 1.5 kHz before the quarter rate */
     s->f0[0] = 50.0; s->f0[1] = 60.0;
+    s->pk.fs = fs;
+    pk_find_init(&s->pk.find, fs, 1);
+    s->pk.wet = s->pk.find.sure > 0.3 ? 1 : 0;
+    s->pk.key[0] = -1;
+    s->pu_mix = 1.f; s->pu_level = 0.f;
     if (mem.hum) {
         s->found = s->vote = mem.found; s->votes = 10;
         memcpy(s->score, mem.score, sizeof s->score);
@@ -465,6 +476,28 @@ static void in_run(LV2_Handle h, uint32_t n) {
         }
         s->g += 0.002f * (t - s->g);
         y[i] = v * s->g;
+    }
+    /* the pickup, after hum and noise: computed only while it is on or fading out */
+    int pu_on = *s->p[I_PU] > 0.5f;
+    if (pu_on || s->pu_wet > 1e-4f) {
+        Pickup *k = &s->pk;
+        k->p[PK_SOURCE] = s->p[I_PU_SOURCE]; k->p[PK_TARGET] = s->p[I_PU_TARGET];
+        k->p[PK_POSITION] = s->p[I_PU_POSITION]; k->p[PK_TONE] = s->p[I_PU_TONE];
+        k->p[PK_MIX] = &s->pu_mix; k->p[PK_LEVEL] = &s->pu_level;
+        k->p[PK_FOUND_HZ] = s->p[I_PU_FOUND_HZ]; k->p[PK_FOUND_TYPE] = s->p[I_PU_FOUND_TYPE]; k->p[PK_SURE] = s->p[I_PU_SURE];
+        for (uint32_t o = 0; o < n; o += 512) {
+            uint32_t m = n - o < 512 ? n - o : 512;
+            memcpy(s->pu_dry, y + o, m * sizeof(float));
+            k->p[PK_IN] = s->pu_dry; k->p[PK_OUT] = s->pu_out;
+            pickup_run(k, m);
+            for (uint32_t i = 0; i < m; i++) {
+                s->pu_wet += 0.001f * ((pu_on ? 1.f : 0.f) - s->pu_wet);    /* about 20 ms on and off */
+                y[o + i] = s->pu_dry[i] + s->pu_wet * (s->pu_out[i] - s->pu_dry[i]);
+            }
+        }
+    } else {
+        *s->p[I_PU_SURE] = (float)s->pk.find.sure;
+        *s->p[I_PU_FOUND_HZ] = (float)s->pk.find.f0;
     }
     *s->p[I_HUM_FOUND] = (float)(hum == HUM_OFF ? 0 : want);
     *s->p[I_HUM_LINES] = (float)(want ? lines : 0);

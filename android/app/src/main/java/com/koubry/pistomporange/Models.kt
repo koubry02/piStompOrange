@@ -48,6 +48,11 @@ data class Jack(
     val humFound: Int? = null, val humLines: Int? = null, val noiseFloor: Float? = null, val clean: Boolean = false,
     /** An output's own level (dB), on top of its pair's level. */
     val own: Float = 0f,
+    /** The pickup built into an input (the In block): on, your pickup (0 Auto), sounds like (0..19), position (0 as
+     *  played, 1 neck, 2 bridge), tone; what Auto found ([puFoundHz], [puFoundType] 1..5) and how [puSure] it is;
+     *  [pickupOk]: the pedal's In block has it (after an update: from the next audio start). */
+    val pickup: Boolean = false, val puSource: Int = 0, val puTarget: Int = 0, val puPosition: Int = 0, val puTone: Float = 1f,
+    val puFoundHz: Int = 0, val puFoundType: Int = 0, val puSure: Float = 0f, val pickupOk: Boolean = false,
 ) {
     val isInput get() = id.startsWith("/graph/capture_")
     val number get() = id.substringAfterLast('_').toIntOrNull() ?: 0
@@ -62,7 +67,9 @@ data class Jack(
             o.optDouble("noise_depth", 15.0).toFloat(), o.takeIf { it.has("hum_found") }?.optInt("hum_found"),
             o.takeIf { it.has("hum_lines") }?.optInt("hum_lines"),
             o.takeIf { it.has("noise_floor") }?.optDouble("noise_floor")?.toFloat(), o.optBoolean("clean"),
-            o.optDouble("own", 0.0).toFloat())
+            o.optDouble("own", 0.0).toFloat(), o.optBoolean("pickup"), o.optInt("pu_source"), o.optInt("pu_target"),
+            o.optInt("pu_position"), o.optDouble("pu_tone", 1.0).toFloat(), o.optInt("pu_found_hz"), o.optInt("pu_found_type"),
+            o.optDouble("pu_sure", 0.0).toFloat(), o.optBoolean("pickup_ok"))
     }
 }
 

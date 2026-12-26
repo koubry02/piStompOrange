@@ -10,6 +10,9 @@ import androidx.compose.animation.splineBasedDecay
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.rememberCoroutineScope
@@ -589,6 +592,7 @@ internal fun JackLevels(vm: PedalViewModel, ids: List<String>, input: Boolean) {
             LevelSlider(if (ids.size > 1) "Trim ${j.number}" else "Trim", j.gain, -24f..24f, dbText(j.gain)) { vm.setIo(j.id, "gain", snap(it, 0.5f, 0.4f)) }
         }
         vm.ins.filter { it.id in ids }.sortedBy { it.number }.forEach { j -> HumAndNoise(vm, j, if (ids.size > 1) " ${j.number}" else "") }
+        vm.ins.filter { it.id in ids }.sortedBy { it.number }.forEach { j -> PickupOnInput(vm, j, if (ids.size > 1) " ${j.number}" else "") }
         Spacer(Modifier.height(8.dp))
     } else {
         if (vm.jackLevels) LevelSlider("Master", vm.masterOut, -60f..12f, dbText(vm.masterOut)) { vm.setMaster(false, snap(it, 0.5f, 0.4f)) }
@@ -625,6 +629,48 @@ internal fun JackLevels(vm: PedalViewModel, ids: List<String>, input: Boolean) {
         }
     }
     Hairline(Modifier.padding(top = 4.dp, bottom = 4.dp))
+}
+
+private val PU_SOURCES = listOf("Auto", "Single coil", "Hot single coil", "P90", "Humbucker", "Hot humbucker", "Active")
+private val PU_TARGETS = listOf("Single coil", "Hot single coil", "P90", "Humbucker", "Hot humbucker", "Active", "Acoustic",
+    "50s single coil", "Tele bridge", "Tele neck", "Jazzmaster", "Noiseless single", "Mini humbucker", "PAF humbucker",
+    "Firebird", "Gretsch style", "Vintage P90", "Acoustic, small body", "Acoustic, jumbo", "Piezo")
+private val PU_FOUND = listOf("", "a single coil", "a hot single coil", "a P90", "a humbucker", "a hot humbucker")
+
+/** The pickup built into the input: your guitar's pickup made to sound like another one, switched on and off here. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PickupOnInput(vm: PedalViewModel, j: Jack, n: String) {
+    if (!j.pickupOk) {
+        if (j.clean) Text("Pickup$n: restart audio to add", style = T.body2, modifier = Modifier.padding(top = 12.dp))
+        return
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp).height(52.dp).clickable { vm.setIo(j.id, "pickup", !j.pickup) },
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Pickup$n", style = T.label)
+            Text(if (j.pickup) PU_TARGETS.getOrElse(j.puTarget) { "" } else "Your guitar as it is", style = T.body2)
+        }
+        Toggle(j.pickup, { vm.setIo(j.id, "pickup", it) })
+    }
+    if (!j.pickup) return
+    val heard = when {
+        j.puSource != 0 -> null
+        j.puSure < 0.3f -> "Listening to your pickup: play a few notes"
+        else -> "Your guitar sounds like ${PU_FOUND.getOrElse(j.puFoundType) { "a humbucker" }}, peak %.1f kHz".format(j.puFoundHz / 1000f)
+    }
+    heard?.let { Text(it, style = T.body2, modifier = Modifier.padding(bottom = 6.dp)) }
+    Text("Sounds like", style = T.label, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        PU_TARGETS.forEachIndexed { i, t -> Choice(t, j.puTarget == i) { vm.setIo(j.id, "pu_target", i) } }
+    }
+    Text("Your pickup", style = T.label, modifier = Modifier.padding(top = 12.dp, bottom = 8.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        PU_SOURCES.forEachIndexed { i, t -> Choice(t, j.puSource == i) { vm.setIo(j.id, "pu_source", i) } }
+    }
+    Text("Position", style = T.label, modifier = Modifier.padding(top = 12.dp, bottom = 8.dp))
+    Segmented(listOf("As played", "Neck", "Bridge"), j.puPosition, { vm.setIo(j.id, "pu_position", it) })
+    LevelSlider("Tone", j.puTone * 100f, 0f..100f, "%.0f".format(j.puTone * 100)) { vm.setIo(j.id, "pu_tone", (it / 100f).coerceIn(0f, 1f)) }
 }
 
 /** Hum and noise removal on an input (the In block on its jack). Auto learns both by itself. */

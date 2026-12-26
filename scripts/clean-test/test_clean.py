@@ -259,6 +259,41 @@ for i in range(0, len(x), 128):
     IN.connect_port(h, 0, xi.ctypes.data); IN.connect_port(h, 1, yi.ctypes.data); IN.run(h, len(xi))
 check("ports the host never connected read as their defaults (In)", abs(db(rms(y[FS:])) - db(rms(x[FS:])) - 6.0) < 0.05)
 
+# The pickup built into the input (routing/pickup.h): off is the input as before; on converts (here a humbucker made a
+# single coil: brighter); switching it is a short fade, never a click
+PU = {"pickup": 11, "pu_source": 12, "pu_target": 13, "pu_position": 14, "pu_tone": 15, "pu_found_hz": 16, "pu_found_type": 17,
+      "pu_sure": 18}
+def in_pickup(x, on, flip_at=None, **kw):
+    p = In()
+    c = {k: C.c_float(0.0) for k in PU}
+    c["pu_tone"].value = 1.0; c["pu_source"].value = 4.0; c["pickup"].value = 1.0 if on else 0.0
+    for k, v in kw.items():
+        c[k].value = v
+    for k, i in PU.items():
+        IN.connect_port(p.h, i, C.addressof(c[k]))
+    if flip_at is None:
+        return p.run(x), c
+    a = p.run(x[:flip_at]); c["pickup"].value = 1.0 - c["pickup"].value
+    return np.concatenate([a, p.run(x[flip_at:])]), c
+x = notes(4).astype(np.float32) + (0.02 * rng.standard_normal(4 * FS)).astype(np.float32)
+y_plain = In().run(x)
+y_off, _ = in_pickup(x, False)
+check("pickup off: the input exactly as before", np.array_equal(y_off, y_plain))
+y_on, _ = in_pickup(x, True, pu_target=0.0)
+top = lambda v: band(v[FS:], 5000, 2.0)
+check("pickup on (humbucker into single coil): brighter, level kept", db(top(y_on)) > db(top(y_off)) + 1.5 and
+      abs(db(rms(y_on[FS:])) - db(rms(y_off[FS:]))) < 3, "top %+.1f dB" % (db(top(y_on)) - db(top(y_off))))
+y_fl, _ = in_pickup(x, False, flip_at=2 * FS + 123, pu_target=0.0)
+d = np.abs(np.diff(y_fl[2 * FS:2 * FS + 4000])).max()
+d0 = np.abs(np.diff(y_plain[2 * FS:2 * FS + 4000])).max()
+check("switching it on is a fade, no click", d < 2.5 * d0 + 1e-3, "%.3f against %.3f" % (d, d0))
+for tg in range(20):
+    y_t, _ = in_pickup(x[:FS], True, pu_target=float(tg))
+    if not np.isfinite(y_t).all():
+        check("every target finite on the input", False, str(tg)); break
+else:
+    check("every target finite on the input", True)
+
 OUT = lib.lv2_descriptor(3).contents
 assert OUT.URI.endswith(b"#out"), OUT.URI
 def out_run(values, connect=range(4, 10)):

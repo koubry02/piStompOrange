@@ -1650,6 +1650,8 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             "gain" -> j.copy(gain = f); "level" -> j.copy(level = f); "pan" -> j.copy(pan = f); "own" -> j.copy(own = f)
             "hum" -> j.copy(hum = f.toInt()); "noise" -> j.copy(noise = f.toInt())
             "noise_thresh" -> j.copy(noiseThresh = f); "noise_depth" -> j.copy(noiseDepth = f)
+            "pickup" -> j.copy(pickup = value == true || f > 0.5f); "pu_source" -> j.copy(puSource = f.toInt())
+            "pu_target" -> j.copy(puTarget = f.toInt()); "pu_position" -> j.copy(puPosition = f.toInt()); "pu_tone" -> j.copy(puTone = f)
             else -> j.copy(mute = value == true)
         }
         val ii = ins.indexOfFirst { it.id == jack }
