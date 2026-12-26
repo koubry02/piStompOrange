@@ -7,6 +7,7 @@
  *        level the band took: half or double time)
  *        style <n> | kit <n> | bass <n> | bpm <tempo> | levels <drums 0..1> <bass 0..1>
  *        follow <tempo 0/1> <chords 0/1> <dynamics 0/1> <stop with me 0/1> | countin 0/1
+ *        ending <0 a fill and the style's ending | 1 one hit | 2 fade out>
  *   out: a JSON status line about four times a second (and after each command): state, part, bar, tempo, the chord
  *        heard, the key, intensity, soloing, the progression's length; once at the start the styles, kits and basses.
  * The audio thread runs the band and hands the guitar to the main thread through a ring buffer; the main thread
@@ -128,11 +129,11 @@ static void status(void) {
     double b = J.pub_beat < 0 ? 0 : J.pub_beat;
     printf("{\"state\":\"%s\",\"part\":\"%s\",\"bar\":%ld,\"beat\":%d,\"bpm\":%.1f,\"chord\":\"%s\",\"key\":\"%s%s\","
            "\"intensity\":%.2f,\"soloing\":%d,\"cycle\":%d,\"style\":%d,\"kit\":%d,\"bass\":%d,\"follow\":[%d,%d,%d,%d],"
-           "\"countin\":%d,\"levels\":[%.2f,%.2f],\"locked\":%d,\"heard\":%d,\"drummer\":%d,\"has_drummer\":%d}\n",
+           "\"countin\":%d,\"ending\":%d,\"levels\":[%.2f,%.2f],\"locked\":%d,\"heard\":%d,\"drummer\":%d,\"has_drummer\":%d}\n",
            state_name(J.state), J.part ? "chorus" : "verse", J.bar, (int)b % beats + 1, J.pub_bpm, ch,
            A.key_root >= 0 ? NOTE_NAMES[A.key_root] : "", A.key_root >= 0 ? (A.key_minor ? " minor" : " major") : "",
            J.intensity, F.soloing, F.cycle, J.style, J.kit, J.bass_voice, J.follow_tempo, J.follow_chords,
-           J.follow_dynamics, J.stop_with_me, J.count_in, J.drums_level, J.bass_level, A.locked, A.rms > 3e-3f,
+           J.follow_dynamics, J.stop_with_me, J.count_in, J.end_kind, J.drums_level, J.bass_level, A.locked, A.rms > 3e-3f,
            J.use_drummer, J.drummer != NULL);
 }
 
@@ -225,6 +226,7 @@ int main(int argc, char **argv) {
             else if (!strcmp(w, "levels") && nw >= 3) { J.drums_level = a1 < 0 ? 0 : a1 > 1.5f ? 1.5f : a1; J.bass_level = a2 < 0 ? 0 : a2 > 1.5f ? 1.5f : a2; }
             else if (!strcmp(w, "follow") && nw >= 5) { J.follow_tempo = a1 != 0; J.follow_chords = a2 != 0; J.follow_dynamics = a3 != 0; J.stop_with_me = a4 != 0; }
             else if (!strcmp(w, "countin") && nw >= 2) J.count_in = a1 != 0;
+            else if (!strcmp(w, "ending") && nw >= 2) { int e = (int)a1; if (e >= 0 && e <= 2) J.end_kind = e; }
             else if (!strcmp(w, "drummer") && nw >= 2) J.use_drummer = a1 != 0;
             else if (!strcmp(w, "catalog")) catalog();
             status();

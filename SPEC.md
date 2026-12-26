@@ -727,6 +727,8 @@ kits and their licences, and the tests are in `docs/JAM.md`.
   - Stop when I stop: a fill and an ending. A rest is not a stop: a bar's break keeps the band playing (it ends after
     a bar and three quarters of quiet); a last chord struck on the one and left to ring, with nothing new on the
     next one, ends the song.
+  - Ending (`ending`): a fill and the style's last bar (0), one hit on the one with the bass ringing a bar (1), or the
+    groove fading over two bars (2). End plays the same ending.
   - Count in.
   - Plays like a real drummer (`drummer`, on by default): the trained drummer (`jam/drummer.h`, `drummer.bin`, trained on
     the Groove MIDI Dataset, CC BY 4.0) plays each verse and chorus bar of four sixteenth beats: ghost notes, accents,

@@ -260,6 +260,32 @@ check("a last chord on the one, left to ring: the band plays its ending from the
 check("... and has stopped a bar later", stopped is not None and stopped - end_t < 3.5 * 4 * beat,
       "%.1f s after" % (stopped - end_t) if stopped else "never")
 
+print("-- the three endings (End pressed in bar 4)")
+for kind, name in ((0, "a fill and the ending"), (1, "one hit"), (2, "fade out")):
+    lib.js_init(FS)
+    lib.js_load(os.path.join(JAM, "kits.txt").encode(), DRUMS.encode(), os.path.join(JAM, "styles.txt").encode())
+    lib.js_style(0); lib.js_kit(lib.js_style_kit(0)); lib.js_bass(lib.js_style_bass(0))
+    lib.js_follow(0, 0, 0, 0); lib.js_count_in(0); lib.js_bpm(120.0); lib.js_end_kind(kind)
+    lib.js_cmd(START)
+    bar = 2.0
+    elog = []
+    def hook6(i0):
+        if i0 == int(3.5 * bar * FS) // BLOCK * BLOCK:
+            lib.js_cmd(STOP)
+        if i0 % (BLOCK * 32) == 0:
+            elog.append((i0 / FS, lib.js_state()))
+    y = run(None, sec=13 * bar, hook=hook6)
+    stopped = next((t for t, st in elog if st == STOPPED and t > 3.5 * bar), None)
+    want = {0: 5 * bar, 1: 4 * bar, 2: 6 * bar}[kind]           # the ending bar, the hit on the one, two bars of fade
+    after = y[int((want + 4.0) * FS):int((want + 5.0) * FS)]
+    check("%s: done by bar %d" % (name, want / bar + 1), stopped is not None and stopped <= want + 0.1,
+          "stopped at %.2f s" % stopped if stopped else "never")
+    check("%s: quiet four seconds later" % name, rms(after) < 0.01, "%.1f dB" % db(rms(after)))
+    if kind == 2:
+        a, b = rms(y[int(4.0 * bar * FS):int(4.5 * bar * FS)]), rms(y[int(5.3 * bar * FS):int(5.8 * bar * FS)])
+        check("fade out: the second bar is softer than the first", b < 0.5 * a, "%.1f dB then %.1f dB" % (db(a), db(b)))
+    mp3("ending_%d" % kind, y)
+
 print("-- soloing over the changes")
 def solo(bpm, bars, seed=5):
     rng = np.random.default_rng(seed)

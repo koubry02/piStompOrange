@@ -120,6 +120,9 @@ typedef struct {
     JamBass bass;
     float drums_level, bass_level;
     int follow_tempo, follow_chords, follow_dynamics, stop_with_me, count_in;
+    int end_kind;                        /* how the band ends: 0 a fill and the style's ending, 1 one hit, 2 fade out */
+    float fade, fade_step;               /* fading out: the gain now, and its fall per sample (0: not fading) */
+    long hold_left;                      /* one hit: samples the bass rings before it is let go */
     /* what the listening side found */
     volatile int chord_root, chord_qual, key_root, key_minor;
     volatile float intensity;            /* 0..1 */
@@ -157,6 +160,7 @@ static inline void jam_init(Jam *J, float fs) {
     J->follow_chords = 1; J->stop_with_me = 1;
     J->chord_root = -1; J->cur_root = 4;  /* E */
     J->last_note_pos = -1;
+    J->fade = 1.f;
     J->rnd = 0x1234567u;
     static const int cl[4] = { 1557, 1617, 1491, 1422 }, al[2] = { 225, 341 };
     for (int i = 0; i < 4; i++) J->cbl[i] = (int)(cl[i] * fs / 44100.f);
@@ -341,13 +345,29 @@ static inline void jam_bar(Jam *J, JamStyle *S) {
     if (J->state == JS_INTRO) { J->state = JS_PLAYING; J->bar_in_phrase = 0; return; }
     if (J->state == JS_ENDING) { J->state = JS_STOPPED; bass_off(&J->bass); return; }
     if (J->state != JS_PLAYING) return;
-    if (J->ending_bar) { J->state = JS_ENDING; J->ending_bar = 0; return; }
+    if (J->ending_bar) {
+        J->ending_bar = 0;
+        if (J->end_kind == 1) {                                 /* one hit on the one, left to ring */
+            jam_hit(J, DR_CRASH, 1.0f, 0); jam_hit(J, DR_KICK, 1.0f, 0);
+            bass_note(J, bass_pick(J, 'R'), 0.9f, 0);
+            J->hold_left = (long)(60.0 / J->bpm * S->beats * J->fs);     /* the bass rings a bar */
+            J->state = JS_STOPPED;
+            return;
+        }
+        if (J->end_kind == 2) {                                 /* the groove fades away over two bars */
+            J->fade = 1.f; J->fade_step = (float)(1.0 / (2.0 * 60.0 / J->bpm * S->beats * J->fs));
+            return;
+        }
+        J->state = JS_ENDING;
+        return;
+    }
+    if (J->fade_step > 0) return;                               /* fading: no fills or part changes */
     J->bar_in_phrase++;
     jam_listen(J, S);
     if (J->next_part != J->part && (was_fill || !S->nfill)) { J->part = J->next_part; J->bar_in_phrase = 0; }
     if (was_fill && J->part == 0) jam_hit(J, DR_CRASH, 0.85f, 0);  /* after a fill: a crash on one */
     /* this bar is a fill when something changes after it, or a phrase of eight ends */
-    if (J->next_part != J->part || J->ending_bar || (J->bar_in_phrase % 8) == 7) jam_pick_fill(J, S);
+    if (J->next_part != J->part || (J->ending_bar && J->end_kind != 2) || (J->bar_in_phrase % 8) == 7) jam_pick_fill(J, S);
 }
 
 /* The trained drummer plays the bar starting at step k0 of part P: what the style writes goes in, the bar as a drummer
@@ -410,13 +430,13 @@ static inline void jam_command(Jam *J, int c) {
     case JC_START:
         if (J->state == JS_STOPPED || J->state == JS_ENDING) {
             J->beat = 0; J->bar = 0; J->last_step_abs = -1; J->part = J->next_part = 0; J->bar_in_phrase = 0;
-            J->ending_bar = 0; J->fill_now = 0;
+            J->ending_bar = 0; J->fill_now = 0; J->fade_step = 0; J->fade = 1.f; J->hold_left = 0;
             J->state = J->count_in ? JS_INTRO : JS_PLAYING;
             if (!J->count_in) J->fill_now = 0;
         }
         break;
     case JC_STOP: if (J->state == JS_PLAYING || J->state == JS_INTRO) J->ending_bar = 1; else if (J->state == JS_WAITING) J->state = JS_STOPPED; break;
-    case JC_STOP_NOW: J->state = JS_STOPPED; bass_off(&J->bass); break;
+    case JC_STOP_NOW: J->state = JS_STOPPED; J->fade_step = 0; J->fade = 1.f; bass_off(&J->bass); break;
     case JC_FILL: if (J->state == JS_PLAYING) J->fill_now = 2; break;      /* 2: right now, to the end of the bar */
     case JC_PART_A: J->next_part = 0; break;
     case JC_PART_B: J->next_part = 1; break;
@@ -467,7 +487,7 @@ static inline void jam_run(Jam *J, float *ol, float *orr, uint32_t n) {
                 if (J->stop_with_me && J->state == JS_PLAYING && !J->ending_bar &&
                     ((on_one && J->note_gap > bar_s + 0.4f * beat_s) || J->silence > 1.75f * bar_s)) {
                     J->ending_bar = 1;
-                    if (!J->fill_now && s_in_bar <= steps_bar - S->per_beat) jam_pick_fill(J, S);   /* a beat or more left */
+                    if (!J->fill_now && J->end_kind != 2 && s_in_bar <= steps_bar - S->per_beat) jam_pick_fill(J, S);   /* a beat or more left */
                 }
                 int isfill;
                 JamPart *P = jam_part_now(J, S, &isfill);
@@ -561,6 +581,12 @@ out:
         g = 0.6f + 0.4f * g;
         l *= g * J->drums_level; r *= g * J->drums_level;
         float bs = bass_run(J) * J->bass_level;
+        if (J->hold_left > 0 && --J->hold_left == 0) bass_off(&J->bass);
+        if (J->fade_step > 0) {
+            J->fade -= J->fade_step;
+            if (J->fade <= 0) { J->fade = 0; J->fade_step = 0; J->state = JS_STOPPED; bass_off(&J->bass); J->fade = 1.f; }
+            else { float fg = J->fade * J->fade; l *= fg; r *= fg; bs *= fg; }
+        }
         float yl = l + bs, yr = r + bs;
         /* a soft limiter: nothing past -1 dBFS reaches the outputs, and below -2 dBFS nothing changes */
         const float knee = 0.79f, top = 0.89f;

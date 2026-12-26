@@ -2275,13 +2275,13 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
     private var jamJob: Job? = null
     fun setJam(style: Int? = null, kit: Int? = null, bass: Int? = null, drums: Float? = null, bassLevel: Float? = null,
                followTempo: Boolean? = null, followChords: Boolean? = null, followDynamics: Boolean? = null,
-               stopWithMe: Boolean? = null, countIn: Boolean? = null, drummer: Boolean? = null) {
+               stopWithMe: Boolean? = null, countIn: Boolean? = null, drummer: Boolean? = null, ending: Int? = null) {
         val j = jam
         jam = j.copy(style = style ?: j.style, kit = if (style != null && kit == null) -1 else kit ?: j.kit,
             bass = if (style != null && bass == null) -1 else bass ?: j.bass, drums = drums ?: j.drums, bassLevel = bassLevel ?: j.bassLevel,
             followTempo = followTempo ?: j.followTempo, followChords = followChords ?: j.followChords,
             followDynamics = followDynamics ?: j.followDynamics, stopWithMe = stopWithMe ?: j.stopWithMe, countIn = countIn ?: j.countIn,
-            drummer = drummer ?: j.drummer)
+            drummer = drummer ?: j.drummer, ending = ending ?: j.ending)
         if (style != null) j.styles.getOrNull(style)?.let { if (!j.followTempo) bpm = it.bpm.toDouble() }   // the pedal sets the board tempo itself
         jamJob?.cancel()
         jamJob = viewModelScope.launch {
@@ -2291,7 +2291,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             drums?.let { b.put("drums", it) }; bassLevel?.let { b.put("bass_level", it) }
             followTempo?.let { b.put("follow_tempo", it) }; followChords?.let { b.put("follow_chords", it) }
             followDynamics?.let { b.put("follow_dynamics", it) }; stopWithMe?.let { b.put("stop_with_me", it) }
-            countIn?.let { b.put("count_in", it) }; drummer?.let { b.put("drummer", it) }
+            countIn?.let { b.put("count_in", it) }; drummer?.let { b.put("drummer", it) }; ending?.let { b.put("ending", it) }
             runCatching { jamPost(b) }.onFailure { message = it.message }
         }
     }

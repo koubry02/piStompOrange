@@ -30,7 +30,8 @@ class Jam:
         self.lock = threading.Lock()
         self.status, self.catalog = {}, {}
         self.cfg = {"style": 0, "kit": -1, "bass": -1, "drums": 0.65, "bass_level": 0.6, "follow_tempo": False,
-                    "follow_chords": True, "follow_dynamics": True, "stop_with_me": True, "count_in": True, "drummer": True}
+                    "follow_chords": True, "follow_dynamics": True, "stop_with_me": True, "count_in": True, "drummer": True,
+                    "ending": 0}
         try:
             with open(self.PATH) as f:
                 self.cfg.update({k: v for k, v in json.load(f).items() if k in self.cfg})
@@ -86,7 +87,8 @@ class Jam:
             lines.append("bass %d" % int(c["bass"]))
         lines += ["levels %.3f %.3f" % (float(c["drums"]), float(c["bass_level"])),
                   "follow %d %d %d %d" % tuple(1 if c[k] else 0 for k in ("follow_tempo", "follow_chords", "follow_dynamics", "stop_with_me")),
-                  "countin %d" % (1 if c["count_in"] else 0), "drummer %d" % (1 if c["drummer"] else 0)]
+                  "countin %d" % (1 if c["count_in"] else 0), "drummer %d" % (1 if c["drummer"] else 0),
+                  "ending %d" % int(c.get("ending", 0))]
         for l in lines:
             self._say(l)
         self.sent_bpm = None
@@ -168,6 +170,8 @@ class Jam:
                             b.set_tempo(float(styles[self.cfg["style"]]["bpm"]))
                         except Exception as e:  # noqa: BLE001
                             self.log("jam: style tempo: %s" % e)
+            if "ending" in p:
+                self.cfg["ending"] = max(0, min(2, int(p["ending"])))     # 0 a fill and the ending, 1 one hit, 2 fade out
             if "kit" in p:
                 self.cfg["kit"] = int(p["kit"])
             if "bass" in p:
