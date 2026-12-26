@@ -26,11 +26,11 @@ STYLE_BPM = {"BN": 130.0, "Funk": 100.0, "Jazz": 140.0, "Rock": 112.0, "SS": 72.
 
 def evaluate(acts, p):
     def one(ax):
-        (a, tl), it = ax
+        (a, tl, ons), it = ax
         q = dict(p)
         if q["prior_bpm"] == 0:                    # 0: the style's own tempo
             q["prior_bpm"] = STYLE_BPM.get(it["genre"], 110.0)
-        st, b0, beats, bpm = decode.run(a, tl, q)
+        st, b0, beats, bpm = decode.run(a, tl, ons, q)
         beats = [b + p["lead"] for b in beats]
         ref = [b for b in it["beats"] if st is not None and b >= st]
         a1, a2 = score.acc(bpm, it["bpm"])
@@ -49,14 +49,19 @@ def main():
     net = T.model_def()(); net.load_state_dict(torch.load(a.model)); net.eval()
     players = ["%02d_" % int(p) for p in a.players.split(",")]
     items = [it for it in data.guitarset(a.gset) if any(it["name"].startswith("gset " + p) for p in players)]
-    acts = [(T.activations(net, T.feats_of(data.read_wav(it["wav"])), True), it) for it in items]
+    acts = []
+    for it in items:
+        F = T.feats_of(data.read_wav(it["wav"]))
+        act, tl = T.activations(net, F, True)
+        acts.append(((act, tl, decode.onsets(F)), it))
     print("%d takes of players %s" % (len(acts), a.players), flush=True)
     best = None
-    grid = dict(head=[0.0, 0.5, 1.0], prior=[0.5, 1.0, 2.0, 4.0], prior_bpm=[0.0, 110.0], prior_oct=[0.5, 1.0])
+    grid = dict(w_net=[0.0, 0.5], head=[0.25, 0.5, 1.0], prior=[0.5, 1.0, 2.0], prior_bpm=[0.0, 110.0], prior_oct=[0.5],
+                phase=["net", "ons"])
     for vals in itertools.product(*grid.values()):
         p = dict(decode.P); p.update(zip(grid.keys(), vals))
         a1, a2, f, st = evaluate(acts, p)
-        print("%-60s Acc1 %5.1f%%  Acc2 %5.1f%%  F %.3f  in %.1f s" % (" ".join("%s=%g" % kv for kv in zip(grid.keys(), vals)),
+        print("%-72s Acc1 %5.1f%%  Acc2 %5.1f%%  F %.3f  in %.1f s" % (" ".join("%s=%s" % kv for kv in zip(grid.keys(), vals)),
               100 * a1, 100 * a2, f, st), flush=True)
         if best is None or a1 + 0.5 * f > best[0]:
             best = (a1 + 0.5 * f, p, a1, a2, f)

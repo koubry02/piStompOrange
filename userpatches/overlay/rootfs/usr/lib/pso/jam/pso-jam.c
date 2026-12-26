@@ -3,7 +3,8 @@
  * the input named on the command line) and plays into system:playback_1/2, next to the preset.
  *
  * The agent starts it (pso-jam <kits.txt> <drums folder> <styles.txt> [input port]) and talks to it one line at a time:
- *   in:  start | stop | stopnow | fill | verse | chorus | toggle | arm (start when I play)
+ *   in:  start | stop | stopnow | fill | verse | chorus | toggle | arm (start when I play) | half | double (the beat
+ *        level the band took: half or double time)
  *        style <n> | kit <n> | bass <n> | bpm <tempo> | levels <drums 0..1> <bass 0..1>
  *        follow <tempo 0/1> <chords 0/1> <dynamics 0/1> <stop with me 0/1> | countin 0/1
  *   out: a JSON status line about four times a second (and after each command): state, part, bar, tempo, the chord
@@ -197,6 +198,8 @@ int main(int argc, char **argv) {
             if (!strcmp(w, "start")) { push_cmd(JC_START); if (J.follow_tempo) jf_listen(&J, &F); }
             else if (!strcmp(w, "stop")) push_cmd(JC_STOP);
             else if (!strcmp(w, "stopnow")) push_cmd(JC_STOP_NOW);
+            else if (!strcmp(w, "half")) jf_scale(&J, &F, 2.0);
+            else if (!strcmp(w, "double")) jf_scale(&J, &F, 0.5);
             else if (!strcmp(w, "fill")) push_cmd(JC_FILL);
             else if (!strcmp(w, "verse")) push_cmd(JC_PART_A);
             else if (!strcmp(w, "chorus")) push_cmd(JC_PART_B);

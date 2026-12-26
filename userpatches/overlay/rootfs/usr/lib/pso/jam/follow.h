@@ -194,6 +194,21 @@ static inline void jf_listen(Jam *J, JamFollow *F) {
     if (F->bt) { bt_listen(F->bt); F->bt_on = 1; F->bt->prior_bpm = J->nstyles ? J->styles[J->style % J->nstyles].bpm : 0; }
 }
 
+/* "Half time" / "Double time": the player says the band took the wrong beat level. f: 2 (half: beats twice as long)
+ * or 0.5 (double). The tracker keeps following at the new level; the band moves to it at once. */
+static inline void jf_scale(Jam *J, JamFollow *F, double f) {
+    float bpm = (float)(J->bpm / f);
+    if (bpm < 40 || bpm > 240) return;
+    if (F->bt && F->bt->locked) {
+        BeatTrack *B = F->bt;
+        B->period *= f; B->bpm0 = 60.0 / B->period;
+        B->check_t = B->next_beat;
+        if (f < 1) B->played_t = B->next_beat - B->period;   /* the beat in between is not skipped */
+        bpm = (float)B->bpm0;
+    }
+    J->bpm = J->bpm_to = bpm;
+}
+
 /* Guitar for the listening side, any number of samples: the analysis (chords, level) every AN_HOP, the beat every
  * BT_HOP, and following after each. */
 static inline void jf_hear(Jam *J, Analysis *A, JamFollow *F, const float *x, int n) {

@@ -23,8 +23,9 @@ def main():
     bad = 0
     for w in sys.argv[3:]:
         x = data.read_wav(w)
-        a, tl = T.activations(net, T.feats_of(x), True)
-        st, b0, _, _ = decode.run(a, tl)
+        F = T.feats_of(x)
+        a, tl = T.activations(net, F, True)
+        st, b0, _, _ = decode.run(a, tl, decode.onsets(F))
         r = subprocess.run([os.path.join(bench, "new_eval"), "48000"], input=x.tobytes(), capture_output=True, check=True)
         lock = [ln.split() for ln in r.stdout.decode().splitlines() if ln.startswith("lock")]
         c_t, c_bpm = (float(lock[0][1]), float(lock[0][2])) if lock else (None, 0.0)

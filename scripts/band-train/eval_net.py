@@ -28,9 +28,9 @@ def main():
     items = (data.guitarset(a.gset) if a.gset else []) + (data.idmt(a.idmt) if a.idmt else [])
     def one(it):
         F = T.feats_of(data.read_wav(it["wav"]))
-        act = T.activations(net, F)
+        act, tl = T.activations(net, F, True)
         # the network was trained to fire SHIFT frames early: undo that for scoring against the marked beats
-        start, bpm0, beats, bpm = decode.run(act)
+        start, bpm0, beats, bpm = decode.run(act, tl, decode.onsets(F))
         beats = [b + decode.P["lead"] for b in beats]
         ref = [b for b in it["beats"] if start is not None and b >= start]
         a1, a2 = score.acc(bpm, it["bpm"])

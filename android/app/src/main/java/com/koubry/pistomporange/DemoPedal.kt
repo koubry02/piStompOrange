@@ -86,6 +86,8 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             "stop", "stopnow" -> jamState = "stopped"
             "toggle" -> jamPart = if (jamPart == "chorus") "verse" else "chorus"
             "verse", "chorus" -> jamPart = c
+            "half" -> if (jamState == "playing" && bpm / 2 >= 40) bpm /= 2
+            "double" -> if (jamState == "playing" && bpm * 2 <= 240) bpm *= 2
         }
     }
     // tone match: a finished listen to a Pink Floyd song, two guitars found and built

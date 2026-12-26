@@ -141,10 +141,11 @@ fun JamPage(vm: PedalViewModel, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Header("Band", onBack = onBack) {
             GuideButton("Band", "A drummer and a bass player that follow your tempo, your chords and how hard you play, and keep the changes going under a solo.",
-                "Start when I play: a press makes the band wait; it comes in on the beat once it has your tempo, and the pedal's tempo follows it (delays and the looper too).",
+                "Start when I play: a press makes the band wait; it listens, then comes in on the one once it has your tempo, and the pedal's tempo follows it (delays and the looper too). The style you pick tells it roughly how fast to expect.",
+                "Half time, Double time: when the band took half or twice your beat, one press puts it right.",
                 "Follow my chords: the bass plays the chord you play; under a solo it keeps the progression it heard.",
                 "Follow how hard I play: dig in and the band goes to the chorus groove, play softly and it comes back down.",
-                "Stop when I stop: the band plays a fill and ends with you. Count in: a bar of sticks first.",
+                "Stop when I stop: the band plays a fill and ends with you. A bar's rest doesn't stop it; a last chord on the one, left to ring, does. Count in: a bar of sticks first.",
                 "Human drummer: learned from ten drummers' playing, ghost notes and accents, never the same bar twice. Off plays the groove as written.",
                 "A footswitch can start and stop the band, play a fill or switch verse and chorus: Settings, Foot controllers.")
         }
@@ -176,7 +177,14 @@ fun JamPage(vm: PedalViewModel, onBack: () -> Unit) {
                 j.styles.forEachIndexed { i, s -> Choice(s.name, j.style == i) { vm.setJam(style = i) } }
             }
             if (!j.followTempo) LevelSlider("Tempo", vm.bpm.toFloat(), 40f..240f, "%.0f bpm".format(vm.bpm)) { vm.setTempo(it.toInt().toDouble()) }
-            else ListRow("Tempo", value = "From your playing")
+            else if (!j.playing) ListRow("Tempo", value = "From your playing")
+            else ListRow("Tempo", detail = "%.0f bpm".format(j.bpm), trailing = {
+                // the band took half or double your beat: one press puts it right
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Choice("Half time", false) { vm.jamDo("half") }
+                    Choice("Double time", false) { vm.jamDo("double") }
+                }
+            })
 
             SectionHeader("Drums")
             val kitNow = if (j.kit >= 0) j.kit else j.styles.getOrNull(j.style)?.kit ?: 0

@@ -16,9 +16,17 @@ import data  # noqa: E402
 import score  # noqa: E402
 
 
+# the band style a player would pick for each genre, and its tempo (jam/styles.txt): --style
+STYLE_BPM = {"BN": 130, "Funk": 100, "Jazz": 140, "Rock": 112, "SS": 72,                       # GuitarSet
+             "metal": 140, "pop": 104, "reggae_ska": 76, "classical": 72, "country_folk": 118,  # IDMT
+             "jazz": 140, "latin": 130, "rock_blues": 112}
+STYLE = False
+
+
 def run(engine, item):
     x = data.read_wav(item["wav"])
-    r = subprocess.run([engine, "48000"], input=x.tobytes(), capture_output=True, timeout=300)
+    cmd = [engine, "48000"] + (["%g" % STYLE_BPM.get(item["genre"], 110)] if STYLE else [])
+    r = subprocess.run(cmd, input=x.tobytes(), capture_output=True, timeout=300)
     lock_t, bpm, beats = None, 0.0, []
     for line in r.stdout.decode().splitlines():
         w = line.split()
@@ -45,8 +53,11 @@ def main():
     ap.add_argument("--idmt")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--csv")
+    ap.add_argument("--style", action="store_true", help="the engine is told the tempo of the style a player would pick")
     ap.add_argument("--kinds", default="comp,solo")
     a = ap.parse_args()
+    global STYLE
+    STYLE = a.style
     items = []
     if a.gset:
         items += data.guitarset(a.gset, tuple(a.kinds.split(",")))

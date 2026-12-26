@@ -14,7 +14,7 @@ import time
 
 JAM_DIR = "/usr/lib/pso/jam"
 DRUMS = "/usr/share/pso/drums"
-COMMANDS = ("start", "stop", "stopnow", "fill", "verse", "chorus", "toggle", "arm", "startstop")
+COMMANDS = ("start", "stop", "stopnow", "fill", "verse", "chorus", "toggle", "arm", "startstop", "half", "double")
 
 
 class Jam:
