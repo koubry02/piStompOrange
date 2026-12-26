@@ -600,7 +600,6 @@ def rename_user_file(rel, new_name):
             return t
         # the same spelling as before: the folder part as written, the new name encoded the way the old one was
         head = t[:len(t) - len(t.rsplit("/", 1)[1])]
-        tail = t.rsplit("/", 1)[1]
         return head + (quote(os.path.basename(new)) if "%" in t else os.path.basename(new))
 
     for bundle, _ in using:
@@ -2223,7 +2222,10 @@ class Api(BaseHTTPRequestHandler):
         self._seen()
         path = urllib.parse.urlparse(self.path).path
         q = self._query()
-        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            length = max(0, int(self.headers.get("Content-Length") or 0))
+        except ValueError:
+            return self._send(400, {"error": "Content-Length"})
         try:
             if not self._allowed():
                 return self._refuse()

@@ -239,6 +239,14 @@ pickup (Auto first), Sounds like, Position (As played, Neck, Bridge); then Tone,
 row cut "Hot humbucker" to "Hot hu...": lists longer than four now wrap in rows of three. No jargon (no "resonance",
 no "Q"); the peak in kHz is a real measurement, shown once.
 
+### Pickup on the input (December 2026)
+
+The Pickup is no longer hidden in the block list: tap a lane's input. Under Trim, Hum and Noise sits "Pickup" with a
+switch, and the line under it says what you hear: "Your guitar as it is" when off, the pickup it sounds like when on.
+On: what Auto heard ("Your guitar sounds like a humbucker, peak 3.0 kHz", or "Listening to your pickup: play a few
+notes"), then Sounds like (20 pickups, wrapping chips), Your pickup (Auto first), Position and Tone. The whole row
+toggles, not just the switch. On a pedal still running the old input: "Pickup: restart audio to add".
+
 ### Updates: full updates (December 2026)
 
 Settings, Updates: App; Pedal (Software, the quick update); Full updates (System, "Kept to go back to", the newer

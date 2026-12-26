@@ -18,6 +18,7 @@
 #include <poll.h>
 #include <pthread.h>
 #include <stdatomic.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -282,13 +283,13 @@ int main(int argc, char **argv) {
             int nw = sscanf(line, "%15s %511s %511[^\n]", w, a, b);
             int c = cmd_of(w);
             if (c) push(nw > 1 ? atoi(a) : 0, c);
-            else if (!strcmp(w, "level") && nw == 3) { int k = atoi(a); if (k >= 0 && k < LOOPER_TRACKS) { float v = strtof(b, NULL); L.t[k].level_to = v < 0 ? 0 : v > 1.5f ? 1.5f : v; } }
-            else if (!strcmp(w, "bpm") && nw >= 2) L.bpm = strtof(a, NULL);
+            else if (!strcmp(w, "level") && nw == 3) { int k = atoi(a); if (k >= 0 && k < LOOPER_TRACKS) { float v = strtof(b, NULL); if (isfinite(v)) L.t[k].level_to = v < 0 ? 0 : v > 1.5f ? 1.5f : v; } }
+            else if (!strcmp(w, "bpm") && nw >= 2) { float v = strtof(a, NULL); L.bpm = isfinite(v) && v >= 20.f && v <= 400.f ? v : 0.f; }   /* 0: no tempo */
             else if (!strcmp(w, "beats") && nw >= 2) { int x = atoi(a); L.beats_per_bar = x < 1 ? 1 : x > 12 ? 12 : x; }
             else if (!strcmp(w, "autorec") && nw >= 2) L.autorec = atoi(a) != 0;
             else if (!strcmp(w, "countin") && nw >= 2) L.countin = atoi(a) != 0;
-            else if (!strcmp(w, "threshold") && nw >= 2) L.threshold = strtof(a, NULL);
-            else if (!strcmp(w, "decay") && nw >= 2) { float d = strtof(a, NULL); L.decay = d < 0 ? 0 : d > 1 ? 1 : d; }
+            else if (!strcmp(w, "threshold") && nw >= 2) { float v = strtof(a, NULL); if (isfinite(v)) L.threshold = v < 0.001f ? 0.001f : v > 1.f ? 1.f : v; }
+            else if (!strcmp(w, "decay") && nw >= 2) { float d = strtof(a, NULL); if (isfinite(d)) L.decay = d < 0 ? 0 : d > 1 ? 1 : d; }
             else if (!strcmp(w, "save") && nw == 3) printf("{\"saved\":%s,\"file\":\"%s\"}\n", save(atoi(a), b) ? "false" : "true", b);
             else if (!strcmp(w, "load") && nw == 3) printf("{\"loaded\":%s,\"file\":\"%s\"}\n", load(atoi(a), b) ? "false" : "true", b);
             status();

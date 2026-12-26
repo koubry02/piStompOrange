@@ -732,14 +732,14 @@ static inline void jam_run(Jam *J, float *ol, float *orr, uint32_t n) {
                 if (s_in_bar == 0) {
                     J->bp_cur = -1;
                     if (bpok) {
-                        if (J->bp_style != J->style + 1) { for (int i = 0; i < 4; i++) J->bp_main[i] = -1; J->bp_style = J->style + 1; }
-                        char W[17]; for (int i = 0; i < 16; i++) W[i] = P->bass[(k + i) % ps]; W[16] = 0;
+                        if (J->bp_style != J->style + 1) { for (int q = 0; q < 4; q++) J->bp_main[q] = -1; J->bp_style = J->style + 1; }
+                        char W[17]; for (int q = 0; q < 16; q++) W[q] = P->bass[(k + q) % ps]; W[16] = 0;
                         int slot = (J->part ? 2 : 0) + ((k / 16) & 1);
                         if (J->bp_main[slot] < 0) J->bp_main[slot] = bp_pick(W, 0.f, &J->rnd);
                         J->bp_cur = J->bp_main[slot];
-                        float r = jam_frand(&J->rnd);
-                        if (J->bar_ends_phrase && r < 0.7f) J->bp_cur = bp_pick(W, 1.f, &J->rnd);
-                        else if (r < 0.2f) J->bp_cur = bp_pick(W, 0.3f * J->intensity, &J->rnd);
+                        float roll = jam_frand(&J->rnd);
+                        if (J->bar_ends_phrase && roll < 0.7f) J->bp_cur = bp_pick(W, 1.f, &J->rnd);
+                        else if (roll < 0.2f) J->bp_cur = bp_pick(W, 0.3f * J->intensity, &J->rnd);
                         if (J->bp_cur < 0) J->bp_cur = J->bp_main[slot];
                     }
                 }

@@ -489,7 +489,6 @@ class Builder:
         eq = self.fix(pre)
         final, d_final = pre, d_pre
         if eq:
-            with_eq = chain + [PG.B("eq", "eq10", **dict(zip(EQ_SYMS, eq)))] + fx
             best_eq = None
             for amount in (1.0, 0.6):
                 gains = [round(v * amount, 1) for v in eq]

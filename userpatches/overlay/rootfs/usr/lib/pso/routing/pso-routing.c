@@ -47,7 +47,15 @@
 #define IN_URI    "https://github.com/koubry02/piStompOrange#in"
 #define OUT_URI   "https://github.com/koubry02/piStompOrange#out"
 
-static inline float db2g(float db) { return db <= -59.9f ? 0.f : powf(10.f, db / 20.f); }
+/* A control value as a gain: never more than +36 dB, and a value that isn't a number (a corrupt preset, a confused
+ * host) is 0 dB: one NaN in a filter would silence the chain until the audio restarts. */
+static inline float db2g(float db) {
+    if (!(db == db)) return 1.f;
+    if (db > 36.f) db = 36.f;
+    return db <= -59.9f ? 0.f : powf(10.f, db / 20.f);
+}
+/* a control value kept in its range (not a number: its default) */
+static inline float clampf(float v, float lo, float hi, float d) { return !(v == v) ? d : v < lo ? lo : v > hi ? hi : v; }
 
 /* Control ports point at their default until the host connects them. */
 static void defaults(float **p, float *def, const float *d, int n) { for (int i = 0; i < n; i++) { def[i] = d[i]; p[i] = &def[i]; } }
@@ -83,6 +91,7 @@ typedef struct {
 static LV2_Handle split_new(const LV2_Descriptor *d, double fs, const char *path, const LV2_Feature *const *f) {
     (void)d; (void)path; (void)f;
     Split *s = calloc(1, sizeof(Split));
+    if (!s) return NULL;                                  /* out of memory: the host is told, nothing crashes */
     s->fs = (float)fs; s->ga = s->gb = 1.f; s->last_freq = -1.f;
     static const float dv[S_NPORTS] = { [S_TYPE] = 0.f, [S_ROUTE] = 0.f, [S_FREQ] = 800.f };
     defaults(s->p, s->def, dv, S_NPORTS);
@@ -98,7 +107,7 @@ static void split_run(LV2_Handle h, uint32_t n) {
     static const int audio[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
     if (!audio_ok(s->p, audio, 10)) return;
     int type = (int)(*s->p[S_TYPE] + 0.5f);
-    float route = *s->p[S_ROUTE] / 100.f, freq = *s->p[S_FREQ];
+    float route = clampf(*s->p[S_ROUTE], -100.f, 100.f, 0.f) / 100.f, freq = clampf(*s->p[S_FREQ], 40.f, 0.45f * s->fs, 800.f);
     float ta = 1.f, tb = 1.f;
     if (type == 1) { ta = route > 0 ? 1.f - route : 1.f; tb = route < 0 ? 1.f + route : 1.f; }
     if (type == 2 && freq != s->last_freq) {
@@ -134,6 +143,7 @@ typedef struct {
 static LV2_Handle merge_new(const LV2_Descriptor *d, double fs, const char *path, const LV2_Feature *const *f) {
     (void)d; (void)fs; (void)path; (void)f;
     Merge *m = calloc(1, sizeof(Merge));
+    if (!m) return NULL;
     for (int i = 0; i < 8; i++) m->g[i] = 1.f;
     static const float dv[M_NPORTS] = { 0 };   /* levels 0 dB, centre, polarity normal */
     defaults(m->p, m->def, dv, M_NPORTS);
@@ -144,7 +154,7 @@ static LV2_Handle merge_new(const LV2_Descriptor *d, double fs, const char *path
 static void merge_connect(LV2_Handle h, uint32_t port, void *data) { if (port < M_NPORTS) ((Merge *)h)->p[port] = data; }
 
 /* balance pan: centre leaves both sides at full level, so a mono lane stays where it was */
-static void pan(float p, float *l, float *r) { p /= 100.f; *l = p > 0 ? 1.f - p : 1.f; *r = p < 0 ? 1.f + p : 1.f; }
+static void pan(float p, float *l, float *r) { p = clampf(p, -100.f, 100.f, 0.f) / 100.f; *l = p > 0 ? 1.f - p : 1.f; *r = p < 0 ? 1.f + p : 1.f; }
 
 static void merge_run(LV2_Handle h, uint32_t n) {
     Merge *m = h;
@@ -251,6 +261,7 @@ static void tune_bins(In *s, int m) {
 static LV2_Handle in_new(const LV2_Descriptor *d, double fs, const char *path, const LV2_Feature *const *f) {
     (void)d; (void)path; (void)f;
     In *s = calloc(1, sizeof(In));
+    if (!s) return NULL;
     s->fs = (float)fs; s->g = 1.f;
     static const float dv[I_NPORTS] = { [I_THRESH] = -70.f, [I_DEPTH] = 15.f, [I_FLOOR] = -120.f, [I_PU_TONE] = 1.f };
     defaults(s->p, s->def, dv, I_NPORTS);
@@ -363,8 +374,8 @@ static void listen_hum(In *s, float x, int force) {
         double sum = 0.0, wsum = 0.0, nom = m ? 60.0 : 50.0;
         for (int k = 0; k < NH; k++) {
             if (!line[m][k]) continue;
-            double *b = &pw[NB * (NH * m + k)], a = sqrt(b[1]), o = sqrt(b[2]), c = sqrt(b[3]);
-            double d = 2.0 * (c - a) / (a + 2.0 * o + c);   /* Hz off the bin */
+            double *b = &pw[NB * (NH * m + k)], a = sqrt(b[1]), o = sqrt(b[2]), cc = sqrt(b[3]);
+            double d = 2.0 * (cc - a) / (a + 2.0 * o + cc);   /* Hz off the bin */
             sum += b[2] * (s->f0[m] + d / (k + 1)); wsum += b[2];
         }
         if (wsum > 0.0) {
@@ -424,10 +435,10 @@ static void in_run(LV2_Handle h, uint32_t n) {
      * the learnt gap between the full band and the top end. */
     float thr[2] = { 2.f * sqrtf(s->floor_[0]), 2.f * sqrtf(s->floor_[1]) }, depth_db;
     if (noise == NOISE_MANUAL) {
-        float m = powf(10.f, *s->p[I_THRESH] / 20.f);
+        float m = powf(10.f, clampf(*s->p[I_THRESH], -96.f, -30.f, -70.f) / 20.f);
         thr[1] = s->learnt ? m * sqrtf(s->floor_[1] / s->floor_[0]) : 0.5f * m;
         thr[0] = m;
-        depth_db = fmaxf(0.f, fminf(40.f, *s->p[I_DEPTH]));
+        depth_db = clampf(*s->p[I_DEPTH], 0.f, 40.f, 15.f);
     } else {
         if (!s->learnt) thr[0] = thr[1] = 0.f;
         depth_db = s->learnt ? fmaxf(6.f, fminf(24.f, 10.f * log10f(s->floor_[0]) + 88.f)) : 0.f;
@@ -515,6 +526,7 @@ typedef struct { float *p[O_NPORTS], def[O_NPORTS]; float g[2]; } Io;
 static LV2_Handle io_new(const LV2_Descriptor *d, double fs, const char *path, const LV2_Feature *const *f) {
     (void)d; (void)fs; (void)path; (void)f;
     Io *io = calloc(1, sizeof(Io));
+    if (!io) return NULL;
     io->g[0] = io->g[1] = 1.f;
     static const float dv[O_NPORTS] = { 0 };
     defaults(io->p, io->def, dv, O_NPORTS);

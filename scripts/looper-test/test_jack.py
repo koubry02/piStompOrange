@@ -125,6 +125,17 @@ try:
     spec = np.abs(np.fft.rfft(y[:32768] * np.hanning(min(len(y), 32768))))
     f = np.fft.rfftfreq(min(len(y), 32768), 1 / 48000)[np.argmax(spec)] if len(y) else 0
     check("... what the preset played (440 Hz)", abs(f - 440) < 5, "%.1f Hz" % f)
+    # garbage from a confused agent: NaN, infinities, huge numbers, nonsense words, an empty line, an overlong line
+    for line in ("level 1 nan", "level 0 inf", "decay nan", "bpm nan", "bpm 0.0001", "bpm -inf", "threshold nan",
+                 "beats 999999999999", "record 99999", "record -5", "zzz", "", "level", "x" * 5000, "save", "load 0"):
+        say(line)
+    time.sleep(0.6)
+    st_line = next(l for l in reversed(status) if l.startswith('{"tracks"'))
+    st = json.loads(st_line)
+    y = ear.listen(1.0)
+    level2 = 20 * np.log10(np.sqrt(np.mean(y.astype(np.float64) ** 2)) + 1e-12) if len(y) else -240
+    check("garbage commands: still running, the loop still plays, the status still reads",
+          lp.poll() is None and level2 > -15 and "nan" not in st_line and "inf" not in st_line, "%.1f dB" % level2)
     # a preset change: the plugin goes, another comes
     preset.close()
     preset = Preset("effect_7", 660)

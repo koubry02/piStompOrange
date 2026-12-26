@@ -412,8 +412,12 @@ static void pickup_run(LV2_Handle h, uint32_t n) {
     int source = (int)lrintf(pk_port(k, PK_SOURCE, 0));
     int target = (int)lrintf(pk_port(k, PK_TARGET, 0));
     int position = (int)lrintf(pk_port(k, PK_POSITION, 0));
-    float tone = pk_port(k, PK_TONE, 1), mix = pk_port(k, PK_MIX, 1);
-    float level = powf(10.f, pk_port(k, PK_LEVEL, 0) / 20.f);
+    float tone = pk_port(k, PK_TONE, 1), mix = pk_port(k, PK_MIX, 1), lv = pk_port(k, PK_LEVEL, 0);
+    if (!(tone == tone)) tone = 1;                                  /* not a number: the default */
+    if (!(mix == mix)) mix = 1;
+    if (!(lv == lv)) lv = 0;
+    mix = mix < 0 ? 0 : mix > 1 ? 1 : mix;
+    float level = powf(10.f, (lv < -24 ? -24 : lv > 24 ? 24 : lv) / 20.f);
     if (source < 0 || source >= PK_NTYPES) source = 0;
     if (target < 0 || target >= PK_TARGETS) target = 0;
     if (position < 0 || position > 2) position = 0;

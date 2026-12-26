@@ -324,5 +324,32 @@ p.run(x, block=4096)
 ns = (time.perf_counter() - t0) / len(x) * 1e9
 print("     everything on: %.0f ns a sample on this computer (the pedal is slower)" % ns)
 
+# Hostile control values (a corrupt preset, a confused host): NaN, infinities, huge and negative numbers on every
+# control of every plugin in the bundle: every output stays a number (one NaN would silence the chain until a restart)
+AUDIO = {b"#split": range(10), b"#merge": range(10), b"#in": range(2), b"#out": range(4), b"#pickup": range(2)}
+NP = {b"#split": 13, b"#merge": 23, b"#in": 19, b"#out": 10, b"#pickup": 11}
+bad_cases = []
+for di in range(8):
+    dp = lib.lv2_descriptor(di)
+    if not dp:
+        break
+    D = dp.contents
+    tag = D.URI[D.URI.index(b"#"):]
+    for v in (float("nan"), float("inf"), -float("inf"), 1e30, -1e30, -5.0, 99999.0):
+        h = D.instantiate(C.pointer(D), FS, b"", None)
+        ctl = [C.c_float(v) for _ in range(NP[tag])]
+        bufs = [np.zeros(256, np.float32) for _ in range(NP[tag])]
+        for pi in range(NP[tag]):
+            D.connect_port(h, pi, bufs[pi].ctypes.data if pi in AUDIO[tag] else C.addressof(ctl[pi]))
+        sig = rng.normal(0, 0.3, 256).astype(np.float32)
+        for _ in range(40):
+            for pi in AUDIO[tag]:
+                bufs[pi][:] = sig
+            D.run(h, 256)
+        if not all(np.isfinite(b).all() for b in bufs):
+            bad_cases.append("%s %g" % (tag.decode(), v))
+        D.cleanup(h)
+check("hostile control values on every plugin: every output stays a number", not bad_cases, ", ".join(bad_cases[:6]))
+
 print("ALL GOOD" if not fails else "%d FAILED" % fails)
 sys.exit(1 if fails else 0)

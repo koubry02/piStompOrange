@@ -18,6 +18,7 @@
 #include <jack/jack.h>
 #include <poll.h>
 #include <stdatomic.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -202,6 +203,7 @@ int main(int argc, char **argv) {
         while (linein_next(&in, line, sizeof line)) {
             char w[16] = {0}; float a1 = 0, a2 = 0, a3 = 0, a4 = 0;
             int nw = sscanf(line, "%15s %f %f %f %f", w, &a1, &a2, &a3, &a4);
+            if (!isfinite(a1) || !isfinite(a2) || !isfinite(a3) || !isfinite(a4) || fabsf(a1) > 1e6f) continue;   /* garbage */
             if (!strcmp(w, "start")) { push_cmd(JC_START); if (J.follow_tempo) jf_listen(&J, &F); }
             else if (!strcmp(w, "stop")) push_cmd(JC_STOP);
             else if (!strcmp(w, "stopnow")) push_cmd(JC_STOP_NOW);
@@ -213,7 +215,9 @@ int main(int argc, char **argv) {
             else if (!strcmp(w, "toggle")) push_cmd(JC_TOGGLE);
             else if (!strcmp(w, "arm")) { J.follow_tempo = 1; jam_arm(&J, &A, &F); }
             else if (!strcmp(w, "style") && nw >= 2) {
-                int s = (int)a1; if (s >= 0 && s < J.nstyles) { J.style = s; J.bass_voice = styles[s].bass_voice; if (!J.follow_tempo || J.state != JS_PLAYING) J.bpm_to = styles[s].bpm; }
+                int s = (int)a1;
+                if (s < 0 || s >= J.nstyles) continue;           /* no such style: nothing changes (not even the kit) */
+                J.style = s; J.bass_voice = styles[s].bass_voice; if (!J.follow_tempo || J.state != JS_PLAYING) J.bpm_to = styles[s].bpm;
                 int want = styles[J.style].kit;
                 if (want != J.kit && !J.kits[want]) {          /* its kit, loaded here, put in between blocks */
                     JamKit *k = jl_kit(kits_txt, want, root, fs);

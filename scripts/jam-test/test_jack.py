@@ -129,6 +129,16 @@ try:
     time.sleep(1.5)
     y = ear.listen(2.0)
     check("a kit change while playing (loaded off the audio thread)", last()["kit"] == 5 and db(rms(y)) > -30)
+    # garbage from a confused agent: NaN, infinities, huge numbers, out-of-range indexes, nonsense, an overlong line
+    for line in ("levels nan nan", "levels inf 1", "style nan", "style -1", "style 99999", "kit inf", "kit 2147483648",
+                 "bpm nan", "bpm 1e30", "follow nan 1 1 1", "ending 7", "bass -3", "zzz", "", "x" * 5000):
+        say(line)
+    time.sleep(1.0)
+    y = ear.listen(1.5)
+    st = last()
+    check("garbage commands: still playing, same style and kit, every sample a number",
+          jam.poll() is None and st["state"] == "playing" and st["kit"] == 5 and np.isfinite(y).all() and db(rms(y)) > -30
+          and 40 <= st["bpm"] <= 240, "%.1f dB, %s bpm, %s, kit %s, alive %s" % (db(rms(y)), st["bpm"], st["state"], st["kit"], jam.poll() is None))
     say("stop")
     t0 = time.time()
     while time.time() - t0 < 12 and last()["state"] != "stopped":

@@ -138,8 +138,9 @@ docs/TONEMATCH.md.
 
 ## Pickup (sound like another guitar)
 
-Add the Pickup block (EQ) first in the chain. It makes your pickup sound like a single coil, a P90, a humbucker, a
-hot humbucker, an active pickup or an acoustic guitar. On Auto it works out your pickup by itself while you play,
+Tap the input of a lane and switch Pickup on (it is built into the input, after hum and noise). It makes your pickup
+sound like a single coil, a P90, a humbucker, a hot humbucker, an active pickup, an acoustic guitar (small body,
+jumbo, piezo) or one of ten named classics (50s single coil, Tele bridge and neck, Jazzmaster, PAF, Firebird...). On Auto it works out your pickup by itself while you play,
 and follows when you switch pickups. Built from 338 measured pickups and 360 recordings of a real acoustic. See
 docs/PICKUP.md.
 

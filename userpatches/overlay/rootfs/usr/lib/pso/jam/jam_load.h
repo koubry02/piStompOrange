@@ -220,6 +220,7 @@ static JamKit *jl_kit(const char *path, int index, const char *root, float fs) {
             if (kit) break;
             if (k != index) continue;
             kit = calloc(1, sizeof *kit);
+            if (!kit) break;
             char *bar = strchr(line, '|');
             if (!bar) { free(kit); kit = NULL; break; }
             *bar = 0;
