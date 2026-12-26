@@ -16,7 +16,7 @@
       54.6 %; IDMT 83 %), a recorded bass, steadier chords, fills at the player's phrase ends,
       listen then come in on the one, Half time / Double time, a rest is not a stop
 - [ ] The band, next steps (docs/BAND-PLAN.md): tempo further (95 % asked; 78.9 % now): longer listening when unsure,
-      more real guitar data (GOAT and MoisesDB once access is granted); a bass player trained on real bass lines; the
+      more real guitar data (GOAT and MoisesDB once access is granted); the
       chords quicker on fast changes (IDMT 70 % against 78 % before, for half the jumping). Genre detection was tried
       and dropped (19 %, about chance)
 - [ ] On the board after the next image: the new band's listening (comes in after about 5 s, on the one), Half time
@@ -42,7 +42,8 @@
       - the AVRCP title and artist from a phone.
       Then the tone map with more reference guitars, and the measured MUSDB results in docs/TONEMATCH.md.
 - [x] Jam: the trained drummer (Groove MIDI Dataset): ghost notes, accents, feel; docs/JAM.md
-- [ ] Jam: the bass trained the same way (bass lines with chords: Lakh MIDI or Guitar Pro files' bass tracks)
+- [x] Jam: the bass player learned from real bass lines (27 Dec: Lakh MIDI clean, 1.14 million bars, 12,280 songs;
+      `jam/bassplayer.h`, `jam/bass_library.h`)
 - [ ] Tone match: test the published CI map against no map and the local one (8 MUSDB songs and the presets: distance
       to the real guitar, renders, seconds, the nearest point alone); a map check in the tests; a compact map format
       (numbered chains or binary, 1 to 4 MB)
