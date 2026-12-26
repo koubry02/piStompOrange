@@ -49,7 +49,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
         }
         val used = loopTracks.sumOf { it.length * it.layers } / 240.0
         return JSONObject(loopCfg.toString()).put("running", true).put("tracks", t).put("memory", used.coerceAtMost(1.0)).put("seconds", 240)
-            .put("found_tempo", 0.0).put("loops", JSONArray().apply { savedLoops.forEach { (n, sz) -> put(JSONObject().put("name", n).put("size", sz).put("mtime", 1_766_000_000L)) } })
+            .put("found_tempo", 0.0).put("dry_now", loopCfg.optBoolean("dry") && loopTracks.all { it.state == "empty" }).put("loops", JSONArray().apply { savedLoops.forEach { (n, sz) -> put(JSONObject().put("name", n).put("size", sz).put("mtime", 1_766_000_000L)) } })
     }
     // the band: a style, a state and when it began (clock ms); the demo plays G D Em C, four bars each chord round
     private val jamStyles = listOf("Rock" to 112, "Hard Rock" to 132, "Pop" to 104, "Funk" to 100, "Disco" to 120, "Hip Hop" to 90,
@@ -614,7 +614,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             }
             "/api/looper" -> {
                 if (o.has("action")) looperDo(o.getString("action"), o.optInt("track"))
-                listOf("autorec", "sync", "set_tempo", "countin", "decay", "threshold").forEach { k -> if (o.has(k)) loopCfg.put(k, o.get(k)) }
+                listOf("autorec", "sync", "set_tempo", "countin", "decay", "threshold", "dry").forEach { k -> if (o.has(k)) loopCfg.put(k, o.get(k)) }
                 if (o.has("level")) loopTracks[o.optInt("track").coerceIn(0, 2)].level = o.getDouble("level")
                 return looperJson()
             }

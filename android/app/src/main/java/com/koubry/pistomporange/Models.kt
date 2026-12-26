@@ -272,7 +272,10 @@ data class LooperState(val running: Boolean = false, val tracks: List<LoopTrack>
                        val threshold: Float = -34f, val memory: Float = 0f, val seconds: Int = 120, val foundTempo: Double = 0.0,
                        val loops: List<SavedLoop> = emptyList(), val countIn: Boolean = false,
                        /** How many outputs of the preset the looper hears (0: nothing reaches it; -1: not known yet). */
-                       val sources: Int = -1) {
+                       val sources: Int = -1,
+                       /** Record before the effects (the loops play into the preset, re-amped live); [dryNow]: how the
+                        *  looper is wired now (the setting takes effect once every track is empty). */
+                       val dry: Boolean = false, val dryNow: Boolean = false) {
     val anyLoop get() = tracks.any { it.state != "empty" && it.state != "armed" && it.state != "counting" }
     companion object {
         fun from(o: JSONObject): LooperState {
@@ -283,7 +286,7 @@ data class LooperState(val running: Boolean = false, val tracks: List<LoopTrack>
                 o.optDouble("threshold", -34.0).toFloat(), o.optDouble("memory", 0.0).toFloat(), o.optInt("seconds", 120),
                 o.optDouble("found_tempo", 0.0),
                 (0 until (l?.length() ?: 0)).map { val x = l!!.getJSONObject(it); SavedLoop(x.optString("name"), x.optLong("size"), x.optLong("mtime")) },
-                o.optBoolean("countin"), o.optInt("sources", -1))
+                o.optBoolean("countin"), o.optInt("sources", -1), o.optBoolean("dry"), o.optBoolean("dry_now", o.optBoolean("dry")))
         }
     }
 }

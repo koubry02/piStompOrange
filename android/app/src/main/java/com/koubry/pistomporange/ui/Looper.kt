@@ -152,6 +152,7 @@ fun LooperPage(vm: PedalViewModel, onBack: () -> Unit) {
                 "Start at the first note: a press arms the track and recording starts when you play, pick attack and all.",
                 "In time with the tempo: loops end on a whole beat at the preset's tempo (a whole bar when close). Count in clicks a bar first.",
                 "Off the tempo, the first loop can set it: delays, the metronome and the drums follow it.",
+                "Record before the effects and the loops play through the preset: change presets and the loop changes sound with them.",
                 "Saved loops stay on the pedal. Load one into an empty track to play over it, or share it to your phone.",
                 "On a footswitch: hold for a second and a half to undo, three seconds to clear the track.")
         }
@@ -178,6 +179,13 @@ fun LooperPage(vm: PedalViewModel, onBack: () -> Unit) {
             if (l.sync && !l.autorec) ListRow("Count in a bar", trailing = { Toggle(l.countIn, { vm.setLooper(countIn = it) }) })
             if (!l.sync) ListRow("First loop sets the tempo", value = if (l.foundTempo > 0) "%.1f bpm".format(l.foundTempo) else null,
                 trailing = { Toggle(l.setTempo, { vm.setLooper(setTempo = it) }) })
+            Text("Record", style = T.label, modifier = Modifier.padding(top = 12.dp, bottom = 8.dp))
+            Segmented(listOf("After the effects", "Before the effects"), if (l.dry) 1 else 0, { vm.setLooper(dry = it == 1) })
+            Text(when {
+                l.dry != l.dryNow && l.anyLoop -> "Changes once the loops are cleared"
+                l.dry -> "The loops play through the preset: change it and they change sound. They share it with your playing."
+                else -> "The loops play back as recorded, sound and all."
+            }, style = T.small, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
             LevelSlider("Overdub fade", (1f - l.decay) * 100f, 0f..50f,
                 if (l.decay >= 0.995f) "Off" else "%.0f%% each round".format((1f - l.decay) * 100)) { vm.setLooper(decay = 1f - (it.toInt() / 100f)) }
 

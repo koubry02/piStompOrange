@@ -3,13 +3,15 @@
  *
  * It records what the preset sends to the outputs: whatever feeds system:playback_1/2 from mod-host's plugins (or
  * straight from an input, on the Empty preset). It wires itself to those sources and again whenever the graph
- * changes (a preset change). Its own outputs go to system:playback_1/2, next to the preset.
+ * changes (a preset change). Its own outputs go to system:playback_1/2, next to the preset. Or, set to record before
+ * the effects, it records the inputs and plays into the preset (re-amped live: rewire()).
  *
  * The agent starts it (pso-looper <seconds of memory>) and talks to it one line at a time:
  *   in:  button|record|play|overdub|stop|undo|redo|clear|multiply|reverse|half|fade <track 0-2>
  *        stopall | playall | clearall
  *        level <track> <0..1>   bpm <tempo, 0 = none>   beats <per bar>   autorec 0|1   countin 0|1   threshold <0..1>
  *        decay <0..1>   save <track or -1 for all> <file.wav>   load <track> <file.wav>
+ *        source dry|wet (before or after the effects: rewire() below; only while every track is empty)
  *   out: a JSON status line every 100 ms (and at once after a command): tracks, memory, the tempo a fresh loop has.
  * The realtime callback takes commands from a lock-free queue; files are read and written on the main thread.
  */
@@ -89,9 +91,7 @@ static int join_jack(void) {
     jack_set_graph_order_callback(client, on_graph, NULL);
     jack_on_shutdown(client, on_shutdown, NULL);
     if (jack_activate(client)) { jack_client_close(client); client = NULL; return -1; }
-    jack_connect(client, "pso-looper:out_l", "system:playback_1");
-    jack_connect(client, "pso-looper:out_r", "system:playback_2");
-    atomic_store(&graph_changed, 1);
+    atomic_store(&graph_changed, 1);                    /* rewire() connects both sides, wet or dry */
     return 0;
 }
 
@@ -103,34 +103,81 @@ static int ours(const char *p) {
     return strncmp(p, "pso-", 4) && strncmp(p, "alsa", 4) && strncmp(p, "bluealsa", 8);
 }
 
-static void rewire(void) {
-    const char *outs[2] = { "system:playback_1", "system:playback_2" };
-    jack_port_t *ins[2] = { in_l, in_r };
-    for (int c = 0; c < 2; c++) {
-        jack_port_t *pb = jack_port_by_name(client, outs[c]);
-        if (!pb) continue;
-        const char **src = jack_port_get_all_connections(client, pb);
-        const char **have = jack_port_get_all_connections(client, ins[c]);
-        char mine[128]; snprintf(mine, sizeof mine, "%s", jack_port_name(ins[c]));
-        for (int i = 0; src && src[i]; i++) {
-            if (!ours(src[i])) continue;
-            int there = 0;
-            for (int j = 0; have && have[j]; j++) if (!strcmp(have[j], src[i])) there = 1;
-            if (!there) jack_connect(client, src[i], mine);
-        }
-        for (int j = 0; have && have[j]; j++) {
-            int still = 0;
-            for (int i = 0; src && src[i]; i++) if (!strcmp(have[j], src[i])) still = 1;
-            if (!still) jack_disconnect(client, have[j], mine);
-        }
-        if (c == 0) {
-            int n = 0;
-            for (int i = 0; src && src[i]; i++) if (ours(src[i])) n++;
-            sources = n;
-        }
-        if (src) jack_free(src);
-        if (have) jack_free(have);
+/* Before the effects ("source dry"): the loops record the guitar as it comes in (system:capture_1/2) and play back
+ * into wherever those inputs go (the preset's In blocks, the band's ear), so the preset plays them live: change the
+ * preset and the loops change sound with it. Only while every track is empty, so a loop is never recorded twice
+ * (once dry, then again through the preset). */
+static int dry, want_dry;   /* as wired now; as asked for (taken as soon as every track is empty) */
+static const char *cap_prefix = "system:capture_";   /* the inputs (PSO_LOOPER_CAPTURE: the tests' stand-in guitar) */
+
+static int has(const char **list, const char *p) {
+    for (int i = 0; list && list[i]; i++) if (!strcmp(list[i], p)) return 1;
+    return 0;
+}
+
+/* the output connections the looper made itself (others, like the band listening to the loops, are left alone) */
+static char made[2][64][128];
+static int nmade[2];
+
+static void sync_out(int c, jack_port_t *port, const char **want, int n) {
+    const char **have = jack_port_get_all_connections(client, port);
+    char mine[128]; snprintf(mine, sizeof mine, "%s", jack_port_name(port));
+    for (int i = 0; i < n; i++) if (!has(have, want[i])) jack_connect(client, mine, want[i]);
+    for (int j = 0; j < nmade[c]; j++) {
+        int keep = 0;
+        for (int i = 0; i < n; i++) if (!strcmp(made[c][j], want[i])) keep = 1;
+        if (!keep && has(have, made[c][j])) jack_disconnect(client, mine, made[c][j]);
     }
+    nmade[c] = 0;
+    for (int i = 0; i < n && i < 64; i++) snprintf(made[c][nmade[c]++], sizeof made[c][0], "%s", want[i]);
+    if (have) jack_free(have);
+}
+
+/* an input's connections become exactly want[0..n) */
+static void sync_port(jack_port_t *port, const char **want, int n, int is_input) {
+    const char **have = jack_port_get_all_connections(client, port);
+    char mine[128]; snprintf(mine, sizeof mine, "%s", jack_port_name(port));
+    for (int i = 0; i < n; i++)
+        if (!has(have, want[i])) { if (is_input) jack_connect(client, want[i], mine); else jack_connect(client, mine, want[i]); }
+    for (int j = 0; have && have[j]; j++) {
+        int keep = 0;
+        for (int i = 0; i < n; i++) if (!strcmp(have[j], want[i])) keep = 1;
+        if (!keep) { if (is_input) jack_disconnect(client, have[j], mine); else jack_disconnect(client, mine, have[j]); }
+    }
+    if (have) jack_free(have);
+}
+
+static void rewire(void) {
+    jack_port_t *ins[2] = { in_l, in_r }, *outs[2] = { out_l, out_r };
+    for (int c = 0; c < 2; c++) {
+        char pb[32], cap[96]; snprintf(pb, sizeof pb, "system:playback_%d", c + 1); snprintf(cap, sizeof cap, "%s%d", cap_prefix, c + 1);
+        const char *win[64], *wout[64]; int ni = 0, no = 0;
+        const char **lst = NULL;
+        if (!dry) {
+            jack_port_t *p = jack_port_by_name(client, pb);
+            lst = p ? jack_port_get_all_connections(client, p) : NULL;
+            for (int i = 0; lst && lst[i] && ni < 64; i++) if (ours(lst[i])) win[ni++] = lst[i];
+            if (p) wout[no++] = pb;
+            sync_port(ins[c], win, ni, 1);
+            sync_out(c, outs[c], wout, no);
+        } else {
+            jack_port_t *p = jack_port_by_name(client, cap);
+            if (p) win[ni++] = cap;
+            lst = p ? jack_port_get_all_connections(client, p) : NULL;
+            /* where the input goes: the preset, never the pedal's own listeners (the tuner, the meters; the band
+             * listens to the looper's outputs by itself) or ourselves */
+            for (int i = 0; lst && lst[i] && no < 64; i++) if (ours(lst[i])) wout[no++] = lst[i];
+            sync_port(ins[c], win, ni, 1);
+            sync_out(c, outs[c], wout, no);
+        }
+        if (c == 0) sources = ni;
+        if (lst) jack_free(lst);
+    }
+}
+
+static int all_empty(void) {
+    for (int k = 0; k < LOOPER_TRACKS; k++) if (L.t[k].state != LS_EMPTY || L.t[k].len) return 0;
+    return 1;
 }
 
 static const char *state_name(int s) {
@@ -151,8 +198,8 @@ static void status(void) {
     }
     float tp = atomic_load(&tempo_found);
     printf("],\"memory\":%.3f,\"seconds\":%.0f,\"autorec\":%d,\"decay\":%.2f,\"bpm\":%.2f,\"found_tempo\":%.2f,"
-           "\"found_beats\":%d,\"sources\":%d}\n", (double)L.used / L.cap, L.cap / 2 / L.fs, L.autorec, L.decay, L.bpm, tp,
-           atomic_load(&tempo_beats), sources);
+           "\"found_beats\":%d,\"sources\":%d,\"dry\":%d,\"want_dry\":%d}\n", (double)L.used / L.cap, L.cap / 2 / L.fs, L.autorec, L.decay, L.bpm, tp,
+           atomic_load(&tempo_beats), sources, dry, want_dry);
 }
 
 /* WAV out: 32-bit float stereo, the track (or every track) mixed as it plays now, one round of the longest. */
@@ -253,6 +300,7 @@ int main(int argc, char **argv) {
     if (looper_init(&L, fs, (uint64_t)(seconds * fs))) { fprintf(stderr, "pso-looper: not enough memory\n"); return 1; }
     /* every page now, and kept in memory: no page fault ever reaches the audio thread */
     memset(L.pool, 0, L.cap * sizeof(float));
+    if (getenv("PSO_LOOPER_CAPTURE")) cap_prefix = getenv("PSO_LOOPER_CAPTURE");
     mlockall(MCL_CURRENT | MCL_FUTURE);
     if (join_jack()) { fprintf(stderr, "pso-looper: cannot join JACK\n"); return 1; }
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -267,6 +315,7 @@ int main(int argc, char **argv) {
             if (client) { jack_client_close(client); client = NULL; }
             if (++wait >= 5) { wait = 0; if (!join_jack()) { atomic_store(&jack_gone, 0); fprintf(stderr, "pso-looper: back on JACK\n"); } }
         }
+        if (want_dry != dry && all_empty()) { dry = want_dry; atomic_store(&graph_changed, 1); }
         if (client && !atomic_load(&jack_gone) && atomic_exchange(&graph_changed, 0)) rewire();
         int ct = L.closed_track;
         if (ct >= 0 && ct != last_closed) {          /* a fresh loop: what tempo is it? */
@@ -290,6 +339,7 @@ int main(int argc, char **argv) {
             else if (!strcmp(w, "countin") && nw >= 2) L.countin = atoi(a) != 0;
             else if (!strcmp(w, "threshold") && nw >= 2) { float v = strtof(a, NULL); if (isfinite(v)) L.threshold = v < 0.001f ? 0.001f : v > 1.f ? 1.f : v; }
             else if (!strcmp(w, "decay") && nw >= 2) { float d = strtof(a, NULL); if (isfinite(d)) L.decay = d < 0 ? 0 : d > 1 ? 1 : d; }
+            else if (!strcmp(w, "source") && nw >= 2) want_dry = !strcmp(a, "dry");   /* dry | wet */
             else if (!strcmp(w, "save") && nw == 3) printf("{\"saved\":%s,\"file\":\"%s\"}\n", save(atoi(a), b) ? "false" : "true", b);
             else if (!strcmp(w, "load") && nw == 3) printf("{\"loaded\":%s,\"file\":\"%s\"}\n", load(atoi(a), b) ? "false" : "true", b);
             status();

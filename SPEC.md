@@ -806,7 +806,12 @@ inputs to whatever feeds `system:playback_1/2` (mod-host's plugins, a monitor cl
 such as MOD's `mod-monitor`, or `system:capture_*` on the Empty preset) except the pedal's own players (`pso-*`: the
 band, the metronome, Tone match) and a phone over Bluetooth (`alsa*`), and again on every graph change; its outputs
 go to `system:playback_1/2`. Its status says how many sources it hears (`sources`); with none the Looper page says
-"The looper hears nothing from the preset". The core (`looper.h`) is
+"The looper hears nothing from the preset". Record before the effects (setting `dry`, command `source dry|wet`,
+status `dry` as wired and `want_dry` as asked): its inputs take `system:capture_1/2` instead and its outputs go
+wherever those inputs go (the preset's In blocks and `pso-jam:in`, never the tuner, the meters or itself), so the
+preset plays the loops live and a preset change re-amps them; it switches only once every track is empty (a loop
+is never recorded dry and then again through the preset). After the effects stays the default: plain playback,
+the loops never share the preset with the live guitar. The core (`looper.h`) is
 realtime safe: constant work per sample, one memory pool taken at the start (pre-touched and locked), no locks.
 
 - Three tracks, stereo. Track 1 sets the loop; tracks 2 and 3 are rounded to whole multiples of it and stay in step

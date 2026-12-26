@@ -8,6 +8,8 @@ Settings (kept in /var/lib/pso/looper.json):
   set_tempo   with sync off: a fresh first loop sets the board tempo (delays, metronome and drums follow it)
   decay       overdubs let the older layers fade (1 = keep them all)
   threshold   auto-record: how loud the first note must be (dBFS)
+  dry         record before the effects: loops of the guitar as it comes in, played into the preset (a preset change
+              re-amps them); takes effect once every track is empty
 """
 import json
 import os
@@ -49,7 +51,7 @@ class Looper:
         self.status = {}
         self.replies = []
         self.cfg = {"autorec": False, "sync": True, "set_tempo": True, "countin": False, "decay": 1.0, "threshold": -34.0,
-                    "levels": [1.0, 1.0, 1.0]}
+                    "levels": [1.0, 1.0, 1.0], "dry": False}
         try:
             with open(self.PATH) as f:
                 self.cfg.update({k: v for k, v in json.load(f).items() if k in self.cfg})
@@ -92,6 +94,7 @@ class Looper:
         self._say("autorec %d" % (1 if c["autorec"] else 0))
         self._say("countin %d" % (1 if c["countin"] else 0))
         self._say("decay %.3f" % float(c["decay"]))
+        self._say("source %s" % ("dry" if c["dry"] else "wet"))
         self._say("threshold %.5f" % (10 ** (float(c["threshold"]) / 20.0)))
         for k, v in enumerate(c["levels"][:3]):
             self._say("level %d %.3f" % (k, float(v)))
@@ -150,7 +153,7 @@ class Looper:
 
     def set(self, p):
         with self.lock:
-            for k in ("autorec", "sync", "set_tempo", "countin"):
+            for k in ("autorec", "sync", "set_tempo", "countin", "dry"):
                 if k in p:
                     self.cfg[k] = str(p[k]).lower() in ("1", "true", "on")
             if "decay" in p:
@@ -176,7 +179,8 @@ class Looper:
             {"state": "empty", "length": 0, "position": 0, "layers": 0, "undo": 0, "redo": 0, "reverse": 0, "half": 0,
              "level": self.cfg["levels"][k]} for k in range(3)],
             "memory": st.get("memory", 0.0), "seconds": st.get("seconds", memory_seconds()),
-            "found_tempo": st.get("found_tempo", 0.0), "sources": st.get("sources", -1), "loops": self.list_loops()}
+            "found_tempo": st.get("found_tempo", 0.0), "sources": st.get("sources", -1),
+            "dry_now": bool(st.get("dry", 1 if self.cfg["dry"] else 0)), "loops": self.list_loops()}
 
     # -------------------------------------------------------------- saved loops
     def list_loops(self):

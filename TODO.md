@@ -136,7 +136,10 @@
 - [x] A full looper: record, overdub, play, stop, undo and redo, clear (footswitches, MIDI, the app); three tracks
       of layers; half speed, reverse, fade out; loops end on the tempo's beat or bar; a bar of count-in; across
       preset changes; save, load, share as WAV; memory shown
-- [ ] Looper, still open: record before the effects (the dry guitar, re-amped live) as well as after
+- [x] Looper: record before the effects as an option (Looper page, Record: After the effects, the default, plain
+      playback; Before the effects, loops of the dry guitar played into the preset, re-amped live by a preset change;
+      switches once every track is empty, so a loop is never recorded twice); test_dry.py
+- [ ] On the board: the looper before the effects (a preset change re-amps the loop; the band hears it; CPU unchanged)
 - [ ] AIRSTEP Kat: XSONIC's own table says the Kat Edition has no Bluetooth MIDI (only the full AIRSTEP has it); its
       Bluetooth is a bridge for the BTS app, and it talks to the Katana over USB as the USB host. So over Bluetooth
       the pedal may see nothing from its switches without a Katana on the other end (maybe the amp's replies, which

@@ -2342,9 +2342,10 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
 
     private var looperJob: Job? = null
     fun setLooper(autorec: Boolean? = null, sync: Boolean? = null, setTempo: Boolean? = null, decay: Float? = null,
-                  threshold: Float? = null, level: Pair<Int, Float>? = null, countIn: Boolean? = null) {
+                  threshold: Float? = null, level: Pair<Int, Float>? = null, countIn: Boolean? = null, dry: Boolean? = null) {
         val l = looper
         looper = l.copy(autorec = autorec ?: l.autorec, sync = sync ?: l.sync, setTempo = setTempo ?: l.setTempo, countIn = countIn ?: l.countIn,
+            dry = dry ?: l.dry,
             decay = decay ?: l.decay, threshold = threshold ?: l.threshold,
             tracks = level?.let { (k, v) -> l.tracks.mapIndexed { i, t -> if (i == k) t.copy(level = v) else t } } ?: l.tracks)
         looperJob?.cancel()
@@ -2352,7 +2353,7 @@ class PedalViewModel(app: Application) : AndroidViewModel(app) {
             if (decay != null || threshold != null || level != null) delay(150)
             val b = JSONObject()
             autorec?.let { b.put("autorec", it) }; sync?.let { b.put("sync", it) }; setTempo?.let { b.put("set_tempo", it) }
-            countIn?.let { b.put("countin", it) }
+            countIn?.let { b.put("countin", it) }; dry?.let { b.put("dry", it) }
             decay?.let { b.put("decay", it) }; threshold?.let { b.put("threshold", it) }
             level?.let { b.put("track", it.first).put("level", it.second) }
             runCatching { looperPost(b) }.onFailure { message = it.message }
