@@ -26,8 +26,8 @@
 #define AN_NB_LO 36               /* its first note (MIDI) */
 #define AN_CTX 3                  /* hops of it the chord network reads: this one and the two before */
 #ifndef AN_MIX
-#define AN_MIX 0.5f               /* chords from the network's notes (chordnet.h) half, the spectrum's peaks half: better
-                                     than either alone (GuitarSet's held-out player and IDMT); 0: the peaks alone */
+#define AN_MIX 0.35f              /* chords from the network's notes (chordnet.h), blended with the spectrum's peaks:
+                                     better than either alone (weight chosen on GuitarSet's held-out player); 0: peaks */
 #endif
 #define AN_FLUX_LEN 1024          /* note-start function history, in hops (about 44 s) */
 

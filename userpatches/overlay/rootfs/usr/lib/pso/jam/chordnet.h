@@ -1,9 +1,10 @@
 /*
  * Jam: the chord's notes as a small network hears them ("deep chroma"): the log-frequency spectrum of this hop and
  * the two before (analysis.h) through two layers of 256, to 12 outputs, one per pitch class. Trained on GuitarSet's
- * played notes (every string, accompaniment and solo takes) with every key shift (scripts/band-train/chord_train.py,
- * CN_H=256; the weights in chordnet_model.h are generated). About 125 000 multiply-adds a hop (every 43 ms), off the
- * audio thread: well under a millisecond on the A53.
+ * played notes (every string, accompaniment and solo takes), each take also as other guitars through the pedal's
+ * Pickup block, with every key shift (scripts/band-train/chord_train.py prep --pickups 2, then train with CN_H=256;
+ * the weights in chordnet_model.h are generated). About 125 000 multiply-adds a hop (every 43 ms), off the audio
+ * thread: about a millisecond on the A53.
  */
 #ifndef PSO_JAM_CHORDNET_H
 #define PSO_JAM_CHORDNET_H

@@ -758,12 +758,13 @@ kits and their licences, and the tests are in `docs/JAM.md`.
     The chord is decided each half beat from everything heard in it, the low notes counting towards the root, and a
     change must be worth a cost (a causal hidden Markov model, `jam/chordvote.h`): about half the changes of reading
     every hop, at the same accuracy on GuitarSet (`scripts/band-test/eval_chords.py`; numbers in docs/BAND-PLAN.md).
-    What it hears: half a small network's notes (`jam/chordnet.h`: a log-frequency spectrum, one bin a semitone,
+    What it hears: a small network's notes (`jam/chordnet.h`: a log-frequency spectrum, one bin a semitone,
     this hop and the two before, through two layers of 256; trained on GuitarSet's played notes with every key shift,
-    `scripts/band-train/chord_train.py`; IDMT never trained on), half the spectrum's peaks (`AN_MIX`). Against the
-    peaks alone: IDMT root 71.6 to 73.6 %, major/minor 68.5 to 71.4 %; GuitarSet's held-out player 69.5 to 70.0 %
-    and 65.6 to 67.3 %, with no more changes. The network alone hears IDMT best (74.1 %) but takes the passing notes
-    of jazz and bossa comping for changes; the blend is better on both.
+    each take also as other guitars through the pedal's Pickup block, `scripts/band-train/chord_train.py`; IDMT never
+    trained on), blended 35 % with the spectrum's peaks (`AN_MIX`, chosen on GuitarSet's held-out player). Against
+    the peaks alone: IDMT root 71.6 to 72.8 %, major/minor 68.5 to 71.6 %; GuitarSet's held-out player 69.5 to
+    70.3 % and 65.6 to 67.4 %, with no more changes. The network alone hears IDMT best (74 %) but takes the passing
+    notes of jazz and bossa comping for changes; the blend is better on both.
     Between decisions it switches early when the new chord already beats the current one clearly (from 30 % of the
     half beat on, by a margin), so a change on the beat is played within it: root right 71.6 % on IDMT (69.9 %
     before) and 74.9 % on GuitarSet comp (73.9 %), for about 8 % more changes.

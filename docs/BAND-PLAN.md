@@ -270,10 +270,14 @@ export); GuitarSet only (CC BY 4.0), player 5 held out for checking; IDMT never 
 | Network, trained on chord names | 71.6 % | 64.6 % | 72.0 % | 65.5 % | 50 |
 | Network, trained on the played notes (128 wide) | 73.2 % | 71.7 % | 67.2 % | 64.9 % | 64 |
 | Network, played notes, 256 wide | 74.1 % | 72.5 % | 67.6 % | 64.7 % | 64 |
-| Half network (256), half peaks (shipped) | 73.6 % | 71.4 % | 70.0 % | 67.3 % | 55 |
+| Half network (256), half peaks | 73.6 % | 71.4 % | 70.0 % | 67.3 % | 55 |
+| Network trained also on other guitars (Pickup block), half | 73.8 % | 72.5 % | 69.0 % | 66.2 % | 57 |
+| The same, 35 % network (shipped; weight chosen on player 5) | 72.8 % | 71.6 % | 70.3 % | 67.4 % | 54 |
 
 Training on the notes actually played (GuitarSet's string-by-string annotations) beat training on the chord names:
 a third that wasn't played stays out, so power chords and the major/minor check still work, and the solo takes
 teach it too. Alone, the network hears the passing notes of jazz and bossa comping as changes; the blend keeps the
 gain on IDMT and is better than the peaks on GuitarSet too. The blend weight was chosen on GuitarSet player 5 alone.
+The last two rows are within noise of the half blend; the network trained on other guitars was kept because the
+pedal will hear guitars GuitarSet doesn't have (humbuckers, P90s), and its weight was not chosen on IDMT.
 Next: more varied guitars to train on (GOAT, once access is granted), distorted DI, a bass-note output for the root.
