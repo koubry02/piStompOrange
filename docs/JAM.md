@@ -30,7 +30,12 @@ listens to the dry guitar (`system:capture_1`) and the looper's output, and play
     own feel (the kick on the beat, the snare a touch late, hats a touch early) and a few ms of human timing. Choke
     groups (open hat), pan as heard from the audience, a small room, glue compression and a soft limiter (peaks
     under -1 dBFS).
-  - Bass: Karplus-Strong in five voices (fingered, picked, slap, upright, synth), with muting at note-off.
+  - Bass: five voices (fingered, picked, slap, upright, synth). The plucked ones are a digital waveguide per string,
+    two strings taking turns (the hand mutes the last note in a few ms): pluck position, pickup position (the string
+    less its mirror image), an all-pass for a stiff string, a low-pass loop brighter when played harder, an amp
+    (low end, gentle compression, a top that opens with the playing). In tune to a cent (the loop filters' phase
+    delay is taken off the string). Played with accents (the one, the beats, the notes between), louder when the
+    guitar digs in, with the drummer's kick or a touch behind the beat.
   - The sequencer:
     - verse and chorus, an intro, an ending, and fills before every change;
     - a crash after a fill, and a fill going up into a chorus;
