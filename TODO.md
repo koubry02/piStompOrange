@@ -51,9 +51,12 @@
 - [x] Jam: the trained drummer (Groove MIDI Dataset): ghost notes, accents, feel; docs/JAM.md
 - [x] Jam: the bass player learned from real bass lines (27 Dec: Lakh MIDI clean, 1.14 million bars, 12,280 songs;
       `jam/bassplayer.h`, `jam/bass_library.h`)
+- [x] Tone match: a map check in the tests (test_tonemap.py: every point a chain the pedal can build, the header's
+      count, tone lengths, nearest finds a point itself first; the image's map and, with TONEMAP=, the published one:
+      both pass, 560 and 23306 points)
 - [ ] Tone match: test the published CI map against no map and the local one (8 MUSDB songs and the presets: distance
-      to the real guitar, renders, seconds, the nearest point alone); a map check in the tests; a compact map format
-      (numbered chains or binary, 1 to 4 MB)
+      to the real guitar, renders, seconds, the nearest point alone); a compact map format (numbered chains or
+      binary, 1 to 4 MB; changing it means a map rebuild, so with the next map change)
 - [x] Tone match: a brighter cab IR for songs brighter than our cabs (MUSDB's 80s Rock asked for +10 dB at 4 to 8 kHz):
       "piStompOrange 1x12 open back", made by cabir.py like the 2x12 (+8 dB at 4 to 8 kHz over it, less low end),
       made by the agent on start after an update; the builder tries it with the other cabs
