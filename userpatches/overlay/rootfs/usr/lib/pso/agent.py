@@ -31,6 +31,9 @@ import emptyboard  # noqa: E402
 import looper_ctl  # noqa: E402
 import jam_ctl  # noqa: E402
 import tonematch_ctl  # noqa: E402
+import xruntrace  # noqa: E402
+
+TRACE = xruntrace.Trace()   # what was going on at each dropout
 from board import Board, http_json  # noqa: E402
 
 API_PORT = 8090
@@ -1051,6 +1054,10 @@ def cpu_sampler():
             prev = cur
         except OSError:
             pass
+        try:
+            TRACE.sample()
+        except Exception:  # noqa: BLE001
+            pass
         time.sleep(2)
 
 
@@ -1116,6 +1123,16 @@ def guard():
                                 ts - STATE["last_load"] < GRACE_AFTER_LOAD)
                     if not in_grace:
                         STATE["xruns_window"].append(ts)
+                try:
+                    pol = "/sys/devices/system/cpu/cpufreq/policy0/"
+                    mhz = lambda f: int(open(pol + f).read()) // 1000 if os.path.exists(pol + f) else None
+                    ev = TRACE.snapshot(ts, since_start=round(ts - jack_started_at(), 1),
+                                        since_load=round(ts - STATE["last_load"], 1) if STATE["last_load"] else None,
+                                        preset=STATE["board"], mhz=mhz("scaling_cur_freq"), max_mhz=mhz("cpuinfo_max_freq"),
+                                        temp=STATE["temp"], cpu=STATE["cpu"])
+                    log("dropout:", ev["cause"])
+                except Exception as e:  # noqa: BLE001
+                    log("dropout trace:", e)
                 if LEDS:
                     LEDS.flash()
         if time.time() - last_tick >= 30:
@@ -2481,6 +2498,7 @@ def diag():
         "cards": read("/proc/asound/cards"),
         "problems": sh(["journalctl", "-b", "-p", "warning", "--no-pager", "-o", "short-monotonic", "-n", "40"], timeout=10).splitlines(),
         "journal": journal.splitlines(),
+        "dropouts": TRACE.events[-10:],
     }
 
 
@@ -2492,7 +2510,8 @@ def log_report():
         if len(w) == 3 and w[0] == "Device":
             bt.append(w[2].strip())
     extra = {"jack": sh(["sh", "-c", "journalctl -b -u jack --no-pager -o cat | grep -i -c xrun"], timeout=10) + " dropout lines",
-             "update": json.dumps(update_status(), default=str)[:4000]}
+             "update": json.dumps(update_status(), default=str)[:4000],
+             "dropouts, what was going on at each (the last 40)": xruntrace.text(TRACE.events)}
     return logreport.build(sh, tune.read_conf(), read_version(), diag(), token=api_token(), hostname=socket.gethostname(),
                            bt_names=bt, extra=extra)
 

@@ -65,7 +65,9 @@
   name boxes (docs/UX-AUDIT.md)
 - [x] UI pass, then UX pass, over the whole app: the killer features (Band, Looper, Play along, Tone match) up front
       in a Play tab, nothing hidden in Settings; no AI tells (docs/UX-AUDIT.md), DESIGN.md
-- [ ] Dropout trace (what caused each xrun) and independent lanes on different cores
+- [x] Dropout trace: at each dropout the agent records what was going on (busiest programs, interrupts, network, CPU
+      speed and heat, time since the audio start and the last preset load) and a likely cause, in the logs and /api/diag
+- [ ] Independent lanes on different cores; read the dropout trace from the board first
 - [ ] On the board after the next image: the Band (start when I play, chords, chorus when digging in, a solo, the
       ending; a footswitch mapped to it; CPU next to a NAM preset); a JACK restart with loops and the band playing
 - [ ] On the board after the next image: the looper (Gig view and the Looper page, a footswitch mapped to it): record,
