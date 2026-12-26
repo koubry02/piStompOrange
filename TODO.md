@@ -9,10 +9,11 @@
       - Looper: no sound from it
       - A log the pedal sends somewhere it can be read remotely
 - [x] The band, step 1 (26 Dec, docs/BAND-PLAN.md): a beat network trained on real guitar playing only, tempo from
-      onsets + its tempo head + the style's tempo (tempo right on 70.5 % of 610 unseen takes, was 54.6 %; IDMT 76 %),
+      onsets + its tempo head + the style's tempo, steady following (tempo right on 78.9 % of 610 unseen takes, was
+      54.6 %; IDMT 83 %), a recorded bass, steadier chords, fills at the player's phrase ends,
       listen then come in on the one, Half time / Double time, a rest is not a stop
 - [ ] The band, next steps (docs/BAND-PLAN.md): genre detection, chords per beat and solo hold, more patterns, a
-      modelled bass; tempo further (95 % asked; 70.5 % now): longer listening when unsure, re-checking the tempo
+      modelled bass; tempo further (95 % asked; 78.9 % now): longer listening when unsure, re-checking the tempo
       while playing, more real guitar data (GOAT and MoisesDB once access is granted)
 - [ ] On the board after the next image: the new band's listening (comes in after about 5 s, on the one), Half time
       and Double time, a bar's rest and a last ringing chord

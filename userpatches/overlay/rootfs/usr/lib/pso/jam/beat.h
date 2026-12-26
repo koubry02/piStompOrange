@@ -49,6 +49,8 @@ typedef struct {
     double bpm0, period, next_beat, lock_t, played_t, check_t;
     int bar_pos;                   /* after the lock: how many beats past the bar's one the first beat is (-1: unsure) */
     double prior_bpm;              /* the tempo the chosen style is usually played at (0: none) */
+    long lock_f;                   /* the frame it locked at */
+    int re_t, re_p;                /* re-checks in a row that disagreed with the tempo, with the beat's place */
     double phase_scale;            /* the beat-finding signal's scale (onsets: 1 / their loudest while listening) */
     float bar_sure;
 } BeatTrack;
@@ -152,6 +154,22 @@ static inline double bt_ac_at(const float *ac, int maxlag, double lag) {
 #define BT_PRIOR_OCT 0.5
 #define BT_COMB_FLOOR 0.02
 #define BT_SURE 0.0
+#ifndef BT_PERIOD_GAIN
+#define BT_PERIOD_GAIN 0.02        /* following: how much of a beat's timing error goes into the tempo (steady: a drummer
+                                    * keeps time, it doesn't chase every note) */
+#endif
+#ifndef BT_PHASE_GAIN
+#define BT_PHASE_GAIN 0.2          /* ... and into where the next beat falls */
+#endif
+#ifndef BT_RANGE
+#define BT_RANGE 0.03              /* the tempo stays within this share of the one taken */
+#endif
+#ifndef BT_RECHECK_TEMPO
+#define BT_RECHECK_TEMPO 0         /* the two-second re-check may change the tempo */
+#endif
+#ifndef BT_RECHECK_PHASE
+#define BT_RECHECK_PHASE 1         /* ... and move the beat */
+#endif
 
 /* the best tempo over the last n frames, and how clearly it stands out: the comb (the beat output's autocorrelation
  * at one to four beats), the tempo head's log-likelihoods averaged since listening began, a gentle prior; summed */
@@ -291,8 +309,27 @@ static inline int bt_step_bar(BeatTrack *b, double ahead, double *beat_t, double
             b->next_beat = last;
             while (b->next_beat < b->t) { b->next_beat += b->period; if (b->bar_pos >= 0) b->bar_pos = (b->bar_pos + 1) % beats; }
             b->locked = 1; b->lock_t = b->t; b->played_t = -1; b->check_t = b->next_beat;
+            b->lock_f = b->nf; b->re_t = b->re_p = 0;
         }
         return 0;
+    }
+    /* every two seconds, a fresh look at the last eight: the tempo, and where the beat is. Two looks in a row that
+     * disagree with what the band plays, and it moves: a drummer who finds they have drifted, or took the wrong beat */
+    if (b->nf - b->lock_f >= 200 && (b->nf - b->lock_f) % 200 == 0) {
+        int n = (int)(b->nf - b->from); if (n > 800) n = 800;
+        float sure;
+        double bpm2 = bt_tempo(b, n, &sure), cur = 60.0 / b->period;
+        if (BT_RECHECK_TEMPO && fabs(log2(bpm2 / cur)) > 0.04) {
+            if (++b->re_t >= 2) { b->bpm0 = bpm2; b->period = 60.0 / bpm2; b->re_t = 0; b->check_t = b->next_beat; }
+        } else b->re_t = 0;
+        int np = n < 400 ? n : 400;
+        double last = bt_last_beat(b, np, 60.0 / b->period);
+        double d = fmod(last - b->next_beat, b->period);
+        if (d > 0.5 * b->period) d -= b->period;
+        if (d < -0.5 * b->period) d += b->period;
+        if (BT_RECHECK_PHASE && fabs(d) > 0.12 * b->period) {
+            if (++b->re_p >= 2) { b->next_beat += d; b->check_t = b->next_beat; b->re_p = 0; }
+        } else b->re_p = 0;
     }
     /* follow: a beat whose surroundings have been heard pulls the next one */
     double w = 0.2 * b->period;
@@ -304,10 +341,10 @@ static inline int bt_step_bar(BeatTrack *b, double ahead, double *beat_t, double
         for (long f = c - ww; f <= c + ww; f++) { float v = bt_act(b, f)[BT_PHASE_COL] * (float)b->phase_scale; if (v > pk) { pk = v; at = f; } }
         if (pk > 0.3f) {
             double err = (at - c) / BT_FPS, p0 = 60.0 / b->bpm0;
-            b->next_beat += 0.4 * err;
-            b->period += 0.1 * err;
-            if (b->period < p0 / 1.05) b->period = p0 / 1.05;
-            if (b->period > p0 * 1.05) b->period = p0 * 1.05;
+            b->next_beat += BT_PHASE_GAIN * err;
+            b->period += BT_PERIOD_GAIN * err;
+            if (b->period < p0 / (1 + BT_RANGE)) b->period = p0 / (1 + BT_RANGE);
+            if (b->period > p0 * (1 + BT_RANGE)) b->period = p0 * (1 + BT_RANGE);
         }
         b->check_t = check + b->period;
         if (b->check_t < b->next_beat - 0.5 * b->period) b->check_t = b->next_beat;

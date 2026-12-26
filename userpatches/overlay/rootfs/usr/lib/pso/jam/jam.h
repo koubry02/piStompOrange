@@ -153,6 +153,8 @@ typedef struct {
     int hi_bars, lo_bars;
     int cur_root;                        /* the bass's current chord root */
     volatile int next_root;              /* the next bar's chord root, when the progression is known (-1: not known) */
+    volatile int phrase_len;             /* the player's phrase in bars, once the progression is known (0: not known) */
+    volatile long phrase_first;          /* a bar (the band's count, from its beat) where one of those phrases starts */
     int walk;                            /* walking bass: last note */
     /* room */
     float cb[4][2400]; int cbl[4], cbw[4]; float cbz[4];
@@ -530,7 +532,16 @@ static inline void jam_bar(Jam *J, JamStyle *S) {
     if (J->next_part != J->part && (was_fill || !S->nfill)) { J->part = J->next_part; J->bar_in_phrase = 0; }
     if (was_fill && J->part == 0) jam_hit(J, DR_CRASH, 0.85f, 0);  /* after a fill: a crash on one */
     /* this bar is a fill when something changes after it, or a phrase of eight ends */
-    if (J->next_part != J->part || (J->ending_bar && J->end_kind != 2) || (J->bar_in_phrase % 8) == 7) jam_pick_fill(J, S);
+    /* a fill at the end of the player's phrase: once the progression is known, its last bar (eight bars or the
+     * progression's length, whichever is longer); not knowing the player's phrase while following them, none (a fill
+     * in the middle of their phrase is worse than no fill); leading on its own, every eight bars */
+    int phrase_end = 0;
+    if (J->phrase_len > 0) {
+        long cb = (long)floor(J->beat / S->beats + 0.5);
+        long off = ((cb - J->phrase_first) % J->phrase_len + J->phrase_len) % J->phrase_len;
+        phrase_end = off == J->phrase_len - 1 && J->bar_in_phrase >= 4;
+    } else if (!J->follow_tempo && !J->follow_chords) phrase_end = (J->bar_in_phrase % 8) == 7;
+    if (J->next_part != J->part || (J->ending_bar && J->end_kind != 2) || phrase_end) jam_pick_fill(J, S);
 }
 
 /* The trained drummer plays the bar starting at step k0 of part P: what the style writes goes in, the bar as a drummer

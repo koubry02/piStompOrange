@@ -36,12 +36,15 @@ def lib_for(model_dir):
     lib.js_style_name.restype = C.c_char_p
     lib.js_levels.argtypes = [C.c_float, C.c_float]
     lib.js_bass_kit.argtypes = [C.c_char_p]
+    lib.js_drummer_load.argtypes = [C.c_char_p]
     return lib
 
 
 def band(lib, drums, x, style, old):
     lib.js_init2(FS, 1 if old else 0)
     ns = lib.js_load(os.path.join(JAM, "kits.txt").encode(), drums.encode(), os.path.join(JAM, "styles.txt").encode())
+    # the trained drummer, as on the pedal (without it the grooves play as written)
+    lib.js_drummer_load(os.path.join(JAM, "drummer.bin").encode())
     fb = os.path.join(drums, "Fashionbass")
     if os.path.isdir(fb) and not os.environ.get("MODELLED_BASS"):
         lib.js_bass_kit(fb.encode())

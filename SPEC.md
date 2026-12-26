@@ -724,7 +724,9 @@ kits and their licences, and the tests are in `docs/JAM.md`.
   Free Music Archive songs with the guitar split out and GuitarSet, never on IDMT, `scripts/band-train/`) gives a
   beat and downbeat signal and how likely each tempo is. The tempo is scored over what was heard: the onsets'
   comb, the network's tempo head, and a preference for the chosen style's tempo (half an octave wide). The beats
-  are found by dynamic programming over the onsets, then followed (phase quickly, tempo within 5 %). The bar's one
+  are found by dynamic programming over the onsets, then followed steadily (the tempo within 3 %, moved by 2 % of
+  each beat's error; the beat's place pulled by 20 %, and re-checked every two seconds over the last few: two checks
+  in a row a beat-fraction off move it). The bar's one
   comes from the downbeat signal when it is clear, else from where the chord changes land. `PSO_JAM_OLD_TEMPO=1`
   runs the earlier tempo finder (`analysis.h`). Results and how they were measured: `docs/BAND-PLAN.md`.
 - Following you, each one a setting:
@@ -732,6 +734,8 @@ kits and their licences, and the tests are in `docs/JAM.md`.
     in on the one at your tempo (on the next beat when the one isn't clear). Start now with following on: the band
     plays its style's tempo and moves to yours once it's sure.
   - Half time, Double time (`half`, `double`): one press when the band took half or twice your beat.
+  - Fills: at a change of part, and once the progression is known, on the last bar of the player's phrase (eight
+    bars, or the progression if longer); while following and not knowing the phrase, none.
   - Follow my chords: the bass plays your chord, including power chords; under a solo, the progression it learned.
     The chord is decided each half beat from everything heard in it, the low notes counting towards the root, and a
     change must be worth a cost (a causal hidden Markov model, `jam/chordvote.h`): about half the changes of reading

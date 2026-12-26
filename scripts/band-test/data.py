@@ -63,6 +63,8 @@ def idmt(root, guitars=("Career SG", "Ibanez 2820")):
                 if not row or not row[0].strip():
                     continue
                 t = float(row[0]); pos = row[1].split(":")
+                if "." not in pos[0] or (beats and t <= beats[-1]):
+                    continue                     # the files end with rows that are not beats ("1,1", "8,4", "4,4")
                 beats.append(t)
                 if pos[0].endswith(".1"):
                     downs.append(t)

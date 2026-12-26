@@ -20,6 +20,16 @@ Beat F-measure: IDMT 0.527 (old 0.553), GuitarSet 0.448 (old 0.386). Weakest: re
 chops: 50 %, though 97 % at half or double), GuitarSet jazz (51 %) and solos (59 %). For scale, Beat This!
 (ISMIR 2024, the strongest offline tracker, the whole recording at once) gets 70.7 % on the same 610 takes.
 
+Following, measured again the same day (the tempo the band plays at the end of each take, not only as it comes in):
+the first version picked the right tempo as it came in (78.5 %) and then drifted away from it while playing (70.5 %),
+pushed by every strum off the beat. Now the tempo moves only slowly (2 % of each beat's error, within 3 %), the beat's
+place is pulled gently (20 %), and every two seconds the band looks again at the last few seconds for where the beat
+is, moving when two looks in a row say it is a beat-fraction off (a drummer who notices). Chosen on GuitarSet players
+0 to 2; on all 610 takes: tempo right 78.9 % (IDMT 83.2 %, 97.2 % counting half or double time; GuitarSet 75.8 %),
+beat F 0.488. Letting the re-check change the tempo too was worse (65.4 %): it is off.
+Fills: once the progression is known, only on the last bar of the player's phrase (eight bars, or the progression
+if longer); not knowing it while following, none.
+
 How it was kept honest: training used real playing only (867 Free Music Archive songs with the guitar split out by
 Demucs and their beats marked by Beat This! on the full mix, and GuitarSet players 3 to 5); the decoder's settings
 were chosen on GuitarSet players 0 to 2, never trained on; IDMT was used for nothing but this final score. The 95 %
@@ -40,6 +50,13 @@ something (a causal HMM): half the jumping, as steady as the music on IDMT; the 
 (every 1.5 s), which the band now takes up to half a beat later. Tried and dropped: waiting a fixed time before
 taking a chord, or voting once a beat (both lost 10 to 20 points); chord shapes learned from GuitarSet (no better
 than the written ones on players it hadn't heard).
+
+Genre detection (step 2) was tried and not shipped: a linear model over what the band hears while it listens (the
+tempo, where notes fall in the beat, notes per beat, distortion, chord colours, notes at once), trained on GuitarSet
+and 867 Free Music Archive guitar parts with their genre tags, was right on 19 % of IDMT's takes (seven kinds: about
+chance) and 28 % on GuitarSet players left out. The guitar alone, this way, doesn't tell the genres apart, and the
+guitars split out of songs don't sound like DI playing. The style stays the player's choice (it also tells the band
+roughly how fast to expect).
 
 What did not help, measured: a learned tempo ranker over comb candidates (overfits: 50.8 % leaving a dataset out);
 the network's own beat output in the comb (worse than plain onsets when deciding early); a stronger tempo-head
