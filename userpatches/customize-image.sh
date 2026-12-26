@@ -259,6 +259,9 @@ find /tmp -mindepth 1 -maxdepth 1 ! -name overlay ! -name customize-image.sh -ex
 # ---------------------------------------------------------------- ownership check
 # Fail the build if a system folder or one of our files does not belong to root.
 wrong=$( { stat -c '%u %n' / /etc /usr /usr/lib /usr/local /var /boot
-	(cd "$OVERLAY/rootfs" && find . -mindepth 1 -printf '/%P\0') | xargs -0 stat -c '%u %n'; } | awk '$1 != 0')
+	# (files the build removed again, such as Live Room's source FLACs once decoded, are skipped)
+	(cd "$OVERLAY/rootfs" && find . -mindepth 1 -printf '/%P\0') | while IFS= read -r -d '' f; do
+		if [[ -e $f || -L $f ]]; then stat -c '%u %n' "$f"; fi
+	done; } | awk '$1 != 0')
 if [[ -n $wrong ]]; then echo "not owned by root:" >&2; echo "$wrong" >&2; exit 1; fi
 echo "=== piStompOrange customization done"
