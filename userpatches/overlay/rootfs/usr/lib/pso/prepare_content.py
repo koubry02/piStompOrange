@@ -140,7 +140,8 @@ def install_factory(pedalboards, user_files, data, src=FACTORY, lv2=None):
             shutil.rmtree(os.path.join(pedalboards, b), ignore_errors=True)
     emptyboard.write_default(pedalboards)
     irs = os.path.join(user_files, "Speaker Cabinets IRs", "piStompOrange")
-    cabir.write(os.path.join(irs, "piStompOrange 2x12.wav"))
+    for name, stages in cabir.CABS.items():
+        cabir.write(os.path.join(irs, name), stages)
     # the bundle comes as a Debian package (/usr/lib/lv2) or in the plugin tarball (~/.lv2)
     roots = [r for r in (lv2, "/usr/lib/lv2", "/usr/local/lib/lv2") if r]
     for name, rel in IRS_1960.items():

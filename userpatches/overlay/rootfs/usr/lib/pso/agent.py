@@ -3221,9 +3221,31 @@ def save_stereo_fix(gen=None):
         log("stereo fix not saved:", e)
 
 
+def builtin_irs():
+    """The cab IRs the pedal makes itself (cabir.py): one added by an update (the open-back 1x12) is made on the next
+    start, not only on a new image. Never overwrites one that is there."""
+    try:
+        import cabir
+        d = os.path.join(USER_FILES, "Speaker Cabinets IRs", "piStompOrange")
+        for name, stages in cabir.CABS.items():
+            path = os.path.join(d, name)
+            if not os.path.exists(path):
+                cabir.write(path + ".part", stages)
+                os.replace(path + ".part", path)
+                for p in (d, path):
+                    try:
+                        shutil.chown(p, "pistomp", "pistomp")
+                    except (LookupError, OSError):
+                        pass
+                log("made the cab IR", name)
+    except Exception as e:  # noqa: BLE001
+        log("cab IRs:", e)
+
+
 def main():
     global BOARD
     load_marks()
+    threading.Thread(target=builtin_irs, daemon=True).start()
     api_token()
     web_firewall()
     BOARD = Board(log)

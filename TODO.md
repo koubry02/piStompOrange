@@ -50,9 +50,10 @@
 - [ ] Tone match: test the published CI map against no map and the local one (8 MUSDB songs and the presets: distance
       to the real guitar, renders, seconds, the nearest point alone); a map check in the tests; a compact map format
       (numbered chains or binary, 1 to 4 MB)
-- [ ] Tone match: a brighter cab IR (open-back 1x12 or a Fender 2x12) for songs brighter than our cabs: on MUSDB's
-      80s Rock the match EQ asks for +10 dB at 4 to 8 kHz that the 2x12 and 4x12 IRs don't pass, so the build stays
-      behind the closest factory preset there
+- [x] Tone match: a brighter cab IR for songs brighter than our cabs (MUSDB's 80s Rock asked for +10 dB at 4 to 8 kHz):
+      "piStompOrange 1x12 open back", made by cabir.py like the 2x12 (+8 dB at 4 to 8 kHz over it, less low end),
+      made by the agent on start after an update; the builder tries it with the other cabs
+- [ ] Tone match: re-run MUSDB's 80s Rock (and the 8 songs) with the open-back 1x12 among the cabs
 - [x] Tone match: TONE3000 lookup on its own (the player's amps and full rigs listed, Get it fetches the best capture
       to the pedal, Build again with it reuses the recording and the picked-out guitars)
 - [x] Fourth UX pass: every screen recorded and every flow walked; pedal not answering shown, preset delete, name

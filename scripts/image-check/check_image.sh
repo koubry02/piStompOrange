@@ -83,7 +83,7 @@ pbs=$(dbg "ls -p /home/pistomp/data/.pedalboards" | cut -d/ -f6 | grep -c '\.ped
 ((pbs == 22)) || bad "$pbs presets, not the 20 factory ones, Empty and mod-ui's default"
 dbg "cat /home/pistomp/data/.pedalboards/default.pedalboard/default.ttl" | grep -q 'ingen:block' && bad "default.pedalboard is still pi-Stomp's"
 exists /home/pistomp/data/.pedalboards/Orange_Crunch.pedalboard/Orange_Crunch.ttl || bad "no factory presets"
-for ir in "piStompOrange 2x12" "1960 4x12 SM57" "1960 4x12 U87"; do
+for ir in "piStompOrange 2x12" "piStompOrange 1x12 open back" "1960 4x12 SM57" "1960 4x12 U87"; do
 	exists "/home/pistomp/data/user-files/Speaker Cabinets IRs/piStompOrange/$ir.wav" || bad "no $ir IR"
 done
 exists /home/pistomp/data/user-files/"NAM Models/Tone3000/_current.nam" || bad "no default amp for the NAM preset"

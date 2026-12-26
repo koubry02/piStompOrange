@@ -120,7 +120,9 @@ journal in RAM, `vm.swappiness=1`, small dirty-page limits, unneeded timers mask
   its first sound is loud; a 26 dB level spread. Those plugins are now refused (`board.BROKEN`, not in the list). `prepare_content.py` removes every other board (the
   plugin bundle's pi-Stomp boards; Empty stays), copies these in, links the files they load from user-files (the
   NAM preset plays `NAM Models/Tone3000/_current.nam`, the IR loader `Speaker Cabinets IRs/piStompOrange/piStompOrange
-  2x12.wav`, a cab IR made at build time by `cabir.py`), adds their tags to `pso-presets.json` and puts them in
+  2x12.wav`, a cab IR made at build time by `cabir.py`, which also makes `piStompOrange 1x12 open back.wav`, the
+  bright open-back cab tone match tries for bright songs; the agent makes either on start when it is missing, so an
+  update brings it too), adds their tags to `pso-presets.json` and puts them in
   the bank in order. Every preset has an In (hum Auto; noise Auto on the high-gain and fuzz ones) and an Out.
   Orange Crunch loads at power-on. 22 boards in all: these, Empty, and mod-ui's own fallback `default.pedalboard`
   (mod-ui loads it when a preset can't be read and copies one in when it is missing), rewritten as In straight to

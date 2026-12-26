@@ -91,7 +91,8 @@ class Catalog:
                      and "gain" in knob_roles(x["uri"])]
         self.drives = [x["uri"] for x in items if x.get("category") == "drive" and ok(x["uri"]) and "gain" in knob_roles(x["uri"])]
         self.user_files = user_files
-        self.irs = sorted(self._files("Speaker Cabinets IRs", (".wav",)))[:12]
+        # ours first (the 2x12, the open-back 1x12 and the 1960 4x12s), so a crowded IR folder never pushes them out
+        self.irs = sorted(self._files("Speaker Cabinets IRs", (".wav",)), key=lambda p: ("/piStompOrange/" not in p, p))[:12]
         self.nams = sorted(self._files("NAM Models", (".nam",)), key=lambda p: ("_current" not in p, p))[:4]
         self.cab_amps = {u for u in self.amps if any(p["symbol"].upper() in ("CABSWITCH", "CAB") for p in PG.DB[u]["ports"])}
 
