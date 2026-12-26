@@ -24,7 +24,7 @@
       the acoustic without fizz, Auto's "sounds like", CPU with it on
 - [ ] The band, next steps (docs/BAND-PLAN.md): tempo further (95 % asked; 78.9 % now): longer listening when unsure,
       more real guitar data (GOAT and MoisesDB once access is granted); the
-      chords quicker on fast changes (in part: early switching when the new chord is clear took IDMT to 71.6 %; deciding at each strum was worse; what is left is the chord reading itself, not its timing). Genre detection was tried
+      chords quicker on fast changes (in part: early switching when the new chord is clear took IDMT to 71.6 %; deciding at each strum was worse; then the chord reading: a network hearing the notes, blended with the peaks: IDMT root 73.6 %, maj/min 71.4 %; next, more varied guitars to train on). Genre detection was tried
       and dropped (19 %, about chance)
 - [ ] On the board after the next image: the new band's listening (comes in after about 5 s, on the one), Half time
       and Double time, a bar's rest and a last ringing chord

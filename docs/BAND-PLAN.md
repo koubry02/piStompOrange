@@ -256,3 +256,24 @@ fixes were measured (`scripts/band-test/eval_chords.py`, IDMT root right and cha
 | Early switch, margin 4 | 70.4 %, 43.6 | 74.3 %, 48.5 |
 
 Margin 2: most of the gain for under a tenth more changes (the band was called flaky; jumping was the complaint).
+
+## Chord recognition: a network that hears the notes (December 2026)
+
+In place of picking spectrum peaks, a small causal network ("deep chroma", Korzeniowski and Widmer, ISMIR 2016) reads
+a log-frequency spectrum (72 semitones, C2 to B7, this hop and the two before) and says which of the 12 pitch classes
+sound. The chord templates and the vote after it are unchanged. `scripts/band-train/chord_train.py` (prep, train,
+export); GuitarSet only (CC BY 4.0), player 5 held out for checking; IDMT never trained on.
+
+| What it hears from | IDMT root | IDMT maj/min | GuitarSet player 5 root | maj/min | changes a minute |
+|---|---|---|---|---|---|
+| Spectrum peaks (before) | 71.6 % | 68.5 % | 69.5 % | 65.6 % | 56 |
+| Network, trained on chord names | 71.6 % | 64.6 % | 72.0 % | 65.5 % | 50 |
+| Network, trained on the played notes (128 wide) | 73.2 % | 71.7 % | 67.2 % | 64.9 % | 64 |
+| Network, played notes, 256 wide | 74.1 % | 72.5 % | 67.6 % | 64.7 % | 64 |
+| Half network (256), half peaks (shipped) | 73.6 % | 71.4 % | 70.0 % | 67.3 % | 55 |
+
+Training on the notes actually played (GuitarSet's string-by-string annotations) beat training on the chord names:
+a third that wasn't played stays out, so power chords and the major/minor check still work, and the solo takes
+teach it too. Alone, the network hears the passing notes of jazz and bossa comping as changes; the blend keeps the
+gain on IDMT and is better than the peaks on GuitarSet too. The blend weight was chosen on GuitarSet player 5 alone.
+Next: more varied guitars to train on (GOAT, once access is granted), distorted DI, a bass-note output for the root.

@@ -25,8 +25,9 @@
 #define AN_NB 72                  /* the log-frequency spectrum: one bin a semitone, C2 (65 Hz) to B7 (3951 Hz) */
 #define AN_NB_LO 36               /* its first note (MIDI) */
 #define AN_CTX 3                  /* hops of it the chord network reads: this one and the two before */
-#ifndef AN_DEEP
-#define AN_DEEP 1                 /* chords from the network's notes (chordnet.h); 0: from the spectrum's peaks */
+#ifndef AN_MIX
+#define AN_MIX 0.5f               /* chords from the network's notes (chordnet.h) half, the spectrum's peaks half: better
+                                     than either alone (GuitarSet's held-out player and IDMT); 0: the peaks alone */
 #endif
 #define AN_FLUX_LEN 1024          /* note-start function history, in hops (about 44 s) */
 
@@ -65,7 +66,7 @@ typedef struct {
     float drive;                  /* how distorted the guitar sounds: energy 2-6 kHz against 80 Hz-1 kHz, smoothed */
     float spec[AN_CTX][AN_NB];    /* the log-frequency spectrum of the last AN_CTX hops, 0..1 (spec[0]: this hop) */
     float dchroma[12];            /* the chord's notes as the network hears them (chordnet.h), summing to 1 */
-    float chord_ch[12];           /* what chords are read from: dchroma (or the peaks' chroma with AN_DEEP 0) */
+    float chord_ch[12];           /* what chords are read from: dchroma and the peaks' chroma, blended (AN_MIX) */
     float bass_ch[12];            /* this hop: the lowest notes (peaks under 260 Hz, the lowest counting most), by pitch class */
 } Analysis;
 
@@ -328,7 +329,7 @@ static inline void an_hop(Analysis *a, const float *x) {
     if (sum > 0) for (int i = 0; i < 12; i++) ch[i] /= sum;
     memcpy(a->chroma, ch, sizeof ch);
     cn_run(&a->spec[0][0], a->dchroma);
-    memcpy(a->chord_ch, AN_DEEP ? a->dchroma : ch, sizeof ch);
+    for (int i = 0; i < 12; i++) a->chord_ch[i] = AN_MIX * a->dchroma[i] + (1 - AN_MIX) * ch[i];
     /* the low notes: what a chord's root usually is (peaks are in rising frequency: the first strong one is the lowest) */
     memset(a->bass_ch, 0, sizeof a->bass_ch);
     {
