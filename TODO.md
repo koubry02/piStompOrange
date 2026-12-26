@@ -1,6 +1,13 @@
 # TODO
 
 ## Now
+- [ ] On the board, first try of v0.2.72 (26 Dec), to debug with access to the pedal:
+      - Play along: doesn't work
+      - Tone match: couldn't get it to work yet
+      - Band: promising, needs a lot of refinement; it starts when you play, and the tempo from your playing doesn't
+        work, or barely
+      - Looper: no sound from it
+      - A log the pedal sends somewhere it can be read remotely
 - [x] Tone map from the app (Settings, Updates, "Get the newer map", 25 Dec): no image needed when the map is
       published later or improved; nothing downloads unless tapped. A signature on the map still to do
 - [x] Pickup block (25 Dec): your pickup made to sound like a single coil, P90, humbucker, active or an acoustic;
