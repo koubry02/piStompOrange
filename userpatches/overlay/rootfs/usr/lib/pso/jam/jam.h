@@ -140,6 +140,7 @@ typedef struct {
     volatile float note_gap;             /* seconds since the player's last note started */
     int hi_bars, lo_bars;
     int cur_root;                        /* the bass's current chord root */
+    volatile int next_root;              /* the next bar's chord root, when the progression is known (-1: not known) */
     int walk;                            /* walking bass: last note */
     /* room */
     float cb[4][2400]; int cbl[4], cbw[4]; float cbz[4];
@@ -156,6 +157,7 @@ typedef struct {
     const JamDrummer *drummer;
     int use_drummer;                     /* the player's choice (on by default when the drummer is there) */
     void (*hit_log)(int drum, float vel, int delay, long bar, int step);   /* tests only: every hit as it is played */
+    void (*bass_log)(int note, int root, int next_root, long bar, int step);   /* tests only: every bass note */
     int perf_on;
     float perf_v[DR_N][DRM_S], perf_ms[DR_N][DRM_S];
 } Jam;
@@ -169,6 +171,7 @@ static inline void jam_init(Jam *J, float fs) {
     J->follow_chords = 1; J->stop_with_me = 1;
     J->chord_root = -1; J->cur_root = 4;  /* E */
     J->last_note_pos = -1;
+    J->next_root = -1;
     J->fade = 1.f;
     J->rnd = 0x1234567u;
     static const int cl[4] = { 1557, 1617, 1491, 1422 }, al[2] = { 225, 341 };
@@ -338,6 +341,25 @@ static inline float bass_run(Jam *J) {
                 * (0.8f + 0.4f * b->bright_now);
     b->tone += top * (out - b->tone);
     return tanhf(1.5f * b->tone) * 0.8f;
+}
+
+/* Into the next chord: the bar's last note leads to the next bar's root, as a bass player does: a half step below or
+ * above (jazz, blues and soul most of all), its fifth below (rock, pop, punk), or a step below (country, latin).
+ * -1: play the written note. */
+static inline int bass_approach(Jam *J, const JamStyle *S) {
+    int nr = J->next_root;
+    if (nr < 0 || nr == J->cur_root || jam_frand(&J->rnd) > 0.6f) return -1;
+    int base = 28 + ((nr - 4 + 12) % 12);
+    float r = jam_frand(&J->rnd);
+    int g = S->groove;
+    int chromatic = g == 2 || g == 5 || S->swing > 0.1f;      /* jazz, soul, the shuffles */
+    int step = g == 7 || g == 3;                              /* country, latin */
+    int n;
+    if (chromatic) n = r < 0.6f ? base - 1 : base + 1;
+    else if (step) n = r < 0.7f ? base - 2 : base - 1;
+    else n = r < 0.5f ? base - 5 : base - 1;
+    if (n < 28) n += 12;
+    return n;
 }
 
 /* The note a bass grid character asks for, over the chord sounding now. */
@@ -603,7 +625,23 @@ static inline void jam_run(Jam *J, float *ol, float *orr, uint32_t n) {
                         float ms;
                         if (played && J->perf_v[DR_KICK][s_in_bar] > 0) ms = 8.f + J->perf_ms[DR_KICK][s_in_bar];
                         else ms = 6.f + (on_beat ? 0.f : 2.f) + (jam_frand(&J->rnd) + jam_frand(&J->rnd) - 1.f) * 2.5f;
-                        bass_note(J, bass_pick(J, bc), vel, bc == 'x', (int)(ms * J->fs / 1000.f));
+                        int note = bass_pick(J, bc);
+                        /* the bar's last note (nothing more to play in it): lead into the next chord, or at the end of
+                         * a four-bar phrase, an octave pop */
+                        if (bc != 'x' && J->state == JS_PLAYING && !isfill && s_in_bar >= steps_bar - 2 * S->per_beat) {
+                            int last = 1;
+                            for (int q = k + 1; q < ps && q < k + steps_bar - s_in_bar; q++) {
+                                char c2 = P->bass[q];
+                                if (c2 != '.' && c2 != '-') { last = 0; break; }
+                            }
+                            if (last) {
+                                int ap = bass_approach(J, S);
+                                if (ap >= 0) note = ap;
+                                else if (J->bar_in_phrase % 4 == 3 && !on_beat && jam_frand(&J->rnd) < 0.5f) note = 28 + ((J->cur_root - 4 + 12) % 12) + 12;
+                            }
+                        }
+                        if (J->bass_log) J->bass_log(note, J->cur_root, J->next_root, J->bar, s_in_bar);
+                        bass_note(J, note, vel, bc == 'x', (int)(ms * J->fs / 1000.f));
                     }
                 }
             }

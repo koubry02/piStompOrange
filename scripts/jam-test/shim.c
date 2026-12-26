@@ -60,6 +60,11 @@ void js_drummer(int on) { J.use_drummer = on; }
 #define LOGN 200000
 static int lg_d[LOGN], lg_delay[LOGN], lg_step[LOGN]; static float lg_v[LOGN]; static long lg_bar[LOGN]; static int lg_n;
 static void logger(int d, float v, int delay, long bar, int step) { if (lg_n < LOGN) { lg_d[lg_n] = d; lg_v[lg_n] = v; lg_delay[lg_n] = delay; lg_bar[lg_n] = bar; lg_step[lg_n] = step; lg_n++; } }
+static int bl_note[LOGN], bl_root[LOGN], bl_next[LOGN], bl_step[LOGN]; static long bl_bar[LOGN]; static int bl_n;
+static void blogger(int note, int root, int next, long bar, int step) { if (bl_n < LOGN) { bl_note[bl_n] = note; bl_root[bl_n] = root; bl_next[bl_n] = next; bl_bar[bl_n] = bar; bl_step[bl_n] = step; bl_n++; } }
+void js_bass_log(int on) { J.bass_log = on ? blogger : NULL; bl_n = 0; }
+int js_bass_log_n(void) { return bl_n; }
+void js_bass_log_get(int i, int *note, int *root, int *next, long *bar, int *step) { *note = bl_note[i]; *root = bl_root[i]; *next = bl_next[i]; *bar = bl_bar[i]; *step = bl_step[i]; }
 void js_log(int on) { J.hit_log = on ? logger : NULL; lg_n = 0; }
 int js_log_n(void) { return lg_n; }
 void js_log_get(int i, int *d, float *v, int *delay, long *bar, int *step) { *d = lg_d[i]; *v = lg_v[i]; *delay = lg_delay[i]; *bar = lg_bar[i]; *step = lg_step[i]; }

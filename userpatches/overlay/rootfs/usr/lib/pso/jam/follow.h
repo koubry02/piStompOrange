@@ -109,6 +109,14 @@ static inline void jam_follow(Jam *J, Analysis *A, JamFollow *F) {
     /* in: a second of single notes; out: chords again for over half a second (a bend or a double stop isn't) */
     if (!F->soloing && A->solo_for > 1.0f && F->cycle > 0) F->soloing = 1;
     else if (F->soloing && A->chords_for > 0.6f) F->soloing = 0;
+    /* the progression known: the next bar's chord (the bass leads into it) */
+    J->next_root = -1;
+    if (F->cycle > 0 && bar >= 0 && F->nbars >= F->cycle) {
+        long first = F->last_rec_bar - F->cycle + 1;
+        long off = ((bar + 1 - first) % F->cycle + F->cycle) % F->cycle;
+        int c = F->prog[(F->nbars - F->cycle + off) % JF_BARS];
+        if (c >= 0) J->next_root = c / 2;
+    }
     if (F->soloing && bar >= 0) {
         long first = F->last_rec_bar - F->cycle + 1;            /* the band bar the cycle's first recorded bar was */
         long off = ((bar - first) % F->cycle + F->cycle) % F->cycle;

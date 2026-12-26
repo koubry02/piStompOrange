@@ -162,6 +162,7 @@ lib.js_load(os.path.join(JAM, "kits.txt").encode(), DRUMS.encode(), os.path.join
 rock = names.index("Rock")
 lib.js_style(rock); lib.js_kit(0); lib.js_bass(0)
 lib.js_follow(1, 1, 1, 1); lib.js_count_in(0); lib.js_bpm(120.0)
+lib.js_bass_log(1)
 lib.js_arm()
 log = []
 dbg = []
@@ -222,6 +223,22 @@ louder = [p for t, p in parts if 10 * 4 * beat + 6 < t < 20 * 4 * beat]
 softer = [p for t, p in parts if t < 9 * 4 * beat]
 check("playing harder brings the chorus groove", louder and np.mean(louder) > 0.6 and softer and np.mean(softer) < 0.3,
       "chorus %.0f%% of loud bars, %.0f%% of soft ones" % (100 * np.mean(louder) if louder else 0, 100 * np.mean(softer) if softer else 0))
+# into the next chord: once the progression is known, some bars end on a note leading to the next bar's root (a half
+# step below or above, or its fifth or a step below), and never most of them
+nb = lib.js_bass_log_n()
+I = C.c_int; L_ = C.c_long
+rows = []
+for i in range(nb):
+    n_, r_, x_, b_, s_ = I(), I(), I(), L_(), I()
+    lib.js_bass_log_get(i, C.byref(n_), C.byref(r_), C.byref(x_), C.byref(b_), C.byref(s_))
+    rows.append((n_.value, r_.value, x_.value, b_.value, s_.value))
+last_in_bar = {}
+for n_, r_, x_, b_, s_ in rows:
+    if x_ >= 0 and x_ != r_:
+        last_in_bar[b_] = (n_, x_)
+leads = sum(1 for n_, x_ in last_in_bar.values() if (n_ - x_) % 12 in (11, 1, 7, 10))
+check("the bass leads into the next chord on some bars, not most", last_in_bar and 0.2 <= leads / len(last_in_bar) <= 0.85,
+      "%d of %d bars before a change" % (leads, len(last_in_bar)))
 end_t = 20 * 4 * beat
 stopped = next((t for t, st, *_ in log if t > end_t and st == STOPPED), None)
 check("when the guitar stops, the band ends the song within four bars", stopped is not None and stopped - end_t < 4 * 4 * beat,
