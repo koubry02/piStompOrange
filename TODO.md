@@ -8,6 +8,8 @@
         work, or barely
       - Looper: no sound from it
       - A log the pedal sends somewhere it can be read remotely
+- [ ] The band, next version (docs/BAND-PLAN.md): listen then come in, tempo trained on solo guitar, auto stop,
+      genre detection, chords and solo hold, more patterns, a modelled bass; CI never depends on outside downloads
 - [x] Tone map from the app (Settings, Updates, "Get the newer map", 25 Dec): no image needed when the map is
       published later or improved; nothing downloads unless tapped. A signature on the map still to do
 - [x] Pickup block (25 Dec): your pickup made to sound like a single coil, P90, humbucker, active or an acoustic;

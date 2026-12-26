@@ -1,0 +1,182 @@
+# The band, next version: plan
+
+Status: plan, agreed in conversation on 26 Dec 2026, not started. The current band is described in docs/JAM.md.
+
+## What players found on the board (v0.2.72)
+
+- Tempo from your playing: flaky, or doesn't work.
+- Chords: too sensitive and flaky; during a solo the band takes the notes as chords.
+- The band can't start by itself (only when you play).
+- Solo detection: poor.
+- Bass: robotic (sounds like the soundfont it is), no dynamics.
+- Drums: good for now.
+
+The goal: a mostly automatic band that listens first, then comes in, holds the song, and sounds like players.
+
+## Why tempo fails today
+
+Beat trackers are trained on full songs with drums. On solo instruments they guess the tempo right far less
+often: a 2025 study found a standard model right on 61% of solo-guitar takes, and a model trained on solo instruments
+improved guitar tempo accuracy by 38.6%. The typical mistake on guitar is the right beats at the
+wrong level (half or double time, when you strum eighths). So: a tracker trained on solo guitar, several tempo guesses
+kept alive, and genre priors to pick the level.
+
+## The plan, in order
+
+1. **Listen, then come in; tempo; auto stop.**
+   - You just play; the band listens 2 to 4 bars, counts in on hi-hat, enters on the next 1. Start now also works
+     (button or footswitch). It starts only once it is sure.
+   - Tempo locks after about two bars of agreement, then follows you gently (a few percent), so it never wobbles.
+   - Auto stop (an option): tells a rest from a stop (a bar or more of silence, or a last chord left ringing). Ending:
+     a fill into a final hit, a tight cut on the next 1, a fade, or off (keeps going until End).
+2. **Genre detection.** In the same listening window: tempo and swing, chord types (power chords, sevenths, open
+   chords, upbeat chops), strumming density, palm mutes, distortion, and the preset's amp and gain. Picks the style
+   before the band comes in; one tap changes it. No style jumps mid-song.
+3. **Chords and solos.**
+   - Chords read once per beat, changing only on a beat (preferably the bar line), with a minimum length and a key.
+     The low notes count most.
+   - The progression is learned (its 2, 4 or 8-bar cycle) and becomes the band's chart. A new chord is taken only
+     when it repeats or is clear.
+   - A solo (one clear pitch at a time, bends, higher, faster) freezes the harmony: the band plays the chart under you
+     and lifts a little, then comes back down.
+4. **More patterns.** Per style: intro, verse A and B, pre-chorus, chorus, bridge, breakdown, half time, double time,
+   fills of 1, 2 and 4 beats, endings. More feels and meters (shuffle amounts, 6/8, 3/4, 5/4 and 7/8 as options) and
+   more styles. Bass parts to match.
+5. **The bass sound (MODO BASS direction).** A modelled string instead of the soundfont: finger, pick, slap and
+   muted plucks, finger and fret noise, fret buzz, slides; P and J pickups from the Pickup block's models; a DI and a
+   NAM bass amp.
+
+Drums stay as they are for now.
+
+## How it works
+
+### One listener network
+
+One small causal network (a dilated TCN, about 150k to 300k parameters, 8-bit, hand-written NEON C on its own core)
+listens at about 100 frames a second (log spectrum, onset strength, chroma with the bass band apart) and gives, from
+one body: beat and downbeat; chord root and quality (major, minor, 7, maj7, m7, sus, power chord, dim, no chord); key;
+chords against single notes; an embedding for the genre classifier. One cost, and tempo, chords and solo state never
+disagree. It is trained to predict beats about 40 ms ahead (shifted labels, as in Beat This! Live), so the band lands
+on your beat despite the pedal's delay.
+
+### Around it
+
+- **Tempo**: a bar-pointer particle filter (the BeatNet approach). Particles are guesses of tempo, beat position and
+  meter; half and double time survive together until the evidence, the genre's tempo range and your strum subdivision
+  decide.
+- **Chords**: an HMM over beats with key-weighted transitions, changes only on beats, a minimum length, and "no
+  chord" while single notes play.
+- **Progression**: a self-similarity matrix of beat-synchronous chroma finds the cycle.
+- **Solo state**: the network's output plus measured cues (one clear pitch, bends, register, note rate), with a bar
+  of hysteresis each way.
+- **Genre**: a small classifier on the listening window (the embedding, tempo, swing ratio, syncopation, chord-type
+  mix, attack, palm-mute rate, distortion, the preset's amp and gain).
+
+### The band plays one bar ahead
+
+It plans the next bar during the current one, so nothing it generates adds delay.
+
+- **Drums**: the drummer model, later retrained on E-GMD (444 hours of real drummers), told the style, the song part,
+  the energy, the phrase position and fill requests; feel from learned timing and velocity (the GrooVAE idea).
+- **Bass**: a small transformer trained on real basslines with velocities and articulations (Slakh, Lakh MIDI,
+  Guitar Pro bass tabs). Told the current and next chord (from the chart), the bar's kick pattern, the style, the
+  part and the energy. Outputs notes, velocity, articulation (ghost, slide, muted, slap) and timing. Guard rails:
+  chord tones on strong beats, approach notes into the next chord, a bass register.
+- **Song form**: energy (loudness, note density) and phrase position choose verse, chorus, breakdown, fills. Your hard
+  hits get a crash with you.
+
+### The bass sound
+
+A digital waveguide string (delay loop, loss filter, stiffness, nonlinear fret buzz), a pluck shape per technique,
+finger and fret noises. Its settings are fitted automatically to IDMT-SMT-Bass recordings (gradient descent on the
+model until each string's decay and spectrum match, the DDSP approach).
+
+## Training data
+
+- **Real, labelled guitar**:
+  - GuitarSet: beats, chords and style for 360 takes, CC BY 4.0.
+  - IDMT-SMT-Guitar dataset 4: electric and acoustic in 8 genres with chords and tempo, CC BY-NC-ND 4.0, for
+    evaluation only.
+  - IDMT-SMT-Chords.
+- **Synthetic, unlimited, exactly labelled**: guitar parts from Guitar Pro tabs and Lakh MIDI. They're rendered through
+  the string simulator from the Pickup work (scripts/pickup-test/pickups.py), then NAM amp captures, cabs and effects.
+  Millions of bars with exact beats, chords and genre: swing, palm mutes, bends, tempo drift, clean to metal.
+- **Teacher to student**: a large offline model labels unlabelled real guitar (guitar stems from multitrack sets), and
+  the small causal model learns to copy it.
+- **Augmentation**:
+  - pitch shift, with the chords transposed;
+  - time stretch;
+  - amps and gain;
+  - room, DI or mic, noise;
+  - delay jitter.
+- **Bass**: Slakh2100, Lakh MIDI and Guitar Pro bass tracks for playing; IDMT-SMT-Bass for the sound.
+- **Drums**: Groove MIDI (today), E-GMD (later).
+
+## Independent of the outside world
+
+Nothing outside our repository can break a build.
+
+- **Builds never download data or models.** Trained weights are small (8-bit, well under a few MB) and are committed
+  to the repository, generated by a script, never edited by hand (as `pickup_model.h` is). If a model is ever too big
+  to commit, it lives in our own GitHub release and the build falls back to a committed copy when the release can't
+  be reached (as the tone map does). That step is marked continue-on-error.
+- **Training is separate.** It runs from scripts in `scripts/band-train/`, on a computer or in a workflow of its own
+  that nothing else waits for. Datasets are fetched by a script with pinned URLs and SHA-256 sums. A copy of what we
+  may redistribute goes to our own release, so a dataset site going offline doesn't stop a retrain. Nothing under the
+  NC-ND licence is redistributed.
+- **CI tests need no network.** The "virtual jam" tests run on:
+  - synthetic takes generated in the test from a fixed seed (no download);
+  - short GuitarSet excerpts (CC BY, credited) kept in our own release, with the synthetic takes alone if they can't
+    be fetched.
+
+  The real-recording score is reported but never fails a build when its files are missing.
+
+## Proving it
+
+- **A "virtual jam"** feeds recorded guitar into the whole band engine and scores:
+  - band beats against hand-marked beats (F1);
+  - right tempo, Acc1;
+  - time to lock;
+  - chords right per beat;
+  - chart held through solos;
+  - false stops;
+  - genre accuracy.
+- **Targets**:
+  - right tempo on at least 90% of takes;
+  - beat F1 above 0.9;
+  - locked within two bars;
+  - chords right on at least 85% of beats;
+  - solo false triggers near zero;
+  - no false stops during rests.
+- **The test set here** (12 DI takes, kept outside the repository):
+  - IDMT electric: pop, metal, rock, reggae and country, 95 to 160 bpm, with chords.
+  - GuitarSet (hexaphonic pickup, DI): bossa, funk, jazz, rock and singer-songwriter rhythm parts, and jazz and rock
+    solos, with beats and chords.
+- **On the pedal**: CPU per core, measured delay, and ears.
+
+## More
+
+- Fixes you make in the app (tempo, a chord in the chord strip, the genre) are kept with the preset.
+- Band memory per preset: comes in on bar 1 next time.
+- A chord strip: the learned chart, the current chord lit, tap to correct.
+- Trading fours; practice mode (speed trainer, drums only, bass only); record the jam to the looper.
+
+## Sources
+
+- [Music tempo estimation on solo instrumental performance (2025)](https://arxiv.org/abs/2504.18502v1)
+- [Octave errors on non-percussive audio](https://arxiv.org/html/2605.12287)
+- [Genre priors for tempo octave errors (ISMIR 2017)](https://archives.ismir.net/ismir2017/paper/000137.pdf)
+- [BeatNet](https://github.com/mjhydri/BeatNet)
+- [BeatNet+](https://github.com/mjhydri/BeatNet-Plus)
+- [Beat This! Live](https://arxiv.org/pdf/2611.34277)
+- [LC-Beating](https://arxiv.org/pdf/2612.07074)
+- [Real-time PLP (TISMIR 2024)](https://www.audiolabs-erlangen.com/content/05_fau/professor/00_mueller/03_publications/2024_MeierCM_RealTimePLP_TISMIR_ePrint.pdf)
+- [chordstream](https://github.com/helloparthshah/chordstream)
+- [MuSTream](https://github.com/8b-is/MuSTream)
+- [Chord-conditioned bass generation (2025)](https://arxiv.org/abs/2511.08755v1)
+- [ReaLJam](https://arxiv.org/pdf/2502.21267)
+- [Magenta RealTime](https://magenta.tensorflow.org/magenta-realtime)
+- [OneTrick CHONK](https://punklabs.com/ot-chonk)
+- [IDMT bass synthesis](https://www.idmt.fraunhofer.de/en/publications/datasets/bass_synthesis.html)
+- [GuitarSet](https://zenodo.org/records/3371780)
+- [IDMT-SMT-Guitar](https://zenodo.org/records/7544110)
