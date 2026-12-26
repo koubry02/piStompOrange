@@ -81,7 +81,8 @@ def kits(path):
         if not line:
             continue
         if line.startswith("kit "):
-            name, _, folder = line[4:].partition("|")
+            name, _, rest = line[4:].partition("|")
+            folder = rest.split("|")[0]                  # "| mixed" after it: for pso-jam
             cur = {"name": name.strip(), "folder": folder.strip(), "files": []}
             out.append(cur)
         elif cur is not None:

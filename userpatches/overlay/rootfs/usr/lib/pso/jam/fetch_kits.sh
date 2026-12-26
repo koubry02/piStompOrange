@@ -1,7 +1,8 @@
 #!/bin/bash
 # Fetches the Jam drum kits at fixed commits and puts the samples kits.txt uses in <dest> (16-bit, trimmed):
 # Hydrogen's GMRockKit and TR808EmulationKit (GPL-2.0-or-later) and drum_sklad's Jazzkit, Sixties Rock, Sixties
-# Basic and Drumulator (public domain). Needs git, flac and python3. Used by customize-image.sh and the update build.
+# Basic and Drumulator (public domain); and Live Room, DrumGizmo's DRSKit mixed to stereo (CC BY 4.0), which is in
+# the repository as FLAC. Needs git, flac and python3. Used by customize-image.sh and the update build.
 # Run: fetch_kits.sh <dest>
 set -euo pipefail
 dest=${1:?usage: fetch_kits.sh <dest>}
@@ -21,4 +22,6 @@ for try in 1 2 3; do
 	sleep $((try * 10))
 done
 cp "$src/hydrogen/COPYING" "$src/hydrogen/data/drumkits/COPYING"
-python3 "$here/install_kits.py" "$here/kits.txt" "$dest" "$src/hydrogen/data/drumkits" "$src/drum_sklad"
+# Live Room (DRSKit mixed to stereo) is in the repository as FLAC (install_kits.py decodes it)
+python3 "$here/install_kits.py" "$here/kits.txt" "$dest" "$src/hydrogen/data/drumkits" "$src/drum_sklad" \
+	"$here/../../../share/pso/drums-src"

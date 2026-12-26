@@ -3,6 +3,26 @@
 # Where they come from (customize-image.sh fetches them; docs/JAM.md has the licences):
 #   GMRockKit, TR808EmulationKit: Hydrogen's bundled kits (GPL), by Glen MacArthur and the Hydrogen team
 #   Sixties Rock, Sixties Basic, Jazzkit, Drumulator: drum_sklad by Peter Semiletov (public domain)
+#   Live Room: DrumGizmo's DRSKit (CC BY 4.0, the DrumGizmo team with Jes Eiler of DRSDrums), every hit's 13 mics
+#              mixed to stereo (scripts/band-train/mix_drs.py); in the repository, decoded by fetch_kits.sh. "mixed":
+#              the hits are already placed and balanced, so the band adds no pan or level of its own
+
+kit Live Room | DRS | mixed
+kick kick_01.wav, kick_03.wav, kick_05.wav, kick_07.wav, kick_09.wav, kick_11.wav, kick_14.wav, kick_16.wav, kick_18.wav, kick_20.wav, kick_22.wav, kick_24.wav
+snare snare_01.wav, snare_05.wav, snare_10.wav, snare_14.wav, snare_18.wav, snare_23.wav, snare_27.wav, snare_32.wav, snare_36.wav, snare_40.wav, snare_45.wav, snare_49.wav
+rim rim_01.wav, rim_02.wav, rim_03.wav, rim_04.wav, rim_05.wav, rim_06.wav, rim_07.wav, rim_08.wav, rim_09.wav, rim_10.wav
+stick stick_01.wav, stick_02.wav, stick_03.wav, stick_04.wav, stick_05.wav, stick_06.wav, stick_07.wav, stick_08.wav, stick_09.wav, stick_10.wav
+hhc hhc_01.wav, hhc_03.wav, hhc_04.wav, hhc_06.wav, hhc_07.wav, hhc_09.wav, hhc_10.wav, hhc_12.wav, hhc_13.wav, hhc_15.wav, hhc_16.wav, hhc_18.wav
+hhp hhp_01.wav, hhp_02.wav, hhp_03.wav, hhp_04.wav, hhp_05.wav, hhp_06.wav, hhp_07.wav, hhp_08.wav
+hho hho_01.wav, hho_02.wav, hho_03.wav, hho_05.wav, hho_06.wav, hho_07.wav, hho_08.wav, hho_09.wav, hho_10.wav, hho_12.wav, hho_13.wav, hho_14.wav
+hhs hhs_01.wav, hhs_02.wav, hhs_03.wav, hhs_04.wav, hhs_05.wav, hhs_06.wav, hhs_08.wav, hhs_09.wav, hhs_10.wav, hhs_11.wav, hhs_12.wav, hhs_13.wav
+ride ride_01.wav, ride_02.wav, ride_03.wav, ride_04.wav, ride_05.wav, ride_06.wav, ride_07.wav, ride_08.wav, ride_09.wav, ride_10.wav, ride_11.wav
+bell bell_01.wav, bell_02.wav, bell_03.wav, bell_04.wav, bell_05.wav, bell_06.wav, bell_07.wav, bell_08.wav, bell_09.wav, bell_10.wav
+crash crash_01.wav, crash_02.wav, crash_03.wav, crash_04.wav, crash_05.wav, crash_06.wav, crash_07.wav, crash_08.wav, crash_09.wav, crash_10.wav, crash_11.wav
+crash2 crash2_01.wav, crash2_02.wav, crash2_03.wav, crash2_04.wav, crash2_05.wav, crash2_06.wav, crash2_07.wav, crash2_08.wav, crash2_09.wav, crash2_10.wav
+tom1 tom1_01.wav, tom1_03.wav, tom1_05.wav, tom1_07.wav, tom1_09.wav, tom1_11.wav, tom1_14.wav, tom1_16.wav, tom1_18.wav, tom1_20.wav, tom1_22.wav, tom1_24.wav
+tom2 tom2_01.wav, tom2_03.wav, tom2_04.wav, tom2_06.wav, tom2_07.wav, tom2_09.wav, tom2_10.wav, tom2_12.wav, tom2_13.wav, tom2_15.wav, tom2_16.wav, tom2_18.wav
+tom3 tom3_01.wav, tom3_03.wav, tom3_04.wav, tom3_06.wav, tom3_07.wav, tom3_09.wav, tom3_10.wav, tom3_12.wav, tom3_13.wav, tom3_15.wav, tom3_16.wav, tom3_18.wav
 
 kit Studio Rock | GMRockKit
 kick Kick-Softest.wav, Kick-Soft.wav, Kick-Med.wav, Kick-Hard.wav, Kick-Hardest.wav

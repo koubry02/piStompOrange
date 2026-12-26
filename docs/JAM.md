@@ -66,6 +66,7 @@ kit folder keeps its own licence and notes.
 
 | Kit in the app | Folder | Source | Licence |
 |---|---|---|---|
+| Live Room | DRS | DrumGizmo's DRSKit: the DrumGizmo team (Lars Muldjord, Bent Bisballe Nyeng) with Jes Eiler of DRSDrums; SFZ port by kinwie (github.com/sfzinstruments/DrumGizmo.DRSKit). Each hit's 13 mics mixed to stereo by `scripts/band-train/mix_drs.py`, 12 hits per drum, kept in the repository as FLAC (15 MB, `usr/share/pso/drums-src/DRS`) and decoded by `fetch_kits.sh` | CC BY 4.0 |
 | Studio Rock | GMRockKit | Hydrogen's bundled kits (github.com/hydrogen-music/hydrogen, `data/drumkits`) | GPL-2.0-or-later |
 | 808 | TR808EmulationKit | Hydrogen's bundled kits | GPL-2.0-or-later |
 | Sixties Rock | Sixties Rock | drum_sklad by Peter Semiletov (github.com/psemiletov/drum_sklad) | Public domain |

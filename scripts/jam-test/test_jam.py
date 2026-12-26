@@ -77,7 +77,7 @@ for k in range(8):
     if not nm:
         break
     kits.append(nm.decode())
-check("six kits", len(kits) == 6, ", ".join(kits))
+check("seven kits", len(kits) == 7, ", ".join(kits))
 for k, nm in enumerate(kits):
     check("kit %s: kick, snare and a hi-hat or ride" % nm,
           lib.js_kit_layers(k, 0) > 0 and lib.js_kit_layers(k, 1) > 0 and (lib.js_kit_layers(k, 4) > 0 or lib.js_kit_layers(k, 8) > 0),

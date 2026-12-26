@@ -56,7 +56,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
         "R&B" to 76, "Motown" to 116, "Blues Shuffle" to 96, "Texas Shuffle" to 124, "Slow Blues" to 60, "Country" to 118,
         "Reggae" to 76, "Punk" to 172, "Metal" to 140, "Grunge" to 104, "Indie" to 124, "Ballad" to 72, "Jazz Swing" to 140,
         "Bossa Nova" to 130, "Waltz" to 96, "80s Pop" to 118)
-    private val jamKitOf = listOf(0, 1, 0, 0, 0, 4, 0, 2, 2, 1, 2, 2, 2, 1, 1, 1, 2, 0, 3, 3, 2, 5)
+    private val jamKitOf = listOf(0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 4, 0, 6)
     private val jamBassOf = listOf(0, 1, 0, 2, 1, 4, 4, 0, 0, 1, 0, 1, 0, 1, 1, 1, 1, 0, 3, 3, 0, 4)
     private val jamCfg = JSONObject().put("style", 3).put("kit", -1).put("bass", -1).put("drums", 0.65).put("bass_level", 0.6)
         .put("follow_tempo", true).put("follow_chords", true).put("follow_dynamics", true).put("stop_with_me", true).put("count_in", true).put("drummer", true).put("has_drummer", true).put("ending", 0)
@@ -76,7 +76,7 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
             .put("playing_kit", jamCfg.optInt("kit").takeIf { it >= 0 } ?: jamKitOf[st]).put("playing_bass", jamCfg.optInt("bass").takeIf { it >= 0 } ?: jamBassOf[st])
             .put("styles", JSONArray().apply { jamStyles.forEachIndexed { i, (n, b) ->
                 put(JSONObject().put("name", n).put("bpm", b).put("kit", jamKitOf[i]).put("bass", jamBassOf[i]).put("beats", if (n == "Waltz") 3 else 4)) } })
-            .put("kits", JSONArray(listOf("Studio Rock", "Sixties Rock", "Sixties Basic", "Jazz", "808", "Drumulator")))
+            .put("kits", JSONArray(listOf("Live Room", "Studio Rock", "Sixties Rock", "Sixties Basic", "Jazz", "808", "Drumulator")))
             .put("basses", JSONArray(listOf("Fingered", "Picked", "Slap", "Upright", "Synth")))
     }
     private fun jamDo(cmd: String) {

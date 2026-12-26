@@ -108,7 +108,7 @@ try:
     threading.Thread(target=lambda: [lines.append(l) for l in jam.stdout], daemon=True).start()
     time.sleep(3.0)
     cat = next((json.loads(l) for l in lines if l.startswith('{"styles"')), None)
-    check("it lists its styles, kits and basses", cat and len(cat["styles"]) >= 20 and len(cat["kits"]) == 6 and len(cat["basses"]) == 5)
+    check("it lists its styles, kits and basses", cat and len(cat["styles"]) >= 20 and len(cat["kits"]) == 7 and len(cat["basses"]) == 5)
     ear = Ear()
     ear.c.connect("pso-jam:out_l", ear.i[0]); ear.c.connect("pso-jam:out_r", ear.i[1])
     say = lambda s: (jam.stdin.write(s + "\n"), jam.stdin.flush())

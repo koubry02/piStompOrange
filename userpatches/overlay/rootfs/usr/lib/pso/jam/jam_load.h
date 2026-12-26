@@ -172,11 +172,17 @@ static int jl_wav(const char *path, float fs, float max_sec, JamSample *out) {
             if (st) { d[2 * k] *= g; d[2 * k + 1] *= g; } else d[k] *= g;
         }
     }
-    out->data = d; out->len = frames; out->stereo = st;
+    /* kept as 16-bit: half the memory (the kits are 16-bit files), the same sound */
+    size_t ns = (size_t)frames * (st ? 2 : 1);
+    int16_t *q = malloc(ns * sizeof(int16_t));
+    if (!q) { free(d); return -1; }
+    for (size_t i = 0; i < ns; i++) { float v = d[i] * 32767.f; q[i] = (int16_t)(v > 32767.f ? 32767 : v < -32768.f ? -32768 : lrintf(v)); }
+    free(d);
+    out->data = q; out->len = frames; out->stereo = st;
     return 0;
 }
 
-/* kits.txt: "kit <name> <folder>" then "<drum> <file>, <file>, ..." (softest first). Lists the kits' names. */
+/* kits.txt: "kit <name> | <folder> [| mixed]" then "<drum> <file>, <file>, ..." (softest first). Lists the kits' names. */
 static int jl_kit_names(const char *path, char names[][48], int max) {
     FILE *f = fopen(path, "r");
     if (!f) return 0;
@@ -221,6 +227,13 @@ static JamKit *jl_kit(const char *path, int index, const char *root, float fs) {
             char *e = bar - 1; while (e > nm && *e == ' ') *e-- = 0;
             snprintf(kit->name, sizeof kit->name, "%.47s", nm);
             char *fo = bar + 1; while (*fo == ' ') fo++;
+            /* "| mixed": the hits are stereo, placed and balanced already (no pan or level of the band's own) */
+            char *bar2 = strchr(fo, '|');
+            if (bar2) {
+                *bar2 = 0;
+                if (strstr(bar2 + 1, "mixed")) kit->mixed = 1;
+                char *e2 = bar2 - 1; while (e2 > fo && *e2 == ' ') *e2-- = 0;
+            }
             snprintf(folder, sizeof folder, "%s/%s", root, fo);
             continue;
         }

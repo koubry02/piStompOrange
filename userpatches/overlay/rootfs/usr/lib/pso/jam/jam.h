@@ -41,14 +41,17 @@ static const float DRUM_FEEL[DR_N] = { -2, 3, 3, 2, 0, 0, 0, 0, 1, 1, 0, 0, 2, 2
 static const int DRUM_CLASS[DR_N] = { 0, 1, 1, 1, 2, 2, 3, 2, 8, 8, 7, 7, 6, 5, 4, 1, -1, -1 };
 static const int CLASS_DRUM[DRM_C] = { DR_KICK, DR_SNARE, DR_HHC, DR_HHO, DR_TOM3, DR_TOM2, DR_TOM1, DR_CRASH, DR_RIDE };
 
-#define JAM_LAYERS 8
+#define JAM_LAYERS 12
 #define JAM_VOICES 24
 
-typedef struct { float *data; uint32_t len; int stereo; } JamSample;
+typedef struct { int16_t *data; uint32_t len; int stereo; } JamSample;     /* 16-bit, mono or interleaved stereo */
+#define JS(x) ((x) * (1.f / 32768.f))
 typedef struct {
     JamSample layer[DR_N][JAM_LAYERS];   /* softest to hardest */
     int nlayer[DR_N];
     char name[48];
+    int mixed;                           /* stereo hits, placed and balanced in the kit (no pan or level added) */
+    int last[DR_N];                      /* the layer each drum played last (never the same hit twice running) */
 } JamKit;
 
 typedef struct { const JamSample *s; uint32_t pos; float gl, gr; int drum; int active; float fade; int wait; } JamVoice;
@@ -209,9 +212,13 @@ static inline void jam_hit(Jam *J, int d, float vel, int delay) {
         if (s < 0 || !k->nlayer[s]) return;
         d = s; n = k->nlayer[d];
     }
-    /* velocity -> layer, with a little randomness between neighbours (no machine gun) */
-    float lf = vel * n - 0.5f + (jam_frand(&J->rnd) - 0.5f) * 0.6f;
+    /* velocity -> layer, with some randomness between neighbours, and never the same hit twice running on a kit with
+     * many (no machine gun: a drummer never hits the same spot the same way twice) */
+    float spread = n >= 8 ? 2.0f : 0.6f;
+    float lf = vel * n - 0.5f + (jam_frand(&J->rnd) - 0.5f) * spread;
     int li = (int)floorf(lf + 0.5f); if (li < 0) li = 0; if (li >= n) li = n - 1;
+    if (n >= 4 && li == k->last[d]) li = li + (li + 1 < n && (jam_frand(&J->rnd) < 0.5f || li == 0) ? 1 : -1);
+    k->last[d] = li;
     const JamSample *s = &k->layer[d][li];
     if (!s->data) return;
     /* choke: a closed or pedal hat stops an open one; a new crash on the same cymbal replaces it */
@@ -230,6 +237,11 @@ static inline void jam_hit(Jam *J, int d, float vel, int delay) {
     float layer_vel = (li + 0.5f) / n;
     float g = DRUM_GAIN[d] * (0.35f + 0.65f * vel / (layer_vel > 0.05f ? layer_vel : 0.05f) * layer_vel);
     float p = DRUM_PAN[d];
+    if (k->mixed) {                     /* the hits carry their own dynamics, place and balance */
+        float r = vel / (layer_vel > 0.05f ? layer_vel : 0.05f);
+        g = 1.25f * (0.8f + 0.2f * (r > 1.5f ? 1.5f : r));
+        p = 0;
+    }
     v->s = s; v->pos = 0; v->drum = d; v->active = 1; v->fade = 1.f;
     v->gl = g * sqrtf(0.5f * (1 - p)); v->gr = g * sqrtf(0.5f * (1 + p));
     v->wait = delay > 0 ? delay : 0;
@@ -347,8 +359,8 @@ static inline float bass_samples(JamBass *b) {
         uint32_t k = (uint32_t)v->pos;
         if (k + 3 >= v->s->len) { v->active = 0; continue; }
         float t = (float)(v->pos - k);
-        const float *d = v->s->data;
-        float xm = k ? d[k - 1] : d[k], x0 = d[k], x1 = d[k + 1], x2 = d[k + 2];
+        const int16_t *d = v->s->data;
+        float xm = JS(k ? d[k - 1] : d[k]), x0 = JS(d[k]), x1 = JS(d[k + 1]), x2 = JS(d[k + 2]);
         float c1 = 0.5f * (x1 - xm), c2 = xm - 2.5f * x0 + 2.f * x1 - 0.5f * x2, c3 = 0.5f * (x2 - xm) + 1.5f * (x0 - x1);
         y += (((c3 * t + c2) * t + c1) * t + x0) * v->gain * v->env;
         v->pos += v->inc;
@@ -766,8 +778,8 @@ out:
             if (v->wait > 0) { v->wait--; continue; }
             const JamSample *s = v->s;
             float x0, x1;
-            if (s->stereo) { x0 = s->data[2 * v->pos]; x1 = s->data[2 * v->pos + 1]; }
-            else x0 = x1 = s->data[v->pos];
+            if (s->stereo) { x0 = JS(s->data[2 * v->pos]); x1 = JS(s->data[2 * v->pos + 1]); }
+            else x0 = x1 = JS(s->data[v->pos]);
             if (v->fade < 1.f) { v->gl *= v->fade; v->gr *= v->fade; if (v->gl < 1e-5f && v->gr < 1e-5f) { v->active = 0; continue; } }
             l += x0 * v->gl; r += x1 * v->gr;
             if (++v->pos >= s->len) v->active = 0;
@@ -787,7 +799,11 @@ out:
             rev = y - rev * 0.5f;
             if (++J->apw[k] >= J->apl[k]) J->apw[k] = 0;
         }
-        l += rev * 0.06f; r += rev * 0.06f;
+        {   /* the kit's own room mics are in a mixed kit: no added room */
+            JamKit *kk = J->kits[J->kit < J->nkits ? J->kit : 0];
+            float rv = kk && kk->mixed ? 0.f : 0.06f;
+            l += rev * rv; r += rev * rv;
+        }
         /* gentle glue on the drum bus */
         float pk = fabsf(l) > fabsf(r) ? fabsf(l) : fabsf(r);
         J->comp += (pk > J->comp ? 0.01f : 0.0002f) * (pk - J->comp);

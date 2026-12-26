@@ -704,7 +704,11 @@ Design, measurements and tests are in `docs/TONEMATCH.md`.
 (`system:capture_1`) and the looper's output, and plays drums and bass into `system:playback_1/2`. The design, the
 kits and their licences, and the tests are in `docs/JAM.md`.
 
-- 22 styles (`styles.txt`, grids with verse, chorus, intro, ending and fills) and 6 kits (`kits.txt`): Hydrogen's
+- 22 styles (`styles.txt`, grids with verse, chorus, intro, ending and fills) and 7 kits (`kits.txt`). Live Room,
+  the kit of the rock, pop, blues, funk, soul and country styles: DrumGizmo's DRSKit (CC BY 4.0), a real acoustic kit
+  whose hits were recorded on 13 mics, mixed to stereo once (`scripts/band-train/mix_drs.py`), 12 hits per drum, never
+  the same hit twice running; it is in the repository as FLAC and decoded into `/usr/share/pso/drums/DRS` (53 MB;
+  about 26 MB of memory when playing: the band keeps samples as 16-bit). And Hydrogen's
   GMRockKit and TR808 (GPL), and drum_sklad's Sixties Rock, Sixties Basic, Jazzkit and Drumulator (public domain).
   The kits are fetched at fixed commits by `jam/fetch_kits.sh` and trimmed to 16-bit WAVs (about 29 MB in
   `/usr/share/pso/drums`). The update pack carries them too; `pso-update` skips files that haven't changed. Five
