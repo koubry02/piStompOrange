@@ -124,6 +124,7 @@ typedef struct {
     volatile int chord_root, chord_qual, key_root, key_minor;
     volatile float intensity;            /* 0..1 */
     volatile float silence;              /* seconds */
+    volatile float last_note_pos;        /* where in the band's bar the player's last note started (beats; -1 unknown) */
     int hi_bars, lo_bars;
     int cur_root;                        /* the bass's current chord root */
     int walk;                            /* walking bass: last note */
@@ -154,6 +155,7 @@ static inline void jam_init(Jam *J, float fs) {
     J->drums_level = 0.65f; J->bass_level = 0.6f;
     J->follow_chords = 1; J->stop_with_me = 1;
     J->chord_root = -1; J->cur_root = 4;  /* E */
+    J->last_note_pos = -1;
     J->rnd = 0x1234567u;
     static const int cl[4] = { 1557, 1617, 1491, 1422 }, al[2] = { 225, 341 };
     for (int i = 0; i < 4; i++) J->cbl[i] = (int)(cl[i] * fs / 44100.f);
@@ -456,9 +458,13 @@ static inline void jam_run(Jam *J, float *ol, float *orr, uint32_t n) {
                     jam_bar(J, S);
                     if (J->state == JS_STOPPED) goto out;
                 }
-                /* the player stopped mid-bar: the rest of this bar is a fill, the next one the ending */
+                /* the player stopped: the rest of this bar is a fill, the next one the ending. A rest is not a stop:
+                 * a last chord struck on the one and left to ring ends the song after a bar; anything else needs
+                 * a bar and three quarters of quiet (a bar's break, and the band plays on) */
+                float lp = J->last_note_pos, bar_s = 60.f / J->bpm * S->beats;
+                int on_one = lp >= 0 && (lp < 0.25f || lp > S->beats - 0.25f);
                 if (J->stop_with_me && J->state == JS_PLAYING && !J->ending_bar &&
-                    J->silence > 0.9f * 60.f / J->bpm * S->beats) {
+                    J->silence > (on_one ? 0.9f : 1.75f) * bar_s) {
                     J->ending_bar = 1;
                     if (!J->fill_now && s_in_bar <= steps_bar - S->per_beat) jam_pick_fill(J, S);   /* a beat or more left */
                 }

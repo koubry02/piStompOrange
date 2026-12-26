@@ -13,7 +13,7 @@ down), tone (a tilt across the bands), loudness, and quiet hiss.
 
   python3 train_beat.py prep fma FMAGTR_DIR DATADIR           features and labels of the FMA guitar parts
   python3 train_beat.py prep gset GUITARSET_DIR DATADIR       ... of GuitarSet
-  python3 train_beat.py train DATADIR MODEL [--sources fma,gset] [--epochs N] [--hold-player P]
+  python3 train_beat.py train DATADIR MODEL [--sources fma,gset] [--epochs N] [--hold-players 0,1,2]
   python3 train_beat.py export MODEL beatnet_model.h          the weights for jam/beatnet.h
 Tools: BAND_TOOLS names the folder with band_dump (gcc -O2 -I<that folder> band_dump.c -lm; the folder needs a
 beatnet_model.h, any will do: features don't depend on it).
@@ -32,6 +32,8 @@ S = os.environ.get("BAND_TOOLS", os.path.join(HERE, "build"))
 FPS = 100
 SHIFT = 4          # frames: the labels lead the music by 40 ms
 NIN = 49
+NT = 64            # tempo classes: 40 to 240 bpm, log-spaced (about 2.9 % apart)
+TEMPI = 40.0 * (6.0 ** (np.arange(NT) / (NT - 1)))
 
 
 def feats_of(x):
@@ -87,14 +89,15 @@ def model_def():
             self.layers = nn.ModuleList([nn.Conv1d(ch, ch, k, dilation=d) for d in dil])
             self.pads = [(k - 1) * d for d in dil]
             self.out = nn.Conv1d(ch, 2, 1)
+            self.tempo = nn.Conv1d(ch, NT, 1)              # per frame: how likely each tempo is (logits)
             self.drop = nn.Dropout(0.1)
 
-        def forward(self, x):                      # x: batch, NIN, frames
+        def forward(self, x, with_tempo=False):    # x: batch, NIN, frames
             h = self.inp(x)
             for conv, p in zip(self.layers, self.pads):
                 y = conv(nn.functional.pad(h, (p, 0)))      # causal: pad on the left only
                 h = h + self.drop(nn.functional.elu(y))
-            return self.out(h)
+            return (self.out(h), self.tempo(h)) if with_tempo else self.out(h)
     return TCN
 
 
@@ -106,8 +109,8 @@ def normalise(F):
 
 
 def augment(F, y, rng, seg):
-    """one training piece: a random stretch of tempo, pitch, tone and loudness, cut to seg frames"""
-    r = rng.uniform(0.8, 1.25)                     # > 1: slower (more frames)
+    """one training piece: a random stretch of tempo, pitch, tone and loudness, cut to seg frames; and the stretch"""
+    r = float(np.exp(rng.uniform(np.log(0.8), np.log(1.25))))     # > 1: slower (more frames)
     n = int(len(F) * r)
     src = np.arange(n) / r
     i0 = np.minimum(src.astype(int), len(F) - 2); fr = (src - i0)[:, None]
@@ -135,7 +138,15 @@ def augment(F, y, rng, seg):
             F[:, 48 + sh:48] = F[:, 47 + sh:48 + sh]
     F[:, :48] += rng.uniform(-0.3, 0.3) + rng.uniform(-0.25, 0.25) * np.linspace(-1, 1, 48)
     F[:, :48] = np.maximum(F[:, :48], rng.uniform(0, 0.15) * rng.random((1, 48)))   # hiss: a noise floor
-    return F, Y
+    return F, Y, r
+
+
+def take_tempo(y):
+    """the tempo of a take from its marked beats (the median beat gap)"""
+    b = np.nonzero(y[:, 0] >= 1.0)[0]
+    if len(b) < 4:
+        return 0.0
+    return 60.0 * FPS / float(np.median(np.diff(b)))
 
 
 def load(d, sources):
@@ -151,54 +162,79 @@ def train(d, path, sources, epochs, hold_player=None):
     torch.manual_seed(0)
     torch.set_num_threads(int(os.environ.get("THREADS", "4")))
     X, Y, N, G = load(d, sources)
-    keep = [i for i, n in enumerate(N) if not (hold_player is not None and n.startswith("gset %02d_" % hold_player))]
+    held = set(hold_player or [])
+    keep = [i for i, n in enumerate(N) if not any(n.startswith("gset %02d_" % p) for p in held)]
     rng0 = np.random.default_rng(0)
     fma = [i for i in keep if N[i].startswith("fma")]
     va = sorted(rng0.choice(fma, size=max(8, len(fma) // 10), replace=False).tolist()) if fma else []
     tr = [i for i in keep if i not in set(va)]
     print("%d training takes (%.1f h), %d held-out FMA songs" % (len(tr), sum(len(X[i]) for i in tr) / FPS / 3600, len(va)), flush=True)
+    T0 = [take_tempo(y) for y in Y]
+    reps = int(os.environ.get("REPS", "3"))          # pieces cut from each take per epoch
     net = model_def()()
     print("parameters:", sum(p.numel() for p in net.parameters()), flush=True)
     opt = torch.optim.Adam(net.parameters(), lr=2e-3)
-    steps = epochs * max(1, len(tr) // 32)
+    steps = epochs * max(1, len(tr) * int(os.environ.get("REPS", "3")) // 32)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=3e-3, total_steps=steps)
-    pos_w = torch.tensor([6.0, 20.0])
     seg = 1000
     def batch(ids, rng):
-        xb, yb = [], []
+        xb, yb, tb = [], [], []
         for i in ids:
-            F, y = augment(X[i], Y[i], rng, seg)
+            F, y, r = augment(X[i], Y[i], rng, seg)
             xb.append(F.T); yb.append(y.T)
-        return torch.tensor(np.array(xb, np.float32)), torch.tensor(np.array(yb, np.float32))
-    def loss_of(out, yb):
-        return torch.nn.functional.binary_cross_entropy_with_logits(out[:, :, 200:].transpose(1, 2), yb[:, :, 200:].transpose(1, 2), pos_weight=pos_w)
+            bpm = T0[i] / r
+            if bpm > 0:
+                d = (np.log(bpm / 40.0) / np.log(6.0) * (NT - 1)) - np.arange(NT)
+                t = np.exp(-0.5 * d * d)
+            else:
+                t = np.zeros(NT)
+            tb.append(t / max(t.sum(), 1e-9))
+        return (torch.tensor(np.array(xb, np.float32)), torch.tensor(np.array(yb, np.float32)),
+                torch.tensor(np.array(tb, np.float32)))
+    mp = torch.nn.functional.max_pool1d
+    def loss_of(out, yb, tb):
+        """shift-tolerant (as Beat This!): a beat counts if the network fires within 30 ms of it, and the frames
+        just around a beat are not punished; the first 2 s of a piece carry no loss (the network can't know yet);
+        the tempo head: cross-entropy against the take's tempo, from 3 s on"""
+        logit, tl = out
+        L = logit[:, :, 200:]; Yb = (yb[:, :, 200:] >= 1.0).float()
+        near = mp(Yb, 7, 1, 3)
+        pos = torch.nn.functional.binary_cross_entropy_with_logits(mp(L, 7, 1, 3), torch.ones_like(L), reduction="none")
+        neg = torch.nn.functional.binary_cross_entropy_with_logits(L, torch.zeros_like(L), reduction="none")
+        w = torch.tensor([4.0, 8.0])[None, :, None]
+        lb = ((pos * Yb * w).sum() + (neg * (1 - near)).sum()) / L.numel()
+        lt = -(torch.log_softmax(tl[:, :, 300:], dim=1) * tb[:, :, None]).sum(1).mean()
+        return lb + 0.1 * lt
     vrng = np.random.default_rng(2)
     vb = [batch(va[s:s + 32], vrng) for s in range(0, len(va), 32)]
     rng = np.random.default_rng(1)
     best = 1e9; step = 0
-    tr = np.array(tr)
     for ep in range(epochs):
-        net.train(); rng.shuffle(tr); tot = 0; nb = 0
-        for s in range(0, len(tr) - 31, 32):
-            xb, yb = batch(tr[s:s + 32], rng)
-            loss = loss_of(net(xb), yb)        # the first 2 s of a piece carry no loss: the network can't know yet
+        net.train(); tot = 0; nb = 0
+        order = rng.permutation(np.repeat(tr, reps))
+        for s in range(0, len(order) - 31, 32):
+            xb, yb, tb = batch(order[s:s + 32], rng)
+            loss = loss_of(net(xb, True), yb, tb)
             opt.zero_grad(); loss.backward(); opt.step()
             if step < steps - 1:
                 sched.step(); step += 1
             tot += loss.item(); nb += 1
         net.eval()
         with torch.no_grad():
-            vl = np.mean([loss_of(net(x), y).item() for x, y in vb]) if vb else tot / max(nb, 1)
+            vl = np.mean([loss_of(net(x, True), y, t).item() for x, y, t in vb]) if vb else tot / max(nb, 1)
         print("epoch %d: train %.4f  held-out songs %.4f" % (ep, tot / max(nb, 1), vl), flush=True)
         if vl < best:
             best = vl; torch.save(net.state_dict(), path)
 
 
-def activations(net, F):
+def activations(net, F, with_tempo=False):
     import torch
     with torch.no_grad():
-        out = net(torch.tensor(normalise(F).T[None]))
-    return torch.sigmoid(out[0]).numpy().T                  # frames x 2
+        out, tl = net(torch.tensor(normalise(F).T[None]), True)
+    a = torch.sigmoid(out[0]).numpy().T                       # frames x 2
+    if with_tempo:
+        return a, torch.log_softmax(tl[0], dim=0).numpy().T  # frames x NT
+    return a
 
 
 def export(path, out):
@@ -217,7 +253,7 @@ def export(path, out):
     dil = [c.dilation[0] for c in net.layers]
     with open(out, "w") as f:
         f.write("/* The band's beat network (scripts/band-train/train_beat.py export): never edit by hand. */\n")
-        f.write("#define BN_IN %d\n#define BN_CH %d\n#define BN_K %d\n#define BN_L %d\n" % (NIN, ch, k, len(dil)))
+        f.write("#define BN_IN %d\n#define BN_CH %d\n#define BN_K %d\n#define BN_L %d\n#define BN_NT %d\n" % (NIN, ch, k, len(dil), NT))
         f.write("static const int BN_DIL[BN_L] = { %s };\n" % ", ".join(map(str, dil)))
         f.write("static const float BN_INP_W[BN_CH][BN_IN] = { %s };\n" % fl(W(net.inp.weight)[:, :, 0]))
         f.write("static const float BN_INP_B[BN_CH] = { %s };\n" % fl(W(net.inp.bias)))
@@ -226,6 +262,8 @@ def export(path, out):
         f.write("static const float BN_B[BN_L][BN_CH] = { %s };\n" % fl(np.stack([W(c.bias) for c in net.layers])))
         f.write("static const float BN_OUT_W[2][BN_CH] = { %s };\n" % fl(W(net.out.weight)[:, :, 0]))
         f.write("static const float BN_OUT_B[2] = { %s };\n" % fl(W(net.out.bias)))
+        f.write("static const float BN_TEMPO_W[BN_NT][BN_CH] = { %s };\n" % fl(W(net.tempo.weight)[:, :, 0]))
+        f.write("static const float BN_TEMPO_B[BN_NT] = { %s };\n" % fl(W(net.tempo.bias)))
 
 
 if __name__ == "__main__":
@@ -238,8 +276,8 @@ if __name__ == "__main__":
         ap = argparse.ArgumentParser()
         ap.add_argument("cmd"); ap.add_argument("data"); ap.add_argument("model")
         ap.add_argument("--sources", default="fma,gset"); ap.add_argument("--epochs", type=int, default=30)
-        ap.add_argument("--hold-player", type=int)
+        ap.add_argument("--hold-players", default="", help="GuitarSet players left out, e.g. 0,1,2")
         a = ap.parse_args()
-        train(a.data, a.model, a.sources.split(","), a.epochs, a.hold_player)
+        train(a.data, a.model, a.sources.split(","), a.epochs, [int(p) for p in a.hold_players.split(",") if p])
     else:
         print(__doc__); sys.exit(2)

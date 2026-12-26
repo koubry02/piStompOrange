@@ -4,11 +4,12 @@
  *
  *   What it hears: a 2048-point FFT every 10 ms, log magnitudes in 96 bands of a semitone (40 Hz to 10 kHz) and the
  *   onset strength (each band's rise over the loudest of its neighbours a frame ago, summed, its running mean off).
- *   The beat network (beatnet.h, trained on real guitar parts) turns that into how much each frame is a beat and a
- *   downbeat, a little early (40 ms) so the band lands on the beat.
- *   Listening: the beat output's autocorrelation over what has been heard, read as a comb at each tempo (40 to
- *   240 bpm); the downbeat output's repeat at 3 or 4 beats settles half and double time. Once the same tempo has held
- *   for a second and a half, two of its bars have been heard, and the comb is clearly peaked, the band comes in.
+ *   The beat network (beatnet.h, trained on real guitar playing) turns that into how much each frame is a beat and a
+ *   downbeat, a little early (40 ms) so the band lands on the beat, and how likely each tempo is.
+ *   Listening: each tempo from 40 to 240 bpm is scored by the comb (the beat output's autocorrelation at one to four
+ *   beats), the network's tempo head, and a gentle preference for usual tempos. Once the same tempo has led for a
+ *   second and a half and two of its bars have been heard, the band comes in; the downbeat output says where the
+ *   bar's one is.
  *   Playing: dynamic programming over the beat output says where the beats are; then each expected beat is pulled
  *   towards the output's peak around it: the phase quickly, the tempo slowly, within 5 % of the tempo taken.
  *   scripts/band-train/decode.py is the same in Python (the tests compare them).
@@ -34,6 +35,7 @@ typedef struct {
     int band_lo[BT_BANDS + 1];
     float mean;                    /* the onset strength's running mean */
     float act[BT_LEN][2];          /* the network's outputs (ring) */
+    float tlog[BT_LEN][BN_NT];     /* its tempo head (log-likelihoods) per frame (ring) */
     float feat[BN_IN];             /* this frame's features as heard (before the network's scaling) */
     long nf;                       /* frames heard */
     double t;                      /* seconds heard (the same clock as the frames: frame f is at f / BT_FPS) */
@@ -137,32 +139,56 @@ static inline double bt_ac_at(const float *ac, int maxlag, double lag) {
     return ac[i] + fr * (ac[i + 1] - ac[i]);
 }
 
-/* the best tempo over the last n frames, and how clearly it stands out */
+/* The decoder's settings (scripts/band-train/decode.py P, chosen on GuitarSet players the model never heard) */
+#define BT_W_HEAD 1.0              /* the network's tempo head */
+#define BT_W_PRIOR 0.5             /* the preference for usual tempos: its weight, centre and width (octaves) */
+#define BT_PRIOR_BPM 110.0
+#define BT_PRIOR_OCT 1.0
+#define BT_COMB_FLOOR 0.02
+#define BT_SURE 0.0
+
+/* the best tempo over the last n frames, and how clearly it stands out: the comb (the beat output's autocorrelation
+ * at one to four beats), the tempo head's log-likelihoods averaged since listening began, a gentle prior; summed */
 static inline double bt_tempo(BeatTrack *b, int n, float *sure) {
-    static float ac[BT_LEN], acd[BT_LEN];
+    static float ac[BT_LEN];
+    static double sc[700], tmp[700];
     int maxlag = (int)(BT_FPS * 60 / 40 * 4); if (maxlag > n - 2) maxlag = n - 2;
     bt_autocorr(b, 0, n, ac, maxlag);
-    bt_autocorr(b, 1, n, acd, maxlag);
-    float dmax = 0; for (long f = b->nf - n; f < b->nf; f++) if (bt_act(b, f)[1] > dmax) dmax = bt_act(b, f)[1];
-    static double sc[700]; int ns = 0; double best = -1e30; int bi = 0;
-    for (double e = 0; e < 2.6 && ns < 700; e += 0.004, ns++) {
+    int ns = 0;
+    double cmax = 1e-12;
+    for (double e = 0; e < 2.585 && ns < 700; e += 0.004, ns++) {
         double bpm = 40 * pow(2, e), p = 60.0 / bpm * BT_FPS;
-        double s = bt_ac_at(ac, maxlag, p) + 0.6 * bt_ac_at(ac, maxlag, 2 * p) + 0.3 * bt_ac_at(ac, maxlag, 3 * p) + 0.4 * bt_ac_at(ac, maxlag, 4 * p);
-        sc[ns] = s;
+        sc[ns] = bt_ac_at(ac, maxlag, p) + 0.6 * bt_ac_at(ac, maxlag, 2 * p) + 0.3 * bt_ac_at(ac, maxlag, 3 * p) + 0.4 * bt_ac_at(ac, maxlag, 4 * p);
+        if (sc[ns] > cmax) cmax = sc[ns];
     }
-    double smax = -1e30; for (int i = 0; i < ns; i++) if (sc[i] > smax) smax = sc[i];
-    if (dmax > 0.1f) {
-        for (int i = 0; i < ns; i++) {
-            double bpm = 40 * pow(2, i * 0.004), p = 60.0 / bpm * BT_FPS;
-            double bar = fmax(bt_ac_at(acd, maxlag, 4 * p), bt_ac_at(acd, maxlag, 3 * p));
-            if (bar > 0) sc[i] += 0.5 * bar * smax / (acd[0] + 1e-9);
+    long h0 = b->nf - n + (n / 2 < 100 ? n / 2 : 100);     /* the tempo head, from a second in */
+    double head[BN_NT] = { 0 }; int hn = 0;
+    for (long f = h0; f < b->nf; f++) {
+        if (b->nf - f >= BT_LEN) continue;
+        const float *t = b->tlog[f % BT_LEN];
+        for (int k = 0; k < BN_NT; k++) head[k] += t[k];
+        hn++;
+    }
+    for (int k = 0; k < BN_NT && hn; k++) head[k] /= hn;
+    int bi = 0;
+    for (int i = 0; i < ns; i++) {
+        double bpm = 40 * pow(2, i * 0.004);
+        double c = sc[i] / cmax; if (c < BT_COMB_FLOOR) c = BT_COMB_FLOOR;
+        double v = log(c);
+        if (hn) {                                            /* the head, between its classes (log spaced) */
+            double x = log(bpm / 40.0) / log(6.0) * (BN_NT - 1);
+            int k = (int)x; if (k < 0) k = 0; if (k > BN_NT - 2) k = BN_NT - 2;
+            double fr = x - k; if (fr < 0) fr = 0; if (fr > 1) fr = 1;
+            v += BT_W_HEAD * (head[k] + fr * (head[k + 1] - head[k]));
         }
+        double o = log2(bpm / BT_PRIOR_BPM) / BT_PRIOR_OCT;
+        v -= BT_W_PRIOR * 0.5 * o * o;
+        sc[i] = v;
+        if (v > sc[bi]) bi = i;
     }
-    for (int i = 0; i < ns; i++) if (sc[i] > best) { best = sc[i]; bi = i; }
-    /* how clearly: against the median */
-    static double tmp[700]; memcpy(tmp, sc, ns * sizeof(double));
+    memcpy(tmp, sc, ns * sizeof(double));
     for (int i = 1; i < ns; i++) for (int j = i; j > 0 && tmp[j] < tmp[j - 1]; j--) { double t = tmp[j]; tmp[j] = tmp[j - 1]; tmp[j - 1] = t; }
-    *sure = (float)(best / (tmp[ns / 2] + 1e-9));
+    *sure = (float)(sc[bi] - tmp[ns / 2]);
     return 40 * pow(2, bi * 0.004);
 }
 
@@ -195,6 +221,7 @@ static inline void bt_hop(BeatTrack *b, const float *x) {
     bn_frame(&b->net, in);
     b->act[b->nf % BT_LEN][0] = b->net.out[0];
     b->act[b->nf % BT_LEN][1] = b->net.out[1];
+    memcpy(b->tlog[b->nf % BT_LEN], b->net.tempo, sizeof b->net.tempo);
     b->nf++;
     b->t = b->nf / BT_FPS;
 }
@@ -235,7 +262,7 @@ static inline int bt_step_bar(BeatTrack *b, double ahead, double *beat_t, double
         if (b->est_bpm <= 0 || fabs(log2(bpm / b->est_bpm)) > 0.03) { b->est_bpm = bpm; b->est_since = heard; }
         b->sure = sure;
         double bar = 4 * 60.0 / b->est_bpm;
-        if ((heard - b->est_since >= 1.5 && heard >= 2 * bar && sure > 2.0f) || heard >= max_listen) {
+        if ((heard - b->est_since >= 1.5 && heard >= 2 * bar && sure > BT_SURE) || heard >= max_listen) {
             b->bpm0 = b->est_bpm; b->period = 60.0 / b->bpm0;
             double last = bt_last_beat(b, n, b->bpm0);
             bt_find_one(b, last, beats);

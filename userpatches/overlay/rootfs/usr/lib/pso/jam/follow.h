@@ -108,6 +108,12 @@ static inline void jam_follow(Jam *J, Analysis *A, JamFollow *F) {
     F->intensity += 0.2f * (x - F->intensity);
     J->intensity = F->intensity;
     J->silence = A->silence;
+    /* where the last note fell in the band's bar (to tell a last chord on the one from a rest) */
+    if (A->onset_new && J->state == JS_PLAYING && J->pub_beat >= 0) {
+        int beats = J->nstyles ? J->styles[J->style % J->nstyles].beats : 4;
+        double bb = jf_band_beat_at(J, (uint64_t)(A->last_onset * J->fs) + F->lag);
+        if (bb >= 0) J->last_note_pos = (float)fmod(bb, beats);
+    }
     if (!J->follow_tempo) return;
     if (F->bt) {
         BeatTrack *B = F->bt;

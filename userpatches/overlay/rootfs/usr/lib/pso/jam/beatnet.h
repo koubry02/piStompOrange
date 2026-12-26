@@ -1,6 +1,7 @@
 /*
  * Jam: the beat network, streaming (docs/BAND-PLAN.md). One frame in every 10 ms (what beat.h computes: 48 log
- * bands and the onset strength), two values out: how much this is a beat, and a downbeat. Causal dilated
+ * bands and the onset strength) in; out: how much this is a beat, and a downbeat, and how likely each tempo is
+ * (BN_NT classes, 40 to 240 bpm). Causal dilated
  * convolutions (a TCN), trained on real guitar parts (scripts/band-train/train_beat.py), weights in
  * beatnet_model.h (written by that script; never edited by hand). Each layer keeps the past inputs it looks back at,
  * so a frame costs one pass: about 56,000 multiply-adds.
@@ -17,6 +18,7 @@ typedef struct {
     float hist[BN_L][BN_HIST][BN_CH];   /* each layer's input, the last BN_HIST frames (ring) */
     long n;
     float out[2];                         /* beat, downbeat (0..1) */
+    float tempo[BN_NT];                   /* this frame: how likely each tempo is (log, normalised) */
 } BeatNet;
 
 static inline void bn_init(BeatNet *b) { memset(b, 0, sizeof *b); }
@@ -53,6 +55,14 @@ static inline void bn_frame(BeatNet *b, const float *x) {
         for (int c = 0; c < BN_CH; c++) s += BN_OUT_W[o][c] * h[c];
         b->out[o] = 1.f / (1.f + expf(-s));
     }
+    float mx = -1e30f, sum = 0;
+    for (int o = 0; o < BN_NT; o++) {
+        float s = BN_TEMPO_B[o];
+        for (int c = 0; c < BN_CH; c++) s += BN_TEMPO_W[o][c] * h[c];
+        b->tempo[o] = s; if (s > mx) mx = s;
+    }
+    for (int o = 0; o < BN_NT; o++) sum += expf(b->tempo[o] - mx);
+    for (int o = 0; o < BN_NT; o++) b->tempo[o] -= mx + logf(sum);
     b->n++;
 }
 #endif
