@@ -81,7 +81,7 @@ and hard, two takes each) and the palm-muted noise, 16-bit mono, cut to 3 s: abo
 pso-jam plays it that much the other way. Fingered and Picked play it (Picked a little brighter); Slap, Upright and
 Synth stay modelled, and all of them are when the folder isn't there (`PSO_JAM_MODELLED_BASS=1` forces that).
 
-The styles, the bass voices and the code are ours.
+The styles, the modelled bass voices and the code are ours.
 
 ## API
 
