@@ -92,7 +92,7 @@ static long wav_read(const char *path, float **lo, float **ro, int *fs_out) {
         } else if (!memcmp(id, "data", 4)) { data_at = ftell(f); data_len = sz; break; }
         else fseek(f, sz + (sz & 1), SEEK_CUR);
     }
-    if (data_at < 0 || !ch || !rate || (fmt != 1 && fmt != 3) || (bits != 16 && bits != 24 && bits != 32)) { fclose(f); return -1; }
+    if (data_at < 0 || !ch || !rate || (fmt != 1 && fmt != 3) || (bits != 16 && bits != 24 && bits != 32) || (fmt == 3 && bits != 32)) { fclose(f); return -1; }
     uint32_t bpf = ch * bits / 8;
     long n = data_len / bpf;
     unsigned char *raw = malloc((size_t)n * bpf);
@@ -103,9 +103,9 @@ static long wav_read(const char *path, float **lo, float **ro, int *fs_out) {
         int cc = c < ch ? c : 0;
         unsigned char *p = raw + (size_t)i * bpf + cc * bits / 8;
         float v;
-        if (fmt == 3) memcpy(&v, p, 4);
+        if (fmt == 3) { memcpy(&v, p, 4); if (!isfinite(v)) v = 0.f; }
         else if (bits == 16) { int16_t t; memcpy(&t, p, 2); v = t / 32768.f; }
-        else if (bits == 24) { int32_t t = (p[0] << 8) | (p[1] << 16) | (p[2] << 24); v = t / 2147483648.f; }
+        else if (bits == 24) { int32_t t = (int32_t)(((uint32_t)p[0] << 8) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 24)); v = t / 2147483648.f; }
         else { int32_t t; memcpy(&t, p, 4); v = t / 2147483648.f; }
         (c ? r : l)[i] = v;
     }

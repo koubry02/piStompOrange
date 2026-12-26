@@ -205,7 +205,7 @@ static int load(int track, const char *path) {
         } else if (!memcmp(id, "data", 4)) { data_at = ftell(f); data_len = sz; break; }
         else fseek(f, sz + (sz & 1), SEEK_CUR);
     }
-    if (data_at < 0 || !ch || !rate || (fmt != 1 && fmt != 3) || (bits != 16 && bits != 24 && bits != 32)) { fclose(f); return -1; }
+    if (data_at < 0 || !ch || !rate || (fmt != 1 && fmt != 3) || (bits != 16 && bits != 24 && bits != 32) || (fmt == 3 && bits != 32)) { fclose(f); return -1; }
     uint32_t bpf = ch * bits / 8, frames_in = data_len / bpf;
     double ratio = rate / (double)L.fs;
     uint32_t frames = (uint32_t)(frames_in / ratio);
@@ -222,9 +222,9 @@ static int load(int track, const char *path) {
             int cc = c < ch ? c : 0;
             float va, vb;
             #define SAMP(idx, out) do { unsigned char *p = raw + (size_t)(idx) * bpf + cc * bits / 8; \
-                if (fmt == 3) { float t; memcpy(&t, p, 4); out = t; } \
+                if (fmt == 3) { float t; memcpy(&t, p, 4); out = isfinite(t) ? (t > 4.f ? 4.f : t < -4.f ? -4.f : t) : 0.f; } \
                 else if (bits == 16) { int16_t t; memcpy(&t, p, 2); out = t / 32768.f; } \
-                else if (bits == 24) { int32_t t = (p[0] << 8) | (p[1] << 16) | (p[2] << 24); out = t / 2147483648.f; } \
+                else if (bits == 24) { int32_t t = (int32_t)(((uint32_t)p[0] << 8) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 24)); out = t / 2147483648.f; } \
                 else { int32_t t; memcpy(&t, p, 4); out = t / 2147483648.f; } } while (0)
             SAMP(a, va); SAMP(b2, vb);
             dst[2ull * i + c] = (float)(va + (vb - va) * fr);

@@ -38,7 +38,7 @@ static inline int drummer_load(JamDrummer *D, const char *path) {
     if (!f) return -1;
     char magic[8]; int hdr[5];
     int ok = fread(magic, 1, 8, f) == 8 && !memcmp(magic, "PSODRUM1", 8) && fread(hdr, sizeof(int), 5, f) == 5 &&
-             hdr[3] == DRM_C && hdr[4] == DRM_S && hdr[0] == DRM_C * DRM_S + 1 + DRM_G && hdr[1] <= DRM_MAXH &&
+             hdr[3] == DRM_C && hdr[4] == DRM_S && hdr[0] == DRM_C * DRM_S + 1 + DRM_G && hdr[1] > 0 && hdr[1] <= DRM_MAXH &&
              hdr[2] == 3 * DRM_C * DRM_S;
     if (ok) {
         D->nin = hdr[0]; D->nh = hdr[1]; D->nout = hdr[2];
