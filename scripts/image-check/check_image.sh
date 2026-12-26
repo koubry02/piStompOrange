@@ -44,7 +44,9 @@ owner() { dbg "stat $1" | sed -n 's/.*User: *\([0-9]*\).*/\1/p' | head -1; }
 # Everything outside /home belongs to root. A copy that keeps the build runner's uid breaks
 # systemd's service folders ("unsafe path transition"): no Bluetooth, no hotspot.
 paths=(/ /etc /usr /usr/lib /usr/local /usr/local/sbin /var /boot /etc/systemd/system)
-while IFS= read -r p; do paths+=("/$p"); done < <(cd "$repo/userpatches/overlay/rootfs" && find . -mindepth 1 -printf '%P\n' | sort)
+# (Live Room's source FLACs are decoded into drums/DRS by fetch_kits.sh and then deleted: not looked for)
+while IFS= read -r p; do paths+=("/$p"); done < <(cd "$repo/userpatches/overlay/rootfs" && find . -mindepth 1 -printf '%P\n' |
+	grep -v '^usr/share/pso/drums-src' | sort)
 mapfile -t paths < <(printf '%s\n' "${paths[@]}" | awk '!seen[$0]++')
 for p in "${paths[@]}"; do
 	if ! exists "$p"; then bad "missing $p"; continue; fi
@@ -57,6 +59,7 @@ for p in /usr/lib/systemd/system/aw859a-wifi.service /usr/lib/systemd/system/aw8
 	/usr/local/sbin/pso-hotspot /etc/systemd/system/pso-hotspot.service \
 	/lib/firmware/uwe5622/wcnmodem.bin /etc/systemd/system/dbus-org.bluez.service /etc/pso/variant /etc/pso/version \
 	/usr/local/bin/pso-tuner /usr/local/bin/pso-meter /usr/local/bin/pso-click /usr/local/bin/pso-looper /usr/local/bin/pso-jam /usr/local/bin/pso-tonematch /usr/local/bin/pso-lv2render \
+	/usr/local/bin/pso-demucs /usr/share/pso/models/ggml-model-htdemucs-6s-f16.bin /usr/share/pso/drums/DRS \
 	"/usr/share/pso/drums/GMRockKit/Kick-Hard.wav" "/usr/share/pso/drums/Jazzkit/bass/bass22-01.wav" "/usr/share/pso/drums/Fashionbass/bass.txt" /usr/lib/pso/jam/drummer.bin /usr/sbin/sshd; do
 	exists "$p" || bad "missing $p"
 done

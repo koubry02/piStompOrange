@@ -3,7 +3,9 @@
 ## Now
 - [ ] On the board, first try of v0.2.72 (26 Dec), to debug with access to the pedal:
       - Play along: doesn't work
-      - Tone match: couldn't get it to work yet
+      - Tone match: couldn't get it to work yet. Found (27 Dec): the guitar separator (pso-demucs) was never built
+        into any image (cmake had no `make`), so Tone match worked from the whole mix; fixed, and the image check now
+        requires it. Comes with the next image or full update (not a quick update)
       - Band: promising, needs a lot of refinement; it starts when you play, and the tempo from your playing doesn't
         work, or barely
       - Looper: no sound from it. Likely cause found (27 Dec): it recorded only from sources named effect_*, mod-host*

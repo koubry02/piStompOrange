@@ -144,7 +144,7 @@ gcc -O2 -Wno-array-bounds -Wno-stringop-overflow -o /usr/local/bin/pso-lv2render
 # says so.
 DEMUCS_REF=4edae497a114de1ccb17ac9b4a2b8fc0144714d7
 DEMUCS_MODEL_SHA=09704f4ceae204e56e77d5eefd6ac71d7275be81fd507e6913371d59abcee856
-if "${APT[@]}" install g++ cmake libopenblas-dev >/dev/null; then
+if "${APT[@]}" install g++ make cmake libopenblas-dev >/dev/null; then    # make: cmake's "Unix Makefiles" need it
 	dsrc=$(mktemp -d)
 	if git clone -q --recurse-submodules --shallow-submodules https://github.com/sevagh/demucs.cpp "$dsrc" &&
 		git -C "$dsrc" checkout -q "$DEMUCS_REF" && git -C "$dsrc" submodule update -q --init --recursive &&
@@ -155,7 +155,7 @@ if "${APT[@]}" install g++ cmake libopenblas-dev >/dev/null; then
 			install -m 755 "$dsrc/build/demucs.cpp.main" /usr/local/bin/pso-demucs || echo "pso-demucs: build failed" >&2
 	fi
 	rm -rf "$dsrc"
-	apt-get -y purge g++ cmake libopenblas-dev >/dev/null 2>&1 || true
+	apt-get -y purge g++ make cmake libopenblas-dev >/dev/null 2>&1 || true
 	"${APT[@]}" install libopenblas0 libgomp1 >/dev/null 2>&1 || true
 fi
 mkdir -p /usr/share/pso/models
