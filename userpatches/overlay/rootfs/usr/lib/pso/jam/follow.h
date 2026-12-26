@@ -29,7 +29,7 @@ typedef struct {
     /* the beat: the beat network and its tracker (beat.h); without it, the analysis's own tempo (analysis.h) */
     BeatTrack *bt;
     ChordVote cv;               /* the band's chord: decided each half beat (chordvote.h) */
-    double cv_next;
+    double cv_next, cv_step;
     int bt_on;                  /* the tracker is listening or following (armed, or the band started) */
     float an_buf[AN_HOP], bt_buf[BT_HOP]; int an_n, bt_n;
 } JamFollow;
@@ -88,7 +88,10 @@ static inline void jam_follow(Jam *J, Analysis *A, JamFollow *F) {
         F->cv.cost = c0;
         double step = F->bt && F->bt->locked ? F->bt->period / 2 : 0.25;
         F->cv_next = F->cv_next > 0 && F->cv_next + step > A->t ? F->cv_next + step : A->t + step;
+        F->cv_step = step;
     }
+    int play_root, play_qual;                                   /* the chord to play: decided, or clearly changing */
+    cv_peek(&F->cv, A, F->cv_step > 0 ? (float)(1.0 - (F->cv_next - A->t) / F->cv_step) : 0.f, &play_root, &play_qual);
     if (F->cv.root >= 0 && A->rms > 3e-3f && A->solo_for < 0.4f) F->bar_votes[F->cv.root * 2 + (F->cv.qual == CQ_MIN)] += 1;
     /* chord changes mark the player's bar lines: when they keep landing on the same beat of the band's bar
      * (not its one), the band moves its bar line there, once (a drummer finding "one") */
@@ -130,7 +133,7 @@ static inline void jam_follow(Jam *J, Analysis *A, JamFollow *F) {
         long off = ((bar - first) % F->cycle + F->cycle) % F->cycle;
         int c = F->prog[(F->nbars - F->cycle + off) % JF_BARS];
         if (c >= 0) { J->chord_root = c / 2; J->chord_qual = c % 2 ? CQ_MIN : CQ_MAJ; }
-    } else if (F->cv.root >= 0) { J->chord_root = F->cv.root; J->chord_qual = F->cv.qual; }
+    } else if (play_root >= 0) { J->chord_root = play_root; J->chord_qual = play_qual; }
     J->key_root = A->key_root; J->key_minor = A->key_minor;
     /* intensity: the last two seconds against the last twenty; 5 dB harder than usual is all the way up */
     /* (not before about eight seconds of playing: a drummer learns how you play before reading anything into it) */

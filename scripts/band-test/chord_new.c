@@ -1,6 +1,6 @@
 /* The band's chord (jam/follow.h's chord vote) on a recording: the analysis reads a chord every hop (analysis.h); the
  * band decides each half beat from what it heard (jam/chordvote.h). Every hop: "c <t> <root> <qual> <solo>".
- *   chord_new <fs> [switch cost] [low notes weight]   (build with -I to a beatnet_model.h) */
+ *   chord_new <fs> [switch cost] [low notes weight] [early switch margin]   (build with -I to a beatnet_model.h) */
 #include <stdio.h>
 #include <stdlib.h>
 #include "../../userpatches/overlay/rootfs/usr/lib/pso/jam/analysis.h"
@@ -12,6 +12,7 @@ int main(int argc, char **argv) {
     an_init(&A, fs); bt_init(&B, fs); cv_init(&V);
     if (argc > 2) V.cost = atof(argv[2]);
     if (argc > 3) V.w_bass = atof(argv[3]);
+    if (argc > 4) V.margin = atof(argv[4]);
     double next = 0.25;
     float buf[AN_HOP], hop[BT_HOP]; int n = 0, solo = 0;
     while (fread(hop, sizeof(float), BT_HOP, stdin) == BT_HOP) {
@@ -25,7 +26,9 @@ int main(int argc, char **argv) {
             cv_hear(&V, &A, solo);
             double step = B.locked ? B.period / 2 : 0.25;
             if (A.t >= next) { cv_beat(&V, &A); next += step; if (next < A.t) next = A.t + step; }
-            printf("c %.3f %d %d %d\n", A.t, V.root, V.qual, solo);
+            int r, q;                                   /* what the band plays: decided, or clearly changing (cv_peek) */
+            cv_peek(&V, &A, (float)(1.0 - (next - A.t) / step), &r, &q);
+            printf("c %.3f %d %d %d\n", A.t, r, q, solo);
         }
     }
     return 0;
