@@ -714,8 +714,10 @@ class DemoPedal(private val clock: () -> Long = System::currentTimeMillis) {
         val PICKUP get() = listOf(
             P("source", "Your pickup", 0.0, 6.0, 0.0, 0.0, integer = true, options = listOf("Auto", "Single coil", "Hot single coil",
                 "P90", "Humbucker", "Hot humbucker", "Active").mapIndexed { i, l -> l to i.toDouble() }),
-            P("target", "Sounds like", 0.0, 6.0, 0.0, 0.0, integer = true, options = listOf("Single coil", "Hot single coil", "P90",
-                "Humbucker", "Hot humbucker", "Active", "Acoustic").mapIndexed { i, l -> l to i.toDouble() }),
+            P("target", "Sounds like", 0.0, 19.0, 0.0, 0.0, integer = true, options = listOf("Single coil", "Hot single coil", "P90",
+                "Humbucker", "Hot humbucker", "Active", "Acoustic", "50s single coil", "Tele bridge", "Tele neck", "Jazzmaster",
+                "Noiseless single", "Mini humbucker", "PAF humbucker", "Firebird", "Gretsch style", "Vintage P90",
+                "Acoustic, small body", "Acoustic, jumbo", "Piezo").mapIndexed { i, l -> l to i.toDouble() }),
             P("position", "Position", 0.0, 2.0, 0.0, 0.0, integer = true, options = listOf("As played" to 0.0, "Neck" to 1.0, "Bridge" to 2.0)),
             P("tone", "Tone", 0.0, 1.0, 1.0, 1.0), P("mix", "Mix", 0.0, 1.0, 1.0, 1.0), P("level", "Level", -12.0, 12.0, 0.0, 0.0, "dB"))
         /** Installed but not among the picks: listed with "Show all effects". */

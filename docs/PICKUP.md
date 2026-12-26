@@ -57,13 +57,44 @@ and humbuckers (IDMT-SMT-Guitar) come out in the order a guitarist expects: humb
 single coils together brighter than one. By sound alone an active pickup can't be told from a bright passive one,
 so Auto names it by what it sounds like.
 
+### Real pickups by name
+
+Besides the six types, ten families of real pickups, from the UIUC pickup measurements (`uiuc_named.csv`: each family's
+median inductance, resistance and unloaded resonance, and which measured pickups it comes from), through the same
+circuit model with the pots and tone capacitor such guitars have (`named.py` writes `pickup_named.h`):
+
+| Target | From | Loaded resonance |
+|---|---|---|
+| 50s single coil | 9 '57/'62 vintage reissue Strat pickups | 3.8 kHz, Q 1.35 |
+| Tele bridge | 4 Tele bridge pickups (vintage, NoCaster, Texas Special); bridge position unless chosen | 3.1 kHz, Q 1.05 |
+| Tele neck | 3 Tele neck pickups; neck position unless chosen | 3.6 kHz, Q 1.1 |
+| Jazzmaster | 2 Jazzmaster reissue pickups (1 MOhm pots: the sharp peak) | 3.2 kHz, Q 2.5 |
+| Noiseless single | 3 stacked noiseless Strat pickups (hum-cancelling) | 3.7 kHz, Q 1.1 |
+| Mini humbucker | 4 Les Paul Deluxe minis | 3.4 kHz, Q 1.7 |
+| PAF humbucker | 5 (late 50s PAF, a PAF copy, a '59 reissue) | 3.0 kHz, Q 1.55 |
+| Firebird | 2 Firebird neck pickups | 4.1 kHz, Q 1.9 |
+| Gretsch style | 2 Double Jet pickups | 3.0 kHz, Q 1.45 |
+| Vintage P90 | 6 50s and 60s soapbar and dog-ear P90s | 2.4 kHz, Q 1.3 |
+
+Their numbers come after the first seven targets, so saved presets keep their sound.
+
+### A brightness guard
+
+An electric string has little above 5 kHz but hiss and fret noise. However dark the guitar and bright the target, the
+top is lifted at most 15 dB over the middle (12 for the acoustics): a high shelf takes off the rest. Measured on real
+DI takes, the acoustic from a dark humbucker went from +28 dB at the top octave to +13.
+
 ### Acoustic
 
-Undoes the pickup to a flat one (to about 11 kHz), then adds an acoustic guitar's body as a microphone hears it:
+Turns the pickup into the one GuitarSet recorded with (its resonance, as Auto finds it on 30 of its takes: 5.7 kHz),
+then adds an acoustic guitar's body as a microphone hears it against that same pickup. (The first version undid the
+pickup to a flat one up to 11 kHz first, which counted the top twice: a harsh fizz.) The body:
 GuitarSet recorded every take through a Neumann U-87 and a pickup at once, so the microphone against the pickup, over
 360 takes, is the body: the air resonance at 100 Hz and the top at 200 Hz (both about +15 dB), a dip around 640 Hz,
 peaks at 1.1, 1.8 and 2.3 kHz, and about +10 dB of top (`guitarset_body.txt`). A high-pass, ten peaking filters and a
-shelf follow it to 0.5 dB (`fit_body.py`, writes `pickup_body.h`). It changes the tone, not how the strings move: it
+shelf follow it to 0.5 dB (`fit_body.py`, writes `pickup_body.h`). Body sizes: a small body's air and top
+resonances sit 22 % higher and 4 dB weaker, a jumbo's 12 % lower and 2.5 dB stronger. Piezo: no body (an under-saddle
+piezo hears the strings, not the air), a low cut, the midrange bite at 1.4 kHz, thinner low mids. It changes the tone, not how the strings move: it
 gets closer than pedals that ignore your pickup, short of a real acoustic.
 
 ## Controls
@@ -71,7 +102,7 @@ gets closer than pedals that ignore your pickup, short of a real acoustic.
 | Control | |
 |---|---|
 | Your pickup | Auto (finds it), or Single coil, Hot single coil, P90, Humbucker, Hot humbucker, Active |
-| Sounds like | Single coil, Hot single coil, P90, Humbucker, Hot humbucker, Active, Acoustic |
+| Sounds like | Single coil, Hot single coil, P90, Humbucker, Hot humbucker, Active, Acoustic; the ten real families above; Acoustic small body, Acoustic jumbo, Piezo |
 | Position | As played, Neck, Bridge |
 | Tone | the target pickup's tone pot (Acoustic: its top) |
 | Mix | the converted sound against your guitar as it is |

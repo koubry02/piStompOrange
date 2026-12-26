@@ -34,7 +34,9 @@ assert D.URI.endswith(b"#pickup"), D.URI
 PORTS = {"source": 2, "target": 3, "position": 4, "tone": 5, "mix": 6, "level": 7, "found_hz": 8, "found_type": 9,
          "sure": 10}
 SOURCES = ["auto", "single", "hot single", "p90", "humbucker", "hot humbucker", "active"]
-TARGETS = ["single", "hot single", "p90", "humbucker", "hot humbucker", "active", "acoustic"]
+TARGETS = ["single", "hot single", "p90", "humbucker", "hot humbucker", "active", "acoustic", "50s single", "tele bridge",
+           "tele neck", "jazzmaster", "noiseless", "mini humbucker", "paf", "firebird", "gretsch", "vintage p90",
+           "acoustic small", "acoustic jumbo", "piezo"]
 
 
 class Block:

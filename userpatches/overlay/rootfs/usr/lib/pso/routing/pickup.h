@@ -37,6 +37,17 @@ static const float PK_Q[PK_NTYPES]  = { 0, 1.35f, 1.20f, 1.30f, 1.55f, 1.15f, 0.
 /* source: 0 Auto, 1 single coil, 2 hot single coil, 3 P90, 4 humbucker, 5 hot humbucker, 6 active
  * target: 0 single coil, 1 hot single coil, 2 P90, 3 humbucker, 4 hot humbucker, 5 active, 6 acoustic */
 #define PK_ACOUSTIC 6
+/* more targets after these (their numbers never change: presets keep them): 7..16 real pickup families (pickup_named.h),
+ * 17 acoustic small body, 18 acoustic jumbo, 19 piezo */
+#include "pickup_named.h"
+#define PK_T_NAMED 7
+#define PK_T_SMALL 17
+#define PK_T_JUMBO 18
+#define PK_T_PIEZO 19
+#define PK_TARGETS 20
+static int pk_is_acoustic(int t) { return t == PK_ACOUSTIC || t == PK_T_SMALL || t == PK_T_JUMBO || t == PK_T_PIEZO; }
+#define PK_GSET_F0 5700.0      /* GuitarSet's pickup (the body's reference), its resonance and sharpness */
+#define PK_GSET_Q 1.3
 
 typedef struct { double b0, b1, b2, a1, a2, z1, z2; } PkBq;
 
@@ -94,7 +105,7 @@ static double pk_bq_mag(const PkBq *q, double f, double fs) {
 /* ---------------------------------------------------------------- the chain the sound goes through */
 #include "pickup_body.h"
 typedef struct {
-    PkBq conv, cap, pos1, pos2, aper, hp, shelf, body[PK_BODY];
+    PkBq conv, cap, pos1, pos2, aper, hp, shelf, body[PK_BODY], guard;
     double gain;
     int acoustic;
 } PkChain;
@@ -110,7 +121,19 @@ static double pk_chain_run(PkChain *c, double x) {
     y = pk_bq_run(&c->aper, y);
     y = pk_bq_run(&c->pos1, y);
     y = pk_bq_run(&c->pos2, y);
+    y = pk_bq_run(&c->guard, y);
     return y * c->gain;
+}
+
+/* the chain's gain at f (all its filters) */
+static double pk_chain_mag(const PkChain *c, double f, double fs) {
+    double g = pk_bq_mag(&c->conv, f, fs) * pk_bq_mag(&c->cap, f, fs) * pk_bq_mag(&c->pos1, f, fs) *
+               pk_bq_mag(&c->pos2, f, fs) * pk_bq_mag(&c->aper, f, fs) * pk_bq_mag(&c->guard, f, fs);
+    if (c->acoustic) {
+        g *= pk_bq_mag(&c->hp, f, fs) * pk_bq_mag(&c->shelf, f, fs);
+        for (int i = 0; i < PK_BODY; i++) g *= pk_bq_mag(&c->body[i], f, fs);
+    }
+    return g;
 }
 
 /* A humbucker's two coils hear a wider stretch of string than one coil: the harmonics whose waves are short enough
@@ -126,18 +149,39 @@ static void pk_chain_design(PkChain *c, double fs, double sf, double sq, int src
     memset(c, 0, sizeof *c);
     double nyq = 0.45 * fs, ws = 2 * M_PI * sf, num2 = 1 / (ws * ws), num1 = 1 / (ws * sq);
     tone = tone < 0 ? 0 : tone > 1 ? 1 : tone;
-    if (target == PK_ACOUSTIC) {
-        /* undone to a flat pickup (to about 11 kHz), then the body a microphone hears (pickup_body.h) */
-        double wp = 2 * M_PI * fmin(11000, nyq);
-        pk_bq_analog(&c->conv, num2, num1, 1, 1 / (wp * wp), 1 / (wp * 0.7), 1, fs, sqrt(sf * fmin(11000, nyq)));
-        pk_bq_unity(&c->cap);
+    if (pk_is_acoustic(target)) {
+        /* turned into the pickup GuitarSet recorded with (its resonance, as Auto finds it on 30 of its takes: 5.7 kHz),
+         * then the body a microphone hears against that same pickup (pickup_body.h): the body curve is measured
+         * against that pickup, so undoing ours to a flat one first would count its top twice (+20 dB of fizz) */
+        double wp = 2 * M_PI * fmin(PK_GSET_F0, nyq);
+        pk_bq_analog(&c->conv, num2, num1, 1, 1 / (wp * wp), 1 / (wp * PK_GSET_Q), 1, fs, sqrt(sf * fmin(PK_GSET_F0, nyq)));
+        double wc = 2 * M_PI * fmin(nyq, 12000.0);                  /* and a ceiling: nothing above 12 kHz is lifted */
+        pk_bq_analog(&c->cap, 0, 0, 1, 1 / (wc * wc), 1 / (wc * 0.707), 1, fs, fmin(nyq, 12000.0));
         pk_bq_rbj(&c->hp, 4, PK_BODY_HP, 0.7, 0, fs);
         pk_bq_rbj(&c->shelf, 2, PK_BODY_SHELF_F, 0.7, PK_BODY_SHELF_DB - 9.0 * (1 - tone), fs);   /* tone darkens it */
-        for (int i = 0; i < PK_BODY; i++) pk_bq_rbj(&c->body[i], 0, PK_BODY_F[i], PK_BODY_Q[i], PK_BODY_DB[i], fs);
+        /* body size: the measured guitar is a dreadnought-sized steel string; a small body's air and top resonances
+         * sit higher and weaker, a jumbo's lower and stronger. A piezo (under the saddle) hears the strings, not
+         * the air: no body, its own midrange bite instead */
+        double fk = target == PK_T_SMALL ? 1.22 : target == PK_T_JUMBO ? 0.88 : 1.0;
+        double gk = target == PK_T_SMALL ? -4.0 : target == PK_T_JUMBO ? 2.5 : 0.0;
+        for (int i = 0; i < PK_BODY; i++) {
+            int low = PK_BODY_F[i] < 400;
+            if (target == PK_T_PIEZO) pk_bq_unity(&c->body[i]);
+            else pk_bq_rbj(&c->body[i], 0, low ? PK_BODY_F[i] * fk : PK_BODY_F[i], PK_BODY_Q[i],
+                           PK_BODY_DB[i] + (low && PK_BODY_DB[i] > 0 ? gk : 0), fs);
+        }
+        if (target == PK_T_PIEZO) {
+            pk_bq_rbj(&c->hp, 4, 90, 0.7, 0, fs);
+            pk_bq_rbj(&c->body[0], 0, 1400, 1.0, 4.0, fs);              /* the quack */
+            pk_bq_rbj(&c->body[1], 0, 250, 0.8, -3.0, fs);              /* thin in the low mids */
+            pk_bq_rbj(&c->shelf, 2, 5000, 0.7, 3.0 - 6.0 * (1 - tone), fs);
+        }
         c->acoustic = 1;
     } else {
         int t = target + 1;                                     /* into PK_F0 / PK_Q */
-        double tf = PK_F0[t] * (0.45 + 0.55 * tone), tq = PK_Q[t] * (0.55 + 0.45 * tone);   /* the guitar's tone pot */
+        int nm = target >= PK_T_NAMED && target < PK_T_NAMED + PK_NAMED ? target - PK_T_NAMED : -1;
+        double f0t = nm >= 0 ? PK_NAMED_F0[nm] : PK_F0[t], q0t = nm >= 0 ? PK_NAMED_Q[nm] : PK_Q[t];
+        double tf = f0t * (0.45 + 0.55 * tone), tq = q0t * (0.55 + 0.45 * tone);   /* the guitar's tone pot */
         double wt = 2 * M_PI * tf;
         pk_bq_analog(&c->conv, num2, num1, 1, 1 / (wt * wt), 1 / (wt * tq), 1, fs, sqrt(sf * tf));
         /* undoing a dark pickup lifts whatever it had smothered (and its hiss): a gentle ceiling */
@@ -145,7 +189,11 @@ static void pk_chain_design(PkChain *c, double fs, double sf, double sq, int src
         double wc = 2 * M_PI * fc;
         pk_bq_analog(&c->cap, 0, 0, 1, 1 / (wc * wc), 1 / (wc * 0.707), 1, fs, fc);
     }
-    int dst_hb = target != PK_ACOUSTIC && pk_humbucking(target + 1);
+    int nmd = target >= PK_T_NAMED && target < PK_T_NAMED + PK_NAMED ? target - PK_T_NAMED : -1;
+    int dst_hb = pk_is_acoustic(target) ? 0 : nmd >= 0 ? PK_NAMED_HB[nmd] : pk_humbucking(target + 1);
+    /* a Tele's bridge and neck pickups are what they are partly for where they sit: that position unless chosen */
+    if (position == 0 && nmd == 1) position = 2;
+    if (position == 0 && nmd == 2) position = 1;
     pk_bq_rbj(&c->aper, 2, PK_APER_F, 0.5, PK_APER_DB * (src_hb - dst_hb), fs);
     if (position == 1) {                                          /* neck: rounder, less bite */
         pk_bq_rbj(&c->pos1, 1, 220, 0.7, 2.5, fs);
@@ -157,18 +205,19 @@ static void pk_chain_design(PkChain *c, double fs, double sf, double sq, int src
         pk_bq_unity(&c->pos1);
         pk_bq_unity(&c->pos2);
     }
+    pk_bq_unity(&c->guard);
     /* the same loudness in the middle of the guitar's range as before */
     double m = 0;
-    for (double f = 300; f <= 1200; f *= 1.2) {
-        double g = pk_bq_mag(&c->conv, f, fs) * pk_bq_mag(&c->cap, f, fs) * pk_bq_mag(&c->pos1, f, fs) *
-                   pk_bq_mag(&c->pos2, f, fs) * pk_bq_mag(&c->aper, f, fs);
-        if (c->acoustic) {
-            g *= pk_bq_mag(&c->hp, f, fs) * pk_bq_mag(&c->shelf, f, fs);
-            for (int i = 0; i < PK_BODY; i++) g *= pk_bq_mag(&c->body[i], f, fs);
-        }
-        m += 20 * log10(g + 1e-12);
-    }
+    for (double f = 300; f <= 1200; f *= 1.2) m += 20 * log10(pk_chain_mag(c, f, fs) + 1e-12);
     m /= 8;
+    /* a brightness guard: an electric string has little above 5 kHz but hiss and fret noise, so however dark the
+     * guitar and bright the target, the top is lifted at most 15 dB over the middle (12 for an acoustic) */
+    double top = -1e9, lim = c->acoustic ? 12.0 : 15.0;
+    for (double f = 5000; f <= fmin(12000.0, 0.45 * fs); f *= 1.1) {
+        double d = 20 * log10(pk_chain_mag(c, f, fs) + 1e-12) - m;
+        if (d > top) top = d;
+    }
+    if (top > lim) pk_bq_rbj(&c->guard, 2, 4500, 0.7, -(top - lim), fs);
     c->gain = pow(10, -m / 20);
 }
 
@@ -366,7 +415,7 @@ static void pickup_run(LV2_Handle h, uint32_t n) {
     float tone = pk_port(k, PK_TONE, 1), mix = pk_port(k, PK_MIX, 1);
     float level = powf(10.f, pk_port(k, PK_LEVEL, 0) / 20.f);
     if (source < 0 || source >= PK_NTYPES) source = 0;
-    if (target < 0 || target > PK_ACOUSTIC) target = 0;
+    if (target < 0 || target >= PK_TARGETS) target = 0;
     if (position < 0 || position > 2) position = 0;
 
     pk_find_run(&k->find, in, n, k->fs);

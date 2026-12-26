@@ -157,11 +157,27 @@
                          [ rdfs:label "Humbucker" ; rdf:value 4 ] , [ rdfs:label "Hot humbucker" ; rdf:value 5 ] ,
                          [ rdfs:label "Active" ; rdf:value 6 ] ] ,
         [ a lv2:InputPort, lv2:ControlPort ; lv2:index 3 ; lv2:symbol "target" ; lv2:name "Sounds like" ;
-          lv2:minimum 0 ; lv2:maximum 6 ; lv2:default 0 ; lv2:portProperty lv2:integer, lv2:enumeration ;
-          lv2:scalePoint [ rdfs:label "Single coil" ; rdf:value 0 ] , [ rdfs:label "Hot single coil" ; rdf:value 1 ] ,
-                         [ rdfs:label "P90" ; rdf:value 2 ] , [ rdfs:label "Humbucker" ; rdf:value 3 ] ,
-                         [ rdfs:label "Hot humbucker" ; rdf:value 4 ] , [ rdfs:label "Active" ; rdf:value 5 ] ,
-                         [ rdfs:label "Acoustic" ; rdf:value 6 ] ] ,
+          lv2:minimum 0 ; lv2:maximum 19 ; lv2:default 0 ; lv2:portProperty lv2:integer, lv2:enumeration ;
+          lv2:scalePoint [ rdfs:label "Single coil" ; rdf:value 0 ] ,
+                         [ rdfs:label "Hot single coil" ; rdf:value 1 ] ,
+                         [ rdfs:label "P90" ; rdf:value 2 ] ,
+                         [ rdfs:label "Humbucker" ; rdf:value 3 ] ,
+                         [ rdfs:label "Hot humbucker" ; rdf:value 4 ] ,
+                         [ rdfs:label "Active" ; rdf:value 5 ] ,
+                         [ rdfs:label "Acoustic" ; rdf:value 6 ] ,
+                         [ rdfs:label "50s single coil" ; rdf:value 7 ] ,
+                         [ rdfs:label "Tele bridge" ; rdf:value 8 ] ,
+                         [ rdfs:label "Tele neck" ; rdf:value 9 ] ,
+                         [ rdfs:label "Jazzmaster" ; rdf:value 10 ] ,
+                         [ rdfs:label "Noiseless single" ; rdf:value 11 ] ,
+                         [ rdfs:label "Mini humbucker" ; rdf:value 12 ] ,
+                         [ rdfs:label "PAF humbucker" ; rdf:value 13 ] ,
+                         [ rdfs:label "Firebird" ; rdf:value 14 ] ,
+                         [ rdfs:label "Gretsch style" ; rdf:value 15 ] ,
+                         [ rdfs:label "Vintage P90" ; rdf:value 16 ] ,
+                         [ rdfs:label "Acoustic, small body" ; rdf:value 17 ] ,
+                         [ rdfs:label "Acoustic, jumbo" ; rdf:value 18 ] ,
+                         [ rdfs:label "Piezo" ; rdf:value 19 ] ] ,
         [ a lv2:InputPort, lv2:ControlPort ; lv2:index 4 ; lv2:symbol "position" ; lv2:name "Position" ;
           lv2:minimum 0 ; lv2:maximum 2 ; lv2:default 0 ; lv2:portProperty lv2:integer, lv2:enumeration ;
           lv2:scalePoint [ rdfs:label "As played" ; rdf:value 0 ] , [ rdfs:label "Neck" ; rdf:value 1 ] ,

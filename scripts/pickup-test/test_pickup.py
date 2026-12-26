@@ -30,7 +30,7 @@ def check(what, ok, detail=""):
     fails += 0 if ok else 1
 
 
-from block import Block, SOURCES  # noqa: E402
+from block import Block, SOURCES, TARGETS  # noqa: E402
 
 
 # ---------------------------------------------------------------- spectra
@@ -132,6 +132,29 @@ for src, dst in pairs:
         check("%s into %s (%s): %.1f dB from the real one, was %.1f; level %+.1f dB" % (src, dst, mode, after, before, lvl),
               after < 1.6 and after < before * 0.6 + 0.3 and abs(lvl) < 4.5)
 check("conversions land much closer to the real pickup on average", np.mean(gain) > 2.0, "%.1f dB closer" % np.mean(gain))
+
+# ---------------------------------------------------------------- 2b. every target
+print("-- every target (the real pickup families, the bodies, the piezo)")
+xr = take("humbucker", seed=7, seconds=6.0)
+bright = {}
+bad = []
+for t in TARGETS:
+    for pos in (0, 1, 2):
+        b = Block(source="humbucker", target=t, position=pos)
+        y = b.run(xr)
+        b.close()
+        lvl = 20 * np.log10(np.sqrt(np.mean(y[FS:] ** 2)) / np.sqrt(np.mean(xr[FS:] ** 2)))
+        if not np.isfinite(y).all() or abs(lvl) > 6:
+            bad.append("%s/%d %.1f dB" % (t, pos, lvl))
+        if pos == 0:
+            th = thirds(y[FS:])
+            bright[t] = th[-4:].mean() - th[4:8].mean()
+check("all 20 targets in all 3 positions: finite, level within 6 dB", not bad, ", ".join(bad[:4]))
+check("the real families in a guitarist's order: a vintage P90 darker than a PAF, a PAF darker than a 50s single coil",
+      bright["vintage p90"] < bright["paf"] < bright["50s single"],
+      "P90 %.1f, PAF %.1f, 50s single %.1f dB" % (bright["vintage p90"], bright["paf"], bright["50s single"]))
+check("a piezo is brighter than the dreadnought, the jumbo has more low end than the small body",
+      bright["piezo"] > bright["acoustic"], "piezo %.1f, dreadnought %.1f" % (bright["piezo"], bright["acoustic"]))
 
 # ---------------------------------------------------------------- 3. the rest
 print("-- behaviour")

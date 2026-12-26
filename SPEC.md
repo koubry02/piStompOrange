@@ -514,15 +514,21 @@ A block in our own bundle (`pso-routing.lv2`, `#pickup`, mono, `routing/pickup.h
 docs/PICKUP.md has the why and the numbers.
 
 - **Your pickup:** Auto (default) or Single coil, Hot single coil, P90, Humbucker, Hot humbucker, Active.
-  **Sounds like:** Single coil, Hot single coil, P90, Humbucker, Hot humbucker, Active, Acoustic. **Position:** As
-  played, Neck, Bridge. **Tone** (the target's tone pot), **Mix**, **Level**.
+  **Sounds like** (20): Single coil, Hot single coil, P90, Humbucker, Hot humbucker, Active, Acoustic; ten real pickup
+  families from the UIUC measurements (50s single coil, Tele bridge, Tele neck, Jazzmaster, Noiseless single, Mini
+  humbucker, PAF humbucker, Firebird, Gretsch style, Vintage P90; `pickup_named.h` from `scripts/pickup-test/named.py`);
+  Acoustic small body, Acoustic jumbo, Piezo (numbers 7 to 19: older presets keep theirs). **Position:** As
+  played, Neck, Bridge (Tele bridge and Tele neck default to theirs). **Tone** (the target's tone pot), **Mix**, **Level**.
 - **Conversion:** the pickup's loaded resonance (peak and Q; the types are measured pickups through the circuit
   model, `scripts/pickup-test/pickups.py`) is undone and the target's put in its place: one second-order filter.
   The bilinear transform is pre-warped between the two peaks. A ceiling at 1.8 times the target's peak (at least
   9 kHz) keeps a dark pickup's lifted top from hissing. A shelf for one coil against two, and the position EQ.
-  Level matched over 300 Hz to 1.2 kHz. A change crossfades over 2048 samples.
-- **Acoustic:** undone to flat (11 kHz), then the measured body (`pickup_body.h`: high-pass, ten peaks, a shelf
-  that Tone darkens).
+  Level matched over 300 Hz to 1.2 kHz. A brightness guard: above 5 kHz the chain lifts at most 15 dB over the
+  middle (12 for the acoustics); a high shelf at 4.5 kHz takes off the rest. A change crossfades over 2048 samples.
+- **Acoustic:** turned into GuitarSet's pickup (5.7 kHz, Q 1.3: the body's reference), then the measured body
+  (`pickup_body.h`: high-pass, ten peaks, a shelf that Tone darkens) and a ceiling at 12 kHz. Small body: the low
+  resonances 22 % higher, 4 dB weaker; jumbo: 12 % lower, 2.5 dB stronger. Piezo: no body, a 90 Hz cut, +4 dB at
+  1.4 kHz, -3 dB at 250 Hz.
 - **Auto:** thirds of an octave (630 Hz to 10 kHz) in the 40 ms after each attack and over all playing, forgetting
   over about 10 s; every half second of playing a 26-32-2 network (`pickup_model.h`, `scripts/pickup-test/train.py`)
   gives the peak and Q; the median of the last eight, followed smoothly. "Sure" grows with the attacks heard and

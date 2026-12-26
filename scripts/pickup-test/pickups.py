@@ -35,7 +35,7 @@ def response(kind, f, cable_pf=500.0, rin=1e6, tone=1.0, volume=1.0):
     if kind == "active":
         w0 = 2 * np.pi * ACTIVE["f0"]
         return 1 / (s * s / w0 ** 2 + s / (w0 * ACTIVE["q"]) + 1)
-    p = TYPES[kind]
+    p = kind if isinstance(kind, dict) else TYPES[kind]
     L, R = p["L"], p["R"]
     cs = 1 / ((2 * np.pi * p["f_unl"]) ** 2 * L)            # self-capacitance from the unloaded resonance
     rp = p["q_unl"] * math.sqrt(L / cs)                     # eddy-current loss as a parallel resistance
