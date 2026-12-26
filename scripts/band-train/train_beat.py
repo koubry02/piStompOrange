@@ -204,7 +204,7 @@ def train(d, path, sources, epochs, hold_player=None):
         w = torch.tensor([4.0, 8.0])[None, :, None]
         lb = ((pos * Yb * w).sum() + (neg * (1 - near)).sum()) / L.numel()
         lt = -(torch.log_softmax(tl[:, :, 300:], dim=1) * tb[:, :, None]).sum(1).mean()
-        return lb + 0.1 * lt
+        return lb + float(os.environ.get("TEMPO_W", "1.0")) * lt
     vrng = np.random.default_rng(2)
     vb = [batch(va[s:s + 32], vrng) for s in range(0, len(va), 32)]
     rng = np.random.default_rng(1)
