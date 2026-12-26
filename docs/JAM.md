@@ -82,6 +82,10 @@ and hard, two takes each) and the palm-muted noise, 16-bit mono, cut to 3 s: abo
 pso-jam plays it that much the other way. Fingered and Picked play it (Picked a little brighter); Slap, Upright and
 Synth stay modelled, and all of them are when the folder isn't there (`PSO_JAM_MODELLED_BASS=1` forces that).
 
+The bass player's library (`jam/bass_library.h`) comes from the Lakh MIDI Dataset's clean subset (Colin Raffel,
+CC BY 4.0, colinraffel.com/projects/lmd): only patterns at least eight songs share, as degrees over the bar's root
+with their median strength and timing; no song's line is in it.
+
 The styles, the modelled bass voices and the code are ours.
 
 ## API

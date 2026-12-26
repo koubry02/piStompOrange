@@ -24,6 +24,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "drummer.h"
+#include "bassplayer.h"
 
 /* ---------------------------------------------------------------- drums */
 enum { DR_KICK, DR_SNARE, DR_RIM, DR_STICK, DR_HHC, DR_HHP, DR_HHO, DR_HHS, DR_RIDE, DR_BELL, DR_CRASH, DR_CRASH2,
@@ -178,6 +179,9 @@ typedef struct {
     void (*bass_log)(int note, int root, int next_root, long bar, int step);   /* tests only: every bass note */
     int perf_on;
     float perf_v[DR_N][DRM_S], perf_ms[DR_N][DRM_S];
+    /* the bass player (bassplayer.h): the groove chosen for each part's bar (-1: none yet), this bar's, and whether
+     * this bar ends a phrase */
+    int bp_main[4], bp_cur, bp_style, bar_ends_phrase;
 } Jam;
 
 static inline float jam_frand(uint32_t *s) { *s = *s * 1664525u + 1013904223u; return (*s >> 8) / 16777216.f; }
@@ -553,6 +557,7 @@ static inline void jam_bar(Jam *J, JamStyle *S) {
         long off = ((cb - J->phrase_first) % J->phrase_len + J->phrase_len) % J->phrase_len;
         phrase_end = off == J->phrase_len - 1 && J->bar_in_phrase >= 4;
     } else if (!J->follow_tempo && !J->follow_chords) phrase_end = (J->bar_in_phrase % 8) == 7;
+    J->bar_ends_phrase = phrase_end;
     if (J->next_part != J->part || (J->ending_bar && J->end_kind != 2) || phrase_end) jam_pick_fill(J, S);
 }
 
@@ -617,6 +622,7 @@ static inline void jam_command(Jam *J, int c) {
         if (J->state == JS_STOPPED || J->state == JS_ENDING) {
             J->beat = 0; J->bar = 0; J->last_step_abs = -1; J->part = J->next_part = 0; J->bar_in_phrase = 0;
             J->ending_bar = 0; J->fill_now = 0; J->fade_step = 0; J->fade = 1.f; J->hold_left = 0;
+            J->bp_style = 0;                     /* a new song: the bass player finds its grooves again */
             J->state = J->count_in ? JS_INTRO : JS_PLAYING;
             if (!J->count_in) J->fill_now = 0;
         }
@@ -712,14 +718,33 @@ static inline void jam_run(Jam *J, float *ol, float *orr, uint32_t n) {
                     }
                 }
                 if (J->follow_chords && J->chord_root >= 0) J->cur_root = J->chord_root;
-                char bc = P->has_bass ? P->bass[k] : '.';
+                /* the bass player: at the top of each bar, a real player's version of the written bar (bassplayer.h) */
+                int bpok = J->use_drummer && P->has_bass && !isfill && J->state == JS_PLAYING && S->per_beat == 4 &&
+                           S->beats == 4 && ps % 16 == 0;
+                if (s_in_bar == 0) {
+                    J->bp_cur = -1;
+                    if (bpok) {
+                        if (J->bp_style != J->style + 1) { for (int i = 0; i < 4; i++) J->bp_main[i] = -1; J->bp_style = J->style + 1; }
+                        char W[17]; for (int i = 0; i < 16; i++) W[i] = P->bass[(k + i) % ps]; W[16] = 0;
+                        int slot = (J->part ? 2 : 0) + ((k / 16) & 1);
+                        if (J->bp_main[slot] < 0) J->bp_main[slot] = bp_pick(W, 0.f, &J->rnd);
+                        J->bp_cur = J->bp_main[slot];
+                        float r = jam_frand(&J->rnd);
+                        if (J->bar_ends_phrase && r < 0.7f) J->bp_cur = bp_pick(W, 1.f, &J->rnd);
+                        else if (r < 0.2f) J->bp_cur = bp_pick(W, 0.3f * J->intensity, &J->rnd);
+                        if (J->bp_cur < 0) J->bp_cur = J->bp_main[slot];
+                    }
+                }
+                int bp = bpok && J->bp_cur >= 0 && s_in_bar < 16 ? J->bp_cur : -1;
+                char bc = bp >= 0 ? BL_PAT[bp][s_in_bar] : P->has_bass ? P->bass[k] : '.';
                 if (J->state != JS_INTRO) {
                     if (bc == '.') {
                         /* a rest: usually the note stops (each one a little different), now and then it rings on; and
                          * in sixteenth grooves, a ghost note may lead into a beat, more when the guitar digs in */
                         int next_beat = (s_in_bar + 1) % S->per_beat == 0;
                         char nc = k + 1 < ps ? P->bass[k + 1] : '.';
-                        float pg = S->per_beat == 4 && S->groove != 2 && S->swing < 0.1f && J->state == JS_PLAYING && !isfill
+                        /* (the bass player's bars carry the players' own ghost notes: none added to them) */
+                        float pg = bp < 0 && S->per_beat == 4 && S->groove != 2 && S->swing < 0.1f && J->state == JS_PLAYING && !isfill
                                    ? 0.08f + 0.17f * J->intensity : 0.f;
                         if (next_beat && nc != '.' && nc != '-' && jam_frand(&J->rnd) < pg) {
                             float ms = 6.f + (jam_frand(&J->rnd) + jam_frand(&J->rnd) - 1.f) * 2.5f;
@@ -731,6 +756,11 @@ static inline void jam_run(Jam *J, float *ol, float *orr, uint32_t n) {
                          * between lighter; harder when the guitar digs in (and in the chorus); never twice the same */
                         int on_beat = s_in_bar % S->per_beat == 0;
                         float accent = s_in_bar == 0 ? 1.f : on_beat ? 0.9f : 0.78f;
+                        if (bp >= 0 && BL_VEL[bp][s_in_bar]) {               /* how hard the players play this step */
+                            accent = BL_VEL[bp][s_in_bar] / 105.f;
+                            if (accent > 1.05f) accent = 1.05f;
+                            if (accent < 0.45f) accent = 0.45f;
+                        }
                         float dyn = J->follow_dynamics ? 0.82f + 0.36f * J->intensity : 0.95f;
                         float vel = (bc == 'x' ? 0.5f : 0.9f) * accent * dyn * (J->part ? 1.f : 0.93f) * (0.92f + 0.16f * jam_frand(&J->rnd));
                         if (vel > 1) vel = 1;
@@ -738,13 +768,17 @@ static inline void jam_run(Jam *J, float *ol, float *orr, uint32_t n) {
                         float ms;
                         if (played && J->perf_v[DR_KICK][s_in_bar] > 0) ms = 8.f + J->perf_ms[DR_KICK][s_in_bar];
                         else ms = 6.f + (on_beat ? 0.f : 2.f) + (jam_frand(&J->rnd) + jam_frand(&J->rnd) - 1.f) * 2.5f;
+                        if (bp >= 0 && !(played && J->perf_v[DR_KICK][s_in_bar] > 0)) {
+                            float d = BL_MS[bp][s_in_bar];                  /* where the players put it */
+                            ms += d < -15 ? -15 : d > 20 ? 20 : d;
+                        }
                         int note = bass_pick(J, bc);
                         /* the bar's last note (nothing more to play in it): lead into the next chord, or at the end of
                          * a four-bar phrase, an octave pop */
                         if (bc != 'x' && J->state == JS_PLAYING && !isfill && s_in_bar >= steps_bar - 2 * S->per_beat) {
                             int last = 1;
                             for (int q = k + 1; q < ps && q < k + steps_bar - s_in_bar; q++) {
-                                char c2 = P->bass[q];
+                                char c2 = bp >= 0 ? BL_PAT[bp][s_in_bar + (q - k) < 16 ? s_in_bar + (q - k) : 15] : P->bass[q];
                                 if (c2 != '.' && c2 != '-') { last = 0; break; }
                             }
                             if (last) {

@@ -146,7 +146,7 @@ fun JamPage(vm: PedalViewModel, onBack: () -> Unit) {
                 "Follow my chords: the bass plays the chord you play; under a solo it keeps the progression it heard.",
                 "Follow how hard I play: dig in and the band goes to the chorus groove, play softly and it comes back down.",
                 "Stop when I stop: the band plays a fill and ends with you. A bar's rest doesn't stop it; a last chord on the one, left to ring, does. Ending: a fill and the style's last bar, one big hit on the one, or a fade over two bars; End plays it too. Count in: a bar of sticks first.",
-                "Human drummer: learned from ten drummers' playing, ghost notes and accents, never the same bar twice. Off plays the groove as written.",
+                "Human players: the drummer learned from ten drummers' playing (ghost notes, accents, never the same bar twice); the bass player from the bass lines of 12,000 songs (it settles into a groove close to the style's and varies it at the end of a phrase). Off plays the grooves as written.",
                 "A footswitch can start and stop the band, play a fill or switch verse and chorus: Settings, Foot controllers.")
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
@@ -212,7 +212,7 @@ fun JamPage(vm: PedalViewModel, onBack: () -> Unit) {
                 listOf("Fill and end", "One hit", "Fade out").forEachIndexed { i, label -> Choice(label, j.ending == i) { vm.setJam(ending = i) } }
             }
             ListRow("Count in", trailing = { Toggle(j.countIn, { vm.setJam(countIn = it) }) })
-            if (j.hasDrummer) ListRow("Human drummer", trailing = { Toggle(j.drummer, { vm.setJam(drummer = it) }) })
+            if (j.hasDrummer) ListRow("Human players", trailing = { Toggle(j.drummer, { vm.setJam(drummer = it) }) })
             Spacer(Modifier.height(24.dp))
         }
     }

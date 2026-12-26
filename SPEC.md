@@ -751,6 +751,12 @@ kits and their licences, and the tests are in `docs/JAM.md`.
   - Ending (`ending`): a fill and the style's last bar (0), one hit on the one with the bass ringing a bar (1), or the
     groove fading over two bars (2). End plays the same ending.
   - Count in.
+  - The bass player (with the drummer, the "Human players" switch): from bars real bass players play
+    (`jam/bass_library.h`: the 3,000 most shared of 1.14 million 4/4 bass bars in 12,280 songs of the Lakh MIDI
+    Dataset's clean subset, CC BY 4.0; `scripts/band-train/bass_bars.py`), it picks the ones closest to the style's
+    written bar (every written note kept, at most three more), settles on one per part and varies it: at the end
+    of a phrase a slightly busier bar (70 %), elsewhere another close one now and then (20 %). Each note keeps the
+    players' strength and timing; a dense line nothing real comes close to plays as written.
   - Plays like a real drummer (`drummer`, on by default): the trained drummer (`jam/drummer.h`, `drummer.bin`, trained on
     the Groove MIDI Dataset, CC BY 4.0) plays each verse and chorus bar of four sixteenth beats: ghost notes, accents,
     timing; written kick and snare always kept, extras only on drums the bar uses, no extra crash; fills, intros,
