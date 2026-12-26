@@ -1,7 +1,8 @@
 # The band, next version: plan
 
 Status: step 1 (the beat, listen then come in, half and double time, a rest is not a stop) built on 26 Dec 2026;
-results below. Steps 2 to 5 not started. The current band is described in docs/JAM.md.
+results below. Step 3's chords (steadier) and step 5's bass (a modelled bass that plays with dynamics and with the
+kick) built the same day. Steps 2 and 4 not started. The current band is described in docs/JAM.md.
 
 ## Step 1 results (26 Dec 2026)
 

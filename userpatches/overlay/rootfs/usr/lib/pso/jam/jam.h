@@ -83,18 +83,27 @@ enum { BV_FINGER, BV_PICK, BV_SLAP, BV_UPRIGHT, BV_SYNTH, BV_N };
 static const char *BASS_NAMES[BV_N] = { "Fingered", "Picked", "Slap", "Upright", "Synth" };
 
 #define BASS_MAXDL 4096
+/* One string of the modelled bass (a digital waveguide): the plucked shape travels round a delay line one period
+ * long; a low-pass in the loop makes the highs die first, an all-pass makes them a little sharp (a stiff, round-wound
+ * string's growl); the pickup hears the string at its place along it. Two strings take turns, so a new note never
+ * cuts the last one dead (it is muted in a few milliseconds, as a player's hand does). */
 typedef struct {
-    float dl[BASS_MAXDL]; int dlen; int w;
-    double frac;                         /* fractional delay */
-    float lp1, lp2, z;                   /* loss filter state */
-    float loss, bright;                  /* per voice */
-    float amp, damp_to;                  /* note on/off */
-    float env, gate;
-    float tone;                          /* output low-pass */
-    float body;                          /* body resonance state */
-    int note; int on;
+    float dl[BASS_MAXDL]; int dlen, w;
+    double frac;
+    float lp, ap_x, ap_y;                /* loop filters' state */
+    float loss, bright, disp;            /* how fast it dies, how dark the loop is, how stiff the string */
+    float amp, damp_to, mute;            /* note on/off; mute: a newer note took over (fading in ms) */
+    int pick;                            /* where the pickup is: samples along the delay line */
+    int wait;                            /* samples before it sounds (where the player puts the note) */
+    int active;
+} BassString;
+typedef struct {
+    BassString s[2]; int cur;
+    float body, tone, env;               /* the amp: low end, top roll-off, a slow level for the compressor */
+    float bright_now;                    /* how hard the last note was played: the amp opens up with it */
+    int note; int on; float damp_to;
     /* synth voice */
-    double ph; float flt, flt2, cutoff;
+    double ph; float flt, flt2, cutoff, senv, gate, amp; int swait;
     uint32_t rnd;
 } JamBass;
 
@@ -211,71 +220,124 @@ static inline void jam_hit(Jam *J, int d, float vel, int delay) {
 /* ---------------------------------------------------------------- bass voices */
 static inline float bass_hz(int note) { return 440.f * powf(2.f, (note - 69) / 12.f); }
 
-static inline void bass_note(Jam *J, int note, float vel, int dead) {
+/* A note: a string plucked `delay` samples from now. vel: 0..1, how hard (louder and brighter); dead: a muted
+ * ghost note (a thud). */
+static inline void bass_note(Jam *J, int note, float vel, int dead, int delay) {
     JamBass *b = &J->bass;
     int voice = J->bass_voice;
-    b->note = note; b->on = 1;
+    b->note = note; b->on = 1; b->damp_to = 1.f;
+    if (delay < 0) delay = 0;
     float f = bass_hz(note);
     if (voice == BV_SYNTH) {
-        b->cutoff = 0.08f + 0.25f * vel; b->env = 1.f; b->gate = 1.f; b->amp = vel; b->on = 1;
+        b->cutoff = 0.08f + 0.25f * vel; b->senv = 1.f; b->gate = 1.f; b->swait = delay;
         return;
     }
-    double len = J->fs / f;
+    /* the string playing now is muted by the hand; the other one is plucked */
+    BassString *o = &b->s[b->cur];
+    if (o->active) o->mute = 1.f;
+    b->cur ^= 1;
+    BassString *st = &b->s[b->cur];
+    /* the loop's own delay (its filters lag a little) comes off the string's length, so it stays in tune */
+    float bright = voice == BV_PICK ? 0.62f : voice == BV_SLAP ? 0.7f : voice == BV_UPRIGHT ? 0.35f : 0.48f;
+    bright *= 0.85f + 0.3f * vel;                          /* harder: the string rings brighter */
+    if (bright > 0.9f) bright = 0.9f;
+    float disp = voice == BV_UPRIGHT ? -0.05f : voice == BV_SYNTH ? 0.f : -0.18f;
+    /* the loop filters' phase delay at the note's pitch: the one-pole low-pass, and the all-pass */
+    double w0 = 2 * M_PI * f / J->fs, cb = 1.0 - bright;
+    double lag = atan2(cb * sin(w0), 1 - cb * cos(w0)) / w0
+               - (atan2(-sin(w0), disp + cos(w0)) - atan2(-disp * sin(w0), 1 + disp * cos(w0))) / w0;
+    double len = J->fs / f - lag;
     if (len > BASS_MAXDL - 2) len = BASS_MAXDL - 2;
-    b->dlen = (int)len; b->frac = len - b->dlen;
-    /* excitation: a pluck shape filtered by the voice (finger soft, pick bright, slap a thump plus a click) */
-    float lp = voice == BV_PICK ? 0.75f : voice == BV_SLAP ? 0.9f : voice == BV_UPRIGHT ? 0.25f : 0.4f;
-    float s = 0, prev = 0;
-    for (int i = 0; i < b->dlen; i++) {
+    if (len < 8) len = 8;
+    /* reading between the newest-but-one and oldest samples gives a delay of dlen - frac */
+    st->dlen = (int)ceil(len); st->frac = st->dlen - len;
+    /* the pluck: the string pulled at a point (a finger near the neck end of the pickups, a pick nearer the bridge),
+     * with a little noise; the harder, the more highs in it */
+    float at = voice == BV_PICK ? 0.10f : voice == BV_SLAP ? 0.12f : voice == BV_UPRIGHT ? 0.25f : 0.17f;
+    float lp = (voice == BV_PICK ? 0.7f : voice == BV_SLAP ? 0.9f : voice == BV_UPRIGHT ? 0.25f : 0.4f) * (0.6f + 0.6f * vel);
+    if (lp > 0.95f) lp = 0.95f;
+    float sm = 0, peak = 1e-6f;
+    for (int i = 0; i < st->dlen; i++) {
+        float pos = (float)i / st->dlen;
+        float shape = pos < at ? pos / at : (1 - pos) / (1 - at);
         float n = jam_frand(&b->rnd) * 2 - 1;
-        float pos = (float)i / b->dlen;
-        float shape = voice == BV_UPRIGHT ? sinf((float)M_PI * pos) : (pos < 0.2f ? pos / 0.2f : (1 - pos) / 0.8f);
-        s = lp * n + (1 - lp) * prev; prev = s;
-        float x = 0.6f * shape * 2 - 0.6f + 0.4f * s;     /* the string's shape plus some noise */
-        if (voice == BV_SLAP && i < b->dlen / 6) x += 0.8f * n;
-        b->dl[i] = x * vel * (dead ? 0.5f : 1.f);
+        sm = lp * n + (1 - lp) * sm;
+        float x = shape - 0.5f + 0.25f * sm;
+        if (voice == BV_SLAP && i < st->dlen / 5) x += 0.9f * n * (1 - (float)i / (st->dlen / 5));   /* the thumb's snap */
+        st->dl[i] = x;
+        if (fabsf(x) > peak) peak = fabsf(x);
     }
-    b->w = 0;
-    b->loss = voice == BV_UPRIGHT ? 0.996f : voice == BV_PICK ? 0.9985f : voice == BV_SLAP ? 0.998f : 0.9978f;
-    b->bright = voice == BV_PICK ? 0.62f : voice == BV_SLAP ? 0.7f : voice == BV_UPRIGHT ? 0.35f : 0.45f;
-    if (dead) { b->loss = 0.93f; b->bright = 0.3f; }
-    b->amp = 1.f; b->damp_to = 1.f; b->env = 1.f;
+    float g = vel * (dead ? 0.45f : 1.f) / peak;
+    for (int i = 0; i < st->dlen; i++) st->dl[i] *= g;
+    st->w = 0; st->lp = 0; st->ap_x = st->ap_y = 0;
+    st->bright = dead ? 0.3f : bright; st->disp = disp;
+    st->loss = dead ? 0.93f : voice == BV_UPRIGHT ? 0.9955f : voice == BV_PICK ? 0.9985f : voice == BV_SLAP ? 0.998f : 0.998f;
+    float pu = voice == BV_UPRIGHT ? 0.05f : voice == BV_PICK ? 0.14f : 0.11f;     /* the pickup's place along the string */
+    st->pick = (int)(pu * 2 * st->dlen);
+    st->amp = 1.f; st->damp_to = 1.f; st->mute = 0.f; st->wait = delay; st->active = 1;
+    b->bright_now = vel;
 }
 
-static inline void bass_off(JamBass *b) { b->damp_to = 0.f; b->gate = 0.f; }
+static inline void bass_off(JamBass *b) {
+    b->damp_to = 0.f; b->gate = 0.f;
+    for (int i = 0; i < 2; i++) b->s[i].damp_to = 0.f;
+}
+
+static inline int bass_ringing(const JamBass *b) {
+    return b->on && b->damp_to > 0.5f && (b->s[b->cur].active || b->amp > 1e-3f);
+}
+
+static inline float bass_string(BassString *st) {
+    if (!st->active) return 0.f;
+    if (st->wait > 0) { st->wait--; return 0.f; }
+    int r0 = st->w, r1 = (st->w + 1) % st->dlen;
+    float y = st->dl[r0] * (float)(1 - st->frac) + st->dl[r1] * (float)st->frac;
+    st->lp += st->bright * (y - st->lp);                              /* the highs die first */
+    float ap = st->disp * st->lp + st->ap_x - st->disp * st->ap_y;    /* stiffness: highs a little sharp */
+    st->ap_x = st->lp; st->ap_y = ap;
+    float damp = st->damp_to > 0.5f ? 1.f : 0.93f;                   /* note off: the hand on the string */
+    if (st->mute > 0) damp = 0.9f;
+    st->dl[st->w] = ap * st->loss * damp;
+    /* the pickup: the string where it sits, less its mirror image (that is what makes a neck pickup round and a
+     * bridge pickup nasal) */
+    int pk = st->w - st->pick; while (pk < 0) pk += st->dlen;
+    float out = y - 0.55f * st->dl[pk % st->dlen];
+    st->w = (st->w + 1) % st->dlen;
+    if (st->mute > 0) { st->amp *= 0.995f; if (st->amp < 1e-3f) st->active = 0; }
+    else { st->amp += (st->damp_to - st->amp) * 0.0004f; if (st->amp < 1e-4f && st->damp_to <= 0) st->active = 0; }
+    return out * st->amp;
+}
 
 static inline float bass_run(Jam *J) {
     JamBass *b = &J->bass;
     if (J->bass_voice == BV_SYNTH) {
+        if (b->swait > 0) { b->swait--; return 0.f; }
         if (!b->on && b->amp < 1e-4f) return 0.f;
         float f = bass_hz(b->note);
         b->ph += f / J->fs; if (b->ph >= 1) b->ph -= 1;
         float saw = (float)(2 * b->ph - 1), sq = b->ph < 0.5 ? 1.f : -1.f;
         float x = 0.6f * saw + 0.4f * sq;
-        b->env *= 0.9997f;
-        float c = b->cutoff * (0.3f + 0.7f * b->env) + 0.01f;
+        b->senv *= 0.9997f;
+        float c = b->cutoff * (0.3f + 0.7f * b->senv) + 0.01f;
         b->flt += c * (x - b->flt); b->flt2 += c * (b->flt - b->flt2);
         float a = b->gate > 0 ? 1.f : 0.f;
         b->amp += (a * 0.9f - b->amp) * (a > 0 ? 0.01f : 0.004f);
         if (b->amp < 1e-4f && b->gate <= 0) b->on = 0;
-        return tanhf(2.2f * b->flt2 * b->amp) * 0.85f;   /* as loud as the plucked voices, a little warmth */
+        return tanhf(2.2f * b->flt2 * b->amp) * 0.85f;
     }
-    if (!b->dlen) return 0.f;
-    /* the string: read with fractional delay, a two-pole loss filter, write back */
-    int r0 = b->w, r1 = (b->w + 1) % b->dlen;
-    float y = b->dl[r0] * (float)(1 - b->frac) + b->dl[r1] * (float)b->frac;
-    b->lp1 += b->bright * (y - b->lp1);
-    b->lp2 += 0.9f * (b->lp1 - b->lp2);
-    float damp = b->damp_to > 0.5f ? 1.f : 0.93f;      /* note off: the hand mutes the string */
-    b->dl[b->w] = b->lp2 * b->loss * damp;
-    b->w = (b->w + 1) % b->dlen;
-    b->amp += (b->damp_to - b->amp) * 0.0004f;          /* and the last of it dies in about a tenth of a second */
-    if (b->amp < 1e-4f && b->damp_to <= 0) { b->dlen = 0; return 0.f; }
-    /* body and pickup: a little low-mid warmth, the top rolled off, a touch of drive */
-    b->body += 0.02f * (y - b->body);
-    float out = y + 0.6f * b->body;
-    b->tone += (J->bass_voice == BV_UPRIGHT ? 0.18f : J->bass_voice == BV_PICK ? 0.5f : 0.3f) * (out - b->tone);
-    return tanhf(1.4f * b->tone) * 0.8f * b->amp;
+    float y = bass_string(&b->s[0]) + bass_string(&b->s[1]);
+    if (!b->s[0].active && !b->s[1].active) { b->on = 0; return 0.f; }
+    /* the amp: some low end, a gentle compressor, the top rolled off (more open when played hard), a touch of drive */
+    b->body += 0.015f * (y - b->body);
+    float out = y + 0.7f * b->body;
+    float lvl = fabsf(out);
+    b->env += (lvl > b->env ? 0.002f : 0.00005f) * (lvl - b->env);
+    float comp = b->env > 0.35f ? 0.35f / b->env : 1.f;
+    out *= 0.7f + 0.3f * comp;
+    float top = (J->bass_voice == BV_UPRIGHT ? 0.16f : J->bass_voice == BV_PICK ? 0.45f : J->bass_voice == BV_SLAP ? 0.55f : 0.28f)
+                * (0.8f + 0.4f * b->bright_now);
+    b->tone += top * (out - b->tone);
+    return tanhf(1.5f * b->tone) * 0.8f;
 }
 
 /* The note a bass grid character asks for, over the chord sounding now. */
@@ -349,7 +411,7 @@ static inline void jam_bar(Jam *J, JamStyle *S) {
         J->ending_bar = 0;
         if (J->end_kind == 1) {                                 /* one hit on the one, left to ring */
             jam_hit(J, DR_CRASH, 1.0f, 0); jam_hit(J, DR_KICK, 1.0f, 0);
-            bass_note(J, bass_pick(J, 'R'), 0.9f, 0);
+            bass_note(J, bass_pick(J, 'R'), 0.9f, 0, 0);
             J->hold_left = (long)(60.0 / J->bpm * S->beats * J->fs);     /* the bass rings a bar */
             J->state = JS_STOPPED;
             return;
@@ -529,13 +591,26 @@ static inline void jam_run(Jam *J, float *ol, float *orr, uint32_t n) {
                 char bc = P->has_bass ? P->bass[k] : '.';
                 if (J->state != JS_INTRO) {
                     if (bc == '.') { if (S->bass_len < 0.99f) bass_off(&J->bass); }
-                    else if (bc != '-') bass_note(J, bass_pick(J, bc), (bc == 'x' ? 0.5f : 0.85f) * (J->part ? 1.f : 0.9f) * (0.9f + 0.2f * jam_frand(&J->rnd)), bc == 'x');
+                    else if (bc != '-') {
+                        /* how a bass player plays it: the one strongest, the other beats a little less, the notes in
+                         * between lighter; harder when the guitar digs in (and in the chorus); never twice the same */
+                        int on_beat = s_in_bar % S->per_beat == 0;
+                        float accent = s_in_bar == 0 ? 1.f : on_beat ? 0.9f : 0.78f;
+                        float dyn = J->follow_dynamics ? 0.82f + 0.36f * J->intensity : 0.95f;
+                        float vel = (bc == 'x' ? 0.5f : 0.9f) * accent * dyn * (J->part ? 1.f : 0.93f) * (0.92f + 0.16f * jam_frand(&J->rnd));
+                        if (vel > 1) vel = 1;
+                        /* when: with the drummer's kick when it plays on this step, else a touch behind the beat */
+                        float ms;
+                        if (played && J->perf_v[DR_KICK][s_in_bar] > 0) ms = 8.f + J->perf_ms[DR_KICK][s_in_bar];
+                        else ms = 6.f + (on_beat ? 0.f : 2.f) + (jam_frand(&J->rnd) + jam_frand(&J->rnd) - 1.f) * 2.5f;
+                        bass_note(J, bass_pick(J, bc), vel, bc == 'x', (int)(ms * J->fs / 1000.f));
+                    }
                 }
             }
             /* the chord changed under a held note: the bass follows at once (as a player would) */
-            if (J->follow_chords && J->chord_root >= 0 && J->chord_root != J->cur_root && J->bass.on && J->bass.damp_to > 0.5f) {
+            if (J->follow_chords && J->chord_root >= 0 && J->chord_root != J->cur_root && bass_ringing(&J->bass)) {
                 J->cur_root = J->chord_root;
-                bass_note(J, bass_pick(J, 'R'), 0.8f, 0);
+                bass_note(J, bass_pick(J, 'R'), 0.75f, 0, 0);
             }
             double adv = 1.0 / spb;
             if (J->nudge_left > 0) {                 /* phase correction, spread over a beat */

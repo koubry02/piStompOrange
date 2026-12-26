@@ -708,7 +708,11 @@ kits and their licences, and the tests are in `docs/JAM.md`.
   GMRockKit and TR808 (GPL), and drum_sklad's Sixties Rock, Sixties Basic, Jazzkit and Drumulator (public domain).
   The kits are fetched at fixed commits by `jam/fetch_kits.sh` and trimmed to 16-bit WAVs (about 29 MB in
   `/usr/share/pso/drums`). The update pack carries them too; `pso-update` skips files that haven't changed. Five
-  bass voices (Karplus-Strong).
+  bass voices, modelled (a digital waveguide per string, two strings taking turns): pluck and pickup position, a
+  stiff string's slight sharpness in the highs, brighter when played harder, an amp with low end, a gentle
+  compressor and a top that opens up with the playing; in tune to a cent. The bass plays like a player: the one
+  strongest, the notes between lighter, harder when the guitar digs in, with the drummer's kick when it plays on
+  the step and a touch behind the beat otherwise.
 - The beat (`jam/beat.h`, `jam/beatnet.h`, `jam/beatnet_model.h`): every 10 ms, 96 semitone bands and the note-onset
   strength; a small causal network (dilated convolutions, about 61,000 weights, trained on real guitar playing only:
   Free Music Archive songs with the guitar split out and GuitarSet, never on IDMT, `scripts/band-train/`) gives a
