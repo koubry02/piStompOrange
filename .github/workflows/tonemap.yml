@@ -37,13 +37,18 @@ jobs:
       - uses: actions/checkout@v4
       - name: Key
         id: key
-        run: echo "key=$(bash scripts/tonematch-test/tonemap_key.sh)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "key=$(bash scripts/tonematch-test/tonemap_key.sh)" >> "$GITHUB_OUTPUT"
+          # which points the map holds: a change here is a new version of the map for the same key
+          echo "recipe=$(cat scripts/tonematch-test/make_tonemap.py scripts/tonematch-test/ci_tonemap.sh | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
       - name: Already published?
         id: have
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release download tonemap -p tonemap.key -D /tmp/k 2>/dev/null && [ "$(cat /tmp/k/tonemap.key)" = "${{ steps.key.outputs.key }}" ]; then
+          gh release download tonemap -p tonemap.recipe -D /tmp/k 2>/dev/null || true
+          if gh release download tonemap -p tonemap.key -D /tmp/k 2>/dev/null && [ "$(cat /tmp/k/tonemap.key)" = "${{ steps.key.outputs.key }}" ] &&
+             [ "$(cat /tmp/k/tonemap.recipe 2>/dev/null)" = "${{ steps.key.outputs.recipe }}" ]; then
             echo "same=1" >> "$GITHUB_OUTPUT"; echo "the published map already matches"
           fi
       - name: Build the map
@@ -58,6 +63,8 @@ jobs:
           docker run --rm -v "$PWD:/repo" debian:trixie bash /repo/scripts/tonematch-test/ci_tonemap.sh /repo /repo/cache/lv2plugins.tar.gz /repo/out/tonemap.txt
           gzip -9 -c out/tonemap.txt > out/tonemap.txt.gz
           echo "${{ steps.key.outputs.key }}" > out/tonemap.key
+          echo "${{ steps.key.outputs.recipe }}" > out/tonemap.recipe
+          sha256sum out/tonemap.txt | cut -c1-16 > out/tonemap.version      # pedals take a version they don't have
           ls -lh out
       - name: Publish to the "tonemap" release
         if: steps.have.outputs.same != '1'
@@ -67,4 +74,4 @@ jobs:
           gh release view tonemap >/dev/null 2>&1 ||
             gh release create tonemap --title "Tone map" --notes "Made by the Tone map workflow; images and updates take it when its key matches." --prerelease ||
             gh release view tonemap >/dev/null
-          gh release upload tonemap out/tonemap.txt.gz out/tonemap.key --clobber
+          gh release upload tonemap out/tonemap.txt.gz out/tonemap.key out/tonemap.version out/tonemap.recipe --clobber

@@ -28,10 +28,20 @@ for d in (pub, lib):
 MAP = "# tone map\n" + "".join("%d 0.1 0.2 0.3\n" % i for i in range(5000))
 
 
-def publish(key, text=MAP, broken=False):
+def ver_of(text):
+    import hashlib
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def publish(key, text=MAP, broken=False, version=True, wrong_version=False):
     open(os.path.join(pub, "tonemap.key"), "w").write(key + "\n")
     data = gzip.compress(text.encode())
     open(os.path.join(pub, "tonemap.txt.gz"), "wb").write(data[:len(data) // 2] if broken else data)
+    vp = os.path.join(pub, "tonemap.version")
+    if version:
+        open(vp, "w").write(("0" * 16 if wrong_version else ver_of(text)) + "\n")
+    elif os.path.exists(vp):
+        os.remove(vp)
 
 
 class H(http.server.SimpleHTTPRequestHandler):
@@ -83,9 +93,24 @@ got = open(os.path.join(store, "tonemap.txt")).read() if os.path.exists(os.path.
 check("the map for this tone code is fetched", r.returncode == 0 and got == MAP and "5000 points" in r.stdout, r.stdout)
 os.remove(os.path.join(pub, "tonemap.txt.gz"))
 r = run()
-check("once fetched, it isn't fetched again", r.returncode == 0 and r.stdout == "", r.stdout)
+check("once fetched, it isn't fetched again (the same version)", r.returncode == 0 and r.stdout == "", r.stdout)
+# a better map for the same tone code (more points): a new version, taken from the app without a software update
+MAP2 = MAP + "".join("%d 0.4 0.5 0.6\n" % i for i in range(1000))
+publish("abc123", text=MAP2, wrong_version=True)
+r = run()
+check("a download that doesn't match its version changes nothing", r.returncode == 1 and
+      open(os.path.join(store, "tonemap.txt")).read() == MAP, r.stdout)
+publish("abc123", text=MAP2)
+st = status()
+check("check: a newer version for the same tone code", st["newer"] and st["version"] == ver_of(MAP), st)
+r = run()
+st = status()
+check("get: the new version is in use", r.returncode == 0 and st["points"] == 6000 and not st["newer"] and st["version"] == ver_of(MAP2), st)
+publish("abc123", text=MAP, version=False)
+st = status()
+check("a release from before versions: a map already fetched for this code is kept", not st["newer"] and st["points"] == 6000, st)
 r = run("http://127.0.0.1:9")
-check("no internet: quiet, nothing changes", r.returncode == 0 and open(os.path.join(store, "tonemap.txt")).read() == MAP)
+check("no internet: quiet, nothing changes", r.returncode == 0 and open(os.path.join(store, "tonemap.txt")).read() == MAP2)
 
 # Tone match builds with it, and only with a map for its own code
 import tonematch_ctl as T  # noqa: E402
@@ -96,8 +121,13 @@ open(os.path.join(lib, "tonemap.code"), "w").write("newcode\n")
 check("after a software update to other tone code, the built-in map again", T.current_tonemap(T.TONEMAP) == T.TONEMAP)
 check("a map named by the caller is kept", T.current_tonemap("/x/map.txt") == "/x/map.txt")
 open(os.path.join(lib, "tonemap.key"), "w").write("newcode\n")
+open(os.path.join(lib, "tonemap.version"), "w").write(ver_of(MAP) + "\n")
+publish("newcode", text=MAP)
 r = run()
-check("a built-in map that is already the full one: nothing to fetch", r.returncode == 0 and r.stdout == "", r.stdout)
+check("the image's own map is the published version: nothing to fetch", r.returncode == 0 and r.stdout == "", r.stdout)
+publish("newcode", text=MAP2)
+st = status()
+check("... and a newer version of it is offered", st["using"] == "built-in" and st["newer"], st)
 srv.shutdown()
 print("ALL GOOD" if not fails else "%d FAILED" % fails)
 sys.exit(1 if fails else 0)

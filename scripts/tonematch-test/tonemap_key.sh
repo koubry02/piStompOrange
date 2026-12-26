@@ -1,8 +1,9 @@
 #!/bin/bash
-# The tone map's key: a hash of what shapes the map (the tone reading, the renders, the chains the map holds, the
-# plugin list, the map maker). Of tonebuild.py only the parts the map uses count (the catalog, knob roles, render
-# length, how a chain is rendered and read), not how the builder searches. A published map is used only by code with
-# the same key.
+# The tone map's key: a hash of what makes a map fit the pedal's code (the tone reading, the renders, the chains'
+# plugins and how they are written). Of tonebuild.py only the parts the map uses count (the catalog, knob roles,
+# render length, how a chain is rendered and read), not how the builder searches. A published map is used only by
+# code with the same key. Which points a map holds (make_tonemap.py, ci_tonemap.sh) is not in it: a better map for
+# the same key is a new version of it (tonemap.version), which a pedal takes from the app without a software update.
 cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 1
 p=userpatches/overlay/rootfs/usr/lib/pso
 {

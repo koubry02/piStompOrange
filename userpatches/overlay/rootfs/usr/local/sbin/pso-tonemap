@@ -2,8 +2,10 @@
 """pso-tonemap: brings Tone match's map up to date without an image or a software update.
 
 The Tone map workflow publishes tonemap.txt.gz and tonemap.key (the tone code it was made from) to the "tonemap"
-release. A map only fits the tone code it was made for, so the pedal takes it only when that key equals its own
-(tonematch/tonemap.code, written when the image or the software update was built). It goes to the data partition
+release, and tonemap.version (the first 16 hex of the map's SHA-256): a better map for the same key is a new version.
+A map only fits the tone code it was made for, so the pedal takes it only when that key equals its own
+(tonematch/tonemap.code, written when the image or the software update was built), and only when its version is not
+the one in use; the download is checked against the version. It goes to the data partition
 (kept across full updates and going back), written whole and then renamed; Tone match reads it at its next build.
 Only the app starts it (Settings, Updates): nothing on the pedal downloads by itself.
 
@@ -11,6 +13,7 @@ Only the app starts it (Settings, Updates): nothing on the pedal downloads by it
   pso-tonemap get [--base URL]     fetch it; exit 0: done or nothing to do, 1: failed
 """
 import gzip
+import hashlib
 import json
 import os
 import sys
@@ -58,6 +61,37 @@ def in_use(code):
     return "built-in", os.path.join(LIB, "tonemap.txt")
 
 
+def version_in_use(code):
+    """the version of the map in use for this code ("" when it is not a published one, or from before versions)"""
+    using, _ = in_use(code)
+    if using == "newer":
+        return read(os.path.join(store(), "tonemap.version"))
+    return read(os.path.join(LIB, "tonemap.version")) if read(os.path.join(LIB, "tonemap.key")) == code else ""
+
+
+def published(base, timeout):
+    """(key, version) of the published map; version "" when the release has none (from before versions)"""
+    key = fetch(base + "/tonemap.key", timeout).decode().strip()
+    try:
+        ver = fetch(base + "/tonemap.version", timeout).decode().strip()
+    except Exception:  # noqa: BLE001
+        ver = ""
+    return key, ver
+
+
+def wanted(code, key, ver):
+    """take the published map? For this code, and newer than the one in use"""
+    if not code or key != code:
+        return False
+    have = version_in_use(code)
+    if ver:
+        return ver != have
+    # a release from before versions: only when this code has no published map yet
+    d = store()
+    return not (read(os.path.join(LIB, "tonemap.key")) == code or
+                (read(os.path.join(d, "tonemap.key")) == code and os.path.exists(os.path.join(d, "tonemap.txt"))))
+
+
 def check(base):
     code = read(os.path.join(LIB, "tonemap.code"))
     using, path = in_use(code)
@@ -66,12 +100,12 @@ def check(base):
             n = points(f.read())
     except OSError:
         n = 0
-    full = using == "newer" or (code and read(os.path.join(LIB, "tonemap.key")) == code)
-    out = {"code": code, "using": using, "points": n, "newer": False, "size": 0}
-    if code and not full:
+    out = {"code": code, "using": using, "points": n, "newer": False, "size": 0, "version": version_in_use(code)}
+    if code:
         try:
-            out["newer"] = fetch(base + "/tonemap.key", 15).decode().strip() == code
-        except Exception as e:
+            key, ver = published(base, 15)
+            out["newer"] = wanted(code, key, ver)
+        except Exception as e:  # noqa: BLE001
             out["error"] = "can't reach the published map (%s)" % e
     print(json.dumps(out))
     return 0
@@ -91,23 +125,24 @@ def main():
     if not code:
         print("pso-tonemap: this software doesn't know its tone code; nothing to do")
         return 0
-    if read(os.path.join(LIB, "tonemap.key")) == code:
-        return 0                                   # the built-in map is already the full one for this code
     d = store()
-    if read(os.path.join(d, "tonemap.key")) == code and os.path.exists(os.path.join(d, "tonemap.txt")):
-        return 0                                   # already fetched
     try:
-        key = fetch(base + "/tonemap.key", 20).decode().strip()
-    except Exception as e:
+        key, ver = published(base, 20)
+    except Exception as e:  # noqa: BLE001
         print("pso-tonemap: can't reach the published map (%s)" % e)
         return 0
     if key != code:
         print("pso-tonemap: the published map is for other tone code (%s, this is %s)" % (key, code))
         return 0
+    if not wanted(code, key, ver):
+        return 0                                   # the one in use is the published one
     try:
         text = gzip.decompress(fetch(base + "/tonemap.txt.gz", 300)).decode()
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         print("pso-tonemap: download failed (%s)" % e)
+        return 1
+    if ver and hashlib.sha256(text.encode()).hexdigest()[:16] != ver:
+        print("pso-tonemap: the download doesn't match its version; kept the one in use")
         return 1
     n = points(text)
     if n < MIN_POINTS:
@@ -123,6 +158,9 @@ def main():
     with open(os.path.join(d, ".tonemap.key.new"), "w") as f:
         f.write(code + "\n")
     os.replace(os.path.join(d, ".tonemap.key.new"), os.path.join(d, "tonemap.key"))
+    with open(os.path.join(d, ".tonemap.version.new"), "w") as f:
+        f.write(ver + "\n")
+    os.replace(os.path.join(d, ".tonemap.version.new"), os.path.join(d, "tonemap.version"))
     print("pso-tonemap: tone map updated, %d points" % n)
     return 0
 

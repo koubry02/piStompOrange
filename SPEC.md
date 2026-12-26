@@ -703,11 +703,14 @@ Design, measurements and tests are in `docs/TONEMATCH.md`.
   capture on the pedal, Build again with it (`action: again`: the same recording and picked-out guitars, no
   listening or separating). With Play along off: Set up Play along (Back returns to Tone match).
 
-- **A newer map, from the app.** The Tone map workflow publishes `tonemap.txt.gz` and `tonemap.key` (the tone code it
-  was made from) to the "tonemap" release. Images and software updates record their own tone code
-  (`tonematch/tonemap.code`; `tonemap.key` too when they carry the published map). Settings, Updates shows "Tone
-  match map" with its points and, when a map for this tone code is published and not here yet, "Get the newer map,
-  2.6 MB". Nothing downloads unless tapped: `GET /api/tonemap` (`?fresh=1`) runs `pso-tonemap check`,
+- **A newer map, from the app.** The Tone map workflow publishes `tonemap.txt.gz`, `tonemap.key` (the tone code it
+  was made from: what makes a map fit the code, not which points it holds) and `tonemap.version` (the first 16 hex of
+  the map's SHA-256) to the "tonemap" release. Images and software updates record their own tone code
+  (`tonematch/tonemap.code`; `tonemap.key` and `tonemap.version` too when they carry the published map). Settings,
+  Updates shows "Tone match map" with its points and, when a map for this tone code is published in a version not
+  here (a first one, or a better map for the same code: more points, other reference guitars), "Get the newer map,
+  2.6 MB"; the download must match its version. A release from before versions is taken only when this code has no
+  published map yet. Nothing downloads unless tapped: `GET /api/tonemap` (`?fresh=1`) runs `pso-tonemap check`,
   `POST /api/tonemap/get` runs `pso-tonemap get` (idle priority): to `/data/tonemap` (kept across full updates),
   written whole then renamed, at least 1,000 points. Tone match builds with it from the next listen; a software
   update to other tone code goes back to its own map.

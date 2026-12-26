@@ -93,7 +93,9 @@ each amp and cab pair:
 
 It is built natively in CI by its own workflow (`.github/workflows/tonemap.yml`: arm64, Debian trixie, the
 pedal's plugin set), about an hour. It runs only when a file that shapes the map changes, and publishes to the
-"tonemap" release with a key (`scripts/tonematch-test/tonemap_key.sh`, a hash of those files). Images and updates
+"tonemap" release with a key (`scripts/tonematch-test/tonemap_key.sh`, a hash of the files that make a map fit the
+code) and a version (the map's SHA-256; a change to which points the map holds, `make_tonemap.py` or
+`ci_tonemap.sh`, makes a new version for the same key, which pedals take from the app). Images and updates
 take the published map when its key matches their code (`fetch_tonemap.sh`), and never wait for it (the key hashes
 `ast.dump` of parts of tonebuild.py, whose text differs between Python versions: the script uses python3.12
 wherever it exists, as on CI's runners, so the key is the same everywhere); otherwise they
@@ -168,5 +170,5 @@ songs come out at 13.3 on average, the same 4 of 8 ahead of the factory preset, 
 
 Images and software updates take the published map when it was made from their tone code. If it is still being
 made when they are built, they carry the small map from the repository; once the full one is published, Settings,
-Updates offers "Get the newer map" (2.6 MB, only on a tap). An improved map for the same tone code reaches pedals the
-same way, with no image build.
+Updates offers "Get the newer map" (2.6 MB, only on a tap). An improved map for the same tone code (a new version)
+reaches pedals the same way, with no image build and no software update.
