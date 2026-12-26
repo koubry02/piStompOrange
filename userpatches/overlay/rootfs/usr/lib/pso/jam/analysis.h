@@ -19,8 +19,15 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "chordnet.h"
 #define AN_N 8192
 #define AN_HOP 2048
+#define AN_NB 72                  /* the log-frequency spectrum: one bin a semitone, C2 (65 Hz) to B7 (3951 Hz) */
+#define AN_NB_LO 36               /* its first note (MIDI) */
+#define AN_CTX 3                  /* hops of it the chord network reads: this one and the two before */
+#ifndef AN_DEEP
+#define AN_DEEP 1                 /* chords from the network's notes (chordnet.h); 0: from the spectrum's peaks */
+#endif
 #define AN_FLUX_LEN 1024          /* note-start function history, in hops (about 44 s) */
 
 enum { CQ_NONE = -1, CQ_MAJ, CQ_MIN, CQ_POW, CQ_DOM7 };
@@ -56,6 +63,9 @@ typedef struct {
     float solo_for;               /* seconds of single-note playing */
     float chords_for;             /* seconds of several notes at once (chords again) */
     float drive;                  /* how distorted the guitar sounds: energy 2-6 kHz against 80 Hz-1 kHz, smoothed */
+    float spec[AN_CTX][AN_NB];    /* the log-frequency spectrum of the last AN_CTX hops, 0..1 (spec[0]: this hop) */
+    float dchroma[12];            /* the chord's notes as the network hears them (chordnet.h), summing to 1 */
+    float chord_ch[12];           /* what chords are read from: dchroma (or the peaks' chroma with AN_DEEP 0) */
     float bass_ch[12];            /* this hop: the lowest notes (peaks under 260 Hz, the lowest counting most), by pitch class */
 } Analysis;
 
@@ -270,6 +280,28 @@ static inline void an_hop(Analysis *a, const float *x) {
         if (a->rms_slow > a->hi) a->hi = a->rms_slow; else a->hi += 0.0005f * (a->rms_slow - a->hi);
         if (a->rms_slow < a->lo) a->lo = a->rms_slow; else a->lo += 0.0005f * (a->rms_slow - a->lo);
     }
+    /* the log-frequency spectrum (the chord network's input): each FFT bin's energy shared between the two nearest
+     * semitones, in dB under the hop's loudest semitone, 70 dB of range mapped to 0..1 */
+    {
+        memmove(a->spec[1], a->spec[0], (AN_CTX - 1) * sizeof a->spec[0]);
+        double E[AN_NB] = { 0 };
+        int ka = (int)(440.0 * pow(2.0, (AN_NB_LO - 0.5 - 69) / 12.0) / binhz), kb = (int)(440.0 * pow(2.0, (AN_NB_LO + AN_NB - 0.5 - 69) / 12.0) / binhz) + 1;
+        if (ka < 1) ka = 1;
+        if (kb > AN_N / 2 - 1) kb = AN_N / 2 - 1;
+        for (int k = ka; k <= kb; k++) {
+            float m = 69.f + 12.f * log2f(k * binhz / 440.f) - AN_NB_LO, fl = floorf(m), w = m - fl;
+            int i = (int)fl;
+            double e = (double)mag[k] * mag[k];
+            if (i >= 0 && i < AN_NB) E[i] += e * (1 - w);
+            if (i + 1 >= 0 && i + 1 < AN_NB) E[i + 1] += e * w;
+        }
+        double mx = 1e-20;
+        for (int i = 0; i < AN_NB; i++) if (E[i] > mx) mx = E[i];
+        for (int i = 0; i < AN_NB; i++) {
+            float v = 1.f + (float)(10.0 * log10((E[i] + 1e-20) / mx)) / 70.f;
+            a->spec[0][i] = v < 0 ? 0 : v;
+        }
+    }
     /* chroma: peaks from 70 Hz to 2 kHz; a peak that is a harmonic of a lower peak goes to that one */
     float ch[12] = { 0 };
     int k0 = (int)(70 / binhz), k1 = (int)(2000 / binhz);
@@ -295,6 +327,8 @@ static inline void an_hop(Analysis *a, const float *x) {
     float sum = 0; for (int i = 0; i < 12; i++) sum += ch[i];
     if (sum > 0) for (int i = 0; i < 12; i++) ch[i] /= sum;
     memcpy(a->chroma, ch, sizeof ch);
+    cn_run(&a->spec[0][0], a->dchroma);
+    memcpy(a->chord_ch, AN_DEEP ? a->dchroma : ch, sizeof ch);
     /* the low notes: what a chord's root usually is (peaks are in rising frequency: the first strong one is the lowest) */
     memset(a->bass_ch, 0, sizeof a->bass_ch);
     {
@@ -316,7 +350,7 @@ static inline void an_hop(Analysis *a, const float *x) {
         if (a->poly_s > 3.0f) a->chords_for += AN_HOP / a->fs; else a->chords_for = 0;
     }
     float k = a->rms > 3e-3f ? 0.35f : 0.f;           /* quiet: keep what was heard */
-    for (int i = 0; i < 12; i++) { a->chroma_s[i] += k * (ch[i] - a->chroma_s[i]); a->key_hist[i] += ch[i] * a->rms; }
+    for (int i = 0; i < 12; i++) { a->chroma_s[i] += k * (a->chord_ch[i] - a->chroma_s[i]); a->key_hist[i] += ch[i] * a->rms; }
     /* the best chord */
     float best = -1, second = -1; int br = -1, bq = CQ_NONE;
     static float sc[48];

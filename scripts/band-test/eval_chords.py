@@ -81,9 +81,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("engine"); ap.add_argument("--gset"); ap.add_argument("--idmt"); ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--args", default="", help="more arguments for the engine, space separated")
+    ap.add_argument("--players", default="", help="GuitarSet players only (e.g. 5: the one the chord network never heard)")
     a = ap.parse_args()
     ARGS[:] = a.args.split()
-    items = (data.guitarset(a.gset) if a.gset else []) + (data.idmt(a.idmt) if a.idmt else [])
+    gs = data.guitarset(a.gset) if a.gset else []
+    if a.players:
+        gs = [it for it in gs if any(it["name"].startswith("gset %02d_" % int(p)) for p in a.players.split(","))]
+    items = gs + (data.idmt(a.idmt) if a.idmt else [])
     if a.limit:
         items = items[:: max(1, len(items) // a.limit)]
     with ThreadPoolExecutor(4) as ex:

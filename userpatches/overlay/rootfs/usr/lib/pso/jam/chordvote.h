@@ -51,7 +51,7 @@ static inline void cv_peek(const ChordVote *v, const Analysis *a, float frac, in
 /* after each analysis hop */
 static inline void cv_hear(ChordVote *v, const Analysis *a, int soloing) {
     if (soloing || a->rms < 3e-3f) return;
-    for (int i = 0; i < 12; i++) { v->ch[i] += a->chroma[i] * a->rms; v->bass[i] += a->bass_ch[i] * a->rms; }
+    for (int i = 0; i < 12; i++) { v->ch[i] += a->chord_ch[i] * a->rms; v->bass[i] += a->bass_ch[i] * a->rms; }
     v->e += a->rms;
 }
 
