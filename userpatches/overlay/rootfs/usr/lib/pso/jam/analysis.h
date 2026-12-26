@@ -56,6 +56,7 @@ typedef struct {
     float solo_for;               /* seconds of single-note playing */
     float chords_for;             /* seconds of several notes at once (chords again) */
     float drive;                  /* how distorted the guitar sounds: energy 2-6 kHz against 80 Hz-1 kHz, smoothed */
+    float bass_ch[12];            /* this hop: the lowest notes (peaks under 260 Hz, the lowest counting most), by pitch class */
 } Analysis;
 
 static const char *NOTE_NAMES[12] = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
@@ -276,6 +277,18 @@ static inline void an_hop(Analysis *a, const float *x) {
     float sum = 0; for (int i = 0; i < 12; i++) sum += ch[i];
     if (sum > 0) for (int i = 0; i < 12; i++) ch[i] /= sum;
     memcpy(a->chroma, ch, sizeof ch);
+    /* the low notes: what a chord's root usually is (peaks are in rising frequency: the first strong one is the lowest) */
+    memset(a->bass_ch, 0, sizeof a->bass_ch);
+    {
+        float w = 1.f, bsum = 0;
+        for (int i = 0; i < np && peak_f[i] < 260.f; i++) {
+            if (peak_m[i] < mmax * 0.15f) continue;
+            int pc = ((int)lrintf(69 + 12 * log2f(peak_f[i] / 440.f)) % 12 + 12) % 12;
+            a->bass_ch[pc] += w * sqrtf(peak_m[i]); w *= 0.5f;
+        }
+        for (int i = 0; i < 12; i++) bsum += a->bass_ch[i];
+        if (bsum > 0) for (int i = 0; i < 12; i++) a->bass_ch[i] /= bsum;
+    }
     /* how many notes at once: pitch classes holding a real share of this hop's sound */
     if (a->rms > 3e-3f && sum > 0) {
         int nc = 0; for (int i = 0; i < 12; i++) if (ch[i] > 0.12f) nc++;
