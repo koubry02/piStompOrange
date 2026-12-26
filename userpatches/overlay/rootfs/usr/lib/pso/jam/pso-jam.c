@@ -159,6 +159,12 @@ int main(int argc, char **argv) {
         if (!getenv("PSO_JAM_NO_DRUMMER") && drummer_load(&drummer, dp) == 0) { J.drummer = &drummer; J.use_drummer = 1; }
         else fprintf(stderr, "pso-jam: no trained drummer (%s): the styles play as written\n", dp);
     }
+    /* the recorded bass (fetch_bass.sh), next to the kits; without it the basses are modelled */
+    {
+        char bp[1024]; snprintf(bp, sizeof bp, "%s/Fashionbass", root);
+        J.bass_kit = getenv("PSO_JAM_MODELLED_BASS") ? NULL : jl_bass_kit(bp, fs);
+        if (!J.bass_kit) fprintf(stderr, "pso-jam: no recorded bass (%s): the basses are modelled\n", bp);
+    }
     /* the first style's kit, loaded now; the others when asked for */
     J.style = 0; J.kit = styles[0].kit; J.bass_voice = styles[0].bass_voice; J.bpm = J.bpm_to = styles[0].bpm;
     J.kits[J.kit] = jl_kit(kits_txt, J.kit, root, fs);

@@ -708,13 +708,17 @@ kits and their licences, and the tests are in `docs/JAM.md`.
   GMRockKit and TR808 (GPL), and drum_sklad's Sixties Rock, Sixties Basic, Jazzkit and Drumulator (public domain).
   The kits are fetched at fixed commits by `jam/fetch_kits.sh` and trimmed to 16-bit WAVs (about 29 MB in
   `/usr/share/pso/drums`). The update pack carries them too; `pso-update` skips files that haven't changed. Five
-  bass voices, modelled (a digital waveguide per string, two strings taking turns): pluck and pickup position, a
+  bass voices: Fingered and Picked play a recorded bass (Karoryfer's Fashionbass, CC0: 11 notes, 3 dynamics, 2
+  takes, tuning corrected per note, about 17 MB in `/usr/share/pso/drums/Fashionbass`, fetched by `jam/fetch_bass.sh`
+  at a fixed commit like the kits); Slap, Upright and Synth, and all five without the recording, are modelled (a
+  digital waveguide per string, two strings taking turns): pluck and pickup position, a
   stiff string's slight sharpness in the highs, brighter when played harder, an amp with low end, a gentle
   compressor and a top that opens up with the playing; in tune to a cent. The bass plays like a player: the one
   strongest, the notes between lighter, harder when the guitar digs in, with the drummer's kick when it plays on
   the step and a touch behind the beat otherwise. Once the progression is known, the bar's last note leads into the
   next chord on about 60 % of the bars (a half step below or above for jazz, soul and shuffles; its fifth or a half
-  step below for rock and pop; a step below for country and latin), and four-bar phrases may end on an octave pop.
+  step below for rock and pop; a step below for country and latin), and four-bar phrases may end on an octave pop. In sixteenth grooves a ghost note sometimes leads into a beat (more
+  when the guitar digs in), and a note now and then rings through a rest.
 - The beat (`jam/beat.h`, `jam/beatnet.h`, `jam/beatnet_model.h`): every 10 ms, 96 semitone bands and the note-onset
   strength; a small causal network (dilated convolutions, about 61,000 weights, trained on real guitar playing only:
   Free Music Archive songs with the guitar split out and GuitarSet, never on IDMT, `scripts/band-train/`) gives a

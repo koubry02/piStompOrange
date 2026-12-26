@@ -247,4 +247,38 @@ static JamKit *jl_kit(const char *path, int index, const char *root, float fs) {
     fclose(f);
     return kit;
 }
+
+/* The recorded bass: <folder>/bass.txt (install_bass.py) and its samples, resampled to fs. NULL when not there. */
+static JamBassKit *jl_bass_kit(const char *folder, float fs) {
+    char path[1024];
+    snprintf(path, sizeof path, "%s/bass.txt", folder);
+    FILE *f = fopen(path, "r");
+    if (!f) return NULL;
+    JamBassKit *K = calloc(1, sizeof *K);
+    if (!K) { fclose(f); return NULL; }
+    char line[512];
+    while (fgets(line, sizeof line, f)) {
+        int key, lo, hi, dyn, take; char file[256]; float cents = 0;
+        if (sscanf(line, "key %d %d %d", &key, &lo, &hi) == 3 && K->nzone < BK_ZONES) {
+            K->key[K->nzone] = key; K->lo[K->nzone] = lo; K->hi[K->nzone] = hi; K->nzone++;
+        } else if (sscanf(line, "note %d %d %d %255s %f", &key, &dyn, &take, file, &cents) >= 4 && dyn >= 0 && dyn < 3) {
+            int z = -1;
+            for (int i = 0; i < K->nzone; i++) if (K->key[i] == key) z = i;
+            if (z < 0 || K->ntake[z][dyn] >= 3) continue;
+            snprintf(path, sizeof path, "%s/%s", folder, file);
+            if (jl_wav(path, fs, 3.0f, &K->note[z][dyn][K->ntake[z][dyn]]) == 0 && !K->note[z][dyn][K->ntake[z][dyn]].stereo) {
+                K->cents[z][dyn][K->ntake[z][dyn]] = cents;
+                K->ntake[z][dyn]++;
+            }
+        } else if (sscanf(line, "mute %255s", file) == 1 && K->nmute < 4) {
+            snprintf(path, sizeof path, "%s/%s", folder, file);
+            if (jl_wav(path, fs, 1.0f, &K->mute[K->nmute]) == 0 && !K->mute[K->nmute].stereo) K->nmute++;
+        }
+    }
+    fclose(f);
+    int notes = 0;
+    for (int i = 0; i < K->nzone; i++) for (int d = 0; d < 3; d++) notes += K->ntake[i][d];
+    if (!notes) { free(K); return NULL; }
+    return K;
+}
 #endif

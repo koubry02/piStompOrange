@@ -114,6 +114,7 @@ jobs:
           python3 scripts/looper-test/test_jack.py
           bash scripts/bt-test/test_bt_alsa.sh
           bash userpatches/overlay/rootfs/usr/lib/pso/jam/fetch_kits.sh "$PWD/drums"
+          bash userpatches/overlay/rootfs/usr/lib/pso/jam/fetch_bass.sh "$PWD/drums"
           FAST=1 python3 scripts/jam-test/test_jam.py "$PWD/drums"
           python3 scripts/jam-test/test_jack.py "$PWD/drums"
           python3 scripts/jam-test/test_ctl.py

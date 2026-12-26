@@ -48,6 +48,11 @@ void js_run(const float *in, float *l, float *r, unsigned n) {
     jam_run(&J, l, r, n);
 }
 int js_state(void) { return J.state; }
+/* the recorded bass: path of a Fashionbass folder (NULL: modelled basses); 1 when it loaded */
+void js_bass_note(int note, float vel, int dead) { bass_note(&J, note, vel, dead, 0); }
+void js_bass_render(float *out, int n) { for (int i = 0; i < n; i++) out[i] = bass_run(&J); }
+void js_bass_off(void) { bass_off(&J.bass); }
+int js_bass_kit(const char *folder) { J.bass_kit = folder ? jl_bass_kit(folder, J.fs) : NULL; return J.bass_kit != NULL; }
 int js_nbars(void) { return (int)F.nbars; }
 int js_prog(int i) { return F.prog[i % JF_BARS]; }
 int js_bt_locked(void) { return F.bt ? F.bt->locked : A.locked; }

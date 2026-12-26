@@ -35,16 +35,20 @@ def lib_for(model_dir):
     lib.js_bpm_now.restype = C.c_float
     lib.js_style_name.restype = C.c_char_p
     lib.js_levels.argtypes = [C.c_float, C.c_float]
+    lib.js_bass_kit.argtypes = [C.c_char_p]
     return lib
 
 
 def band(lib, drums, x, style, old):
     lib.js_init2(FS, 1 if old else 0)
     ns = lib.js_load(os.path.join(JAM, "kits.txt").encode(), drums.encode(), os.path.join(JAM, "styles.txt").encode())
+    fb = os.path.join(drums, "Fashionbass")
+    if os.path.isdir(fb) and not os.environ.get("MODELLED_BASS"):
+        lib.js_bass_kit(fb.encode())
     names = [lib.js_style_name(i).decode() for i in range(ns)]
     si = names.index(style) if style in names else 0
     lib.js_style(si); lib.js_kit(lib.js_style_kit(si)); lib.js_bass(lib.js_style_bass(si))
-    lib.js_bpm(120.0); lib.js_follow(1, 1, 1, 1); lib.js_count_in(0); lib.js_levels(0.65, 0.6)
+    lib.js_bpm(120.0); lib.js_follow(1, 1, 1, 1); lib.js_count_in(0); lib.js_levels(0.65, float(os.environ.get("BASS_LEVEL", "0.6")))
     lib.js_arm()
     P = C.POINTER(C.c_float)
     x = np.ascontiguousarray(np.concatenate([x, np.zeros(FS * 4, np.float32)]), np.float32)

@@ -97,8 +97,20 @@ typedef struct {
     int wait;                            /* samples before it sounds (where the player puts the note) */
     int active;
 } BassString;
+/* The recorded bass (jam_load.h, bass.txt): a zone of keys around each sampled note, three dynamics, two takes. */
+#define BK_ZONES 16
+typedef struct {
+    int nzone; int key[BK_ZONES], lo[BK_ZONES], hi[BK_ZONES];
+    JamSample note[BK_ZONES][3][3]; int ntake[BK_ZONES][3];
+    float cents[BK_ZONES][3][3];         /* how sharp each recording is: played that much flatter */
+    JamSample mute[4]; int nmute;
+} JamBassKit;
+/* One sounding note of the recorded bass: the sample read at the note's speed, a level, a release */
+typedef struct { const JamSample *s; double pos, inc; float gain, env, rel; int wait, active, releasing; } BassVoice;
 typedef struct {
     BassString s[2]; int cur;
+    BassVoice sv[3]; int sv_next, take, mute_next;
+    float shelf;                         /* Picked: the highs a pick gives, from the fingered recording */
     float body, tone, env;               /* the amp: low end, top roll-off, a slow level for the compressor */
     float bright_now;                    /* how hard the last note was played: the amp opens up with it */
     int note; int on; float damp_to;
@@ -157,6 +169,7 @@ typedef struct {
     const JamDrummer *drummer;
     int use_drummer;                     /* the player's choice (on by default when the drummer is there) */
     void (*hit_log)(int drum, float vel, int delay, long bar, int step);   /* tests only: every hit as it is played */
+    const JamBassKit *bass_kit;          /* the recorded bass, when it is on the pedal: Fingered and Picked play it */
     void (*bass_log)(int note, int root, int next_root, long bar, int step);   /* tests only: every bass note */
     int perf_on;
     float perf_v[DR_N][DRM_S], perf_ms[DR_N][DRM_S];
@@ -235,6 +248,36 @@ static inline void bass_note(Jam *J, int note, float vel, int dead, int delay) {
         b->cutoff = 0.08f + 0.25f * vel; b->senv = 1.f; b->gate = 1.f; b->swait = delay;
         return;
     }
+    /* the recorded bass: the zone the note is in, the dynamic its strength asks for, the next take */
+    const JamBassKit *K = J->bass_kit;
+    if (K && K->nzone && (voice == BV_FINGER || voice == BV_PICK)) {
+        for (int i = 0; i < 3; i++) if (b->sv[i].active && !b->sv[i].releasing) { b->sv[i].releasing = 1; b->sv[i].rel = 0.9965f; }
+        BassVoice *v = &b->sv[b->sv_next]; b->sv_next = (b->sv_next + 1) % 3;
+        memset(v, 0, sizeof *v);
+        if (dead) {
+            if (!K->nmute) return;
+            v->s = &K->mute[b->mute_next++ % K->nmute]; v->inc = 1.0; v->gain = 0.55f + 0.5f * vel;
+        } else {
+            int z = 0, bd = 1000;
+            for (int i = 0; i < K->nzone; i++) {
+                int d = note < K->lo[i] ? K->lo[i] - note : note > K->hi[i] ? note - K->hi[i] : 0;
+                if (d < bd || (d == bd && abs(note - K->key[i]) < abs(note - K->key[z]))) { bd = d; z = i; }
+            }
+            int dyn = vel < 0.45f ? 0 : vel < 0.78f ? 1 : 2;
+            while (dyn > 0 && !K->ntake[z][dyn]) dyn--;
+            while (dyn < 2 && !K->ntake[z][dyn]) dyn++;
+            if (!K->ntake[z][dyn]) return;
+            static const float nominal[3] = { 0.35f, 0.62f, 0.9f };
+            float g = vel / nominal[dyn]; g = g < 0.7f ? 0.7f : g > 1.25f ? 1.25f : g;
+            int tk = b->take++ % K->ntake[z][dyn];
+            v->s = &K->note[z][dyn][tk];
+            v->inc = pow(2.0, (note - K->key[z]) / 12.0 - K->cents[z][dyn][tk] / 1200.0);
+            v->gain = g;
+        }
+        v->env = 1.f; v->rel = 1.f; v->wait = delay; v->active = 1;
+        b->bright_now = vel;
+        return;
+    }
     /* the string playing now is muted by the hand; the other one is plucked */
     BassString *o = &b->s[b->cur];
     if (o->active) o->mute = 1.f;
@@ -284,10 +327,32 @@ static inline void bass_note(Jam *J, int note, float vel, int dead, int delay) {
 static inline void bass_off(JamBass *b) {
     b->damp_to = 0.f; b->gate = 0.f;
     for (int i = 0; i < 2; i++) b->s[i].damp_to = 0.f;
+    for (int i = 0; i < 3; i++) if (b->sv[i].active && !b->sv[i].releasing) { b->sv[i].releasing = 1; b->sv[i].rel = 0.9993f; }
 }
 
 static inline int bass_ringing(const JamBass *b) {
+    for (int i = 0; i < 3; i++) if (b->sv[i].active && !b->sv[i].releasing) return 1;
     return b->on && b->damp_to > 0.5f && (b->s[b->cur].active || b->amp > 1e-3f);
+}
+
+/* the recorded bass, one sample of output: each sounding note read between its samples (cubic) */
+static inline float bass_samples(JamBass *b) {
+    float y = 0;
+    for (int i = 0; i < 3; i++) {
+        BassVoice *v = &b->sv[i];
+        if (!v->active) continue;
+        if (v->wait > 0) { v->wait--; continue; }
+        uint32_t k = (uint32_t)v->pos;
+        if (k + 3 >= v->s->len) { v->active = 0; continue; }
+        float t = (float)(v->pos - k);
+        const float *d = v->s->data;
+        float xm = k ? d[k - 1] : d[k], x0 = d[k], x1 = d[k + 1], x2 = d[k + 2];
+        float c1 = 0.5f * (x1 - xm), c2 = xm - 2.5f * x0 + 2.f * x1 - 0.5f * x2, c3 = 0.5f * (x2 - xm) + 1.5f * (x0 - x1);
+        y += (((c3 * t + c2) * t + c1) * t + x0) * v->gain * v->env;
+        v->pos += v->inc;
+        if (v->releasing) { v->env *= v->rel; if (v->env < 1e-4f) v->active = 0; }
+    }
+    return y;
 }
 
 static inline float bass_string(BassString *st) {
@@ -327,6 +392,20 @@ static inline float bass_run(Jam *J) {
         b->amp += (a * 0.9f - b->amp) * (a > 0 ? 0.01f : 0.004f);
         if (b->amp < 1e-4f && b->gate <= 0) b->on = 0;
         return tanhf(2.2f * b->flt2 * b->amp) * 0.85f;
+    }
+    if (J->bass_kit && J->bass_kit->nzone && (J->bass_voice == BV_FINGER || J->bass_voice == BV_PICK)) {
+        float y = bass_samples(b) * 0.75f;
+        if (J->bass_voice == BV_PICK) {                     /* a pick: more of the string's top, a firmer attack */
+            b->shelf += 0.12f * (y - b->shelf);
+            y = y + 0.8f * (y - b->shelf);
+        }
+        b->body += 0.015f * (y - b->body);                  /* the amp: a little low end, a gentle compressor */
+        float out = y + 0.25f * b->body;
+        float lvl = fabsf(out);
+        b->env += (lvl > b->env ? 0.002f : 0.00005f) * (lvl - b->env);
+        float comp = b->env > 0.6f ? 0.6f / b->env : 1.f;
+        out *= 0.8f + 0.2f * comp;
+        return tanhf(0.9f * out) * 0.95f;
     }
     float y = bass_string(&b->s[0]) + bass_string(&b->s[1]);
     if (!b->s[0].active && !b->s[1].active) { b->on = 0; return 0.f; }
@@ -612,7 +691,18 @@ static inline void jam_run(Jam *J, float *ol, float *orr, uint32_t n) {
                 if (J->follow_chords && J->chord_root >= 0) J->cur_root = J->chord_root;
                 char bc = P->has_bass ? P->bass[k] : '.';
                 if (J->state != JS_INTRO) {
-                    if (bc == '.') { if (S->bass_len < 0.99f) bass_off(&J->bass); }
+                    if (bc == '.') {
+                        /* a rest: usually the note stops (each one a little different), now and then it rings on; and
+                         * in sixteenth grooves, a ghost note may lead into a beat, more when the guitar digs in */
+                        int next_beat = (s_in_bar + 1) % S->per_beat == 0;
+                        char nc = k + 1 < ps ? P->bass[k + 1] : '.';
+                        float pg = S->per_beat == 4 && S->groove != 2 && S->swing < 0.1f && J->state == JS_PLAYING && !isfill
+                                   ? 0.08f + 0.17f * J->intensity : 0.f;
+                        if (next_beat && nc != '.' && nc != '-' && jam_frand(&J->rnd) < pg) {
+                            float ms = 6.f + (jam_frand(&J->rnd) + jam_frand(&J->rnd) - 1.f) * 2.5f;
+                            bass_note(J, bass_pick(J, 'R'), 0.35f + 0.1f * jam_frand(&J->rnd), 1, (int)(ms * J->fs / 1000.f));
+                        } else if (S->bass_len < 0.99f && jam_frand(&J->rnd) > 0.15f) bass_off(&J->bass);
+                    }
                     else if (bc != '-') {
                         /* how a bass player plays it: the one strongest, the other beats a little less, the notes in
                          * between lighter; harder when the guitar digs in (and in the chorus); never twice the same */

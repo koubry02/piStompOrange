@@ -246,6 +246,37 @@ check("when the guitar stops, the band ends the song within four bars", stopped 
 check("the band's output is clean and under -1 dBFS", np.isfinite(y).all() and np.abs(y).max() <= 0.891, "peak %.3f" % np.abs(y).max())
 mix = y + 0.9 * np.stack([gtr, gtr], axis=1)
 mp3("follow demo (guitar and band)", mix / max(1.0, np.abs(mix).max() / 0.95))
+print("-- the recorded bass (Fashionbass)")
+FB = os.path.join(DRUMS, "Fashionbass")
+if os.path.isdir(FB):
+    lib.js_init(FS)
+    lib.js_bass_kit.argtypes = [C.c_char_p]
+    lib.js_bass_note.argtypes = [C.c_int, C.c_float, C.c_int]
+    check("it loads", lib.js_bass_kit(FB.encode()) == 1)
+    cents, levels = [], {}
+    for voice in (0, 1):                                   # Fingered, Picked
+        lib.js_bass(voice)
+        for note in (28, 33, 38, 43, 47, 52):
+            for vel in (0.3, 0.95):
+                buf = np.zeros(FS, np.float32)
+                lib.js_bass_note(note, vel, 0)
+                lib.js_bass_render(buf.ctypes.data_as(P), FS)
+                lib.js_bass_off()
+                tail = np.zeros(FS // 4, np.float32); lib.js_bass_render(tail.ctypes.data_as(P), FS // 4)
+                seg = buf[int(0.15 * FS):int(0.95 * FS)].astype(np.float64)   # the sustain (a hard pluck starts sharp, as strings do)
+                f = 440 * 2 ** ((note - 69) / 12)
+                X = np.abs(np.fft.rfft(seg * np.hanning(len(seg)), 16 * len(seg))); fr = np.fft.rfftfreq(16 * len(seg), 1 / FS)
+                sel = (fr > f * 0.94) & (fr < f * 1.06)
+                cents.append(abs(1200 * np.log2(fr[sel][np.argmax(X[sel])] / f)))
+                levels.setdefault(vel, []).append(rms(buf[:FS // 2]))
+    check("every note in tune (within 10 cents)", max(cents) < 10, "worst %.1f cents" % max(cents))
+    check("played harder is louder (4 dB or more)", np.mean(levels[0.95]) > 1.58 * np.mean(levels[0.3]),
+          "%.1f dB against %.1f dB" % (db(np.mean(levels[0.95])), db(np.mean(levels[0.3]))))
+    buf = np.zeros(FS // 2, np.float32); lib.js_bass_note(40, 0.6, 1); lib.js_bass_render(buf.ctypes.data_as(P), FS // 2)
+    check("a dead note is a short thud", rms(buf[:FS // 10]) > 1e-3 and rms(buf[FS // 4:]) < 0.1 * rms(buf[:FS // 10]))
+else:
+    print("skipped (no Fashionbass in %s: jam/fetch_bass.sh puts it there)" % DRUMS)
+
 print("-- a rest is not a stop")
 # twelve bars with a bar's break after bar 6 (the player rests a bar, then plays on): the band plays through it;
 # then a last chord on the one, left to ring: the band ends within three bars

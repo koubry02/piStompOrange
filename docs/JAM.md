@@ -73,6 +73,14 @@ kit folder keeps its own licence and notes.
 | Jazz | Jazzkit | drum_sklad | Public domain |
 | Drumulator | Drumulator | drum_sklad | Public domain |
 
+The recorded bass: Karoryfer Lecolds' Fashionbass (github.com/sfzinstruments/karoryfer.fashionbass, CC0 1.0), a Killer
+KB-Simmony played with the fingers by D. Smolken, recorded direct from the neck pickup. `jam/fetch_bass.sh` takes it
+at a fixed commit; `install_bass.py` keeps the notes the band plays (every minor third from low D to A, soft, medium
+and hard, two takes each) and the palm-muted noise, 16-bit mono, cut to 3 s: about 17 MB in
+`/usr/share/pso/drums/Fashionbass`. `bass_tune.txt` holds how sharp or flat each recording is (up to 13 cents);
+pso-jam plays it that much the other way. Fingered and Picked play it (Picked a little brighter); Slap, Upright and
+Synth stay modelled, and all of them are when the folder isn't there (`PSO_JAM_MODELLED_BASS=1` forces that).
+
 The styles, the bass voices and the code are ours.
 
 ## API

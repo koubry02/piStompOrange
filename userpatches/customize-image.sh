@@ -94,6 +94,7 @@ mkdir -p "$DATA/user-files/NAM Models/Tone3000"
 # docs/JAM.md lists them with their licences.
 "${APT[@]}" install flac
 bash /usr/lib/pso/jam/fetch_kits.sh /usr/share/pso/drums
+bash /usr/lib/pso/jam/fetch_bass.sh /usr/share/pso/drums
 apt-get -y purge flac >/dev/null 2>&1 || true
 
 # Factory LV2 plugin set used by pi-Stomp (aarch64, runs on Cortex-A53).
