@@ -14,6 +14,7 @@ import argparse
 import csv
 import glob
 import os
+import subprocess
 import sys
 
 import numpy as np
@@ -39,6 +40,8 @@ def main():
     ap.add_argument("fma"); ap.add_argument("out")
     ap.add_argument("--genres", default="Rock,Folk,Pop,Instrumental,International")
     ap.add_argument("--shard", default="0/1")
+    ap.add_argument("--max", type=int, default=0, help="songs per shard (0: all)")
+    ap.add_argument("--seconds", type=float, default=20.0, help="the part of each song split (from its middle)")
     a = ap.parse_args()
     k, n = (int(x) for x in a.shard.split("/"))
     import torch
@@ -54,6 +57,8 @@ def main():
     want = set(a.genres.split(","))
     files = sorted(glob.glob(os.path.join(a.fma, "fma_small", "*", "*.mp3")))
     files = [f for f in files if g.get(int(os.path.basename(f)[:-4])) in want][k::n]
+    if a.max:
+        files = files[: a.max]
     os.makedirs(a.out, exist_ok=True)
     kept = 0
     for i, f in enumerate(files):
@@ -62,9 +67,18 @@ def main():
         if os.path.exists(dst) or os.path.exists(dst + ".skip"):
             continue
         try:
-            wav, sr = torchaudio.load(f)
+            raw = subprocess.run(["ffmpeg", "-v", "quiet", "-i", f, "-f", "f32le", "-ac", "2", "-ar", str(model.samplerate), "-"],
+                                 capture_output=True, check=True, timeout=120).stdout
+            wav = torch.tensor(np.frombuffer(raw, dtype=np.float32).reshape(-1, 2).T.copy())
+            sr = model.samplerate
         except Exception:
             open(dst + ".skip", "w").close(); continue
+        if wav.shape[1] < sr * 10:
+            open(dst + ".skip", "w").close(); continue
+        keep = int(a.seconds * sr)
+        if wav.shape[1] > keep:
+            s0 = (wav.shape[1] - keep) // 2
+            wav = wav[:, s0:s0 + keep]
         if sr != model.samplerate:
             wav = torchaudio.functional.resample(wav, sr, model.samplerate)
         if wav.shape[0] == 1:
@@ -77,8 +91,11 @@ def main():
             return float(np.sqrt(np.mean(x ** 2)) + 1e-9)
         gtr, drm = stems["guitar"], stems["drums"]
         # a clear guitar (a real share of the mix) and drums to mark the beat from
-        if rms(gtr) < 0.25 * rms(mix) or rms(drm) < 0.15 * rms(mix):
-            open(dst + ".skip", "w").close(); continue
+        gr, dr = rms(gtr) / rms(mix), rms(drm) / rms(mix)
+        if gr < 0.12 or dr < 0.10:
+            with open(dst + ".skip", "w") as fh:
+                fh.write("guitar %.3f drums %.3f\n" % (gr, dr))
+            continue
         beats, downs = a2b(mix, model.samplerate)
         if len(beats) < 8:
             open(dst + ".skip", "w").close(); continue

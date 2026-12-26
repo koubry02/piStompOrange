@@ -9,7 +9,7 @@
  *   out: a JSON status line about four times a second (and after each command): state, part, bar, tempo, the chord
  *        heard, the key, intensity, soloing, the progression's length; once at the start the styles, kits and basses.
  * The audio thread runs the band and hands the guitar to the main thread through a ring buffer; the main thread
- * listens (analysis.h) and follows (follow.h). A new kit is loaded on the main thread and handed over between
+ * listens (analysis.h for chords and level, beat.h for the beat) and follows (follow.h). A new kit is loaded on the main thread and handed over between
  * blocks; the old one is freed after the audio thread has let it go.
  */
 #define _GNU_SOURCE
@@ -164,11 +164,14 @@ int main(int argc, char **argv) {
     mlockall(MCL_CURRENT | MCL_FUTURE);
     if (join_jack()) { fprintf(stderr, "pso-jam: cannot join JACK\n"); return 1; }
     F.lag = AN_HOP;                                   /* the analysis hears a hop after the audio thread */
+    /* the beat network follows the beat (PSO_JAM_OLD_TEMPO=1: the analysis's own tempo, as before) */
+    static BeatTrack bt;
+    if (!getenv("PSO_JAM_OLD_TEMPO")) { bt_init(&bt, fs); F.bt = &bt; }
     setvbuf(stdout, NULL, _IOLBF, 0);
     catalog();
     char line[512];
     LineIn in = { .n = 0 };
-    float hop[AN_HOP];
+    float hop[BT_HOP];
     struct timespec last = { 0, 0 };
     for (;;) {
         struct pollfd p = { 0, POLLIN, 0 };
@@ -179,20 +182,19 @@ int main(int argc, char **argv) {
             if (++wait >= 15) { wait = 0; if (!join_jack()) { atomic_store(&jack_gone, 0); fprintf(stderr, "pso-jam: back on JACK\n"); } }
         }
         if (client && !atomic_load(&jack_gone) && atomic_exchange(&graph_changed, 0)) rewire();
-        /* listen: every full hop of guitar */
-        while (atomic_load(&rw) - atomic_load(&rr) >= AN_HOP) {
+        /* listen: the guitar heard since, a beat hop at a time (the analysis gathers its own longer hops) */
+        while (atomic_load(&rw) - atomic_load(&rr) >= BT_HOP) {
             unsigned s0 = atomic_load(&rr);
-            for (int i = 0; i < AN_HOP; i++) hop[i] = ring[(s0 + i) % RING];
-            atomic_store(&rr, s0 + AN_HOP);
-            an_hop(&A, hop);
-            jam_follow(&J, &A, &F);
+            for (int i = 0; i < BT_HOP; i++) hop[i] = ring[(s0 + i) % RING];
+            atomic_store(&rr, s0 + BT_HOP);
+            jf_hear(&J, &A, &F, hop, BT_HOP);
         }
         if (atomic_exchange(&retired_ok, 0)) { jl_free_kit(retired); retired = NULL; }
         if (r > 0 && !linein_fill(&in)) break;                  /* the agent stopped us */
         while (linein_next(&in, line, sizeof line)) {
             char w[16] = {0}; float a1 = 0, a2 = 0, a3 = 0, a4 = 0;
             int nw = sscanf(line, "%15s %f %f %f %f", w, &a1, &a2, &a3, &a4);
-            if (!strcmp(w, "start")) push_cmd(JC_START);
+            if (!strcmp(w, "start")) { push_cmd(JC_START); if (J.follow_tempo) jf_listen(&F); }
             else if (!strcmp(w, "stop")) push_cmd(JC_STOP);
             else if (!strcmp(w, "stopnow")) push_cmd(JC_STOP_NOW);
             else if (!strcmp(w, "fill")) push_cmd(JC_FILL);

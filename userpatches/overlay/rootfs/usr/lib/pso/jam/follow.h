@@ -6,6 +6,7 @@
 #ifndef PSO_JAM_FOLLOW_H
 #define PSO_JAM_FOLLOW_H
 #include "analysis.h"
+#include "beat.h"
 #include "jam.h"
 
 #define JF_BARS 64
@@ -24,6 +25,10 @@ typedef struct {
     double armed_at;            /* analysis time when armed: the tempo is found from what is played after it */
     float intensity;
     uint64_t lag;               /* samples between the audio thread hearing a sample and the analysis having it */
+    /* the beat: the beat network and its tracker (beat.h); without it, the analysis's own tempo (analysis.h) */
+    BeatTrack *bt;
+    int bt_on;                  /* the tracker is listening or following (armed, or the band started) */
+    float an_buf[AN_HOP], bt_buf[BT_HOP]; int an_n, bt_n;
 } JamFollow;
 
 /* The band's beat (realtime clock) at a given input sample, from what the audio thread published last. */
@@ -104,6 +109,41 @@ static inline void jam_follow(Jam *J, Analysis *A, JamFollow *F) {
     J->intensity = F->intensity;
     J->silence = A->silence;
     if (!J->follow_tempo) return;
+    if (F->bt) {
+        BeatTrack *B = F->bt;
+        if (!B->locked) return;
+        /* the next beat the player will play (the tracker's beats lead by BT_SHIFT) */
+        double next = B->next_beat + BT_SHIFT;
+        while (next < A->t) next += B->period;
+        if (F->armed && J->state == JS_WAITING) {
+            /* listen, then come in: on the coming one when the bar's one was heard clearly, else the coming beat */
+            int beats = J->nstyles ? J->styles[J->style % J->nstyles].beats : 4;
+            if (B->bar_pos >= 0) {
+                int pos = B->bar_pos;                            /* the place in the bar of B->next_beat */
+                double nb = B->next_beat + BT_SHIFT;
+                while (nb < next - 0.5 * B->period) { nb += B->period; pos = (pos + 1) % beats; }
+                next = nb + ((beats - pos) % beats) * B->period;
+                F->bar_found = 1;                                /* the one is known: no need to find it from the chords */
+            }
+            J->bpm = J->bpm_to = (float)(60.0 / B->period);
+            double wait = next - A->t;
+            J->beat = -wait / B->period;
+            J->last_step_abs = -2;
+            J->bar = 0; J->part = J->next_part = 0; J->bar_in_phrase = 0; J->fill_now = 0; J->ending_bar = 0;
+            J->state = JS_PLAYING;
+            F->armed = 0;
+            return;
+        }
+        if (J->state != JS_PLAYING) return;
+        J->bpm_to = (float)(60.0 / B->period);
+        double band = jf_band_beat_at(J, (uint64_t)(next * J->fs));
+        double err = band - floor(band + 0.5);
+        if (fabs(err) > 0.02 && fabs(err) < 0.45 && J->nudge_left <= 0) {
+            J->nudge = -err * 0.5;
+            J->nudge_left = 1.0;
+        }
+        return;
+    }
     /* start when the player plays: as soon as the tempo is clear, on the next beat */
     if (F->armed && J->state == JS_WAITING) {
         if (!A->locked && A->t - F->armed_at > 2.5) an_find_tempo(A, F->armed_at);
@@ -136,7 +176,36 @@ static inline void jam_follow(Jam *J, Analysis *A, JamFollow *F) {
 /* "Start when I play": the band waits for the player. */
 static inline void jam_arm(Jam *J, Analysis *A, JamFollow *F) {
     J->state = JS_WAITING; F->armed = 1; F->armed_at = A->t; A->locked = 0;
+    if (F->bt) { bt_listen(F->bt); F->bt_on = 1; }
     F->cur_bar = -1; F->nbars = 0; F->cycle = 0; F->soloing = 0;
     memset(F->change_at, 0, sizeof F->change_at); F->changes = 0; F->bar_found = 0; F->last_change = A->t;
+}
+
+/* "Start now" with following on: the band plays at its own tempo and the tracker listens; once it is sure of the
+ * player's tempo, the band moves to it. */
+static inline void jf_listen(JamFollow *F) {
+    if (F->bt) { bt_listen(F->bt); F->bt_on = 1; }
+}
+
+/* Guitar for the listening side, any number of samples: the analysis (chords, level) every AN_HOP, the beat every
+ * BT_HOP, and following after each. */
+static inline void jf_hear(Jam *J, Analysis *A, JamFollow *F, const float *x, int n) {
+    int beats = J->nstyles ? J->styles[J->style % J->nstyles].beats : 4;
+    for (int i = 0; i < n; i++) {
+        if (F->bt) {
+            F->bt_buf[F->bt_n++] = x[i];
+            if (F->bt_n == BT_HOP) {
+                F->bt_n = 0;
+                bt_hop(F->bt, F->bt_buf);
+                if (F->bt_on) {
+                    double t;
+                    while (bt_step_bar(F->bt, 0.0, &t, 2.0, 10.0, beats)) {}
+                }
+                if (J->state == JS_STOPPED && !F->armed) F->bt_on = 0;
+            }
+        }
+        F->an_buf[F->an_n++] = x[i];
+        if (F->an_n == AN_HOP) { F->an_n = 0; an_hop(A, F->an_buf); jam_follow(J, A, F); }
+    }
 }
 #endif

@@ -2,65 +2,68 @@
  * Jam: the beat of the guitar, for the band (docs/BAND-PLAN.md, step 1). Not realtime: pso-jam's main thread feeds
  * it what the audio thread hands over, BT_HOP samples at a time (10 ms at 48 kHz).
  *
- *   Note starts: a 2048-point FFT every 10 ms, log magnitudes in twelfths of an octave (40 Hz to 8 kHz); the rise of
- *   each band over the loudest of its neighbours a frame ago (SuperFlux: a vibrato or a bend isn't a new note),
- *   summed, the running mean taken off. Ten times finer than the 43 ms chord analysis.
- *   Tempo: the onset curve's autocorrelation over the last seconds, read at each candidate tempo and its multiples
- *   (a comb), with a preference for 70 to 160 bpm. Several candidates are kept; half and double time are told apart
- *   by which beat level carries the strongest note starts. A tempo is taken once it agrees with itself for over a
- *   second and a half, at least two of its bars have been heard, and the comb is clearly peaked.
- *   Beats: dynamic programming over the onset curve at that tempo (the best chain of beats, each near one period
- *   after the last, landing on note starts) gives where the beats are; from then on each expected beat is pulled
- *   towards the note starts around it: the phase quickly, the tempo slowly and within a few percent of what was
- *   taken. A clear, lasting change of tempo (a new song) is taken again.
+ *   What it hears: a 2048-point FFT every 10 ms, log magnitudes in 96 bands of a semitone (40 Hz to 10 kHz) and the
+ *   onset strength (each band's rise over the loudest of its neighbours a frame ago, summed, its running mean off).
+ *   The beat network (beatnet.h, trained on real guitar parts) turns that into how much each frame is a beat and a
+ *   downbeat, a little early (40 ms) so the band lands on the beat.
+ *   Listening: the beat output's autocorrelation over what has been heard, read as a comb at each tempo (40 to
+ *   240 bpm); the downbeat output's repeat at 3 or 4 beats settles half and double time. Once the same tempo has held
+ *   for a second and a half, two of its bars have been heard, and the comb is clearly peaked, the band comes in.
+ *   Playing: dynamic programming over the beat output says where the beats are; then each expected beat is pulled
+ *   towards the output's peak around it: the phase quickly, the tempo slowly, within 5 % of the tempo taken.
+ *   scripts/band-train/decode.py is the same in Python (the tests compare them).
  */
 #ifndef PSO_JAM_BEAT_H
 #define PSO_JAM_BEAT_H
 #include <complex.h>
 #include <math.h>
 #include <string.h>
+#include "beatnet.h"
 
 #define BT_N 2048
 #define BT_HOP 480                 /* at 48 kHz: 100 frames a second */
-#define BT_LEN 1024                /* onset curve kept: about ten seconds */
+#define BT_FPS 100.0
+#define BT_LEN 1100                /* frames kept: eleven seconds */
 #define BT_BANDS 96
+#define BT_SHIFT 0.04              /* the network fires this much before the beat */
 
 typedef struct {
-    float fs, fps;
+    float fs;
     float win[BT_N], buf[BT_N];
     float band_prev[BT_BANDS];
     int band_lo[BT_BANDS + 1];
-    float odf[BT_LEN];             /* onset strength per frame (ring) */
-    long nf;                       /* frames so far */
-    float mean, var;               /* running mean and spread of the raw onset strength */
-    float level;                   /* the input's loudness, smoothed */
-    double t;                      /* seconds analysed */
-    /* tempo */
-    double cand_bpm[4]; float cand_score[4]; int ncand;
-    double est_bpm, est_since;     /* the current estimate and since when it has held (s) */
-    float peak;                    /* how peaked the comb is (best against the median) */
-    /* beats, once locked */
+    float mean;                    /* the onset strength's running mean */
+    float act[BT_LEN][2];          /* the network's outputs (ring) */
+    float feat[BN_IN];             /* this frame's features as heard (before the network's scaling) */
+    long nf;                       /* frames heard */
+    double t;                      /* seconds heard (the same clock as the frames: frame f is at f / BT_FPS) */
+    BeatNet net;
+    /* listening (from frame `from`, when the band was armed) */
+    long from;
+    double est_bpm, est_since; float sure;
+    /* playing */
     int locked;
-    double bpm0;                   /* the tempo taken */
-    double period, next_beat;      /* seconds */
-    double lock_t;
-    long beats_played;
-    double played_t;               /* the last beat handed to the band */
-    int heard;                     /* frames of playing since the start (to know two bars have been heard) */
-    double change_since, change_bpm;
+    double bpm0, period, next_beat, lock_t, played_t, check_t;
+    int bar_pos;                   /* after the lock: how many beats past the bar's one the first beat is (-1: unsure) */
+    float bar_sure;
 } BeatTrack;
 
 static inline void bt_init(BeatTrack *b, float fs) {
     memset(b, 0, sizeof *b);
-    b->fs = fs; b->fps = fs / BT_HOP;
+    b->fs = fs;
     for (int i = 0; i < BT_N; i++) b->win[i] = 0.5f - 0.5f * cosf(2.f * (float)M_PI * i / BT_N);
     float binhz = fs / BT_N;
     for (int k = 0; k <= BT_BANDS; k++) {
-        float f = 40.f * powf(2.f, k / 12.f);
-        int bin = (int)(f / binhz);
+        int bin = (int)(40.f * powf(2.f, k / 12.f) / binhz);
         if (k > 0 && bin <= b->band_lo[k - 1]) bin = b->band_lo[k - 1] + 1;
         b->band_lo[k] = bin;
     }
+    bn_init(&b->net);
+}
+
+/* Listen afresh (the band armed again): forget the tempo, keep hearing. */
+static inline void bt_listen(BeatTrack *b) {
+    b->from = b->nf; b->locked = 0; b->est_bpm = 0; b->sure = 0; b->bar_pos = -1; b->bar_sure = 0;
 }
 
 static inline void bt_fft(float complex *x, int n) {
@@ -83,131 +86,11 @@ static inline void bt_fft(float complex *x, int n) {
     }
 }
 
-static inline float bt_odf_at(const BeatTrack *b, long f) {
-    if (f < 0 || f >= b->nf || b->nf - f > BT_LEN) return 0.f;
-    return b->odf[f % BT_LEN];
-}
-
-/* the autocorrelation of the onset curve over the last n frames, lags 0..maxlag */
-static inline void bt_autocorr(const BeatTrack *b, int n, float *ac, int maxlag) {
-    long end = b->nf;
-    for (int L = 0; L <= maxlag; L++) {
-        double s = 0;
-        for (long f = end - n + L; f < end; f++) s += bt_odf_at(b, f) * bt_odf_at(b, f - L);
-        ac[L] = (float)(s / (n - L + 1));
-    }
-}
-
-static inline double bt_ac_at(const float *ac, int maxlag, double lag) {
-    if (lag < 1 || lag >= maxlag - 1) return 0;
-    int i = (int)lag; double fr = lag - i;
-    return ac[i] + fr * (ac[i + 1] - ac[i]);
-}
-
-/* Tempo candidates from the last `secs` seconds: a comb over the autocorrelation, with a tempo preference. */
-static inline void bt_tempo(BeatTrack *b, double secs) {
-    int n = (int)(secs * b->fps);
-    if (n > b->nf) n = (int)b->nf;
-    if (n > BT_LEN - 1) n = BT_LEN - 1;
-    int maxlag = (int)(b->fps * 60.0 / 40.0 * 4);   /* four beats at 40 bpm */
-    if (maxlag > n - 1) maxlag = n - 1;
-    static float ac[BT_LEN];
-    bt_autocorr(b, n, ac, maxlag);
-    static double sc[800];
-    int ns = 0;
-    double best = -1e30, sum = 0; double vals[800];
-    for (double bpm = 50; bpm <= 220 && ns < 800; bpm *= 1.005, ns++) {
-        double p = 60.0 / bpm * b->fps;
-        double s = bt_ac_at(ac, maxlag, p) + 0.5 * bt_ac_at(ac, maxlag, 2 * p) + 0.33 * bt_ac_at(ac, maxlag, 3 * p)
-                 + 0.25 * bt_ac_at(ac, maxlag, 4 * p);
-        double prior = exp(-0.5 * pow(log2(bpm / 110.0) / 0.6, 2));
-        s *= 0.35 + prior;
-        sc[ns] = s; vals[ns] = bpm;
-        if (s > best) best = s;
-        sum += s > 0 ? s : 0;
-    }
-    /* peaks, best first */
-    b->ncand = 0;
-    for (int k = 0; k < 4; k++) {
-        int bi = -1; double bv = 0;
-        for (int i = 1; i + 1 < ns; i++) {
-            if (sc[i] <= 0 || sc[i] < sc[i - 1] || sc[i] < sc[i + 1]) continue;
-            int taken = 0;
-            for (int j = 0; j < b->ncand; j++) if (fabs(log2(vals[i] / b->cand_bpm[j])) < 0.04) taken = 1;
-            if (!taken && sc[i] > bv) { bv = sc[i]; bi = i; }
-        }
-        if (bi < 0) break;
-        b->cand_bpm[b->ncand] = vals[bi]; b->cand_score[b->ncand] = (float)bv; b->ncand++;
-    }
-    double mean = sum / ns;
-    b->peak = (float)(best / (mean + 1e-9));
-}
-
-/* Half or double: of a tempo and its double, which beat level the strongest note starts fall on. A strummed
- * eighth-note pattern accents the beats (bigger strums, chord changes); the in-between strums are lighter. */
-static inline double bt_pick_level(BeatTrack *b, double bpm, int n) {
-    double cands[3] = { bpm / 2, bpm, bpm * 2 };
-    double best = bpm, bs = -1;
-    for (int c = 0; c < 3; c++) {
-        double bp = cands[c];
-        if (bp < 55 || bp > 210) continue;
-        double p = 60.0 / bp * b->fps;
-        /* the phase whose grid catches the most onset strength, and how much more than the off-grid */
-        double on = 0, off = 0;
-        for (int ph = 0; ph < 16; ph++) {
-            double o = p * ph / 16.0, s_on = 0, s_off = 0; int k = 0;
-            for (double x = b->nf - n + o; x < b->nf; x += p, k++) {
-                long f = (long)(x + 0.5);
-                float v = bt_odf_at(b, f); if (bt_odf_at(b, f - 1) > v) v = bt_odf_at(b, f - 1); if (bt_odf_at(b, f + 1) > v) v = bt_odf_at(b, f + 1);
-                s_on += v;
-                long g = (long)(x + p / 2 + 0.5);
-                float w = bt_odf_at(b, g); if (bt_odf_at(b, g - 1) > w) w = bt_odf_at(b, g - 1); if (bt_odf_at(b, g + 1) > w) w = bt_odf_at(b, g + 1);
-                s_off += w;
-            }
-            if (k && s_on > on) { on = s_on / k; off = s_off / k; }
-        }
-        double contrast = on / (off + 1e-6);
-        double prior = exp(-0.5 * pow(log2(bp / 110.0) / 0.6, 2));
-        double s = contrast * (0.4 + prior);
-        if (s > bs) { bs = s; best = bp; }
-    }
-    return best;
-}
-
-/* Where the beats are at this tempo: dynamic programming over the last n frames (Ellis), the last beat found. */
-static inline double bt_last_beat(BeatTrack *b, double bpm, int n) {
-    double p = 60.0 / bpm * b->fps;
-    static double C[BT_LEN]; static int from[BT_LEN];
-    long f0 = b->nf - n;
-    double sd = sqrt(b->var) + 1e-6;
-    double alpha = 100.0;
-    for (int i = 0; i < n; i++) {
-        double o = bt_odf_at(b, f0 + i) / sd;
-        double bestv = -1e30; int bj = -1;
-        int lo = i - (int)(2 * p), hi = i - (int)(p / 2);
-        for (int j = lo > 0 ? lo : 0; j <= hi; j++) {
-            double d = log((i - j) / p);
-            double v = C[j] - alpha * d * d;
-            if (v > bestv) { bestv = v; bj = j; }
-        }
-        C[i] = o + (bj >= 0 ? bestv : 0);
-        from[i] = bj;
-    }
-    /* the last beat: the best end in the last period */
-    int bi = n - 1; double bv = -1e30;
-    for (int i = n - 1; i >= n - (int)p && i >= 0; i--) if (C[i] > bv) { bv = C[i]; bi = i; }
-    return (f0 + bi) / (double)b->fps;
-}
-
-/* One hop of guitar (BT_HOP samples). */
-static inline void bt_hop(BeatTrack *b, const float *x) {
+/* this frame's features: 48 bands (each the mean of two neighbours) and the onset strength */
+static inline void bt_features(BeatTrack *b, const float *x, float *feat) {
     static float complex X[BT_N];
     memmove(b->buf, b->buf + BT_HOP, (BT_N - BT_HOP) * sizeof(float));
     memcpy(b->buf + BT_N - BT_HOP, x, BT_HOP * sizeof(float));
-    double e = 0;
-    for (int i = 0; i < BT_HOP; i++) e += x[i] * x[i];
-    float rms = (float)sqrt(e / BT_HOP);
-    b->level += 0.05f * (rms - b->level);
     for (int i = 0; i < BT_N; i++) X[i] = b->buf[i] * b->win[i];
     bt_fft(X, BT_N);
     float band[BT_BANDS];
@@ -224,75 +107,173 @@ static inline void bt_hop(BeatTrack *b, const float *x) {
         if (band[k] > p) flux += band[k] - p;
     }
     memcpy(b->band_prev, band, sizeof band);
-    /* take off the running mean (about a third of a second), keep the rise */
     b->mean += 0.03f * (flux - b->mean);
     float o = flux - b->mean; if (o < 0) o = 0;
-    b->var += 0.01f * (o * o - b->var);
-    if (rms < 2e-4f) o = 0;
-    b->odf[b->nf % BT_LEN] = o;
-    b->nf++;
-    b->t = b->nf / (double)b->fps;
-    if (rms > 2e-3f) b->heard++;
+    for (int k = 0; k < 48; k++) feat[k] = 0.5f * (band[2 * k] + band[2 * k + 1]);
+    feat[48] = o;
 }
 
-/* Called after each hop: finds the tempo, locks, follows. Returns 1 when a beat is due within `ahead` seconds and
- * hasn't been handed out yet (its time in *beat_t): the band schedules it. */
-static inline int bt_step(BeatTrack *b, double ahead, double *beat_t) {
+static inline const float *bt_act(const BeatTrack *b, long f) {
+    static const float zero[2] = { 0, 0 };
+    if (f < 0 || f >= b->nf || b->nf - f >= BT_LEN) return zero;
+    return b->act[f % BT_LEN];
+}
+
+/* autocorrelation of output `col` over the last n frames (mean taken off), lags 0..maxlag */
+static inline void bt_autocorr(const BeatTrack *b, int col, int n, float *ac, int maxlag) {
+    double m = 0;
+    for (long f = b->nf - n; f < b->nf; f++) m += bt_act(b, f)[col];
+    m /= n;
+    for (int L = 0; L <= maxlag; L++) {
+        double s = 0;
+        for (long f = b->nf - n + L; f < b->nf; f++) s += (bt_act(b, f)[col] - m) * (bt_act(b, f - L)[col] - m);
+        ac[L] = (float)(s / (n - L));
+    }
+}
+
+static inline double bt_ac_at(const float *ac, int maxlag, double lag) {
+    if (lag < 0 || lag >= maxlag) return 0;
+    int i = (int)lag; double fr = lag - i;
+    return ac[i] + fr * (ac[i + 1] - ac[i]);
+}
+
+/* the best tempo over the last n frames, and how clearly it stands out */
+static inline double bt_tempo(BeatTrack *b, int n, float *sure) {
+    static float ac[BT_LEN], acd[BT_LEN];
+    int maxlag = (int)(BT_FPS * 60 / 40 * 4); if (maxlag > n - 2) maxlag = n - 2;
+    bt_autocorr(b, 0, n, ac, maxlag);
+    bt_autocorr(b, 1, n, acd, maxlag);
+    float dmax = 0; for (long f = b->nf - n; f < b->nf; f++) if (bt_act(b, f)[1] > dmax) dmax = bt_act(b, f)[1];
+    static double sc[700]; int ns = 0; double best = -1e30; int bi = 0;
+    for (double e = 0; e < 2.6 && ns < 700; e += 0.004, ns++) {
+        double bpm = 40 * pow(2, e), p = 60.0 / bpm * BT_FPS;
+        double s = bt_ac_at(ac, maxlag, p) + 0.6 * bt_ac_at(ac, maxlag, 2 * p) + 0.3 * bt_ac_at(ac, maxlag, 3 * p) + 0.4 * bt_ac_at(ac, maxlag, 4 * p);
+        sc[ns] = s;
+    }
+    double smax = -1e30; for (int i = 0; i < ns; i++) if (sc[i] > smax) smax = sc[i];
+    if (dmax > 0.1f) {
+        for (int i = 0; i < ns; i++) {
+            double bpm = 40 * pow(2, i * 0.004), p = 60.0 / bpm * BT_FPS;
+            double bar = fmax(bt_ac_at(acd, maxlag, 4 * p), bt_ac_at(acd, maxlag, 3 * p));
+            if (bar > 0) sc[i] += 0.5 * bar * smax / (acd[0] + 1e-9);
+        }
+    }
+    for (int i = 0; i < ns; i++) if (sc[i] > best) { best = sc[i]; bi = i; }
+    /* how clearly: against the median */
+    static double tmp[700]; memcpy(tmp, sc, ns * sizeof(double));
+    for (int i = 1; i < ns; i++) for (int j = i; j > 0 && tmp[j] < tmp[j - 1]; j--) { double t = tmp[j]; tmp[j] = tmp[j - 1]; tmp[j - 1] = t; }
+    *sure = (float)(best / (tmp[ns / 2] + 1e-9));
+    return 40 * pow(2, bi * 0.004);
+}
+
+/* the last beat in the last n frames at this tempo: dynamic programming over the beat output (Ellis) */
+static inline double bt_last_beat(const BeatTrack *b, int n, double bpm) {
+    double p = 60.0 / bpm * BT_FPS;
+    static double C[BT_LEN];
+    long f0 = b->nf - n;
+    for (int i = 0; i < n; i++) {
+        double best = 0;
+        int lo = (int)(i - 2 * p), hi = (int)(i - p / 2);
+        if (lo < 0) lo = 0;
+        for (int j = lo; j <= hi; j++) {
+            double d = log((i - j) / p), v = C[j] - 60.0 * d * d;
+            if (v > best) best = v;
+        }
+        C[i] = bt_act(b, f0 + i)[0] + best;
+    }
+    int k0 = n - (int)p; if (k0 < 0) k0 = 0;
+    int bk = k0; for (int i = k0; i < n; i++) if (C[i] > C[bk]) bk = i;
+    return (f0 + bk) / BT_FPS;
+}
+
+/* One hop of guitar (BT_HOP samples). */
+static inline void bt_hop(BeatTrack *b, const float *x) {
+    float in[BN_IN];
+    bt_features(b, x, b->feat);
+    for (int k = 0; k < 48; k++) in[k] = b->feat[k] / 3.f;      /* scaled as in training (train_beat.normalise) */
+    in[48] = log1pf(b->feat[48]);
+    bn_frame(&b->net, in);
+    b->act[b->nf % BT_LEN][0] = b->net.out[0];
+    b->act[b->nf % BT_LEN][1] = b->net.out[1];
+    b->nf++;
+    b->t = b->nf / BT_FPS;
+}
+
+/* Where the bar's one is: the downbeat output summed at each of the heard beats, by their place in a bar of `beats`.
+ * Sets bar_pos (the place of the beat at `last`, 0 = the one) when one place clearly stands out. */
+static inline void bt_find_one(BeatTrack *b, double last, int beats) {
+    double sum[8] = { 0 }; int cnt[8] = { 0 };
+    if (beats < 2 || beats > 8) return;
+    for (int j = 0; ; j++) {
+        double t = last - j * b->period;
+        long f = (long)(t * BT_FPS + 0.5);
+        if (f < b->from || b->nf - f >= BT_LEN) break;
+        float pk = 0;
+        for (long g = f - 3; g <= f + 3; g++) if (bt_act(b, g)[1] > pk) pk = bt_act(b, g)[1];
+        sum[j % beats] += pk; cnt[j % beats]++;
+    }
+    int best = 0; double mean = 0;
+    for (int i = 0; i < beats; i++) { if (cnt[i]) sum[i] /= cnt[i]; mean += sum[i]; }
+    mean /= beats;
+    for (int i = 1; i < beats; i++) if (sum[i] > sum[best]) best = i;
+    b->bar_sure = (float)(sum[best] / (mean + 1e-6));
+    /* j beats before `last` is the one: `last` is j beats past it */
+    b->bar_pos = cnt[best] >= 2 && sum[best] > 0.15 && b->bar_sure > 1.5f ? best : -1;
+}
+
+/* After each hop. Listening: returns 0 until sure, then locks (b->locked, b->bpm0, the first beat). Playing: returns 1
+ * with *beat_t when the next beat falls within `ahead` seconds (each beat once): the band schedules it. Times are
+ * seconds on the frames' clock. min_listen / max_listen: how long to hear before deciding (it decides by max_listen);
+ * beats: the bar the band plays (for finding the one). */
+static inline int bt_step_bar(BeatTrack *b, double ahead, double *beat_t, double min_listen, double max_listen, int beats) {
+    double heard = (b->nf - b->from) / BT_FPS;
     if (!b->locked) {
-        if (b->heard < (int)(1.2 * b->fps) || b->nf % 10) return 0;     /* re-estimate every 100 ms */
-        double win = b->t < 8 ? b->t : 8;
-        bt_tempo(b, win);
-        if (!b->ncand) return 0;
-        double bpm = bt_pick_level(b, b->cand_bpm[0], (int)(win * b->fps));
-        if (b->est_bpm > 0 && fabs(log2(bpm / b->est_bpm)) < 0.03) { /* agrees */ }
-        else { b->est_bpm = bpm; b->est_since = b->t; }
+        if (heard < min_listen || (b->nf - b->from) % 10) return 0;
+        int n = (int)(b->nf - b->from); if (n > BT_LEN - 1) n = BT_LEN - 1;
+        float sure;
+        double bpm = bt_tempo(b, n, &sure);
+        if (b->est_bpm <= 0 || fabs(log2(bpm / b->est_bpm)) > 0.03) { b->est_bpm = bpm; b->est_since = heard; }
+        b->sure = sure;
         double bar = 4 * 60.0 / b->est_bpm;
-        int sure = b->t - b->est_since > 1.5 && b->heard / b->fps > 2 * bar * 0.8 && b->peak > 1.6;
-        if (sure || (b->t > 10 && b->heard / b->fps > 4)) {
-            b->bpm0 = b->est_bpm;
-            b->period = 60.0 / b->bpm0;
-            int n = (int)(win * b->fps);
-            double last = bt_last_beat(b, b->bpm0, n);
-            b->next_beat = last; while (b->next_beat < b->t) b->next_beat += b->period;
-            b->locked = 1; b->lock_t = b->t; b->played_t = -1;
+        if ((heard - b->est_since >= 1.5 && heard >= 2 * bar && sure > 2.0f) || heard >= max_listen) {
+            b->bpm0 = b->est_bpm; b->period = 60.0 / b->bpm0;
+            double last = bt_last_beat(b, n, b->bpm0);
+            bt_find_one(b, last, beats);
+            b->next_beat = last;
+            while (b->next_beat < b->t) { b->next_beat += b->period; if (b->bar_pos >= 0) b->bar_pos = (b->bar_pos + 1) % beats; }
+            b->locked = 1; b->lock_t = b->t; b->played_t = -1; b->check_t = b->next_beat;
         }
         return 0;
     }
-    /* follow: once a beat's surroundings have been heard (a fifth of a beat after it), pull towards the note starts */
-    double window = 0.2 * b->period;
-    static double pending = -1;
-    if (pending < 0) pending = b->next_beat;
-    if (b->t > pending + window) {
-        long c = (long)(pending * b->fps);
-        int w = (int)(window * b->fps);
-        double sw = 0, st = 0, peakv = 0;
-        for (long f = c - w; f <= c + w; f++) {
-            float v = bt_odf_at(b, f);
-            double d = (f - c) / (double)w;
-            double g = exp(-2.0 * d * d) * v;
-            sw += g; st += g * (f - c);
-            if (v > peakv) peakv = v;
+    /* follow: a beat whose surroundings have been heard pulls the next one */
+    double w = 0.2 * b->period;
+    if (b->check_t > b->next_beat + 0.5 * b->period) b->check_t = b->next_beat;
+    if (b->t > b->check_t + w) {
+        double check = b->check_t;
+        long c = (long)(check * BT_FPS); int ww = (int)(w * BT_FPS);
+        float pk = 0; long at = c;
+        for (long f = c - ww; f <= c + ww; f++) { float v = bt_act(b, f)[0]; if (v > pk) { pk = v; at = f; } }
+        if (pk > 0.3f) {
+            double err = (at - c) / BT_FPS, p0 = 60.0 / b->bpm0;
+            b->next_beat += 0.4 * err;
+            b->period += 0.1 * err;
+            if (b->period < p0 / 1.05) b->period = p0 / 1.05;
+            if (b->period > p0 * 1.05) b->period = p0 * 1.05;
         }
-        if (sw > 0 && peakv > 1.5 * sqrt(b->var)) {
-            double err = st / sw / b->fps;                  /* s: positive, the playing is later than expected */
-            b->next_beat += 0.35 * err;
-            b->period += 0.08 * err;
-            if (b->period < 60.0 / b->bpm0 / 1.05) b->period = 60.0 / b->bpm0 / 1.05;
-            if (b->period > 60.0 / b->bpm0 * 1.05) b->period = 60.0 / b->bpm0 * 1.05;
-        }
-        pending += b->period;
-        while (pending < b->t - window) pending += b->period;
+        b->check_t = check + b->period;
+        if (b->check_t < b->next_beat - 0.5 * b->period) b->check_t = b->next_beat;
     }
-    /* the next beat to hand out */
-    double nb = b->next_beat;
-    while (nb < b->t - 0.5 * b->period) nb += b->period;
-    b->next_beat = nb;
-    if (nb <= b->t + ahead && nb > b->played_t + 0.5 * b->period) {
-        b->played_t = nb;
-        *beat_t = nb;
-        b->next_beat = nb + b->period;
+    while (b->next_beat < b->t - 0.5 * b->period) b->next_beat += b->period;
+    if (b->next_beat <= b->t + ahead && b->next_beat > b->played_t + 0.5 * b->period) {
+        *beat_t = b->next_beat + BT_SHIFT;
+        b->played_t = b->next_beat;
+        b->next_beat += b->period;
         return 1;
     }
     return 0;
+}
+
+static inline int bt_step(BeatTrack *b, double ahead, double *beat_t, double min_listen, double max_listen) {
+    return bt_step_bar(b, ahead, beat_t, min_listen, max_listen, 4);
 }
 #endif

@@ -1,5 +1,6 @@
-/* The new band tempo (jam/beat.h) on a recording, as "listen, then come in" uses it: armed at 0.
- *   new_eval <fs>  < mono float32 >  "lock <t> <bpm>", "beat <t>", "tempo <bpm>" lines */
+/* The new band tempo (jam/beat.h with the beat network) on a recording, as "listen, then come in" uses it: armed at 0.
+ *   new_eval <fs>  < mono float32 >  "lock <t> <bpm>", "beat <t>", "tempo <bpm>" lines
+ * Build with -I pointing at a beatnet_model.h (the repository's, or a freshly trained one). */
 #include <stdio.h>
 #include <stdlib.h>
 #include "../../userpatches/overlay/rootfs/usr/lib/pso/jam/beat.h"
@@ -13,7 +14,7 @@ int main(int argc, char **argv) {
     while (fread(hop, sizeof(float), BT_HOP, stdin) == BT_HOP) {
         bt_hop(&B, hop);
         double t;
-        while (bt_step(&B, 0.05, &t)) printf("beat %.4f\n", t);
+        while (bt_step(&B, 0.05, &t, 2.0, 10.0)) printf("beat %.4f\n", t);
         if (B.locked && !was) { printf("lock %.4f %.2f\n", B.lock_t, B.bpm0); was = 1; }
     }
     if (B.locked) printf("tempo %.2f\n", 60.0 / B.period);

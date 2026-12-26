@@ -5,8 +5,14 @@
 #include "../../userpatches/overlay/rootfs/usr/lib/pso/jam/follow.h"
 static Jam J; static Analysis A; static JamFollow F;
 static JamStyle styles[64]; static char kit_names[8][48];
-static float hopbuf[AN_HOP]; static int hopn;
-int js_init(float fs) { jam_init(&J, fs); an_init(&A, fs); memset(&F, 0, sizeof F); F.cur_bar = -1; hopn = 0; return 0; }
+static BeatTrack BT;
+/* old_tempo: 1 for the analysis's own tempo (PSO_JAM_OLD_TEMPO), 0 for the beat network */
+int js_init2(float fs, int old_tempo) {
+    jam_init(&J, fs); an_init(&A, fs); memset(&F, 0, sizeof F); F.cur_bar = -1;
+    if (!old_tempo) { bt_init(&BT, fs); F.bt = &BT; }
+    return 0;
+}
+int js_init(float fs) { return js_init2(fs, getenv("PSO_JAM_OLD_TEMPO") != NULL); }
 int js_load(const char *kits, const char *root, const char *sty) {
     int nk = jl_kit_names(kits, kit_names, 8);
     for (int i = 0; i < nk; i++) J.kits[i] = jl_kit(kits, i, root, J.fs);
@@ -30,16 +36,20 @@ void js_bpm(float b) { J.bpm = J.bpm_to = b; }
 void js_levels(float d, float b) { J.drums_level = d; J.bass_level = b; }
 void js_follow(int t, int c, int d, int s) { J.follow_tempo = t; J.follow_chords = c; J.follow_dynamics = d; J.stop_with_me = s; }
 void js_count_in(int c) { J.count_in = c; }
-void js_cmd(int c) { J.cmd = c; }
+void js_cmd(int c) { J.cmd = c; if (c == JC_START && J.follow_tempo) jf_listen(&F); }
 void js_arm(void) { jam_arm(&J, &A, &F); }
 void js_run(const float *in, float *l, float *r, unsigned n) {
-    for (unsigned i = 0; i < n; i++) {
-        hopbuf[hopn++] = in ? in[i] : 0.f;
-        if (hopn == AN_HOP) { an_hop(&A, hopbuf); hopn = 0; jam_follow(&J, &A, &F); }
+    static float zero[8192];
+    for (unsigned i = 0; i < n; i += 8192) {
+        unsigned k = n - i < 8192 ? n - i : 8192;
+        jf_hear(&J, &A, &F, in ? in + i : zero, (int)k);
     }
     jam_run(&J, l, r, n);
 }
 int js_state(void) { return J.state; }
+int js_bt_locked(void) { return F.bt ? F.bt->locked : A.locked; }
+double js_bt_bpm(void) { return F.bt && F.bt->locked ? 60.0 / F.bt->period : 0; }
+int js_bt_bar_pos(void) { return F.bt ? F.bt->bar_pos : -1; }
 /* the trained drummer */
 static JamDrummer D;
 int js_drummer_load(const char *path) { int r = drummer_load(&D, path); J.drummer = r == 0 ? &D : NULL; J.use_drummer = r == 0; return r; }
