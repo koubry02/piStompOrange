@@ -31,7 +31,7 @@ def main():
         act = T.activations(net, F)
         # the network was trained to fire SHIFT frames early: undo that for scoring against the marked beats
         start, bpm0, beats, bpm = decode.run(act)
-        beats = [b + T.SHIFT / T.FPS for b in beats]
+        beats = [b + decode.P["lead"] for b in beats]
         ref = [b for b in it["beats"] if start is not None and b >= start]
         a1, a2 = score.acc(bpm, it["bpm"])
         return dict(name=it["name"], genre=it["genre"], part=it["part"], a1=a1, a2=a2, f=score.f_measure(beats, ref),

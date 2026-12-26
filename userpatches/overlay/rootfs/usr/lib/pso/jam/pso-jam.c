@@ -194,7 +194,7 @@ int main(int argc, char **argv) {
         while (linein_next(&in, line, sizeof line)) {
             char w[16] = {0}; float a1 = 0, a2 = 0, a3 = 0, a4 = 0;
             int nw = sscanf(line, "%15s %f %f %f %f", w, &a1, &a2, &a3, &a4);
-            if (!strcmp(w, "start")) { push_cmd(JC_START); if (J.follow_tempo) jf_listen(&F); }
+            if (!strcmp(w, "start")) { push_cmd(JC_START); if (J.follow_tempo) jf_listen(&J, &F); }
             else if (!strcmp(w, "stop")) push_cmd(JC_STOP);
             else if (!strcmp(w, "stopnow")) push_cmd(JC_STOP_NOW);
             else if (!strcmp(w, "fill")) push_cmd(JC_FILL);

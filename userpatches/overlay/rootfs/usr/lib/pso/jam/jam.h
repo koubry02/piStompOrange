@@ -125,6 +125,7 @@ typedef struct {
     volatile float intensity;            /* 0..1 */
     volatile float silence;              /* seconds */
     volatile float last_note_pos;        /* where in the band's bar the player's last note started (beats; -1 unknown) */
+    volatile float note_gap;             /* seconds since the player's last note started */
     int hi_bars, lo_bars;
     int cur_root;                        /* the bass's current chord root */
     int walk;                            /* walking bass: last note */
@@ -459,12 +460,12 @@ static inline void jam_run(Jam *J, float *ol, float *orr, uint32_t n) {
                     if (J->state == JS_STOPPED) goto out;
                 }
                 /* the player stopped: the rest of this bar is a fill, the next one the ending. A rest is not a stop:
-                 * a last chord struck on the one and left to ring ends the song after a bar; anything else needs
-                 * a bar and three quarters of quiet (a bar's break, and the band plays on) */
-                float lp = J->last_note_pos, bar_s = 60.f / J->bpm * S->beats;
+                 * a last chord struck on the one and left to ring (nothing new on the next one) ends the song; else
+                 * it takes a bar and three quarters of quiet (a bar's break, and the band plays on) */
+                float lp = J->last_note_pos, bar_s = 60.f / J->bpm * S->beats, beat_s = 60.f / J->bpm;
                 int on_one = lp >= 0 && (lp < 0.25f || lp > S->beats - 0.25f);
                 if (J->stop_with_me && J->state == JS_PLAYING && !J->ending_bar &&
-                    J->silence > (on_one ? 0.9f : 1.75f) * bar_s) {
+                    ((on_one && J->note_gap > bar_s + 0.4f * beat_s) || J->silence > 1.75f * bar_s)) {
                     J->ending_bar = 1;
                     if (!J->fill_now && s_in_bar <= steps_bar - S->per_beat) jam_pick_fill(J, S);   /* a beat or more left */
                 }

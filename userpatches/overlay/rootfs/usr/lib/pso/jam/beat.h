@@ -26,7 +26,8 @@
 #define BT_FPS 100.0
 #define BT_LEN 1100                /* frames kept: eleven seconds */
 #define BT_BANDS 96
-#define BT_SHIFT 0.04              /* the network fires this much before the beat */
+#define BT_SHIFT 0.014             /* the network fires this much before the beat (trained for 40 ms; measured on
+                                      * GuitarSet players it never heard: decode.P["lead"]) */
 
 typedef struct {
     float fs;
@@ -47,6 +48,7 @@ typedef struct {
     int locked;
     double bpm0, period, next_beat, lock_t, played_t, check_t;
     int bar_pos;                   /* after the lock: how many beats past the bar's one the first beat is (-1: unsure) */
+    double prior_bpm;              /* the tempo the chosen style is usually played at (0: none) */
     float bar_sure;
 } BeatTrack;
 
@@ -142,7 +144,7 @@ static inline double bt_ac_at(const float *ac, int maxlag, double lag) {
 /* The decoder's settings (scripts/band-train/decode.py P, chosen on GuitarSet players the model never heard) */
 #define BT_W_HEAD 1.0              /* the network's tempo head */
 #define BT_W_PRIOR 0.5             /* the preference for usual tempos: its weight, centre and width (octaves) */
-#define BT_PRIOR_BPM 110.0
+#define BT_PRIOR_BPM 110.0         /* with no style chosen; else the style's own tempo (b->prior_bpm) */
 #define BT_PRIOR_OCT 1.0
 #define BT_COMB_FLOOR 0.02
 #define BT_SURE 0.0
@@ -181,7 +183,7 @@ static inline double bt_tempo(BeatTrack *b, int n, float *sure) {
             double fr = x - k; if (fr < 0) fr = 0; if (fr > 1) fr = 1;
             v += BT_W_HEAD * (head[k] + fr * (head[k + 1] - head[k]));
         }
-        double o = log2(bpm / BT_PRIOR_BPM) / BT_PRIOR_OCT;
+        double o = log2(bpm / (b->prior_bpm > 0 ? b->prior_bpm : BT_PRIOR_BPM)) / BT_PRIOR_OCT;
         v -= BT_W_PRIOR * 0.5 * o * o;
         sc[i] = v;
         if (v > sc[bi]) bi = i;

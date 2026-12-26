@@ -108,6 +108,7 @@ static inline void jam_follow(Jam *J, Analysis *A, JamFollow *F) {
     F->intensity += 0.2f * (x - F->intensity);
     J->intensity = F->intensity;
     J->silence = A->silence;
+    J->note_gap = A->last_onset > 0 ? (float)(A->t - A->last_onset) : 0.f;
     /* where the last note fell in the band's bar (to tell a last chord on the one from a rest) */
     if (A->onset_new && J->state == JS_PLAYING && J->pub_beat >= 0) {
         int beats = J->nstyles ? J->styles[J->style % J->nstyles].beats : 4;
@@ -129,7 +130,7 @@ static inline void jam_follow(Jam *J, Analysis *A, JamFollow *F) {
                 double nb = B->next_beat + BT_SHIFT;
                 while (nb < next - 0.5 * B->period) { nb += B->period; pos = (pos + 1) % beats; }
                 next = nb + ((beats - pos) % beats) * B->period;
-                F->bar_found = 1;                                /* the one is known: no need to find it from the chords */
+                /* (the chord changes can still move the bar line: F->bar_found stays as it is) */
             }
             J->bpm = J->bpm_to = (float)(60.0 / B->period);
             double wait = next - A->t;
@@ -182,15 +183,15 @@ static inline void jam_follow(Jam *J, Analysis *A, JamFollow *F) {
 /* "Start when I play": the band waits for the player. */
 static inline void jam_arm(Jam *J, Analysis *A, JamFollow *F) {
     J->state = JS_WAITING; F->armed = 1; F->armed_at = A->t; A->locked = 0;
-    if (F->bt) { bt_listen(F->bt); F->bt_on = 1; }
+    if (F->bt) { bt_listen(F->bt); F->bt_on = 1; F->bt->prior_bpm = J->nstyles ? J->styles[J->style % J->nstyles].bpm : 0; }
     F->cur_bar = -1; F->nbars = 0; F->cycle = 0; F->soloing = 0;
     memset(F->change_at, 0, sizeof F->change_at); F->changes = 0; F->bar_found = 0; F->last_change = A->t;
 }
 
 /* "Start now" with following on: the band plays at its own tempo and the tracker listens; once it is sure of the
  * player's tempo, the band moves to it. */
-static inline void jf_listen(JamFollow *F) {
-    if (F->bt) { bt_listen(F->bt); F->bt_on = 1; }
+static inline void jf_listen(Jam *J, JamFollow *F) {
+    if (F->bt) { bt_listen(F->bt); F->bt_on = 1; F->bt->prior_bpm = J->nstyles ? J->styles[J->style % J->nstyles].bpm : 0; }
 }
 
 /* Guitar for the listening side, any number of samples: the analysis (chords, level) every AN_HOP, the beat every

@@ -36,7 +36,7 @@ void js_bpm(float b) { J.bpm = J.bpm_to = b; }
 void js_levels(float d, float b) { J.drums_level = d; J.bass_level = b; }
 void js_follow(int t, int c, int d, int s) { J.follow_tempo = t; J.follow_chords = c; J.follow_dynamics = d; J.stop_with_me = s; }
 void js_count_in(int c) { J.count_in = c; }
-void js_cmd(int c) { J.cmd = c; if (c == JC_START && J.follow_tempo) jf_listen(&F); }
+void js_cmd(int c) { J.cmd = c; if (c == JC_START && J.follow_tempo) jf_listen(&J, &F); }
 void js_arm(void) { jam_arm(&J, &A, &F); }
 void js_run(const float *in, float *l, float *r, unsigned n) {
     static float zero[8192];

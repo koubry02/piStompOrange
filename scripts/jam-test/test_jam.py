@@ -229,6 +229,34 @@ check("when the guitar stops, the band ends the song within four bars", stopped 
 check("the band's output is clean and under -1 dBFS", np.isfinite(y).all() and np.abs(y).max() <= 0.891, "peak %.3f" % np.abs(y).max())
 mix = y + 0.9 * np.stack([gtr, gtr], axis=1)
 mp3("follow demo (guitar and band)", mix / max(1.0, np.abs(mix).max() / 0.95))
+print("-- a rest is not a stop")
+# twelve bars with a bar's break after bar 6 (the player rests a bar, then plays on): the band plays through it;
+# then a last chord on the one, left to ring: the band ends within three bars
+bpm = 100
+beat = 60.0 / bpm
+x = song(bpm, prog, 6, quiet_bars_end=1)
+x = np.concatenate([x[:int(7 * 4 * beat * FS)], song(bpm, prog, 6, quiet_bars_end=0)[:int(6 * 4 * beat * FS)]])
+last = strum(CHORDS["G"], 4 * 4 * beat, 0.6)
+x = np.concatenate([x, last, np.zeros(int(6 * 4 * beat * FS))]).astype(np.float32)
+lib.js_init(FS)
+lib.js_load(os.path.join(JAM, "kits.txt").encode(), DRUMS.encode(), os.path.join(JAM, "styles.txt").encode())
+lib.js_style(0); lib.js_kit(lib.js_style_kit(0)); lib.js_bass(lib.js_style_bass(0))
+lib.js_follow(1, 1, 0, 1); lib.js_count_in(0); lib.js_bpm(120.0)
+lib.js_arm()
+rlog = []
+def hook5(i0):
+    if i0 % (BLOCK * 32) == 0:
+        rlog.append((i0 / FS, lib.js_state()))
+run(x, hook=hook5)
+rest_from, rest_to = 6 * 4 * beat, 7 * 4 * beat
+in_rest = [st for t, st in rlog if rest_from + 0.5 < t < rest_to + 0.5]
+check("a bar's rest: the band plays on through it", in_rest and all(st == PLAYING for st in in_rest),
+      "%d of %d moments playing" % (sum(st == PLAYING for st in in_rest), len(in_rest)))
+end_t = 13 * 4 * beat
+stopped = next((t for t, st in rlog if t > end_t and st == STOPPED), None)
+check("a last chord on the one, left to ring: the band ends within three bars", stopped is not None and stopped - end_t < 3 * 4 * beat,
+      "%.1f s after" % (stopped - end_t) if stopped else "never")
+
 print("-- soloing over the changes")
 def solo(bpm, bars, seed=5):
     rng = np.random.default_rng(seed)

@@ -20,11 +20,18 @@ import score  # noqa: E402
 import train_beat as T  # noqa: E402
 
 
+# the band style a player would pick for each GuitarSet style, and that style's tempo (jam/styles.txt)
+STYLE_BPM = {"BN": 130.0, "Funk": 100.0, "Jazz": 140.0, "Rock": 112.0, "SS": 72.0}
+
+
 def evaluate(acts, p):
     def one(ax):
         (a, tl), it = ax
-        st, b0, beats, bpm = decode.run(a, tl, p)
-        beats = [b + T.SHIFT / T.FPS for b in beats]
+        q = dict(p)
+        if q["prior_bpm"] == 0:                    # 0: the style's own tempo
+            q["prior_bpm"] = STYLE_BPM.get(it["genre"], 110.0)
+        st, b0, beats, bpm = decode.run(a, tl, q)
+        beats = [b + p["lead"] for b in beats]
         ref = [b for b in it["beats"] if st is not None and b >= st]
         a1, a2 = score.acc(bpm, it["bpm"])
         return a1, a2, score.f_measure(beats, ref), st if st is not None else np.nan
@@ -45,7 +52,7 @@ def main():
     acts = [(T.activations(net, T.feats_of(data.read_wav(it["wav"])), True), it) for it in items]
     print("%d takes of players %s" % (len(acts), a.players), flush=True)
     best = None
-    grid = dict(head=[0.0, 0.5, 1.0, 2.0], prior=[0.0, 0.5, 1.0, 2.0], prior_bpm=[100.0, 120.0], comb_floor=[0.02, 0.1])
+    grid = dict(head=[0.0, 0.5, 1.0], prior=[0.5, 1.0, 2.0, 4.0], prior_bpm=[0.0, 110.0], prior_oct=[0.5, 1.0])
     for vals in itertools.product(*grid.values()):
         p = dict(decode.P); p.update(zip(grid.keys(), vals))
         a1, a2, f, st = evaluate(acts, p)
