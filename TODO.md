@@ -12,9 +12,10 @@
       onsets + its tempo head + the style's tempo, steady following (tempo right on 78.9 % of 610 unseen takes, was
       54.6 %; IDMT 83 %), a recorded bass, steadier chords, fills at the player's phrase ends,
       listen then come in on the one, Half time / Double time, a rest is not a stop
-- [ ] The band, next steps (docs/BAND-PLAN.md): genre detection, chords per beat and solo hold, more patterns, a
-      modelled bass; tempo further (95 % asked; 78.9 % now): longer listening when unsure, re-checking the tempo
-      while playing, more real guitar data (GOAT and MoisesDB once access is granted)
+- [ ] The band, next steps (docs/BAND-PLAN.md): tempo further (95 % asked; 78.9 % now): longer listening when unsure,
+      more real guitar data (GOAT and MoisesDB once access is granted); a bass player trained on real bass lines; the
+      chords quicker on fast changes (IDMT 70 % against 78 % before, for half the jumping). Genre detection was tried
+      and dropped (19 %, about chance)
 - [ ] On the board after the next image: the new band's listening (comes in after about 5 s, on the one), Half time
       and Double time, a bar's rest and a last ringing chord
 - [x] Tone map from the app (Settings, Updates, "Get the newer map", 25 Dec): no image needed when the map is
