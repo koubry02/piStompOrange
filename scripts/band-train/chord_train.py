@@ -45,8 +45,21 @@ def notes_of(lab):
     return sorted({(root + i) % 12 for i in iv})
 
 
-def spec_of(binary, wav):
+# other guitars from GuitarSet's one: its takes through the pedal's own Pickup block (scripts/pickup-test/block.py)
+PICKUPS = ["humbucker", "hot humbucker", "p90", "single", "tele bridge", "paf", "active", "acoustic"]
+
+
+def spec_of(binary, wav, pickup=None, gain=1.0, noise=0.0, seed=0):
     x = data.read_wav(wav).astype(np.float32)
+    if pickup:
+        sys.path.insert(0, os.path.join(HERE, "../pickup-test"))
+        import block
+        b = block.Block(source="single", target=pickup)
+        x = b.run(x, block=256)
+        b.close()
+    x = x * gain
+    if noise:
+        x = x + np.random.default_rng(seed).normal(0, noise, len(x)).astype(np.float32)
     r = subprocess.run([binary, "48000"], input=x.tobytes(), capture_output=True, check=True)
     return np.frombuffer(r.stdout, np.float32).reshape(-1, 2 + NB)
 
@@ -72,10 +85,15 @@ def prep(a):
     binary = os.path.join(HERE, "spec_dump") if not os.environ.get("SPEC_DUMP") else os.environ["SPEC_DUMP"]
     X, Y, P, R = [], [], [], []
     items = data.guitarset(a.gset, kinds=("comp", "solo"))
-    for n, it in enumerate(items):
+    rng = np.random.default_rng(1)
+    jobs = [(it, None, 1.0, 0.0) for it in items]
+    for v in range(a.pickups):                   # each take again as another guitar, louder or softer, a little hiss
+        jobs += [(it, PICKUPS[(k + v * 3) % len(PICKUPS)], float(rng.uniform(0.3, 2.0)), float(rng.choice([0, 1e-4, 5e-4])))
+                 for k, it in enumerate(items)]
+    for n, (it, pickup, gain, noise) in enumerate(jobs):
         base = os.path.basename(it["wav"]).replace("_mix.wav", "")
         notes = played_notes(os.path.join(a.gset, "ann", base + ".jams"))
-        rec = spec_of(binary, it["wav"])
+        rec = spec_of(binary, it["wav"], pickup, gain, noise, n)
         t = rec[:, 0] - 0.04                           # what the hop mostly holds: its newest part counts most
         y = np.zeros((len(t), 12), np.float32); has = np.zeros(len(t), bool)
         for n0, d, m in notes:
@@ -83,8 +101,8 @@ def prep(a):
             y[sel, int(round(m)) % 12] = 1.0
             has |= sel
         X.append(rec[:, 2:]); Y.append(y); P.append(np.full(len(t), int(base[:2]))); R.append(rec[:, 1] * has)
-        if n % 20 == 0:
-            print("%d/%d %s" % (n, len(items), base), flush=True)
+        if n % 40 == 0:
+            print("%d/%d %s %s" % (n, len(jobs), base, pickup or ""), flush=True)
     # keep each take's frames together (the context reads the hops before), with a take id
     take = np.concatenate([np.full(len(x), i) for i, x in enumerate(X)])
     np.savez_compressed(a.out, X=np.concatenate(X), Y=np.concatenate(Y), player=np.concatenate(P), rms=np.concatenate(R), take=take)
@@ -187,6 +205,7 @@ def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("prep"); p.add_argument("gset"); p.add_argument("out")
+    p.add_argument("--pickups", type=int, default=0, help="each take this many more times, as other guitars")
     t = sub.add_parser("train"); t.add_argument("data"); t.add_argument("model"); t.add_argument("--hold", type=int, default=5)
     t.add_argument("--epochs", type=int, default=30)
     e = sub.add_parser("export"); e.add_argument("model"); e.add_argument("header")
