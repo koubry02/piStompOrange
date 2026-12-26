@@ -758,6 +758,9 @@ kits and their licences, and the tests are in `docs/JAM.md`.
     The chord is decided each half beat from everything heard in it, the low notes counting towards the root, and a
     change must be worth a cost (a causal hidden Markov model, `jam/chordvote.h`): about half the changes of reading
     every hop, at the same accuracy on GuitarSet (`scripts/band-test/eval_chords.py`; numbers in docs/BAND-PLAN.md).
+    Between decisions it switches early when the new chord already beats the current one clearly (from 30 % of the
+    half beat on, by a margin), so a change on the beat is played within it: root right 71.6 % on IDMT (69.9 %
+    before) and 74.9 % on GuitarSet comp (73.9 %), for about 8 % more changes.
     Once the progression is known, the bass plays the next chord on the bar line (a player who knows the song) and
     holds it for a beat; then what is heard decides again, and taking the expected chord costs less than another.
   - Follow how hard I play: the chorus groove when you dig in, back down when you play softly.

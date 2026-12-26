@@ -240,3 +240,19 @@ Nothing outside our repository can break a build.
 - [IDMT bass synthesis](https://www.idmt.fraunhofer.de/en/publications/datasets/bass_synthesis.html)
 - [GuitarSet](https://zenodo.org/records/3371780)
 - [IDMT-SMT-Guitar](https://zenodo.org/records/7544110)
+
+## Chords on fast changes (December 2026)
+
+The band decided its chord once each half beat, so a change on the beat came half a beat late at slow tempos. Two
+fixes were measured (`scripts/band-test/eval_chords.py`, IDMT root right and changes a minute, against 69.9 % and
+42.1, marked 39.9; GuitarSet comp 73.9 % and 46.3):
+
+| Change | IDMT | GuitarSet comp |
+|---|---|---|
+| Decide at each strum as well | 67.8 to 69.3 %, more changes | 73.1 to 73.4 % |
+| Early switch, no margin | 73.0 %, 56.9 changes | 75.3 %, 64.0 |
+| Early switch, margin 1 | 72.1 %, 48.1 | 75.1 %, 54.0 |
+| Early switch, margin 2 (shipped) | 71.6 %, 45.3 | 74.9 %, 51.4 |
+| Early switch, margin 4 | 70.4 %, 43.6 | 74.3 %, 48.5 |
+
+Margin 2: most of the gain for under a tenth more changes (the band was called flaky; jumping was the complaint).
