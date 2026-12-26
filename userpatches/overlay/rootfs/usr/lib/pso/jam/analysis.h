@@ -181,6 +181,24 @@ static inline int an_find_tempo(Analysis *a, double from_t) {
     return 1;
 }
 
+/* How well each chord (root * 4 + quality: major, minor, power, seventh) fits a chroma; drive: how distorted the
+ * guitar sounds (a driven amp makes a third of its own, so a triad must show a clearer one). */
+static inline void an_scores(const float *chroma, float drive, float *sc) {
+    for (int r = 0; r < 12; r++)
+        for (int q = CQ_MAJ; q <= CQ_DOM7; q++) {
+            float s = 0, norm = 0;
+            for (int pc = 0; pc < 12; pc++) { float w = an_template(q, pc); s += w * chroma[(r + pc) % 12]; norm += w * w; }
+            /* notes outside the chord count against it */
+            float out = 0; for (int pc = 0; pc < 12; pc++) if (an_template(q, pc) == 0) out += chroma[(r + pc) % 12];
+            s = s / sqrtf(norm) - 0.6f * out;
+            /* a triad needs a real third (at least about a third as strong as the root; distortion always leaves a trace): else a power chord */
+            float need = drive > 0.08f ? 0.55f : 0.35f;
+            if ((q == CQ_MAJ || q == CQ_MIN) && chroma[(r + (q == CQ_MAJ ? 4 : 3)) % 12] < need * chroma[r]) s -= 0.12f;
+            if (q == CQ_DOM7) s -= 0.09f;               /* a seventh chord needs its seventh clearly there */
+            sc[r * 4 + q] = s;
+        }
+}
+
 /* A note started at t: if near a beat (or half beat), pull the phase and, gently, the tempo towards it. */
 static inline void an_follow(Analysis *a, double t, float strength) {
     if (!a->locked) return;
@@ -301,20 +319,11 @@ static inline void an_hop(Analysis *a, const float *x) {
     for (int i = 0; i < 12; i++) { a->chroma_s[i] += k * (ch[i] - a->chroma_s[i]); a->key_hist[i] += ch[i] * a->rms; }
     /* the best chord */
     float best = -1, second = -1; int br = -1, bq = CQ_NONE;
-    for (int r = 0; r < 12; r++)
-        for (int q = CQ_MAJ; q <= CQ_DOM7; q++) {
-            float s = 0, norm = 0;
-            for (int pc = 0; pc < 12; pc++) { float w = an_template(q, pc); s += w * a->chroma_s[(r + pc) % 12]; norm += w * w; }
-            /* notes outside the chord count against it */
-            float out = 0; for (int pc = 0; pc < 12; pc++) if (an_template(q, pc) == 0) out += a->chroma_s[(r + pc) % 12];
-            s = s / sqrtf(norm) - 0.6f * out;
-            /* a triad needs a real third (at least about a third as strong as the root; distortion always leaves a trace): else a power chord */
-            /* through a driven amp the distortion makes a third of its own (the root's 5th harmonic): ask for more */
-            float need = a->drive > 0.08f ? 0.55f : 0.35f;
-            if ((q == CQ_MAJ || q == CQ_MIN) && a->chroma_s[(r + (q == CQ_MAJ ? 4 : 3)) % 12] < need * a->chroma_s[r]) s -= 0.12f;
-            if (q == CQ_DOM7) s -= 0.09f;               /* a seventh chord needs its seventh clearly there */
-            if (s > best) { second = best; best = s; br = r; bq = q; } else if (s > second) second = s;
-        }
+    static float sc[48];
+    an_scores(a->chroma_s, a->drive, sc);
+    for (int i = 0; i < 48; i++) {
+        if (sc[i] > best) { second = best; best = sc[i]; br = i / 4; bq = i % 4; } else if (sc[i] > second) second = sc[i];
+    }
     if (a->rms_slow > 3e-3f && br >= 0 && a->solo_for < 0.4f) {
         if (br == a->cand_root && bq == a->cand_qual) a->cand_n++; else { a->cand_root = br; a->cand_qual = bq; a->cand_n = 1; }
         if (a->cand_n >= 3 && (br != a->root || bq != a->qual)) {

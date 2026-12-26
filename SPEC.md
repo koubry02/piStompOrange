@@ -723,6 +723,9 @@ kits and their licences, and the tests are in `docs/JAM.md`.
     plays its style's tempo and moves to yours once it's sure.
   - Half time, Double time (`half`, `double`): one press when the band took half or twice your beat.
   - Follow my chords: the bass plays your chord, including power chords; under a solo, the progression it learned.
+    The chord is decided each half beat from everything heard in it, the low notes counting towards the root, and a
+    change must be worth a cost (a causal hidden Markov model, `jam/chordvote.h`): about half the changes of reading
+    every hop, at the same accuracy on GuitarSet (`scripts/band-test/eval_chords.py`; numbers in docs/BAND-PLAN.md).
   - Follow how hard I play: the chorus groove when you dig in, back down when you play softly.
   - Stop when I stop: a fill and an ending. A rest is not a stop: a bar's break keeps the band playing (it ends after
     a bar and three quarters of quiet); a last chord struck on the one and left to ring, with nothing new on the

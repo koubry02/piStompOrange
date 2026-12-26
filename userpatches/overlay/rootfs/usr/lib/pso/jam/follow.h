@@ -7,6 +7,7 @@
 #define PSO_JAM_FOLLOW_H
 #include "analysis.h"
 #include "beat.h"
+#include "chordvote.h"
 #include "jam.h"
 
 #define JF_BARS 64
@@ -27,6 +28,8 @@ typedef struct {
     uint64_t lag;               /* samples between the audio thread hearing a sample and the analysis having it */
     /* the beat: the beat network and its tracker (beat.h); without it, the analysis's own tempo (analysis.h) */
     BeatTrack *bt;
+    ChordVote cv;               /* the band's chord: decided each half beat (chordvote.h) */
+    double cv_next;
     int bt_on;                  /* the tracker is listening or following (armed, or the band started) */
     float an_buf[AN_HOP], bt_buf[BT_HOP]; int an_n, bt_n;
 } JamFollow;
@@ -74,7 +77,15 @@ static inline void jam_follow(Jam *J, Analysis *A, JamFollow *F) {
         F->bar_solo = 0;
     }
     if (A->solo_for > 0.2f) F->bar_solo = 1;
-    if (A->root >= 0 && A->rms > 3e-3f && A->solo_for < 0.4f) F->bar_votes[A->root * 2 + (A->qual == CQ_MIN)] += 1;
+    /* the band's chord: decided each half beat from what was heard in it (before a tempo: every quarter second) */
+    if (F->cv_next == 0) cv_init(&F->cv);
+    cv_hear(&F->cv, A, F->soloing || A->solo_for > 0.2f);
+    if (A->t >= F->cv_next) {
+        cv_beat(&F->cv, A);
+        double step = F->bt && F->bt->locked ? F->bt->period / 2 : 0.25;
+        F->cv_next = F->cv_next > 0 && F->cv_next + step > A->t ? F->cv_next + step : A->t + step;
+    }
+    if (F->cv.root >= 0 && A->rms > 3e-3f && A->solo_for < 0.4f) F->bar_votes[F->cv.root * 2 + (F->cv.qual == CQ_MIN)] += 1;
     /* chord changes mark the player's bar lines: when they keep landing on the same beat of the band's bar
      * (not its one), the band moves its bar line there, once (a drummer finding "one") */
     if (J->state == JS_PLAYING && !F->bar_found && A->chord_since > F->last_change && A->chord_since > 0) {
@@ -103,7 +114,7 @@ static inline void jam_follow(Jam *J, Analysis *A, JamFollow *F) {
         long off = ((bar - first) % F->cycle + F->cycle) % F->cycle;
         int c = F->prog[(F->nbars - F->cycle + off) % JF_BARS];
         if (c >= 0) { J->chord_root = c / 2; J->chord_qual = c % 2 ? CQ_MIN : CQ_MAJ; }
-    } else if (A->root >= 0) { J->chord_root = A->root; J->chord_qual = A->qual; }
+    } else if (F->cv.root >= 0) { J->chord_root = F->cv.root; J->chord_qual = F->cv.qual; }
     J->key_root = A->key_root; J->key_minor = A->key_minor;
     /* intensity: the last two seconds against the last twenty; 5 dB harder than usual is all the way up */
     /* (not before about eight seconds of playing: a drummer learns how you play before reading anything into it) */

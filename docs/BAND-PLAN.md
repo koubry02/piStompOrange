@@ -26,6 +26,20 @@ asked for is not reached: the misses are mostly the tempo chosen in the first se
 and Double time on the Band page fix a wrong beat level in one press; picking the style tells the band roughly how
 fast to expect (that is the 8-point gain on IDMT).
 
+Chords (step 3, first part), scored by `scripts/band-test/eval_chords.py` (the band's chord against the marked one,
+every 43 ms, from a quarter second after each change; GuitarSet chosen for tuning, IDMT unseen):
+
+| Takes | Root right, old | new | Changes a minute, old | new | marked |
+|---|---|---|---|---|---|
+| GuitarSet comp (180) | 73.7 % | 73.9 % | 98 | 46 | 22 |
+| IDMT (250) | 77.8 % | 69.7 % | 70 | 42 | 40 |
+
+The new chord is decided each half beat (all the notes heard in it, low notes towards the root) and changing costs
+something (a causal HMM): half the jumping, as steady as the music on IDMT; the price is IDMT's quick changes
+(every 1.5 s), which the band now takes up to half a beat later. Tried and dropped: waiting a fixed time before
+taking a chord, or voting once a beat (both lost 10 to 20 points); chord shapes learned from GuitarSet (no better
+than the written ones on players it hadn't heard).
+
 What did not help, measured: a learned tempo ranker over comb candidates (overfits: 50.8 % leaving a dataset out);
 the network's own beat output in the comb (worse than plain onsets when deciding early); a stronger tempo-head
 weight in training (70 % against 74 % on the held-out players).
