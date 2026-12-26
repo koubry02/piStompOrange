@@ -6,7 +6,10 @@
       - Tone match: couldn't get it to work yet
       - Band: promising, needs a lot of refinement; it starts when you play, and the tempo from your playing doesn't
         work, or barely
-      - Looper: no sound from it
+      - Looper: no sound from it. Likely cause found (27 Dec): it recorded only from sources named effect_*, mod-host*
+        or system:capture_*; a monitor client between mod-host and the outputs would leave it recording silence. Now
+        it takes every source but the pedal's own players, and the Looper page says when it hears nothing. Check on
+        the board
       - A log the pedal sends somewhere it can be read remotely
 - [x] The band, step 1 (26 Dec, docs/BAND-PLAN.md): a beat network trained on real guitar playing only, tempo from
       onsets + its tempo head + the style's tempo, steady following (tempo right on 78.9 % of 610 unseen takes, was

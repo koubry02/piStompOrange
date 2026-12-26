@@ -165,6 +165,7 @@ fun LooperPage(vm: PedalViewModel, onBack: () -> Unit) {
                 Btn("Stop all", { vm.looperDo("stopall", 0) }, Modifier.weight(1f), enabled = l.anyLoop)
                 Btn("Clear all", { confirmClear = true }, Modifier.weight(1f), enabled = l.anyLoop)
             }
+            if (l.running && l.sources == 0) Notice("The looper hears nothing from the preset", C.warn)
             if (confirmClear) Notice("Clear every track?", C.warn, "Clear all") { confirmClear = false; vm.looperDo("clearall", 0) }
             Text("Memory %d%% of %d s".format((l.memory * 100).toInt(), l.seconds), style = T.small, modifier = Modifier.padding(bottom = 8.dp))
 

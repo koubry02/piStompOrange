@@ -33,6 +33,7 @@ static Looper L;
 static int q[QN][2];
 static _Atomic unsigned qw, qr;
 static _Atomic int graph_changed = 1;
+static int sources = -1;                 /* how many ports feed our left input (-1: not looked yet) */
 static _Atomic float tempo_found;
 static _Atomic int tempo_beats;
 /* a file loaded into free memory, waiting for the realtime side to take it as a track's first layer */
@@ -93,9 +94,12 @@ static int join_jack(void) {
     return 0;
 }
 
-/* Our inputs take exactly what the preset sends to Out 1 and Out 2. */
+/* Our inputs take what the preset sends to Out 1 and Out 2: everything that feeds them except the pedal's own players
+ * (the band, the metronome, Tone match's song, the looper itself: all "pso-") and a phone's audio over Bluetooth (ALSA's
+ * JACK plugin, "alsa"). Taking all the rest, not a list of known names, means a monitor client between mod-host and
+ * the outputs (MOD's "mod-monitor"), or any other host, is still recorded. */
 static int ours(const char *p) {
-    return !strncmp(p, "effect_", 7) || !strncmp(p, "mod-host", 8) || !strncmp(p, "system:capture_", 15);
+    return strncmp(p, "pso-", 4) && strncmp(p, "alsa", 4) && strncmp(p, "bluealsa", 8);
 }
 
 static void rewire(void) {
@@ -117,6 +121,11 @@ static void rewire(void) {
             int still = 0;
             for (int i = 0; src && src[i]; i++) if (!strcmp(have[j], src[i])) still = 1;
             if (!still) jack_disconnect(client, have[j], mine);
+        }
+        if (c == 0) {
+            int n = 0;
+            for (int i = 0; src && src[i]; i++) if (ours(src[i])) n++;
+            sources = n;
         }
         if (src) jack_free(src);
         if (have) jack_free(have);
@@ -141,8 +150,8 @@ static void status(void) {
     }
     float tp = atomic_load(&tempo_found);
     printf("],\"memory\":%.3f,\"seconds\":%.0f,\"autorec\":%d,\"decay\":%.2f,\"bpm\":%.2f,\"found_tempo\":%.2f,"
-           "\"found_beats\":%d}\n", (double)L.used / L.cap, L.cap / 2 / L.fs, L.autorec, L.decay, L.bpm, tp,
-           atomic_load(&tempo_beats));
+           "\"found_beats\":%d,\"sources\":%d}\n", (double)L.used / L.cap, L.cap / 2 / L.fs, L.autorec, L.decay, L.bpm, tp,
+           atomic_load(&tempo_beats), sources);
 }
 
 /* WAV out: 32-bit float stereo, the track (or every track) mixed as it plays now, one round of the longest. */

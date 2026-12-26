@@ -780,8 +780,11 @@ kits and their licences, and the tests are in `docs/JAM.md`.
 
 `pso-looper` (C, `usr/lib/pso/looper/`, built in the image and, for updates, in CI on arm64) is a JACK client of its
 own, so loops keep playing through preset changes. It records what the preset sends to the outputs: it wires its
-inputs to whatever feeds `system:playback_1/2` from mod-host's plugins (`effect_*`, or `system:capture_*` on the
-Empty preset) and again on every graph change; its outputs go to `system:playback_1/2`. The core (`looper.h`) is
+inputs to whatever feeds `system:playback_1/2` (mod-host's plugins, a monitor client between them and the outputs
+such as MOD's `mod-monitor`, or `system:capture_*` on the Empty preset) except the pedal's own players (`pso-*`: the
+band, the metronome, Tone match) and a phone over Bluetooth (`alsa*`), and again on every graph change; its outputs
+go to `system:playback_1/2`. Its status says how many sources it hears (`sources`); with none the Looper page says
+"The looper hears nothing from the preset". The core (`looper.h`) is
 realtime safe: constant work per sample, one memory pool taken at the start (pre-touched and locked), no locks.
 
 - Three tracks, stereo. Track 1 sets the loop; tracks 2 and 3 are rounded to whole multiples of it and stay in step

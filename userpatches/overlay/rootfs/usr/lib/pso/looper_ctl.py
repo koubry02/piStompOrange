@@ -176,7 +176,7 @@ class Looper:
             {"state": "empty", "length": 0, "position": 0, "layers": 0, "undo": 0, "redo": 0, "reverse": 0, "half": 0,
              "level": self.cfg["levels"][k]} for k in range(3)],
             "memory": st.get("memory", 0.0), "seconds": st.get("seconds", memory_seconds()),
-            "found_tempo": st.get("found_tempo", 0.0), "loops": self.list_loops()}
+            "found_tempo": st.get("found_tempo", 0.0), "sources": st.get("sources", -1), "loops": self.list_loops()}
 
     # -------------------------------------------------------------- saved loops
     def list_loops(self):

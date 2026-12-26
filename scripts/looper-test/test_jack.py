@@ -96,6 +96,14 @@ try:
     check("the looper takes what the preset plays", "effect_1:out_l" in conns, str(conns))
     outs = [p.name for p in watch.get_all_connections("pso-looper:out_l")]
     check("and plays into the outputs", "system:playback_1" in outs, str(outs))
+    # a monitor client between mod-host and the outputs (MOD's mod-monitor) is the preset too; the band is not
+    mon, band = Preset("mod-monitor", 500), Preset("pso-jam", 300)
+    time.sleep(0.8)
+    conns = [p.name for p in watch.get_all_connections("pso-looper:in_l")]
+    check("it takes a monitor client's output too (mod-monitor)", "mod-monitor:out_l" in conns, str(conns))
+    check("... but never the band's", "pso-jam:out_l" not in conns, str(conns))
+    mon.close(); band.close()
+    time.sleep(0.5)
     ear = Ear()
 
     def say(line):
