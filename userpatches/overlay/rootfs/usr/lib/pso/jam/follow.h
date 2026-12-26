@@ -37,18 +37,22 @@ static inline double jf_band_beat_at(Jam *J, uint64_t sample) {
     return J->pub_beat - ((double)J->pub_sample - (double)sample) / spb;
 }
 
-/* The progression's cycle: the shortest of 1, 2, 4, 8 bars that the last bars repeat (most of them). */
+/* The progression's cycle: the shortest of 1, 2, 4, 8 bars that the last bars repeat (most of them). A cycle
+ * counts once at least half of it has come round again (at least two bars), so a 4-bar progression is known after
+ * six bars. */
 static inline int jf_cycle(JamFollow *F) {
     static const int L[] = { 1, 2, 4, 8 };
     for (int i = 0; i < 4; i++) {
         int l = L[i], same = 0, n = 0;
-        if (F->nbars < 2 * l) continue;
+        int need = l < 4 ? l : l / 2;
+        if (need < 2) need = 2;
+        if (F->nbars < l + need) continue;
         for (long b = F->nbars - 1; b >= F->nbars - 2 * l && b - l >= 0; b--) {
             int x = F->prog[b % JF_BARS], y = F->prog[(b - l) % JF_BARS];
             if (x < 0 || y < 0) continue;
             n++; same += x == y;
         }
-        if (n >= l && same >= 0.8 * n) return l;
+        if (n >= need && same >= 0.8 * n) return l;
     }
     return 0;
 }

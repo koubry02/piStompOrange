@@ -16,7 +16,7 @@ TEMPI = 40.0 * (6.0 ** (np.arange(NT) / (NT - 1)))
 GRID = 40 * 2 ** np.arange(0, 2.585, 0.004)
 # the settings (chosen on GuitarSet players the model never heard: tune.py)
 P = dict(w_ons=1.0, w_net=0.0, head=0.5, prior=1.0, prior_bpm=110.0, prior_oct=0.5, comb_floor=0.02, sure=0.0,
-         lead=0.014, phase="net")
+         lead=-0.015, phase="ons")
 
 
 def autocorr(x, maxlag):

@@ -709,11 +709,24 @@ kits and their licences, and the tests are in `docs/JAM.md`.
   The kits are fetched at fixed commits by `jam/fetch_kits.sh` and trimmed to 16-bit WAVs (about 29 MB in
   `/usr/share/pso/drums`). The update pack carries them too; `pso-update` skips files that haven't changed. Five
   bass voices (Karplus-Strong).
+- The beat (`jam/beat.h`, `jam/beatnet.h`, `jam/beatnet_model.h`): every 10 ms, 96 semitone bands and the note-onset
+  strength; a small causal network (dilated convolutions, about 61,000 weights, trained on real guitar playing only:
+  Free Music Archive songs with the guitar split out and GuitarSet, never on IDMT, `scripts/band-train/`) gives a
+  beat and downbeat signal and how likely each tempo is. The tempo is scored over what was heard: the onsets'
+  comb, the network's tempo head, and a preference for the chosen style's tempo (half an octave wide). The beats
+  are found by dynamic programming over the onsets, then followed (phase quickly, tempo within 5 %). The bar's one
+  comes from the downbeat signal when it is clear, else from where the chord changes land. `PSO_JAM_OLD_TEMPO=1`
+  runs the earlier tempo finder (`analysis.h`). Results and how they were measured: `docs/BAND-PLAN.md`.
 - Following you, each one a setting:
-  - Start when I play: waits for you, then comes in on the beat at your tempo.
+  - Start when I play: listens (at least two bars, and the same tempo leading for a second and a half), then comes
+    in on the one at your tempo (on the next beat when the one isn't clear). Start now with following on: the band
+    plays its style's tempo and moves to yours once it's sure.
+  - Half time, Double time (`half`, `double`): one press when the band took half or twice your beat.
   - Follow my chords: the bass plays your chord, including power chords; under a solo, the progression it learned.
   - Follow how hard I play: the chorus groove when you dig in, back down when you play softly.
-  - Stop when I stop: a fill and an ending.
+  - Stop when I stop: a fill and an ending. A rest is not a stop: a bar's break keeps the band playing (it ends after
+    a bar and three quarters of quiet); a last chord struck on the one and left to ring, with nothing new on the
+    next one, ends the song.
   - Count in.
   - Plays like a real drummer (`drummer`, on by default): the trained drummer (`jam/drummer.h`, `drummer.bin`, trained on
     the Groove MIDI Dataset, CC BY 4.0) plays each verse and chorus bar of four sixteenth beats: ghost notes, accents,
@@ -728,13 +741,15 @@ kits and their licences, and the tests are in `docs/JAM.md`.
   never left waiting). Status is a JSON line about 4 times a second.
 - API:
   - `GET /api/jam`
-  - `POST /api/jam {action}`: `start|stop|stopnow|fill|verse|chorus|toggle|arm|startstop`
+  - `POST /api/jam {action}`: `start|stop|stopnow|fill|verse|chorus|toggle|arm|startstop|half|double`
   - `POST /api/jam {settings}`
   - MIDI action `jam`
-- App: a Band strip on Gig (start or stop, Fill, Verse or Chorus, beat lights) and the Band page (styles, tempo, kits,
-  basses, levels, what it follows). The app's MIDI mappings offer Looper and Band actions.
+- App: a Band strip on Gig (start or stop, Fill, Verse or Chorus, beat lights) and the Band page (styles, tempo with
+  Half time and Double time while it plays, kits, basses, levels, what it follows). The app's MIDI mappings offer Looper and Band actions.
 - Checked by:
-  - `scripts/jam-test/test_jam.py`: the core, the styles and following a guitar;
+  - `scripts/jam-test/test_jam.py`: the core, the styles and following a guitar (a rest is not a stop);
+  - `scripts/band-train/check_c.py`: the C tracker against the trained network in Python;
+  - `scripts/band-test/eval_tempo.py`: tempo and beats on labelled real takes (GuitarSet, IDMT; not in CI);
   - `test_ctl.py`: the agent's side;
   - `test_jack.py`: a real JACK server, including a restart.
 

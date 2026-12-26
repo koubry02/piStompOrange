@@ -253,8 +253,11 @@ in_rest = [st for t, st in rlog if rest_from + 0.5 < t < rest_to + 0.5]
 check("a bar's rest: the band plays on through it", in_rest and all(st == PLAYING for st in in_rest),
       "%d of %d moments playing" % (sum(st == PLAYING for st in in_rest), len(in_rest)))
 end_t = 13 * 4 * beat
+ending = next((t for t, st in rlog if t > end_t and st == ENDING), None)
 stopped = next((t for t, st in rlog if t > end_t and st == STOPPED), None)
-check("a last chord on the one, left to ring: the band ends within three bars", stopped is not None and stopped - end_t < 3 * 4 * beat,
+check("a last chord on the one, left to ring: the band plays its ending from the second bar line", ending is not None and ending - end_t < 2 * 4 * beat + beat,
+      "%.1f s after" % (ending - end_t) if ending else "never")
+check("... and has stopped a bar later", stopped is not None and stopped - end_t < 3.5 * 4 * beat,
       "%.1f s after" % (stopped - end_t) if stopped else "never")
 
 print("-- soloing over the changes")

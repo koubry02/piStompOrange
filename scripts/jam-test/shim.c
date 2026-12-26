@@ -47,6 +47,8 @@ void js_run(const float *in, float *l, float *r, unsigned n) {
     jam_run(&J, l, r, n);
 }
 int js_state(void) { return J.state; }
+int js_nbars(void) { return (int)F.nbars; }
+int js_prog(int i) { return F.prog[i % JF_BARS]; }
 int js_bt_locked(void) { return F.bt ? F.bt->locked : A.locked; }
 double js_bt_bpm(void) { return F.bt && F.bt->locked ? 60.0 / F.bt->period : 0; }
 int js_bt_bar_pos(void) { return F.bt ? F.bt->bar_pos : -1; }

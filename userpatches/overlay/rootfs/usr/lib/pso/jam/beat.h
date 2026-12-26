@@ -26,8 +26,8 @@
 #define BT_FPS 100.0
 #define BT_LEN 1100                /* frames kept: eleven seconds */
 #define BT_BANDS 96
-#define BT_SHIFT 0.014             /* the network fires this much before the beat (trained for 40 ms; measured on
-                                      * GuitarSet players it never heard: decode.P["lead"]) */
+#define BT_SHIFT -0.015            /* the beats found are this much before the beat heard (the onsets' peaks come a
+                                      * little late; measured on GuitarSet players never trained on: decode.P["lead"]) */
 
 typedef struct {
     float fs;
@@ -146,7 +146,7 @@ static inline double bt_ac_at(const float *ac, int maxlag, double lag) {
 #define BT_W_ONS 1.0               /* the comb over the note onsets */
 #define BT_W_NET 0.0               /* the comb over the network's beat output */
 #define BT_W_HEAD 0.5              /* the network's tempo head */
-#define BT_PHASE_COL 0             /* where the beats are found: 0 the network's beat output, 2 the onsets */
+#define BT_PHASE_COL 2             /* where the beats are found: 0 the network's beat output, 2 the onsets */
 #define BT_W_PRIOR 1.0             /* the preference for the style's tempo: its weight, centre and width (octaves) */
 #define BT_PRIOR_BPM 110.0         /* with no style chosen; else the style's own tempo (b->prior_bpm) */
 #define BT_PRIOR_OCT 0.5

@@ -1,6 +1,34 @@
 # The band, next version: plan
 
-Status: plan, agreed in conversation on 26 Dec 2026, not started. The current band is described in docs/JAM.md.
+Status: step 1 (the beat, listen then come in, half and double time, a rest is not a stop) built on 26 Dec 2026;
+results below. Steps 2 to 5 not started. The current band is described in docs/JAM.md.
+
+## Step 1 results (26 Dec 2026)
+
+Tempo on real takes never trained on, deciding live (the band comes in after about 5 s), scored by
+`scripts/band-test/eval_tempo.py` running the pedal's own C code (`band-test/new_eval.c`):
+
+| Takes | Old band | New band, style picked | New band, no style |
+|---|---|---|---|
+| IDMT-SMT-Guitar, 2 electric guitars DI, 8 genres (250) | 68.8 % | **76.0 %** | 68.0 % |
+| GuitarSet, 6 players, acoustic pickup, comp and solo (360) | 44.7 % | **66.7 %** | |
+| All (610) | 54.6 % | **70.5 %** | |
+
+Acc1 (within 4 % of the marked tempo). Counting half or double time as right (Acc2): IDMT 89.2 % (old 89.2 %).
+Beat F-measure: IDMT 0.527 (old 0.553), GuitarSet 0.448 (old 0.386). Weakest: reggae and ska (the guitar's off-beat
+chops: 50 %, though 97 % at half or double), GuitarSet jazz (51 %) and solos (59 %). For scale, Beat This!
+(ISMIR 2024, the strongest offline tracker, the whole recording at once) gets 70.7 % on the same 610 takes.
+
+How it was kept honest: training used real playing only (867 Free Music Archive songs with the guitar split out by
+Demucs and their beats marked by Beat This! on the full mix, and GuitarSet players 3 to 5); the decoder's settings
+were chosen on GuitarSet players 0 to 2, never trained on; IDMT was used for nothing but this final score. The 95 %
+asked for is not reached: the misses are mostly the tempo chosen in the first seconds from guitar alone. Half time
+and Double time on the Band page fix a wrong beat level in one press; picking the style tells the band roughly how
+fast to expect (that is the 8-point gain on IDMT).
+
+What did not help, measured: a learned tempo ranker over comb candidates (overfits: 50.8 % leaving a dataset out);
+the network's own beat output in the comb (worse than plain onsets when deciding early); a stronger tempo-head
+weight in training (70 % against 74 % on the held-out players).
 
 ## What players found on the board (v0.2.72)
 
