@@ -43,7 +43,10 @@ User `pistomp` (uid 1000) owns the data in `/home/pistomp/data`, as pi-Stomp exp
    autosuspend off. jack's drop-in runs `pso-tune irq` before every start, as the USB controller's interrupt
    thread can appear after boot-time tuning. `/etc/default/cpufrequtils` sets no MIN/MAX_SPEED: a 0 there was
    handed on as a limit and the kernel clamped the CPU to 480 MHz (v0.2.21: 47,000 dropouts in 19 min with NAM).
-   mod-host and pso-btsink keep retrying while JACK settles (`StartLimitIntervalSec=0`).
+   mod-host and pso-btsink keep retrying while JACK settles (`StartLimitIntervalSec=0`). pso-btsink's wait for JACK
+   runs with `JACK_PROMISCUOUS_SERVER=jack JACK_NO_START_SERVER=1`: without them (v0.2.95) it never saw the server,
+   failed every 33 s and asked D-Bus to start a server four times a second. mod-ui may take up to 300 s to start
+   (`TimeoutStartSec`): a cold first start went past systemd's 90 s, was killed and started again.
 3. `pso-latency`: holds `/dev/cpu_dma_latency` at 0 (no deep idle states).
 4. `jack.service` (pi-Stomp unit) with our drop-in:
    - `pso-audio-config` picks the first USB card with capture (waits up to 8 s), reads the
@@ -206,7 +209,7 @@ are written but never read back over the network.
 | GET | `/api/levels` | | `{active, in: [{name, db, hold, clip}], out: [...]}`: peak dBFS since the last read, highest peak and clip count since the last reset. Starts `pso-meter`, which stops 10 s after the last read |
 | POST | `/api/levels/reset` | | clears the highest peak and the clip counts |
 | GET | `/api/boot` | | startup steps, slowest units, earlier boots |
-| GET | `/api/diag` | | failed units, CPU speed per core (capped or not), temperature, JACK dropouts this boot, sound cards, last 40 warnings, last 100 lines of jack, mod-host, mod-ui and pso-*, and `dropouts`: the last 10 from the dropout trace (`xruntrace.py`: the busiest programs and interrupts since the last 2 s sample, network KB/s, CPU MHz, temperature, seconds since the audio start and the last preset load, and a likely cause in words; the log report has the last 40) |
+| GET | `/api/diag` | | failed units, CPU speed per core (capped or not), temperature, JACK dropouts this boot, sound cards, last 40 warnings, last 100 lines of jack, mod-host, mod-ui and pso-*, and `dropouts`: the last 10 from the dropout trace (`xruntrace.py`: the busiest programs and interrupts since the last 2 s sample, network KB/s, CPU MHz, temperature, seconds since the audio start and the last preset load, the program JACK named as late ("the band was late (pso-jam)"), and a likely cause in words; the log report has the last 40) |
 | GET | `/api/logs` | | the log report as a text file (`logreport.py`): versions, board, health, dropouts, failed services, this boot's and the previous boot's lines from the pedal's services, warnings, kernel warnings; IPs, MACs, Bluetooth addresses, Wi-Fi names and passwords, paired device names, the pedal's host name, e-mails, the API token, keys and web query strings are replaced on the pedal before it leaves. The app's Settings, Send logs saves it and opens the share sheet; nothing is ever sent by itself |
 | GET | `/api/dev` | | `{on, ssh}`: whether the app's terminal key is in root's `authorized_keys` |
 | POST | `/api/dev/key` / `/api/dev/off` | `{key}` | adds (replaces) / removes the app's SSH key; only from the hotspot (10.42.0.x reaching 10.42.0.1) |
@@ -790,6 +793,12 @@ kits and their licences, and the tests are in `docs/JAM.md`.
     the Groove MIDI Dataset, CC BY 4.0) plays each verse and chorus bar of four sixteenth beats: ghost notes, accents,
     timing; written kick and snare always kept, extras only on drums the bar uses, no extra crash; fills, intros,
     endings, triplets and 3/4 as written. Once a bar, about 90,000 multiply-adds. Status `drummer`, `has_drummer`.
+  - The drummer's network and the bass player's search run off the audio thread: at each bar line the audio thread
+    asks for the bar after, pso-jam's main thread plans it for the verse and the chorus (`jam_plan_*` in `jam.h`), and
+    the next bar line only copies it. Together they took 3 to 4.5 ms on the A53, more than a 128-sample block (2.7 ms):
+    v0.2.95 had 27 dropouts in 5 minutes, each "pso-jam was not finished". A bar whose plan isn't there in time (a
+    style change, the bar line moved) plays as written. Status `planned`: [bars planned in time, verse and chorus bars
+    played]. Tests and demos plan at once (`plan_sync`).
 - One tempo with the board. When following is off, the board's tempo (tap, a preset, the tempo sheet) drives the
   band, and a style brings its tempo. When following is on, the band's tempo becomes the board's, once per change
   of a bpm or more, so delays and the looper follow.

@@ -127,6 +127,14 @@ typedef struct {
 enum { JS_STOPPED, JS_WAITING, JS_INTRO, JS_PLAYING, JS_ENDING };
 enum { JC_NONE, JC_START, JC_STOP, JC_FILL, JC_PART_A, JC_PART_B, JC_TOGGLE, JC_STOP_NOW };
 
+/* The next bar as the drummer and the bass player would play it, for the verse [0] and the chorus [1]. */
+typedef struct {
+    int style, k0[2], ps[2];
+    int drum[2];                         /* 1: v/ms hold the drummer's bar */
+    float v[2][DR_N][DRM_S], ms[2][DR_N][DRM_S];
+    int bp[2][3];                        /* the bass player's grooves: closest, busier, a little busier (-1: none) */
+} JamPlan;
+
 typedef struct {
     float fs;
     JamKit *kits[8]; int nkits;
@@ -184,6 +192,15 @@ typedef struct {
     /* the bass player (bassplayer.h): the groove chosen for each part's bar (-1: none yet), this bar's, and whether
      * this bar ends a phrase */
     int bp_main[4], bp_cur, bp_style, bar_ends_phrase;
+    /* the next bar, planned off the audio thread (the drummer's network and the bass player's search take a few
+     * milliseconds on the A53: more than a block). At each bar line the audio thread asks for the bar after (plan_req,
+     * plan_step, plan_style); pso-jam's main thread plans it, for the verse and the chorus, and says so (plan_done).
+     * A bar whose plan isn't there plays as written. plan_sync: plan at once on the asking thread (tests, demos). */
+    JamPlan plan;
+    long plan_req, plan_done, plan_step;
+    int plan_style, plan_sync;
+    uint32_t plan_rnd;
+    volatile long plan_used, plan_bars;  /* the verse and chorus bars played, and how many of them were planned in time */
 } Jam;
 
 static inline float jam_frand(uint32_t *s) { *s = *s * 1664525u + 1013904223u; return (*s >> 8) / 16777216.f; }
@@ -198,6 +215,8 @@ static inline void jam_init(Jam *J, float fs) {
     J->next_root = -1;
     J->fade = 1.f;
     J->rnd = 0x1234567u;
+    J->plan_rnd = 0x9e3779b9u;
+    J->plan.style = -1;
     static const int cl[4] = { 1557, 1617, 1491, 1422 }, al[2] = { 225, 341 };
     for (int i = 0; i < 4; i++) J->cbl[i] = (int)(cl[i] * fs / 44100.f);
     for (int i = 0; i < 2; i++) J->apl[i] = (int)(al[i] * fs / 44100.f);
@@ -566,14 +585,15 @@ static inline void jam_bar(Jam *J, JamStyle *S) {
 /* The trained drummer plays the bar starting at step k0 of part P: what the style writes goes in, the bar as a drummer
  * plays it comes out (perf_v, perf_ms). A written kick or snare always stays; other written hits stay unless the
  * drummer would rarely play them; added hits (ghost notes, an extra hat or kick) only on drums the bar already uses. */
-static inline void jam_drummer_bar(Jam *J, JamStyle *S, JamPart *P, int k0, int ps) {
+static inline void jam_drummer_plan(const Jam *J, const JamStyle *S, const JamPart *P, int k0, int ps, uint32_t *rnd,
+                                    float out_v[DR_N][DRM_S], float out_ms[DR_N][DRM_S]) {
     float score[DRM_C][DRM_S], p[DRM_C][DRM_S], vel[DRM_C][DRM_S], off[DRM_C][DRM_S], wr[DR_N][DRM_S];
     int use[DRM_C][DR_N];
     memset(score, 0, sizeof score); memset(use, 0, sizeof use);
     for (int d = 0; d < DR_N; d++)
         for (int s = 0; s < DRM_S; s++) {
             float v = P->hit[d][(k0 + s) % ps];
-            if (v < 0) v = jam_frand(&J->rnd) < -v ? 0.55f : 0.f;   /* a maybe: decided now, for the whole bar */
+            if (v < 0) v = jam_frand(rnd) < -v ? 0.55f : 0.f;   /* a maybe: decided now, for the whole bar */
             wr[d][s] = v;
             int c = DRUM_CLASS[d];
             /* the network reads a score of the main hits (it learned with the ghost notes taken out): written ghosts
@@ -584,9 +604,9 @@ static inline void jam_drummer_bar(Jam *J, JamStyle *S, JamPart *P, int k0, int 
     float inten = J->follow_dynamics ? J->intensity : 0.6f;
     drummer_play(J->drummer, score, inten < 0.05f ? 0.05f : inten, S->groove, p, vel, off);
     float step_ms = 60000.f / (J->bpm > 20 ? J->bpm : 100) / S->per_beat;
-    memset(J->perf_v, 0, sizeof J->perf_v); memset(J->perf_ms, 0, sizeof J->perf_ms);
+    memset(out_v, 0, sizeof(float) * DR_N * DRM_S); memset(out_ms, 0, sizeof(float) * DR_N * DRM_S);
     for (int d = 0; d < DR_N; d++)                    /* the drums it doesn't know: as written */
-        if (DRUM_CLASS[d] < 0) for (int s = 0; s < DRM_S; s++) J->perf_v[d][s] = wr[d][s];
+        if (DRUM_CLASS[d] < 0) for (int s = 0; s < DRM_S; s++) out_v[d][s] = wr[d][s];
     for (int c = 0; c < DRM_C; c++) {
         int present = 0, drum = CLASS_DRUM[c], most = 0;
         for (int d = 0; d < DR_N; d++) if (use[c][d] > most) { most = use[c][d]; drum = d; }   /* the bar's own hat, ride.. */
@@ -596,26 +616,83 @@ static inline void jam_drummer_bar(Jam *J, JamStyle *S, JamPart *P, int k0, int 
             for (int d = 0; d < DR_N; d++) if (DRUM_CLASS[d] == c && wr[d][s] > w) { w = wr[d][s]; wd = d; }
             int hit;
             if (w > 0 && w < 0.4f) {                  /* a written ghost note: still a ghost, now and then left out */
-                if (jam_frand(&J->rnd) < 0.18f) continue;
-                J->perf_v[wd][s] = w * (0.75f + 0.5f * vel[c][s]);
-                J->perf_ms[wd][s] = off[c][s] * step_ms;
+                if (jam_frand(rnd) < 0.18f) continue;
+                out_v[wd][s] = w * (0.75f + 0.5f * vel[c][s]);
+                out_ms[wd][s] = off[c][s] * step_ms;
                 continue;
             }
-            if (w > 0) hit = c <= 1 || p[c][s] > 0.15f || jam_frand(&J->rnd) < 0.5f;
-            else if (c == 0) hit = p[c][s] > 0.35f && jam_frand(&J->rnd) < p[c][s] * 0.6f;   /* an extra kick: only a likely one */
-            else hit = present && c != 7 && jam_frand(&J->rnd) < p[c][s] * 0.8f;   /* never an extra crash */
+            if (w > 0) hit = c <= 1 || p[c][s] > 0.15f || jam_frand(rnd) < 0.5f;
+            else if (c == 0) hit = p[c][s] > 0.35f && jam_frand(rnd) < p[c][s] * 0.6f;   /* an extra kick: only a likely one */
+            else hit = present && c != 7 && jam_frand(rnd) < p[c][s] * 0.8f;   /* never an extra crash */
             if (!hit) continue;
             float v = w > 0 ? 0.55f * vel[c][s] + 0.45f * w : vel[c][s];             /* the style's accents kept */
             /* the network gives what a drummer plays on average; no drummer plays a bar twice the same */
-            v *= 1.f + 0.14f * (jam_frand(&J->rnd) + jam_frand(&J->rnd) - 1.f);
-            float ms = off[c][s] * step_ms + 1.5f * (jam_frand(&J->rnd) + jam_frand(&J->rnd) - 1.f);
+            v *= 1.f + 0.14f * (jam_frand(rnd) + jam_frand(rnd) - 1.f);
+            float ms = off[c][s] * step_ms + 1.5f * (jam_frand(rnd) + jam_frand(rnd) - 1.f);
             if (ms < -8.f) ms = -8.f;
             if (ms > 30.f) ms = 30.f;
-            J->perf_v[wd][s] = v > 1 ? 1 : v;
-            J->perf_ms[wd][s] = ms;
+            out_v[wd][s] = v > 1 ? 1 : v;
+            out_ms[wd][s] = ms;
         }
     }
-    J->perf_on = 1;
+}
+
+
+/* Plans the bar starting at absolute step `step` of style `style`, for both parts (any thread). */
+static inline void jam_plan_make(Jam *J, long step, int style) {
+    JamPlan *pl = &J->plan;
+    pl->style = style;
+    if (!J->nstyles) { pl->style = -1; return; }
+    const JamStyle *S = &J->styles[style % J->nstyles];
+    int steps_bar = S->per_beat * S->beats, four = S->per_beat == 4 && S->beats == 4;
+    float inten = J->intensity;
+    for (int p = 0; p < 2; p++) {
+        const JamPart *P = p ? &S->b : &S->a;
+        int ps = P->steps ? P->steps : steps_bar;
+        if (ps <= 0) ps = 1;
+        int k = (int)(step % ps);
+        pl->k0[p] = k; pl->ps[p] = ps;
+        pl->drum[p] = J->drummer && S->groove >= 0 && four;
+        if (pl->drum[p]) jam_drummer_plan(J, S, P, k, ps, &J->plan_rnd, pl->v[p], pl->ms[p]);
+        pl->bp[p][0] = pl->bp[p][1] = pl->bp[p][2] = -1;
+        if (P->has_bass && four && ps % 16 == 0) {
+            char W[17]; for (int q = 0; q < 16; q++) W[q] = P->bass[(k + q) % ps]; W[16] = 0;
+            pl->bp[p][0] = bp_pick(W, 0.f, &J->plan_rnd);
+            pl->bp[p][1] = bp_pick(W, 1.f, &J->plan_rnd);
+            pl->bp[p][2] = bp_pick(W, 0.3f * inten, &J->plan_rnd);
+        }
+    }
+}
+
+/* The audio thread, at a bar line: plan the bar starting at `step`. */
+static inline void jam_plan_request(Jam *J, long step) {
+    J->plan_step = step; J->plan_style = J->style;
+    long r = J->plan_req + 1;
+    __atomic_store_n(&J->plan_req, r, __ATOMIC_RELEASE);
+    if (J->plan_sync) { jam_plan_make(J, step, J->style); __atomic_store_n(&J->plan_done, r, __ATOMIC_RELEASE); }
+}
+
+/* pso-jam's main thread: plans what was asked for; 1 when it did. */
+static inline int jam_plan_service(Jam *J) {
+    long r = __atomic_load_n(&J->plan_req, __ATOMIC_ACQUIRE);
+    if (r == __atomic_load_n(&J->plan_done, __ATOMIC_RELAXED)) return 0;
+    long step = J->plan_step; int style = J->plan_style;
+    jam_plan_make(J, step, style);
+    __atomic_store_n(&J->plan_done, r, __ATOMIC_RELEASE);
+    return 1;
+}
+
+/* Before the band starts (not from the audio thread): the first bar planned now, ready for its first step. Only while
+ * the audio thread isn't at a bar line of a playing band (stopped, waiting, or ending). */
+static inline void jam_plan_first(Jam *J) {
+    long r = __atomic_load_n(&J->plan_req, __ATOMIC_ACQUIRE) + 1;
+    jam_plan_make(J, 0, J->style);
+    __atomic_store_n(&J->plan_req, r, __ATOMIC_RELEASE);
+    __atomic_store_n(&J->plan_done, r, __ATOMIC_RELEASE);
+}
+
+static inline int jam_plan_ready(const Jam *J) {
+    return __atomic_load_n(&J->plan_done, __ATOMIC_ACQUIRE) == J->plan_req;
 }
 
 static inline void jam_command(Jam *J, int c) {
@@ -625,6 +702,7 @@ static inline void jam_command(Jam *J, int c) {
             J->beat = 0; J->bar = 0; J->last_step_abs = -1; J->part = J->next_part = 0; J->bar_in_phrase = 0;
             J->ending_bar = 0; J->fill_now = 0; J->fade_step = 0; J->fade = 1.f; J->hold_left = 0;
             J->bp_style = 0;                     /* a new song: the bass player finds its grooves again */
+            if (J->plan_sync) jam_plan_first(J); /* (pso-jam plans the first bar before it sends start) */
             J->state = J->count_in ? JS_INTRO : JS_PLAYING;
             if (!J->count_in) J->fill_now = 0;
         }
@@ -689,11 +767,19 @@ static inline void jam_run(Jam *J, float *ol, float *orr, uint32_t n) {
                 int k = (int)(isfill || J->state != JS_PLAYING ? s_in_bar % ps : (step_abs % ps));
                 /* the trained drummer plays the verse and chorus bars of four sixteenth beats (fills, intros and endings,
                  * triplets and 3/4 as written) */
-                if (s_in_bar == 0)
+                int pp = J->part ? 1 : 0;
+                int planned = 0;
+                if (s_in_bar == 0) {
                     J->perf_on = 0;
-                if (s_in_bar == 0 && J->drummer && J->use_drummer && !isfill && J->state == JS_PLAYING && S->groove >= 0 &&
-                    S->per_beat == 4 && S->beats == 4)
-                    jam_drummer_bar(J, S, P, k, ps);
+                    const JamPlan *pl = &J->plan;
+                    planned = !isfill && J->state == JS_PLAYING && jam_plan_ready(J) && pl->style == J->style &&
+                              pl->k0[pp] == k && pl->ps[pp] == ps;
+                    if (!isfill && J->state == JS_PLAYING) { J->plan_bars++; J->plan_used += planned; }
+                    if (planned && J->drummer && J->use_drummer && pl->drum[pp]) {
+                        memcpy(J->perf_v, pl->v[pp], sizeof J->perf_v); memcpy(J->perf_ms, pl->ms[pp], sizeof J->perf_ms);
+                        J->perf_on = 1;
+                    }
+                }
                 int played = J->perf_on && !isfill && J->state == JS_PLAYING && s_in_bar < DRM_S;
                 /* after a fill, or at the top of a chorus: a crash on one */
                 for (int d = 0; d < DR_N && played; d++) {
@@ -731,17 +817,19 @@ static inline void jam_run(Jam *J, float *ol, float *orr, uint32_t n) {
                            S->beats == 4 && ps % 16 == 0;
                 if (s_in_bar == 0) {
                     J->bp_cur = -1;
-                    if (bpok) {
+                    if (bpok && planned) {
                         if (J->bp_style != J->style + 1) { for (int q = 0; q < 4; q++) J->bp_main[q] = -1; J->bp_style = J->style + 1; }
-                        char W[17]; for (int q = 0; q < 16; q++) W[q] = P->bass[(k + q) % ps]; W[16] = 0;
+                        const int *g = J->plan.bp[pp];
                         int slot = (J->part ? 2 : 0) + ((k / 16) & 1);
-                        if (J->bp_main[slot] < 0) J->bp_main[slot] = bp_pick(W, 0.f, &J->rnd);
+                        if (J->bp_main[slot] < 0) J->bp_main[slot] = g[0];
                         J->bp_cur = J->bp_main[slot];
                         float roll = jam_frand(&J->rnd);
-                        if (J->bar_ends_phrase && roll < 0.7f) J->bp_cur = bp_pick(W, 1.f, &J->rnd);
-                        else if (roll < 0.2f) J->bp_cur = bp_pick(W, 0.3f * J->intensity, &J->rnd);
+                        if (J->bar_ends_phrase && roll < 0.7f) J->bp_cur = g[1];
+                        else if (roll < 0.2f) J->bp_cur = g[2];
                         if (J->bp_cur < 0) J->bp_cur = J->bp_main[slot];
                     }
+                    /* the bar after this one, planned while this one plays */
+                    if (J->state == JS_PLAYING || J->state == JS_INTRO) jam_plan_request(J, step_abs + steps_bar);
                 }
                 int bp = bpok && J->bp_cur >= 0 && s_in_bar < 16 ? J->bp_cur : -1;
                 char bc = bp >= 0 ? BL_PAT[bp][s_in_bar] : P->has_bass ? P->bass[k] : '.';

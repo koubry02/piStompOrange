@@ -79,9 +79,15 @@ static inline void drummer_play(const JamDrummer *D, const float score[DRM_C][DR
     }
     for (int j = 0; j < D->nh; j++) h2[j] = h2[j] > 0 ? h2[j] : 0;
     int n = DRM_C * DRM_S;
+    float zz[3 * DRM_C * DRM_S];                      /* (nout is checked at load) */
+    for (int o = 0; o < D->nout; o++) zz[o] = D->b3[o];
+    for (int i = 0; i < D->nh; i++) {                 /* row by row: the weights read in order */
+        if (h2[i] == 0.f) continue;
+        const float *w = D->w3 + (size_t)i * D->nout;
+        for (int o = 0; o < D->nout; o++) zz[o] += h2[i] * w[o];
+    }
     for (int o = 0; o < D->nout; o++) {
-        float z = D->b3[o];
-        for (int i = 0; i < D->nh; i++) z += h2[i] * D->w3[(size_t)i * D->nout + o];
+        float z = zz[o];
         int k = o % n, c = k / DRM_S, s = k % DRM_S;
         if (o < n) p[c][s] = 1.f / (1.f + expf(-z));
         else if (o < 2 * n) vel[c][s] = 1.f / (1.f + expf(-z));

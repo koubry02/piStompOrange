@@ -74,9 +74,10 @@ class Trace:
     def sample(self, now=None):
         self.prev = (now or time.time(), self._procs(), self._irqs(), self._net())
 
-    def snapshot(self, now=None, since_start=None, since_load=None, preset="", mhz=None, max_mhz=None, temp=None, cpu=None):
+    def snapshot(self, now=None, since_start=None, since_load=None, preset="", mhz=None, max_mhz=None, temp=None, cpu=None,
+                 late=None):
         now = now or time.time()
-        ev = {"at": round(now, 1), "since_start": since_start, "since_load": since_load, "preset": preset,
+        ev = {"at": round(now, 1), "since_start": since_start, "since_load": since_load, "preset": preset, "late": late,
               "mhz": mhz, "max_mhz": max_mhz, "temp": temp, "cpu": cpu, "top": [], "irqs": [], "net_kbs": None}
         if self.prev:
             t0, procs0, irqs0, net0 = self.prev
@@ -99,6 +100,25 @@ class Trace:
         return ev
 
 
+# JACK names the program that was still working when the block was due
+LATE_RE = re.compile(r"client = (\S+) was not finished|client (\S+) finished after")
+LATE_NAMES = {"pso-jam": "the band", "pso-looper": "the looper", "mod-host": "the effects", "pso-btsink": "Bluetooth audio",
+              "pso-tonematch": "Tone match", "mod-ui": "the web interface"}
+
+
+def late_client(line):
+    """the JACK client a dropout line names as late, or None"""
+    m = LATE_RE.search(line)
+    return (m.group(1) or m.group(2)) if m else None
+
+
+def note_late(ev, name):
+    """a later line of the same dropout named the late program"""
+    if ev is not None and name and not ev.get("late"):
+        ev["late"] = name
+        ev["cause"] = cause(ev)
+
+
 def cause(ev):
     """the likeliest reason, in plain words"""
     if ev.get("since_start") is not None and ev["since_start"] < 20:
@@ -110,6 +130,12 @@ def cause(ev):
     if ev.get("temp") and ev["temp"] >= 80:
         return "the CPU was hot (%.0f C)" % ev["temp"]
     others = [(p, n) for p, n in ev.get("top") or [] if not AUDIO.match(n)]
+    late = ev.get("late")
+    if late:
+        who = LATE_NAMES.get(late.split(":")[0], late)
+        if others and others[0][0] >= 25:
+            return "%s was late (%s) while another program took the CPU (%s, %d%%)" % (who, late, others[0][1], others[0][0])
+        return "%s was late (%s)" % (who, late)
     if others and others[0][0] >= 25:
         return "another program took the CPU (%s, %d%%)" % (others[0][1], others[0][0])
     if ev.get("cpu") is not None and ev["cpu"] >= 90:

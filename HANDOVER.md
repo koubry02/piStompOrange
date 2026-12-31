@@ -401,3 +401,9 @@ connected device, a phone on BLE for the app too, showed as playing).
 - Never copy into the image root with plain `cp -a` or `rsync -a`: the files keep the runner's uid, and a
   non-root `/` or `/etc` breaks systemd's service folders (no Bluetooth, no hotspot). Use
   `--no-preserve=ownership`; the build and `check_image.sh` fail otherwise.
+- Nothing slow in an audio callback: on the A53 a block of 128 samples is 2.7 ms and the x86 dev box is about 8 times
+  faster. The band's drummer network and bass search once ran at each bar line in pso-jam's callback (3 to 4.5 ms on
+  the board) and every bar line dropped out; they are planned a bar ahead on its main thread now (SPEC, the band).
+  Time a callback's worst block on x86 before shipping anything that runs once a bar or once a beat.
+- A service that talks to JACK needs `JACK_PROMISCUOUS_SERVER=jack` (the server runs as user jack); pi-Stomp's
+  `wait-for-jack.sh` inherits the unit's environment.

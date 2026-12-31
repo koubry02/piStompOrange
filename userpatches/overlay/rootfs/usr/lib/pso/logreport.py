@@ -18,7 +18,8 @@ IPV4 = re.compile(r"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[
 # IPv6: all eight groups (so times like 12:30:01 never match), or the short form with "::"
 IPV6 = re.compile(r"(?<![\w:])(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}(?:%\w+)?(?![\w:])|"
                   r"(?<![\w:])(?:[0-9a-fA-F]{1,4}:){0,6}:(?::?[0-9a-fA-F]{1,4}){1,7}(?:%\w+)?(?![\w:])")
-MAC = re.compile(r"(?<![0-9A-Fa-f:-])(?:[0-9A-Fa-f]{2}[:_-]){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f:_-])")
+# MAC and Bluetooth addresses, also right after a colon ("mac_addr:..."), and longer runs of them
+MAC = re.compile(r"(?<![0-9A-Fa-f])(?:[0-9A-Fa-f]{2}[:_-]){5,}[0-9A-Fa-f]{2}(?![0-9A-Fa-f])")
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 KEYS = re.compile(r"\b(?:t3k_[A-Za-z0-9_]+|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,})")
 SECRET_AFTER = re.compile(r"(?i)\b(pass(?:word|phrase)?|psk|token|(?:api|secret|private|access)[_-]?key|secret|authorization|bearer)"

@@ -120,6 +120,9 @@ try:
     say("chorus")
     time.sleep(5.5)
     check("chorus: after a fill, the chorus groove", last()["part"] == "chorus")
+    pl = last()["planned"]
+    check("every verse and chorus bar planned in time, off the audio thread (drummer and bass player)",
+          pl[1] >= 3 and pl[0] >= pl[1] - 1, "%d of %d" % tuple(pl))
     say("style %d" % [s["name"] for s in cat["styles"]].index("Funk"))
     time.sleep(1.0)
     y = ear.listen(2.0)

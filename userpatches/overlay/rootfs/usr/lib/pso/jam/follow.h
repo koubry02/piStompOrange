@@ -171,6 +171,7 @@ static inline void jam_follow(Jam *J, Analysis *A, JamFollow *F) {
             J->beat = -wait / B->period;
             J->last_step_abs = -2;
             J->bar = 0; J->part = J->next_part = 0; J->bar_in_phrase = 0; J->fill_now = 0; J->ending_bar = 0;
+            jam_plan_first(J);                                   /* the first bar, ready before its first step */
             J->state = JS_PLAYING;
             F->armed = 0;
             return;
@@ -197,6 +198,7 @@ static inline void jam_follow(Jam *J, Analysis *A, JamFollow *F) {
             J->beat = -wait / A->period;                      /* reaches 0 at that beat */
             J->last_step_abs = -2;
             J->bar = 0; J->part = J->next_part = 0; J->bar_in_phrase = 0; J->fill_now = 0; J->ending_bar = 0;
+            jam_plan_first(J);                                   /* the first bar, ready before its first step */
             J->state = JS_PLAYING;
             F->armed = 0;
         }

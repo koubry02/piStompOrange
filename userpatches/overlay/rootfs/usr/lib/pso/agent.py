@@ -1073,6 +1073,7 @@ def guard():
     proc = subprocess.Popen(["journalctl", "-u", "jack.service", "-f", "-n", "0", "-o", "short-unix"],
                             stdout=subprocess.PIPE, text=True)
     last_event = 0.0
+    last_ev = None
     last_tick = time.time()
     tripped = False
 
@@ -1114,8 +1115,10 @@ def guard():
                     ts = float(line.split()[0])
                 except (ValueError, IndexError):
                     ts = time.time()
+                late = xruntrace.late_client(line)
                 if ts - last_event < 1.0:
-                    continue  # one dropout prints several lines
+                    xruntrace.note_late(last_ev, late)   # one dropout prints several lines: the one naming who was late
+                    continue
                 last_event = ts
                 with LOCK:
                     STATE["xruns_total"] += 1
@@ -1129,7 +1132,8 @@ def guard():
                     ev = TRACE.snapshot(ts, since_start=round(ts - jack_started_at(), 1),
                                         since_load=round(ts - STATE["last_load"], 1) if STATE["last_load"] else None,
                                         preset=STATE["board"], mhz=mhz("scaling_cur_freq"), max_mhz=mhz("cpuinfo_max_freq"),
-                                        temp=STATE["temp"], cpu=STATE["cpu"])
+                                        temp=STATE["temp"], cpu=STATE["cpu"], late=late)
+                    last_ev = ev
                     log("dropout:", ev["cause"])
                 except Exception as e:  # noqa: BLE001
                     log("dropout trace:", e)

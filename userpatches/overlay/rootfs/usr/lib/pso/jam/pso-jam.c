@@ -9,9 +9,10 @@
  *        follow <tempo 0/1> <chords 0/1> <dynamics 0/1> <stop with me 0/1> | countin 0/1
  *        ending <0 a fill and the style's ending | 1 one hit | 2 fade out>
  *   out: a JSON status line about four times a second (and after each command): state, part, bar, tempo, the chord
- *        heard, the key, intensity, soloing, the progression's length; once at the start the styles, kits and basses.
+ *        heard, the key, intensity, soloing, the progression's length, the bars planned in time (of those played);
+ *        once at the start the styles, kits and basses.
  * The audio thread runs the band and hands the guitar to the main thread through a ring buffer; the main thread
- * listens (analysis.h for chords and level, beat.h for the beat) and follows (follow.h). A new kit is loaded on the main thread and handed over between
+ * plans each next bar (the drummer's network, the bass player's grooves: too slow for a block on the A53), listens (analysis.h for chords and level, beat.h for the beat) and follows (follow.h). A new kit is loaded on the main thread and handed over between
  * blocks; the old one is freed after the audio thread has let it go.
  */
 #define _GNU_SOURCE
@@ -130,12 +131,12 @@ static void status(void) {
     double b = J.pub_beat < 0 ? 0 : J.pub_beat;
     printf("{\"state\":\"%s\",\"part\":\"%s\",\"bar\":%ld,\"beat\":%d,\"bpm\":%.1f,\"chord\":\"%s\",\"key\":\"%s%s\","
            "\"intensity\":%.2f,\"soloing\":%d,\"cycle\":%d,\"style\":%d,\"kit\":%d,\"bass\":%d,\"follow\":[%d,%d,%d,%d],"
-           "\"countin\":%d,\"ending\":%d,\"levels\":[%.2f,%.2f],\"locked\":%d,\"heard\":%d,\"drummer\":%d,\"has_drummer\":%d}\n",
+           "\"countin\":%d,\"ending\":%d,\"levels\":[%.2f,%.2f],\"locked\":%d,\"heard\":%d,\"drummer\":%d,\"has_drummer\":%d,\"planned\":[%ld,%ld]}\n",
            state_name(J.state), J.part ? "chorus" : "verse", J.bar, (int)b % beats + 1, J.pub_bpm, ch,
            A.key_root >= 0 ? NOTE_NAMES[A.key_root] : "", A.key_root >= 0 ? (A.key_minor ? " minor" : " major") : "",
            J.intensity, F.soloing, F.cycle, J.style, J.kit, J.bass_voice, J.follow_tempo, J.follow_chords,
            J.follow_dynamics, J.stop_with_me, J.count_in, J.end_kind, J.drums_level, J.bass_level, A.locked, A.rms > 3e-3f,
-           J.use_drummer, J.drummer != NULL);
+           J.use_drummer, J.drummer != NULL, J.plan_used, J.plan_bars);
 }
 
 int main(int argc, char **argv) {
@@ -191,6 +192,7 @@ int main(int argc, char **argv) {
             if (++wait >= 15) { wait = 0; if (!join_jack()) { atomic_store(&jack_gone, 0); fprintf(stderr, "pso-jam: back on JACK\n"); } }
         }
         if (client && !atomic_load(&jack_gone) && atomic_exchange(&graph_changed, 0)) rewire();
+        jam_plan_service(&J);                                  /* the next bar, asked for at the last bar line */
         /* listen: the guitar heard since, a beat hop at a time (the analysis gathers its own longer hops) */
         while (atomic_load(&rw) - atomic_load(&rr) >= BT_HOP) {
             unsigned s0 = atomic_load(&rr);
@@ -204,7 +206,9 @@ int main(int argc, char **argv) {
             char w[16] = {0}; float a1 = 0, a2 = 0, a3 = 0, a4 = 0;
             int nw = sscanf(line, "%15s %f %f %f %f", w, &a1, &a2, &a3, &a4);
             if (!isfinite(a1) || !isfinite(a2) || !isfinite(a3) || !isfinite(a4) || fabsf(a1) > 1e6f) continue;   /* garbage */
-            if (!strcmp(w, "start")) { push_cmd(JC_START); if (J.follow_tempo) jf_listen(&J, &F); }
+            if (!strcmp(w, "start")) {
+                if (J.state == JS_STOPPED || J.state == JS_ENDING) jam_plan_first(&J);   /* the first bar, planned here */
+                push_cmd(JC_START); if (J.follow_tempo) jf_listen(&J, &F); }
             else if (!strcmp(w, "stop")) push_cmd(JC_STOP);
             else if (!strcmp(w, "stopnow")) push_cmd(JC_STOP_NOW);
             else if (!strcmp(w, "half")) jf_scale(&J, &F, 2.0);

@@ -8,7 +8,7 @@ static JamStyle styles[64]; static char kit_names[8][48];
 static BeatTrack BT;
 /* old_tempo: 1 for the analysis's own tempo (PSO_JAM_OLD_TEMPO), 0 for the beat network */
 int js_init2(float fs, int old_tempo) {
-    jam_init(&J, fs); an_init(&A, fs); memset(&F, 0, sizeof F); F.cur_bar = -1;
+    jam_init(&J, fs); J.plan_sync = 1; an_init(&A, fs); memset(&F, 0, sizeof F); F.cur_bar = -1;
     if (!old_tempo) { bt_init(&BT, fs); F.bt = &BT; }
     return 0;
 }

@@ -1,6 +1,12 @@
 # TODO
 
 ## Now
+- [ ] From the board's log (v0.2.95, 31 Dec), fixed: the band's bar line ran the drummer network and the bass search
+      in the audio block (27 dropouts in 5 min), the Bluetooth player never saw JACK (failed every 33 s), mod-ui
+      killed at 90 s on a cold start, a Wi-Fi MAC and a phone's Bluetooth address left in the log. Still to look
+      at: something reloads systemd six times in the first two and a half minutes (only the units' warnings show it)
+- [ ] The band (owner, 31 Dec): it keeps correcting the tempo, hard to play with; a "play the progression first"
+      start: the band learns it, comes in and follows it
 - [ ] On the board, first try of v0.2.72 (26 Dec), to debug with access to the pedal:
       - Play along: doesn't work
       - Tone match: couldn't get it to work yet. Found (27 Dec): the guitar separator (pso-demucs) was never built

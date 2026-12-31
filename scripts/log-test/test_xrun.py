@@ -43,9 +43,26 @@ for what, change, want in (
         ("the audio's own programs never blamed", {"top": [(95, "mod-host"), (30, "jackd")]}, "no clear cause"),
         ("a preset too big", {"cpu": 96}, "the preset needs more CPU than there is (96%)"),
         ("network traffic", {"net_kbs": 2400}, "heavy Wi-Fi or Bluetooth traffic (2400 KB/s)"),
+        ("a late band", {"late": "pso-jam"}, "the band was late (pso-jam)"),
+        ("a late band while something else ran",
+         {"late": "pso-jam", "top": [(40, "dbus-daemon")]},
+         "the band was late (pso-jam) while another program took the CPU (dbus-daemon, 40%)"),
+        ("a late program we don't know", {"late": "someclient"}, "someclient was late (someclient)"),
         ("nothing clear", {}, "no clear cause")):
     ev2 = dict(base, **change)
     check("cause: " + what, xruntrace.cause(ev2) == want, xruntrace.cause(ev2))
+
+# JACK's own lines, as the pedal logged them
+check("the late program read from JACK's line",
+      xruntrace.late_client("JackEngine::XRun: client = pso-jam was not finished, state = Running") == "pso-jam")
+check("... also from 'finished after'", xruntrace.late_client("JackEngine::XRun: client pso-jam finished after current callback") == "pso-jam")
+check("... and none from the other lines", xruntrace.late_client("JackAudioDriver::ProcessGraphAsyncMaster: Process error") is None)
+ev3 = dict(base, cause="no clear cause", late=None)
+xruntrace.note_late(ev3, "pso-looper")
+check("a later line of the same dropout names who was late", ev3["cause"] == "the looper was late (pso-looper)", ev3["cause"])
+xruntrace.note_late(ev3, "mod-host")
+check("... and the first name stays", ev3["late"] == "pso-looper")
+xruntrace.note_late(None, "pso-jam")
 
 for i in range(50):
     tr.snapshot(since_start=600)

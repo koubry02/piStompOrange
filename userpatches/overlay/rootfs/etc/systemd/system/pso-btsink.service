@@ -11,6 +11,9 @@ StartLimitIntervalSec=0
 User=pistomp
 Group=jack
 SupplementaryGroups=audio
+# The JACK server runs as jack; without this its clients (wait-for-jack's jack_lsp too) look for one of their own,
+# never find it, and ask D-Bus to start one, four times a second.
+Environment=JACK_PROMISCUOUS_SERVER=jack JACK_NO_START_SERVER=1
 ExecStartPre=/usr/local/bin/wait-for-jack.sh
 ExecStart=/usr/local/sbin/pso-btsink
 # Its JACK thread joins the audio graph, so it lives on the audio cores.
