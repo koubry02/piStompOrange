@@ -98,7 +98,9 @@ class ToneMatch:
     def _run(args, timeout, nice=False):
         if nice:
             args = ["nice", "-n", "10"] + args
-        p = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+        # JACK runs as another user: without the first, pso-tonematch never sees it ("the audio isn't running")
+        env = dict(os.environ, JACK_PROMISCUOUS_SERVER="jack", JACK_NO_START_SERVER="1")
+        p = subprocess.run(args, capture_output=True, text=True, timeout=timeout, env=env)
         out = (p.stdout or "").strip().splitlines()
         return p.returncode, (out[-1] if out else ""), (p.stderr or "")[-400:]
 
@@ -121,7 +123,7 @@ class ToneMatch:
         try:
             fn(*args)
         except Exception as e:  # noqa: BLE001
-            self.state, self.error = "error", str(e)
+            self.state, self.error = "error", str(e)[:1].upper() + str(e)[1:]
             self.log("tonematch: %s" % e)
 
     def _json(self, line, what):

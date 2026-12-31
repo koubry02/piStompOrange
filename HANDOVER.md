@@ -406,4 +406,5 @@ connected device, a phone on BLE for the app too, showed as playing).
   the board) and every bar line dropped out; they are planned a bar ahead on its main thread now (SPEC, the band).
   Time a callback's worst block on x86 before shipping anything that runs once a bar or once a beat.
 - A service that talks to JACK needs `JACK_PROMISCUOUS_SERVER=jack` (the server runs as user jack); pi-Stomp's
-  `wait-for-jack.sh` inherits the unit's environment.
+  `wait-for-jack.sh` inherits the unit's environment. The same goes for programs the agent starts (Tone match's recorder lacked it up to
+  v0.2.97).

@@ -1542,7 +1542,9 @@ def btaudio_status(check=False, wait=False):
         running = run
         m = re.search(r"dev_([0-9A-F_]{17})", pcm)
         addr = m.group(1).replace("_", ":") if m else ""
-        dev = connected.get(addr) or addr or "A phone"
+        dev = connected.get(addr) or ""
+        if not dev or re.fullmatch(r"(?:[0-9A-Fa-f]{2}[-:]){5}[0-9A-Fa-f]{2}", dev):
+            dev = "Your phone"                       # it hasn't told its name (BlueZ then gives its address)
         if run:
             break
     devices = []

@@ -1,6 +1,9 @@
 # TODO
 
 ## Now
+- [ ] From the board's log (v0.2.97, 31 Dec): dropouts nearly gone (2 since the update, one while loading a preset); Bluetooth
+      works. Tone match never saw JACK (its recorder was started without JACK_PROMISCUOUS_SERVER): fixed, to try on
+      the board from recording to the built tone
 - [ ] From the board's log (v0.2.95, 31 Dec), fixed: the band's bar line ran the drummer network and the bass search
       in the audio block (27 dropouts in 5 min), the Bluetooth player never saw JACK (failed every 33 s), mod-ui
       killed at 90 s on a cold start, a Wi-Fi MAC and a phone's Bluetooth address left in the log. Still to look
