@@ -1100,3 +1100,12 @@ Use it for "stage mode": Wi-Fi off, presets switched over Bluetooth.
   If Wi-Fi fails on v0.2, use Ethernet or v0.1 and report it.
 - A1 "standard" NAM captures are too heavy for this CPU at low buffers.
 - mod-ui is a desktop editor: usable on a phone in landscape, better on a tablet.
+
+## Loop ends and the shared beat (31 Dec)
+- `looper/loopend.h`: the first loop runs from its first note over as many whole bars as cover the last one, whenever the
+  button was pressed; early, the bar finishes. Tempo from the playing, or the beat heard. `bars` (0 auto, 1 to 16) ends
+  recording by itself when a beat is heard. `shorter`, `longer`: a bar less or more. GuitarSet, players not tuned on
+  (`scripts/looper-test/eval_end.py`): 74 % exact by ear (4 bars 83 %, 8 bars 98 %), 95 % with a beat heard.
+- `beatclock.h`: the metronome, the band and the loops publish their beat in `/dev/shm/pso-clock`; who starts later joins
+  who already plays. The band starts on the metronome's or a loop's next one, the looper records from it.
+- The band follows a player's tempo only past 0.5 %, and its beat only past 3 % of one, a quarter at a time over two beats.

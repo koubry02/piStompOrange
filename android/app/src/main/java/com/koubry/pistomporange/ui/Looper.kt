@@ -150,7 +150,8 @@ fun LooperPage(vm: PedalViewModel, onBack: () -> Unit) {
         Header("Looper", onBack = onBack) {
             GuideButton("Looper", "Three tracks that stay in time. Track 1 sets the loop; tracks 2 and 3 are whole multiples of it. Loops keep playing when you change presets.",
                 "Start at the first note: a press arms the track and recording starts when you play, pick attack and all.",
-                "In time with the tempo: loops end on a whole beat at the preset's tempo (a whole bar when close). Count in clicks a bar first.",
+                "Loops end on a whole bar: press late and the silence is cut, press early and the bar finishes. A bar shorter or longer puts it right if it guessed wrong.",
+                "In time with the tempo: with the metronome or the band's drums playing, recording starts on their next one. Count in clicks a bar first.",
                 "Off the tempo, the first loop can set it: delays, the metronome and the drums follow it.",
                 "Record before the effects and the loops play through the preset: change presets and the loop changes sound with them.",
                 "Saved loops stay on the pedal. Load one into an empty track to play over it, or share it to your phone.",
@@ -179,6 +180,12 @@ fun LooperPage(vm: PedalViewModel, onBack: () -> Unit) {
             if (l.sync && !l.autorec) ListRow("Count in a bar", trailing = { Toggle(l.countIn, { vm.setLooper(countIn = it) }) })
             if (!l.sync) ListRow("First loop sets the tempo", value = if (l.foundTempo > 0) "%.1f bpm".format(l.foundTempo) else null,
                 trailing = { Toggle(l.setTempo, { vm.setLooper(setTempo = it) }) })
+            Text("Loop length", style = T.label, modifier = Modifier.padding(top = 12.dp, bottom = 8.dp))
+            val lengths = listOf(0, 1, 2, 4, 8, 16)
+            Segmented(listOf("Auto", "1", "2", "4", "8", "16"), lengths.indexOf(l.bars).coerceAtLeast(0), { vm.setLooper(bars = lengths[it]) })
+            Text(if (l.bars == 0) "As many bars as you play. Press late and the silence is cut."
+                else "Bars. With a count in, the metronome or the band's drums, recording ends by itself.",
+                style = T.small, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
             Text("Record", style = T.label, modifier = Modifier.padding(top = 12.dp, bottom = 8.dp))
             Segmented(listOf("After the effects", "Before the effects"), if (l.dry) 1 else 0, { vm.setLooper(dry = it == 1) })
             Text(when {
@@ -235,6 +242,10 @@ private fun TrackRow(vm: PedalViewModel, k: Int, t: LoopTrack) {
                 Choice("Reverse", t.reverse) { vm.looperDo("reverse", k) }
                 Choice("Half speed", t.half) { vm.looperDo("half", k) }
                 Choice("Fade out", false) { vm.looperDo("fade", k) }
+            }
+            if (k == 0 && t.layers == 1) Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Choice("A bar shorter", false) { vm.looperDo("shorter", k) }
+                Choice("A bar longer", false) { vm.looperDo("longer", k) }
             }
             LevelSlider("Level", t.level * 100f, 0f..150f, "%.0f".format(t.level * 100)) { vm.setLooper(level = k to (it.toInt() / 100f)) }
         }
