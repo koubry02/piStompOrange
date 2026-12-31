@@ -8,7 +8,7 @@
 - [ ] Unfinished, on branch claude/gracious-mayer-n737yg (821b6b9): `jf_steady` (a drummer's hold; drifts, fails
       test_jam) and `jf_learn` (play the progression first; written, untested, needs pso-jam commands learn/taught and the
       app). Then: drums only (`drums_only` is in jam.h; needs command and app), a button for another beat in the same
-      style, a live JACK test of beatclock.h, the looper's `clock`/`ending` in the app
+      style, the looper's `clock`/`ending` in the app
 - [ ] The band (owner, 31 Dec): it keeps correcting the tempo, hard to play with; a "play the progression first"
       start: the band learns it, comes in and follows it
 - [ ] On the board, first try of v0.2.72 (26 Dec), to debug with access to the pedal:
