@@ -7,10 +7,12 @@
  * the effects, it records the inputs and plays into the preset (re-amped live: rewire()).
  *
  * The agent starts it (pso-looper <seconds of memory>) and talks to it one line at a time:
- *   in:  button|record|play|overdub|stop|undo|redo|clear|multiply|reverse|half|fade <track 0-2>
+ *   in:  button|record|play|overdub|stop|undo|redo|clear|multiply|reverse|half|fade|shorter|longer <track 0-2>
  *        stopall | playall | clearall
  *        level <track> <0..1>   bpm <tempo, 0 = none>   beats <per bar>   autorec 0|1   countin 0|1   threshold <0..1>
  *        decay <0..1>   save <track or -1 for all> <file.wav>   load <track> <file.wav>
+ *        smart 0|1 (the first loop ends where the music does: looper.h)   bars <0 as played, or how many>
+ *        clock 0|1 (start and end on the beat of the metronome or the band's drums while they play: beatclock.h)
  *        source dry|wet (before or after the effects: rewire() below; only while every track is empty)
  *   out: a JSON status line every 100 ms (and at once after a command): tracks, memory, the tempo a fresh loop has.
  * The realtime callback takes commands from a lock-free queue; files are read and written on the main thread.
@@ -25,9 +27,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <time.h>
 #include <unistd.h>
 #include "looper.h"
 #include "../linein.h"
+#include "../beatclock.h"
 
 #define QN 64
 static jack_client_t *client;
@@ -39,6 +43,9 @@ static _Atomic int graph_changed = 1;
 static int sources = -1;                 /* how many ports feed our left input (-1: not looked yet) */
 static _Atomic float tempo_found;
 static _Atomic int tempo_beats;
+static CkPage *page;
+static _Atomic int use_clock = 1;
+static int clock_from = -1;             /* whose beat it hears now (beatclock.h), -1 none */
 /* a file loaded into free memory, waiting for the realtime side to take it as a track's first layer */
 static _Atomic int adopt_track = -1;
 static uint64_t adopt_off;
@@ -69,8 +76,22 @@ static int process(jack_nframes_t n, void *arg) {
             }
         }
     }
+    /* the beat the player hears, if any: the band's drums (when they keep their own time), else the metronome */
+    uint32_t now = jack_last_frame_time(client);
+    Clock ck;
+    int from = -1;
+    if (atomic_load(&use_clock)) {
+        if (ck_get(page, CK_BAND, now, L.fs, &ck) && ck.steady) from = CK_BAND;
+        else if (ck_get(page, CK_CLICK, now, L.fs, &ck)) from = CK_CLICK;
+    }
+    clock_from = from;
+    L.ck_period = from >= 0 ? ck.period : 0;
+    L.ck_beats = from >= 0 ? ck.beats : 0;
+    L.ck_to_one = from >= 0 ? ck_to_one(&ck, now) : 0;
     looper_run(&L, jack_port_get_buffer(in_l, n), jack_port_get_buffer(in_r, n),
                jack_port_get_buffer(out_l, n), jack_port_get_buffer(out_r, n), n);
+    int bpb = 4; double in_bar = 0, per = looper_beat(&L, &bpb, &in_bar);
+    ck_put(page, CK_LOOP, now, now + n - (uint32_t)lrint(in_bar), per, bpb, 1);
     return 0;
 }
 
@@ -191,15 +212,18 @@ static void status(void) {
         LoopTrack *t = &L.t[k];
         uint32_t len = t->state == LS_RECORDING ? t->done : t->len;
         printf("%s{\"state\":\"%s\",\"length\":%.3f,\"position\":%.3f,\"layers\":%d,\"undo\":%d,\"redo\":%d,"
-               "\"reverse\":%d,\"half\":%d,\"level\":%.2f}", k ? "," : "", state_name(t->state), len / L.fs,
+               "\"reverse\":%d,\"half\":%d,\"level\":%.2f,\"ending\":%d,\"goal\":%.3f,\"bars\":%.0f}", k ? "," : "", state_name(t->state), len / L.fs,
                t->len ? (double)((t->pos + t->len - t->shift % t->len) % t->len) / L.fs : 0.0, t->active,
                t->active > 1 || (t->writing >= 0 && t->state != LS_RECORDING), t->active < t->n,
-               t->reverse, t->half, t->level_to);
+               t->reverse, t->half, t->level_to,
+               t->state == LS_RECORDING && (t->closing || (t->end_at && t->then != LS_RECORDING)), t->state == LS_RECORDING ? t->end_at / L.fs : 0.0,
+               t->beat > 0 && t->bpb > 0 ? floor(len / (t->beat * t->bpb) + 0.5) : 0.0);
     }
     float tp = atomic_load(&tempo_found);
     printf("],\"memory\":%.3f,\"seconds\":%.0f,\"autorec\":%d,\"decay\":%.2f,\"bpm\":%.2f,\"found_tempo\":%.2f,"
-           "\"found_beats\":%d,\"sources\":%d,\"dry\":%d,\"want_dry\":%d}\n", (double)L.used / L.cap, L.cap / 2 / L.fs, L.autorec, L.decay, L.bpm, tp,
-           atomic_load(&tempo_beats), sources, dry, want_dry);
+           "\"found_beats\":%d,\"sources\":%d,\"dry\":%d,\"want_dry\":%d,\"bars\":%d,\"clock\":\"%s\"}\n", (double)L.used / L.cap, L.cap / 2 / L.fs, L.autorec, L.decay, L.bpm, tp,
+           atomic_load(&tempo_beats), sources, dry, want_dry, L.bars,
+           clock_from == CK_BAND ? "band" : clock_from == CK_CLICK ? "click" : "");
 }
 
 /* WAV out: 32-bit float stereo, the track (or every track) mixed as it plays now, one round of the longest. */
@@ -285,7 +309,7 @@ static int load(int track, const char *path) {
 
 static int cmd_of(const char *w) {
     static const char *names[] = { "", "button", "record", "play", "overdub", "stop", "undo", "redo", "clear",
-                                   "multiply", "reverse", "half", "fade", "stopall", "playall", "clearall" };
+                                   "multiply", "reverse", "half", "fade", "stopall", "playall", "clearall", "shorter", "longer" };
     for (int i = 1; i < (int)(sizeof names / sizeof *names); i++) if (!strcmp(w, names[i])) return i;
     return 0;
 }
@@ -301,15 +325,23 @@ int main(int argc, char **argv) {
     /* every page now, and kept in memory: no page fault ever reaches the audio thread */
     memset(L.pool, 0, L.cap * sizeof(float));
     if (getenv("PSO_LOOPER_CAPTURE")) cap_prefix = getenv("PSO_LOOPER_CAPTURE");
+    if (le_init(&L.env, seconds + 1)) L.env.cap = 0;
+    L.smart = L.env.cap > 0;
+    page = ck_open();
     mlockall(MCL_CURRENT | MCL_FUTURE);
     if (join_jack()) { fprintf(stderr, "pso-looper: cannot join JACK\n"); return 1; }
     setvbuf(stdout, NULL, _IOLBF, 0);
     char line[1024];
     LineIn in = { .n = 0 };
     int last_closed = -1;
+    double told = 0;
     for (;;) {
         struct pollfd p = { 0, POLLIN, 0 };
-        int r = poll(&p, 1, 100);
+        int rec = 0;
+        for (int k = 0; k < LOOPER_TRACKS; k++) rec |= L.t[k].state == LS_RECORDING;
+        int r = poll(&p, 1, rec ? 10 : 100);           /* recording: the button's answer must come at once */
+        looper_hear(&L);
+        if (looper_listen(&L) && !L.ask_master) { atomic_store(&tempo_found, L.ans_bpm); atomic_store(&tempo_beats, L.ans_beats); }
         if (atomic_load(&jack_gone)) {                       /* try the new server about twice a second */
             static int wait;
             if (client) { jack_client_close(client); client = NULL; }
@@ -321,8 +353,10 @@ int main(int argc, char **argv) {
         if (ct >= 0 && ct != last_closed) {          /* a fresh loop: what tempo is it? */
             L.closed_track = -1;
             int beats = 0;
-            float t = L.bpm >= 20.f ? 0.f : looper_tempo(&L, ct, &beats);
-            atomic_store(&tempo_found, t); atomic_store(&tempo_beats, beats);
+            if (!L.smart) {
+                float t = L.bpm >= 20.f ? 0.f : looper_tempo(&L, ct, &beats);
+                atomic_store(&tempo_found, t); atomic_store(&tempo_beats, beats);
+            }
         }
         if (r > 0 && !linein_fill(&in)) break;              /* the agent stopped us */
         int got = 0;
@@ -337,6 +371,9 @@ int main(int argc, char **argv) {
             else if (!strcmp(w, "beats") && nw >= 2) { int x = atoi(a); L.beats_per_bar = x < 1 ? 1 : x > 12 ? 12 : x; }
             else if (!strcmp(w, "autorec") && nw >= 2) L.autorec = atoi(a) != 0;
             else if (!strcmp(w, "countin") && nw >= 2) L.countin = atoi(a) != 0;
+            else if (!strcmp(w, "smart") && nw >= 2) L.smart = atoi(a) != 0 && L.env.cap > 0;
+            else if (!strcmp(w, "bars") && nw >= 2) { int x = atoi(a); L.bars = x < 0 ? 0 : x > 64 ? 64 : x; }
+            else if (!strcmp(w, "clock") && nw >= 2) atomic_store(&use_clock, atoi(a) != 0);
             else if (!strcmp(w, "threshold") && nw >= 2) { float v = strtof(a, NULL); if (isfinite(v)) L.threshold = v < 0.001f ? 0.001f : v > 1.f ? 1.f : v; }
             else if (!strcmp(w, "decay") && nw >= 2) { float d = strtof(a, NULL); if (isfinite(d)) L.decay = d < 0 ? 0 : d > 1 ? 1 : d; }
             else if (!strcmp(w, "source") && nw >= 2) want_dry = !strcmp(a, "dry");   /* dry | wet */
@@ -344,7 +381,9 @@ int main(int argc, char **argv) {
             else if (!strcmp(w, "load") && nw == 3) printf("{\"loaded\":%s,\"file\":\"%s\"}\n", load(atoi(a), b) ? "false" : "true", b);
             status();
         }
-        if (!got) status();
+        struct timespec tn; clock_gettime(CLOCK_MONOTONIC, &tn);
+        double at = tn.tv_sec + tn.tv_nsec * 1e-9;
+        if (!got && at - told >= 0.095) { status(); told = at; }
     }
     if (client) jack_client_close(client);
     looper_free(&L);

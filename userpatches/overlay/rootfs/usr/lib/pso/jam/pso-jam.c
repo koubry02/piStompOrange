@@ -29,6 +29,7 @@
 #include "jam_load.h"
 #include "follow.h"
 #include "../linein.h"
+#include "../beatclock.h"
 
 #define RING (1 << 17)
 static jack_client_t *client;
@@ -46,6 +47,8 @@ static JamKit *_Atomic pending_kit;            /* a loaded kit, waiting to be pu
 static _Atomic int pending_index = -1;
 static JamKit *retired;                        /* the kit taken out, freed once the audio thread is past it */
 static _Atomic int retired_ok;
+static CkPage *page;
+static int lead = -1;                          /* whose beat the band started on (beatclock.h), -1 its own */
 
 static void push_cmd(int c) {
     unsigned w = atomic_load(&cw);
@@ -60,6 +63,15 @@ static int process(jack_nframes_t n, void *arg) {
     unsigned w = atomic_load(&rw);
     for (jack_nframes_t i = 0; i < n; i++) ring[(w + i) % RING] = in[i];
     atomic_store(&rw, w + n);
+    /* a loop's beat, or the metronome's: the band starts on it (a loop's first: it is what you play to) and stays with
+     * the one it started on */
+    uint32_t now = jack_last_frame_time(client);
+    Clock ck;
+    int have = 0;
+    if (J.led && lead >= 0) have = ck_get(page, lead, now, J.fs, &ck);
+    else if (ck_get(page, CK_LOOP, now, J.fs, &ck)) { have = 1; lead = CK_LOOP; }
+    else if (!J.follow_tempo && ck_get(page, CK_CLICK, now, J.fs, &ck)) { have = 1; lead = CK_CLICK; }
+    J.ck_period = have ? ck.period : 0; J.ck_beats = have ? ck.beats : 0; J.ck_now = have ? ck_beat(&ck, now) : 0;
     for (unsigned c = atomic_load(&cr); c != atomic_load(&cw); c++) { jam_command(&J, atomic_load(&cmdq[c % 32])); atomic_store(&cr, c + 1); }
     JamKit *k = atomic_exchange(&pending_kit, NULL);
     if (k && !atomic_load(&retired_ok)) {
@@ -72,6 +84,10 @@ static int process(jack_nframes_t n, void *arg) {
         atomic_store(&retired_ok, 1);
     } else if (k) atomic_store(&pending_kit, k);   /* the last one isn't freed yet: next block */
     jam_run(&J, jack_port_get_buffer(out_l, n), jack_port_get_buffer(out_r, n), n);
+    /* where the band's one is, for the looper and the metronome */
+    int beats = J.nstyles ? styles[J.style % J.nstyles].beats : 4, on = J.state == JS_PLAYING || J.state == JS_INTRO;
+    double spb = 60.0 / J.bpm * J.fs, since = fmod(J.beat, beats);
+    ck_put(page, CK_BAND, now, now + n - (uint32_t)(int32_t)lrint(since * spb), on ? spb : 0, beats, J.led || !J.follow_tempo);
     return 0;
 }
 
@@ -171,6 +187,7 @@ int main(int argc, char **argv) {
     J.style = 0; J.kit = styles[0].kit; J.bass_voice = styles[0].bass_voice; J.bpm = J.bpm_to = styles[0].bpm;
     J.kits[J.kit] = jl_kit(kits_txt, J.kit, root, fs);
     if (!J.kits[J.kit]) { fprintf(stderr, "pso-jam: the kit %s didn't load\n", kit_names[J.kit]); return 1; }
+    page = ck_open();
     mlockall(MCL_CURRENT | MCL_FUTURE);
     if (join_jack()) { fprintf(stderr, "pso-jam: cannot join JACK\n"); return 1; }
     F.lag = AN_HOP;                                   /* the analysis hears a hop after the audio thread */

@@ -288,6 +288,104 @@ cmd(0, RECORD)
 check("a held chord has no beat: no tempo made up", lib.lp_tempo(0) == 0, "%.1f" % lib.lp_tempo(0))
 cmd(0, CLEAR)
 
+print("-- the loop ends where the music does")
+lib.lp_free()
+assert lib.lp_init(FS, 120 * FS) == 0
+lib.lp_smart.argtypes = [C.c_int, C.c_int]
+lib.lp_clock.argtypes = [C.c_double, C.c_double, C.c_int]
+lib.lp_done.restype = lib.lp_end_at.restype = C.c_uint
+SHORTER, LONGER = 16, 17
+
+
+def strum(bpm, bars, lead=0.0, tail=0.0, closing=False, seed=1):
+    """A strummed progression: down, down-up, up-down-up, each strum a decaying chord; `lead` s of silence first, and the
+    last chord ringing for `tail` s after the end."""
+    rng = np.random.default_rng(seed)
+    beat = 60.0 / bpm
+    x = np.zeros(int((lead + bars * 4 * beat + tail) * FS) + FS // 5, np.float64)
+    hits = [(b * 4 + q, 1.0 if q == 0 else 0.6) for b in range(bars) for q in (0, 1, 1.5, 2.5, 3, 3.5)]
+    if closing:
+        hits.append((bars * 4, 1.0))
+    ends = [int((lead + h[0] * beat) * FS) for h in hits[1:]] + [len(x)]
+    for (at, a), end in zip(hits, ends):
+        i = int((lead + at * beat + (rng.normal(0, 0.006) if at else 0)) * FS)
+        root = (110, 146.8, 164.8, 110)[int(at // 4) % 4]
+        t = np.arange(max(0, end - i)) / FS
+        v = sum(np.sin(2 * np.pi * root * r * t) * np.exp(-t * (1.5 + r)) / r for r in (1, 1.5, 2, 2.5, 3, 4))
+        v += rng.standard_normal(len(t)) * np.exp(-t * 150) * 0.8
+        x[i:i + len(v)] += 0.12 * a * v
+    x = x[:int((lead + bars * 4 * beat + tail) * FS)] + rng.normal(0, 1e-4, int((lead + bars * 4 * beat + tail) * FS))
+    return np.stack([x, x], axis=1).astype(np.float32)
+
+
+def loop_of(x, press=BUTTON):
+    cmd(0, CLEAR); run(0.05); cmd(0, RECORD)
+    run(x)
+    lib.lp_cmd(0, press)
+
+
+lib.lp_smart(1, 0)
+for bpm, bars, lead, tail in ((100, 4, 0.0, 1.4), (120, 4, 0.6, 0.9), (88, 2, 0.3, 2.0), (132, 8, 0.2, 0.7), (76, 4, 0.0, 1.0)):
+    loop_of(strum(bpm, bars, lead, tail))
+    y = run(0.01)
+    want = bars * 240.0 / bpm
+    got = lib.lp_len(0) / FS
+    check("%d bars at %d bpm, %.1f s before the first note, the button %.1f s late: %d bars" % (bars, bpm, lead, tail, bars),
+          lib.lp_state(0) == PLAYING and abs(got - want) < 0.015 * want, "%.2f s, wanted %.2f" % (got, want))
+    # it goes on in time: a round later the first strum comes when the next bar would have
+    pos = lib.lp_pos(0) / FS
+    check("... and goes on in time with the playing", abs((pos - tail + want / 2) % want - want / 2) < 0.06, "%.3f in, %.3f late" % (pos, tail))
+loop_of(strum(100, 4, 0.0, 0.5, closing=True)); run(0.01)
+check("a last strike on the next one closes the loop, it isn't in it", abs(lib.lp_len(0) / FS - 9.6) < 0.15, "%.2f s" % (lib.lp_len(0) / FS))
+x = strum(100, 4)
+loop_of(x[:int(9.3 * FS)]); run(0.01)
+check("pressed a little early: the bar plays out first", lib.lp_state(0) == RECORDING and lib.lp_end_at(0) > lib.lp_done(0))
+run(x[int(9.3 * FS):]); run(0.2)
+check("... then it loops, four bars", lib.lp_state(0) == PLAYING and abs(lib.lp_len(0) / FS - 9.6) < 0.15, "%.2f s" % (lib.lp_len(0) / FS))
+bar = lib.lp_len(0) / 4
+cmd(0, SHORTER)
+check("a bar less: three", abs(lib.lp_len(0) - 3 * bar) < 2)
+cmd(0, LONGER); cmd(0, LONGER)
+check("two bars more: five", abs(lib.lp_len(0) - 5 * bar) < 2)
+cmd(0, SHORTER)
+y = run(2 * lib.lp_len(0) / FS)
+check("... and it still plays, without a click", rms(y) > 0.005 and np.max(np.abs(y)) < 1)
+cmd(0, CLEAR)
+loop_of(strum(100, 2, 0.0, 1.0), STOP); run(0.05)
+check("Stop while recording: the loop is kept, two bars, stopped", lib.lp_state(0) == STOPPED and abs(lib.lp_len(0) / FS - 4.8) < 0.08, "%d %.2f" % (lib.lp_state(0), lib.lp_len(0) / FS))
+loop_of(np.zeros((3 * FS, 2), np.float32)); run(0.01)
+check("nothing played: as recorded, no made-up bars", lib.lp_state(0) == PLAYING and abs(lib.lp_len(0) - 3 * FS) < 3 * BLOCK)
+loop_of(tone(3.0, 220)); run(0.01)
+check("one held note: as recorded", abs(lib.lp_len(0) - 3 * FS) < 3 * BLOCK, "%d" % lib.lp_len(0))
+cmd(1, RECORD); run(np.concatenate([tone(2.9, 330), np.zeros((int(1.9 * FS), 2), np.float32)])); cmd(1, BUTTON)
+check("a second track, the button late by over half a round: one round", lib.lp_len(1) == lib.lp_len(0), "%d %d" % (lib.lp_len(1), lib.lp_len(0)))
+cmd(1, CLEAR)
+
+print("-- a number of bars, and a beat to hear")
+lib.lp_smart(1, 4)
+loop_of(strum(97, 4, 0.2, 2.2)); run(0.01)
+check("four bars wanted, no beat heard: fitted to the playing", abs(lib.lp_len(0) / FS - 4 * 240 / 97) < 0.15, "%.2f s" % (lib.lp_len(0) / FS))
+cmd(0, CLEAR)
+per = FS * 60 / 120.0
+lib.lp_clock(per, 0.7 * FS, 4)
+cmd(0, RECORD)
+check("with the metronome on, it waits for the one", lib.lp_state(0) == COUNTING)
+y = run(int(0.7 * FS) / FS - 0.02)
+check("... without clicks of its own", rms(y) == 0 and lib.lp_state(0) == COUNTING)
+run(0.03)
+check("... then records", lib.lp_state(0) == RECORDING)
+run(strum(120, 4))
+run(0.05)
+check("... and ends by itself after four bars, to the sample", lib.lp_state(0) == PLAYING and lib.lp_len(0) == 8 * FS, "%d" % lib.lp_len(0))
+cmd(0, CLEAR)
+lib.lp_smart(1, 0)
+lib.lp_clock(per, 0, 4)
+cmd(0, RECORD); run(np.concatenate([strum(120, 3), np.zeros((int(0.8 * FS), 2), np.float32)])); cmd(0, BUTTON)
+check("as many bars as were played, on the metronome's beat: three", lib.lp_len(0) == 6 * FS, "%d" % lib.lp_len(0))
+cmd(0, CLEAR)
+lib.lp_clock(0, 0, 0)
+lib.lp_smart(0, 0)
+
 print("-- count-in")
 lib.lp_free()
 assert lib.lp_init(FS, 120 * FS) == 0

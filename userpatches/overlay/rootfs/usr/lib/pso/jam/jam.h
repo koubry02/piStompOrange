@@ -200,6 +200,13 @@ typedef struct {
     long plan_req, plan_done, plan_step;
     int plan_style, plan_sync;
     uint32_t plan_rnd;
+    /* another player's beat (the metronome's or a loop's, beatclock.h), set before each block: samples per beat (0:
+     * none), where in its bar this block starts, beats in its bar. led: the band started on it and stays with it */
+    double ck_period, ck_now; int ck_beats, led;
+    int drums_only; float bass_g;        /* no bass: its gain now (it fades, no click) */
+    /* learning the progression (follow.h): the band keeps time without a sound (hush) until the bar it comes in on
+     * (enter_bar, counted from beat 0; -1: not decided); the bar before that is counted in on the sticks */
+    volatile int hush; volatile long enter_bar;
     volatile long plan_used, plan_bars;  /* the verse and chorus bars played, and how many of them were planned in time */
 } Jam;
 
@@ -216,6 +223,7 @@ static inline void jam_init(Jam *J, float fs) {
     J->fade = 1.f;
     J->rnd = 0x1234567u;
     J->plan_rnd = 0x9e3779b9u;
+    J->bass_g = 1.f; J->enter_bar = -1;
     J->plan.style = -1;
     static const int cl[4] = { 1557, 1617, 1491, 1422 }, al[2] = { 225, 341 };
     for (int i = 0; i < 4; i++) J->cbl[i] = (int)(cl[i] * fs / 44100.f);
@@ -225,6 +233,7 @@ static inline void jam_init(Jam *J, float fs) {
 
 /* ---------------------------------------------------------------- drum voices */
 static inline void jam_hit(Jam *J, int d, float vel, int delay) {
+    if (J->hush && d != DR_STICK) return;
     if (J->hit_log) J->hit_log(d, vel, delay, J->bar, (int)(J->last_step_abs < 0 ? 0 : J->last_step_abs % 16));
     JamKit *k = J->kits[J->kit < J->nkits ? J->kit : 0];
     if (!k || vel <= 0) return;
@@ -278,6 +287,7 @@ static inline float bass_hz(int note) { return 440.f * powf(2.f, (note - 69) / 1
 /* A note: a string plucked `delay` samples from now. vel: 0..1, how hard (louder and brighter); dead: a muted
  * ghost note (a thud). */
 static inline void bass_note(Jam *J, int note, float vel, int dead, int delay) {
+    if (J->hush) return;
     JamBass *b = &J->bass;
     int voice = J->bass_voice;
     b->note = note; b->on = 1; b->damp_to = 1.f;
@@ -695,6 +705,28 @@ static inline int jam_plan_ready(const Jam *J) {
     return __atomic_load_n(&J->plan_done, __ATOMIC_ACQUIRE) == J->plan_req;
 }
 
+/* The band's clock from another's beat: it starts on that one's next one (this block's, when it is right there). */
+static inline void jam_join(Jam *J) {
+    J->bpm = J->bpm_to = (float)(60.0 * J->fs / J->ck_period);
+    J->beat = J->ck_now < 0.02 ? J->ck_now : J->ck_now - J->ck_beats;
+    J->last_step_abs = J->beat < 0 ? -2 : -1;
+    J->state = JS_PLAYING; J->led = 1; J->nudge_left = 0;
+}
+
+/* Staying with it: its tempo at once, and the little that is left of a difference made up unheard. Returns how much
+ * faster to go (1: as it is). */
+static inline double jam_keep(Jam *J, const JamStyle *S) {
+    if (J->ck_period <= 0) { J->led = 0; return 1; }         /* it stopped: the band goes on at the same tempo */
+    J->bpm = J->bpm_to = (float)(60.0 * J->fs / J->ck_period);
+    int same = S->beats == J->ck_beats, m = same ? S->beats : 1;
+    double e = fmod(J->beat - J->ck_now, m);
+    if (e > m * 0.5) e -= m;
+    if (e < -m * 0.5) e += m;
+    if (same && fabs(e) >= 0.5 && J->beat > 0 && !J->bar_shift) J->bar_shift = ((int)floor(e + 0.5) + m) % m;   /* its one moved */
+    e -= floor(e + 0.5);
+    return 1 - (e > 0.04 ? 0.04 : e < -0.04 ? -0.04 : e);
+}
+
 static inline void jam_command(Jam *J, int c) {
     switch (c) {
     case JC_START:
@@ -704,11 +736,12 @@ static inline void jam_command(Jam *J, int c) {
             J->bp_style = 0;                     /* a new song: the bass player finds its grooves again */
             if (J->plan_sync) jam_plan_first(J); /* (pso-jam plans the first bar before it sends start) */
             J->state = J->count_in ? JS_INTRO : JS_PLAYING;
-            if (!J->count_in) J->fill_now = 0;
+            J->led = 0;
+            if (J->ck_period > 0) jam_join(J);   /* something is playing: come in on its next one, no count-in */
         }
         break;
     case JC_STOP: if (J->state == JS_PLAYING || J->state == JS_INTRO) J->ending_bar = 1; else if (J->state == JS_WAITING) J->state = JS_STOPPED; break;
-    case JC_STOP_NOW: J->state = JS_STOPPED; J->fade_step = 0; J->fade = 1.f; bass_off(&J->bass); break;
+    case JC_STOP_NOW: J->state = JS_STOPPED; J->hush = 0; J->fade_step = 0; J->fade = 1.f; bass_off(&J->bass); break;
     case JC_FILL: if (J->state == JS_PLAYING) J->fill_now = 2; break;      /* 2: right now, to the end of the bar */
     case JC_PART_A: J->next_part = 0; break;
     case JC_PART_B: J->next_part = 1; break;
@@ -721,6 +754,7 @@ static inline void jam_run(Jam *J, float *ol, float *orr, uint32_t n) {
     int c = J->cmd;
     if (c) { J->cmd = JC_NONE; jam_command(J, c); }
     JamStyle *S = J->nstyles ? &J->styles[J->style % J->nstyles] : NULL;
+    double keep = J->led && S && (J->state == JS_PLAYING || J->state == JS_ENDING) ? jam_keep(J, S) : 1;
     if (J->bar_shift && S && J->beat > 0) {
         /* the player's bar starts this many beats into ours: from here, that beat is one */
         J->beat -= J->bar_shift;
@@ -731,13 +765,13 @@ static inline void jam_run(Jam *J, float *ol, float *orr, uint32_t n) {
     for (uint32_t i = 0; i < n; i++) {
         float l = 0.f, r = 0.f;
         if (S && (J->state == JS_PLAYING || J->state == JS_INTRO || J->state == JS_ENDING)) {
-            float target = J->bpm_to * (J->part && J->state == JS_PLAYING && !J->follow_tempo ? 1.006f : 1.f);   /* choruses push a little */
+            float target = J->bpm_to;
             J->bpm += 0.00002f * (target - J->bpm);
             double spb = 60.0 / J->bpm * J->fs;       /* samples per beat */
             double step_beats = 1.0 / S->per_beat;
             /* where we are: steps, with swing moving every second step later */
             double b = J->beat;
-            if (b < 0) { J->beat += 1.0 / spb; goto out; }          /* waiting for the first beat */
+            if (b < 0) { J->beat += keep / spb; goto out; }          /* waiting for the first beat */
             long step_abs = (long)floor(b / step_beats);
             int steps_bar = S->per_beat * S->beats;
             double in_step = b / step_beats - step_abs;
@@ -746,17 +780,24 @@ static inline void jam_run(Jam *J, float *ol, float *orr, uint32_t n) {
             if (step_abs != J->last_step_abs && in_step >= swing_at) {
                 long prev = J->last_step_abs;
                 J->last_step_abs = step_abs;
-                int s_in_bar = (int)(step_abs % steps_bar);
+                int s_in_bar = (int)(step_abs % steps_bar), come_in = 0;
+                if (J->hush && J->enter_bar >= 0) {
+                    long at = step_abs / steps_bar;
+                    if (at >= J->enter_bar) { come_in = 1; J->hush = 0; J->enter_bar = -1; }
+                    else if (at == J->enter_bar - 1 && s_in_bar % S->per_beat == 0) jam_hit(J, DR_STICK, s_in_bar ? 0.7f : 0.9f, 0);
+                }
                 if (s_in_bar == 0 && prev >= 0) {
                     jam_bar(J, S);
                     if (J->state == JS_STOPPED) goto out;
                 }
+                if (J->hush || come_in) { J->part = J->next_part = 0; J->fill_now = 0; J->ending_bar = 0; }
+                if (come_in) { J->bar_in_phrase = 0; J->hi_bars = J->lo_bars = 0; jam_hit(J, DR_CRASH, 0.8f, (int)(0.008f * J->fs)); }
                 /* the player stopped: the rest of this bar is a fill, the next one the ending. A rest is not a stop:
                  * a last chord struck on the one and left to ring (nothing new on the next one) ends the song; else
                  * it takes a bar and three quarters of quiet (a bar's break, and the band plays on) */
                 float lp = J->last_note_pos, bar_s = 60.f / J->bpm * S->beats, beat_s = 60.f / J->bpm;
                 int on_one = lp >= 0 && (lp < 0.25f || lp > S->beats - 0.25f);
-                if (J->stop_with_me && J->state == JS_PLAYING && !J->ending_bar &&
+                if (J->stop_with_me && J->state == JS_PLAYING && !J->ending_bar && !J->hush && !come_in &&
                     ((on_one && J->note_gap > bar_s + 0.4f * beat_s) || J->silence > 1.75f * bar_s)) {
                     J->ending_bar = 1;
                     if (!J->fill_now && J->end_kind != 2 && s_in_bar <= steps_bar - S->per_beat) jam_pick_fill(J, S);   /* a beat or more left */
@@ -893,7 +934,7 @@ static inline void jam_run(Jam *J, float *ol, float *orr, uint32_t n) {
                 J->cur_root = J->chord_root;
                 bass_note(J, bass_pick(J, 'R'), 0.75f, 0, 0);
             }
-            double adv = 1.0 / spb;
+            double adv = keep / spb;
             if (J->nudge_left > 0) {                 /* phase correction, spread over a beat */
                 double d = J->nudge / spb;
                 adv += d; J->nudge_left -= 1.0 / spb;
@@ -940,7 +981,8 @@ out:
         float g = J->comp > 0.5f ? 0.5f / J->comp : 1.f;
         g = 0.6f + 0.4f * g;
         l *= g * J->drums_level; r *= g * J->drums_level;
-        float bs = bass_run(J) * J->bass_level;
+        J->bass_g += 0.0005f * ((J->drums_only ? 0.f : 1.f) - J->bass_g);
+        float bs = bass_run(J) * J->bass_level * J->bass_g;
         if (J->hold_left > 0 && --J->hold_left == 0) bass_off(&J->bass);
         if (J->fade_step > 0) {
             J->fade -= J->fade_step;

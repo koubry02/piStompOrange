@@ -4,8 +4,11 @@ saves loops to the pedal and loads them (or any WAV: a backing track) into a tra
 
 Settings (kept in /var/lib/pso/looper.json):
   autorec     arm and start recording at the first note
-  sync        round loops to the board tempo (beats, a bar when close) and keep it in step with it
-  set_tempo   with sync off: a fresh first loop sets the board tempo (delays, metronome and drums follow it)
+  sync        with the metronome or the band's drums sounding, loops start and end on their beat; else, or with this off,
+              the first loop's bars come from the playing (the board tempo is only a hint, with this on)
+  bars        how long the first loop is: 0 as many bars as were played, else 1 to 16; with a beat to hear (count-in,
+              metronome, drums) recording ends by itself
+  set_tempo   a first loop timed by the playing sets the board tempo (delays, metronome and drums follow it)
   decay       overdubs let the older layers fade (1 = keep them all)
   threshold   auto-record: how loud the first note must be (dBFS)
   dry         record before the effects: loops of the guitar as it comes in, played into the preset (a preset change
@@ -19,7 +22,7 @@ import threading
 import time
 
 COMMANDS = ("button", "record", "play", "overdub", "stop", "undo", "redo", "clear", "multiply", "reverse", "half",
-            "fade", "stopall", "playall", "clearall")
+            "fade", "stopall", "playall", "clearall", "shorter", "longer")
 LOOPS = "/home/pistomp/data/loops"
 
 
@@ -51,7 +54,7 @@ class Looper:
         self.status = {}
         self.replies = []
         self.cfg = {"autorec": False, "sync": True, "set_tempo": True, "countin": False, "decay": 1.0, "threshold": -34.0,
-                    "levels": [1.0, 1.0, 1.0], "dry": False}
+                    "levels": [1.0, 1.0, 1.0], "dry": False, "bars": 0}
         try:
             with open(self.PATH) as f:
                 self.cfg.update({k: v for k, v in json.load(f).items() if k in self.cfg})
@@ -93,6 +96,8 @@ class Looper:
         c = self.cfg
         self._say("autorec %d" % (1 if c["autorec"] else 0))
         self._say("countin %d" % (1 if c["countin"] else 0))
+        self._say("clock %d" % (1 if c["sync"] else 0))
+        self._say("bars %d" % int(c["bars"]))
         self._say("decay %.3f" % float(c["decay"]))
         self._say("source %s" % ("dry" if c["dry"] else "wet"))
         self._say("threshold %.5f" % (10 ** (float(c["threshold"]) / 20.0)))
@@ -117,7 +122,7 @@ class Looper:
         """A fresh first loop with no tempo to follow: its tempo becomes the board's, once."""
         t = float(st.get("found_tempo") or 0)
         b = self.board()
-        if not t or t == self.tempo_taken or not self.cfg["set_tempo"] or self.cfg["sync"] or b is None:
+        if not t or t == self.tempo_taken or not self.cfg["set_tempo"] or b is None:
             return
         self.tempo_taken = t
         try:
@@ -127,7 +132,7 @@ class Looper:
             self.log("looper: tempo: %s" % e)
 
     def _follow(self):
-        """With sync on, the looper rounds to the board tempo and keeps it; off, it records free."""
+        """With sync on, the looper knows the board tempo: the count-in's, and a hint for how fast the playing is."""
         while True:
             time.sleep(0.2)
             if not self.running():
@@ -156,6 +161,8 @@ class Looper:
             for k in ("autorec", "sync", "set_tempo", "countin", "dry"):
                 if k in p:
                     self.cfg[k] = str(p[k]).lower() in ("1", "true", "on")
+            if "bars" in p:
+                self.cfg["bars"] = max(0, min(16, int(p["bars"])))
             if "decay" in p:
                 self.cfg["decay"] = max(0.0, min(1.0, float(p["decay"])))
             if "threshold" in p:
@@ -177,9 +184,9 @@ class Looper:
         st = dict(self.status) if self.running() else {}
         return {**self.cfg, "running": self.running(), "tracks": st.get("tracks") or [
             {"state": "empty", "length": 0, "position": 0, "layers": 0, "undo": 0, "redo": 0, "reverse": 0, "half": 0,
-             "level": self.cfg["levels"][k]} for k in range(3)],
+             "ending": 0, "goal": 0, "bars": 0, "level": self.cfg["levels"][k]} for k in range(3)],
             "memory": st.get("memory", 0.0), "seconds": st.get("seconds", memory_seconds()),
-            "found_tempo": st.get("found_tempo", 0.0), "sources": st.get("sources", -1),
+            "found_tempo": st.get("found_tempo", 0.0), "sources": st.get("sources", -1), "clock": st.get("clock", ""),
             "dry_now": bool(st.get("dry", 1 if self.cfg["dry"] else 0)), "loops": self.list_loops()}
 
     # -------------------------------------------------------------- saved loops
